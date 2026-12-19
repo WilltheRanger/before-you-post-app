@@ -1,0 +1,230 @@
+"""FastAPI app: the check endpoint the web app calls.
+
+Run locally (no keys needed, fake providers):
+    BYP_PROVIDERS=fake uvicorn byp.app:app --reload
+
+Responses carry only a band, pass/fail, reason codes, clue types and boxes.
+Never the AI's guess, its words, the clue text or the location.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import os
+import uuid
+
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .config import Settings, get_settings
+from .geo import valid_lat_lon
+from .images import ImageRejected, decode_safely, salted_fingerprint
+from .limits import SpendGuard, client_limiter, photo_limiter
+from .osm import OsmClient
+from .pipeline import CheckPipeline
+from .providers.decisions import DecisionScorer
+from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
+from .providers.gemini_flash import GeminiAttacker
+
+log = logging.getLogger("byp")
+
+MODES = {"photo", "screenshot"}
+# Rough worst case for one check, used before spending.
+EST_CHECK_COST_USD = 0.02
+
+
+def build_pipeline(settings: Settings) -> CheckPipeline:
+    if settings.providers == "live":
+        attacker = GeminiAttacker(
+            api_key=settings.gemini_api_key,
+            model=settings.attack_model,
+            base_url=settings.gemini_base_url,
+        )
+        scorer = DecisionScorer(
+            api_key=settings.gemini_api_key,
+            model=settings.decision_model,
+            base_url=settings.gemini_base_url,
+            send_store_false=settings.decisions_send_store_false,
+        )
+        osm = OsmClient(
+            overpass_url=settings.overpass_url,
+            user_agent=settings.osm_user_agent,
+            min_interval_s=settings.osm_min_interval_s,
+            cache_ttl_s=settings.osm_cache_ttl_s,
+        )
+        return CheckPipeline(settings=settings, attacker=attacker, scorer=scorer, osm=osm)
+    if settings.providers == "fake":
+        return CheckPipeline(
+            settings=settings, attacker=FakeAttacker(), scorer=FakeScorer(), osm=FakeOsm()
+        )
+    raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
+
+
+def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    pipeline = pipeline or build_pipeline(settings)
+    app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
+
+    origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
+    if origins:
+        app.add_middleware(
+            CORSMiddleware, allow_origins=origins, allow_methods=["POST", "GET"], allow_headers=["*"]
+        )
+
+    per_client = client_limiter(settings.checks_per_client_per_hour)
+    per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
+    spend = SpendGuard(settings.daily_spend_limit_usd)
+    app.state.settings = settings
+    app.state.pipeline = pipeline
+    app.state.spend = spend
+    app.state.per_photo = per_photo
+    app.state.per_client = per_client
+
+    def client_key(request: Request) -> str:
+        fwd = request.headers.get("x-forwarded-for", "")
+        ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
+        return hmac.new(settings.fingerprint_salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
+
+    async def verify_turnstile(token: str | None, request: Request) -> None:
+        if not settings.turnstile_secret:
+            return
+        if not token:
+            raise HTTPException(403, "bot check required")
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.post(
+                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                data={"secret": settings.turnstile_secret, "response": token},
+            )
+        if r.status_code != 200 or not r.json().get("success"):
+            raise HTTPException(403, "bot check failed")
+
+    def parse_common(lat: float, lon: float, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool) -> list[str]:
+        if not consent:
+            raise HTTPException(400, "consent is required before a photo leaves the phone")
+        if not age_18_plus:
+            raise HTTPException(403, "Before You Post is for adults (18+) only")
+        if mode not in MODES:
+            raise HTTPException(400, "mode must be photo or screenshot")
+        if not valid_lat_lon(lat, lon):
+            raise HTTPException(400, "invalid location")
+        try:
+            texts = json.loads(ocr_texts) if ocr_texts else []
+        except json.JSONDecodeError as exc:
+            raise HTTPException(400, "ocr_texts must be a JSON array of strings") from exc
+        if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+            raise HTTPException(400, "ocr_texts must be a JSON array of strings")
+        return texts
+
+    async def gate(request: Request, image_bytes: bytes, turnstile_token: str | None) -> None:
+        await verify_turnstile(turnstile_token, request)
+        if not per_client.allow(client_key(request)):
+            raise HTTPException(429, "too many checks from this device; try again later")
+        if not spend.can_spend(EST_CHECK_COST_USD):
+            raise HTTPException(503, "daily check budget reached; try again tomorrow")
+        img = decode_safely(
+            image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
+        )
+        if not per_photo.allow(salted_fingerprint(img, settings.fingerprint_salt)):
+            raise HTTPException(429, "this photo has had its checks for this week")
+
+    @app.exception_handler(ImageRejected)
+    async def _bad_image(_: Request, exc: ImageRejected):
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.get("/healthz")
+    async def healthz():
+        return {"ok": True, "providers": settings.providers}
+
+    @app.post("/v1/check")
+    async def check(
+        request: Request,
+        image: UploadFile = File(...),
+        lat: float = Form(...),
+        lon: float = Form(...),
+        mode: str = Form("photo"),
+        ocr_texts: str = Form(""),
+        consent: bool = Form(False),
+        age_18_plus: bool = Form(False),
+        turnstile_token: str | None = Form(None),
+    ):
+        rid = uuid.uuid4().hex[:12]
+        texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
+        data = await image.read(settings.max_upload_bytes + 1)
+        await gate(request, data, turnstile_token)
+        outcome = await pipeline.run(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
+        del data
+        spend.record(outcome.cost_usd)
+        v = outcome.verdict
+        log.info(
+            "check rid=%s mode=%s band=%s passed=%s attack=%s score=%s ms=%s",
+            rid,
+            mode,
+            v.band.value,
+            v.passed,
+            outcome.attack_status.value,
+            outcome.score_status.value if outcome.score_status else "none",
+            outcome.timings_ms.get("total"),
+        )
+        return {
+            "request_id": rid,
+            "band": v.band.value,
+            "passed": v.passed,
+            "reasons": v.reasons,
+            "clues": [
+                {
+                    "kind": c.kind,
+                    "box": c.box.as_list() if c.box else None,
+                    "confirmed": c.confirmed,
+                    "warning_only": c.warning_only,
+                }
+                for c in v.clues
+            ],
+            "checklist_hits": v.checklist_hits,
+            "near_chance": {"town": v.town_near_chance, "street": v.street_near_chance},
+            "timings_ms": outcome.timings_ms,
+        }
+
+    @app.post("/v1/score")
+    async def score(
+        request: Request,
+        image: UploadFile = File(...),
+        lat: float = Form(...),
+        lon: float = Form(...),
+        mode: str = Form("photo"),
+        ocr_texts: str = Form(""),
+        consent: bool = Form(False),
+        age_18_plus: bool = Form(False),
+        turnstile_token: str | None = Form(None),
+    ):
+        """Fast loop round between fixes: Decision 2 only, no attacker."""
+        texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
+        data = await image.read(settings.max_upload_bytes + 1)
+        await verify_turnstile(turnstile_token, request)
+        if not per_client.allow(client_key(request)):
+            raise HTTPException(429, "too many checks from this device; try again later")
+        if not spend.can_spend(0.001):
+            raise HTTPException(503, "daily check budget reached; try again tomorrow")
+        result, cost = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
+        del data
+        spend.record(cost)
+        s = settings
+        if result is None or result.status.value != "ok":
+            return {"status": result.status.value if result else "unavailable", "near_chance": None, "checklist_hits": []}
+        return {
+            "status": "ok",
+            "near_chance": {
+                "town": result.town.near_chance(s.near_chance_multiple) if result.town else None,
+                "street": result.street.near_chance(s.near_chance_multiple) if result.street else None,
+            },
+            "checklist_hits": sorted(q for q, p in result.checklist.items() if p >= s.checklist_yes_cutoff),
+        }
+
+    return app
+
+
+app = create_app()

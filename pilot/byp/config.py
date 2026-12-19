@@ -1,0 +1,140 @@
+"""Settings, read from the environment once per process.
+
+Every threshold the plan says is "set by testing" lives here so the pilot can
+tune it without code changes. Model names are pinned on purpose: Google's
+floating aliases (e.g. gemini-2.5-flash) silently re-route to newer models.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+
+FEET_PER_METER = 3.280839895
+METERS_PER_MILE = 1609.344
+
+# California's "precise geolocation" radius, the plan's block band.
+BLOCK_RADIUS_M = 1850 / FEET_PER_METER  # ~563.9 m
+# The plan's town band and starting safety margin.
+TOWN_RADIUS_M = 3 * METERS_PER_MILE  # ~4828 m
+
+
+def _env(name: str, default: str) -> str:
+    return os.environ.get(name, default)
+
+
+def _float(name: str, default: float) -> float:
+    return float(os.environ.get(name, default))
+
+
+def _int(name: str, default: int) -> int:
+    return int(os.environ.get(name, default))
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    # "live" calls Gemini / OSM; "fake" runs the whole pipeline offline.
+    providers: str = field(default_factory=lambda: _env("BYP_PROVIDERS", "fake"))
+
+    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
+    gemini_base_url: str = field(
+        default_factory=lambda: _env(
+            "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
+        )
+    )
+    # In-app attacker. The plan keeps the final re-check on 3.8 Flash because
+    # Gemini 4 models keep evicted cache prefixes on disk for up to 12 hours.
+    attack_model: str = field(
+        default_factory=lambda: _env("BYP_ATTACK_MODEL", "gemini-3.8-flash")
+    )
+    decision_model: str = field(
+        default_factory=lambda: _env("BYP_DECISION_MODEL", "gemini-decision-2")
+    )
+    # The plan asks for store=false on Decisions requests. Google's public docs
+    # only describe a project-level logging switch, so the field is opt-in until
+    # someone confirms the API accepts it (an unknown field returns HTTP 400).
+    decisions_send_store_false: bool = field(
+        default_factory=lambda: _bool("BYP_DECISIONS_SEND_STORE_FALSE", False)
+    )
+
+    # Bands and pass rule.
+    block_radius_m: float = BLOCK_RADIUS_M
+    town_radius_m: float = TOWN_RADIUS_M
+    pass_margin_m: float = field(
+        default_factory=lambda: _float("BYP_PASS_MARGIN_M", TOWN_RADIUS_M)
+    )
+    # Stop when the true option's confidence is within this multiple of chance.
+    # Starts at 2x; the pilot sets the real value from Decision 2's own outputs.
+    near_chance_multiple: float = field(
+        default_factory=lambda: _float("BYP_NEAR_CHANCE_MULTIPLE", 2.0)
+    )
+    # Yes/no checklist cutoff. Placeholder until the Dec 17 pilot sets it;
+    # never carry over Decision 1's 0.01/0.99 clamps.
+    checklist_yes_cutoff: float = field(
+        default_factory=lambda: _float("BYP_CHECKLIST_YES_CUTOFF", 0.5)
+    )
+    town_options: int = field(default_factory=lambda: _int("BYP_TOWN_OPTIONS", 50))
+    street_options: int = field(default_factory=lambda: _int("BYP_STREET_OPTIONS", 50))
+    town_search_radius_m: float = field(
+        default_factory=lambda: _float("BYP_TOWN_SEARCH_RADIUS_M", 60_000)
+    )
+    street_search_radius_m: float = field(
+        default_factory=lambda: _float("BYP_STREET_SEARCH_RADIUS_M", 2_500)
+    )
+
+    # Location handling. Rounding is an open owner decision; on by default
+    # because it is the more private choice and still fits the 1,850 ft band.
+    round_location_m: float = field(
+        default_factory=lambda: _float("BYP_ROUND_LOCATION_M", 100.0)
+    )
+
+    # Hostile-file limits.
+    max_upload_bytes: int = field(
+        default_factory=lambda: _int("BYP_MAX_UPLOAD_BYTES", 15 * 1024 * 1024)
+    )
+    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 48_000_000))
+    # Social-app style re-encode before any attack.
+    social_long_edge: int = field(default_factory=lambda: _int("BYP_SOCIAL_LONG_EDGE", 1080))
+    social_jpeg_quality: int = field(default_factory=lambda: _int("BYP_SOCIAL_JPEG_Q", 75))
+
+    # Abuse and spend limits.
+    scored_checks_per_photo_per_week: int = field(
+        default_factory=lambda: _int("BYP_SCORED_CHECKS_PER_WEEK", 2)
+    )
+    checks_per_client_per_hour: int = field(
+        default_factory=lambda: _int("BYP_CHECKS_PER_HOUR", 6)
+    )
+    daily_spend_limit_usd: float = field(
+        default_factory=lambda: _float("BYP_DAILY_SPEND_LIMIT_USD", 5.0)
+    )
+    fingerprint_salt: str = field(
+        default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
+    )
+    turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""))
+
+    # OpenStreetMap.
+    overpass_url: str = field(
+        default_factory=lambda: _env(
+            "BYP_OVERPASS_URL", "https://overpass-api.de/api/interpreter"
+        )
+    )
+    osm_user_agent: str = field(
+        default_factory=lambda: _env("BYP_OSM_USER_AGENT", "before-you-post-pilot/0.1")
+    )
+    osm_min_interval_s: float = field(
+        default_factory=lambda: _float("BYP_OSM_MIN_INTERVAL_S", 1.0)
+    )
+    osm_cache_ttl_s: float = field(
+        default_factory=lambda: _float("BYP_OSM_CACHE_TTL_S", 3600.0)
+    )
+
+
+def get_settings() -> Settings:
+    return Settings()

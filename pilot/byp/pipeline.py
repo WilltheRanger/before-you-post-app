@@ -1,0 +1,175 @@
+"""One check, end to end, on the server.
+
+The phone has already scanned and quietly fixed the photo. The server gets
+the fixed photo and the phone's (rounded) live location, then:
+
+1. decodes it safely and re-encodes it like a social app (no metadata);
+2. starts the Flash attack (clues with boxes, 3 guesses);
+3. meanwhile pulls ~50 nearby towns and streets from OpenStreetMap and asks
+   Decision 2 the town and street choice questions plus the clue checklist;
+4. checks each named clue against OpenStreetMap near the user;
+5. lets the rules decide the band and pass.
+
+Nothing here logs or stores the image, the location, the guesses or any model
+text.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from dataclasses import dataclass, field
+
+from .config import Settings
+from .geo import round_location
+from .images import decode_safely, social_compress
+from .prompts import checklist_for
+from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
+from .providers.fake import fake_location
+from .rules import CheckedClue, Verdict, clue_is_warning, decide
+
+MAX_CLUES_TO_CHECK = 8
+
+
+@dataclass
+class CheckOutcome:
+    verdict: Verdict
+    cost_usd: float
+    timings_ms: dict[str, int] = field(default_factory=dict)
+    attack_status: Status = Status.OK
+    score_status: Status | None = None
+
+
+class CheckPipeline:
+    def __init__(self, *, settings: Settings, attacker: Attacker, scorer: Scorer | None, osm) -> None:
+        self.settings = settings
+        self.attacker = attacker
+        self.scorer = scorer
+        self.osm = osm
+
+    def prepare(self, image_bytes: bytes) -> bytes:
+        s = self.settings
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
+        return social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
+
+    async def _options(self, lat: float, lon: float) -> tuple[list[Option], str | None, list[Option], str | None]:
+        s = self.settings
+        (towns, true_town), (streets, true_street) = await asyncio.gather(
+            self.osm.nearby_towns(lat, lon, s.town_options, s.town_search_radius_m),
+            self.osm.nearby_streets(lat, lon, s.street_options, s.street_search_radius_m),
+        )
+        return towns, true_town, streets, true_street
+
+    async def _score(self, jpeg: bytes, lat: float, lon: float, mode: str, ocr: list[str]) -> ScoreResult | None:
+        if self.scorer is None:
+            return None
+        towns, true_town, streets, true_street = await self._options(lat, lon)
+        if not towns:
+            return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
+        return await self.scorer.score(
+            jpeg,
+            towns=towns,
+            true_town=true_town,
+            streets=streets if mode == "photo" else [],
+            true_street=true_street if mode == "photo" else None,
+            checklist=checklist_for(mode),
+            ocr_texts=ocr,
+        )
+
+    async def _check_clues(self, attack: AttackResult, lat: float, lon: float) -> list[CheckedClue]:
+        s = self.settings
+        out: list[CheckedClue] = []
+        seen: set[tuple[str, str]] = set()
+        checked = 0
+        for clue in attack.clues:
+            confirmed: bool | None = None
+            key = (clue.kind, (clue.text or "").lower())
+            if clue.text and key not in seen and checked < MAX_CLUES_TO_CHECK:
+                seen.add(key)
+                checked += 1
+                confirmed = await self.osm.confirm_clue(
+                    clue.kind, clue.text, lat, lon, s.town_radius_m, s.block_radius_m
+                )
+            out.append(
+                CheckedClue(
+                    kind=clue.kind,
+                    box=clue.box,
+                    confirmed=confirmed,
+                    warning_only=clue_is_warning(clue.kind),
+                )
+            )
+        return out
+
+    async def run(
+        self,
+        image_bytes: bytes,
+        *,
+        lat: float,
+        lon: float,
+        mode: str = "photo",
+        ocr_texts: list[str] | None = None,
+    ) -> CheckOutcome:
+        s = self.settings
+        ocr = ocr_texts or []
+        lat, lon = round_location(lat, lon, s.round_location_m)
+        timings: dict[str, int] = {}
+
+        t0 = time.perf_counter()
+        jpeg = self.prepare(image_bytes)
+        timings["prepare"] = _ms(t0)
+
+        token = fake_location.set((lat, lon))
+        try:
+            t1 = time.perf_counter()
+            attack_task = asyncio.create_task(self.attacker.attack(jpeg, ocr_texts=ocr))
+            score_task = asyncio.create_task(self._score(jpeg, lat, lon, mode, ocr))
+            attack, score = await asyncio.gather(attack_task, score_task)
+            timings["attack_and_score"] = _ms(t1)
+
+            t2 = time.perf_counter()
+            clues = await self._check_clues(attack, lat, lon)
+            timings["osm_checks"] = _ms(t2)
+        finally:
+            fake_location.reset(token)
+
+        verdict = decide(
+            attack=attack,
+            score=score,
+            clues=clues,
+            lat=lat,
+            lon=lon,
+            block_radius_m=s.block_radius_m,
+            town_radius_m=s.town_radius_m,
+            pass_margin_m=s.pass_margin_m,
+            near_chance_multiple=s.near_chance_multiple,
+            checklist_yes_cutoff=s.checklist_yes_cutoff,
+            require_score=self.scorer is not None,
+        )
+        cost = attack.cost_usd + (score.cost_usd if score else 0.0)
+        timings["total"] = _ms(t0)
+        return CheckOutcome(
+            verdict=verdict,
+            cost_usd=cost,
+            timings_ms=timings,
+            attack_status=attack.status,
+            score_status=score.status if score else None,
+        )
+
+    async def score_only(
+        self,
+        image_bytes: bytes,
+        *,
+        lat: float,
+        lon: float,
+        mode: str = "photo",
+        ocr_texts: list[str] | None = None,
+    ) -> tuple[ScoreResult | None, float]:
+        """A cheap loop round: Decision 2 only (about 0.03 cents, ~0.25 s)."""
+        lat, lon = round_location(lat, lon, self.settings.round_location_m)
+        jpeg = self.prepare(image_bytes)
+        score = await self._score(jpeg, lat, lon, mode, ocr_texts or [])
+        return score, (score.cost_usd if score else 0.0)
+
+
+def _ms(t: float) -> int:
+    return int((time.perf_counter() - t) * 1000)

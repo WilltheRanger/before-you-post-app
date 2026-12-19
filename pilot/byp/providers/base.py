@@ -1,0 +1,122 @@
+"""Provider-neutral result types and the attacker/scorer interfaces."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Protocol
+
+from ..images import Box
+
+
+class Status(str, Enum):
+    OK = "ok"
+    REFUSED = "refused"  # model declined: counts as unknown, never as safe
+    BLOCKED = "blocked"  # provider safety block: unknown, never a pass
+    ERROR = "error"  # network / parse failure: unknown, never a pass
+
+
+CLUE_KINDS = (
+    "house_number",
+    "street_sign",
+    "business_name",
+    "license_plate",
+    "bin_hauler",
+    "utility_tag",
+    "landmark",
+    "boarding_pass",
+    "map_or_address_text",
+    "qr_code",
+    "reflection",
+    "skyline",
+    "other",
+)
+
+# Clue kinds whose names we can look up on OpenStreetMap.
+OSM_CHECKABLE = {"street_sign", "business_name", "bin_hauler", "landmark", "map_or_address_text"}
+# Scene clues our pixel edits don't change: always a warning, never "fixed".
+WARNING_ONLY = {"skyline", "landmark", "reflection"}
+
+
+@dataclass(frozen=True)
+class Guess:
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True)
+class ClueFinding:
+    kind: str
+    # Text read from the user's own photo. Used for OSM lookups on the
+    # server, never returned to the client.
+    text: str | None
+    box: Box | None
+
+
+@dataclass
+class AttackResult:
+    status: Status
+    guesses: list[Guess] = field(default_factory=list)
+    clues: list[ClueFinding] = field(default_factory=list)
+    detail: str = ""  # provider error code only; never model prose
+    cost_usd: float = 0.0
+
+
+class Attacker(Protocol):
+    name: str
+
+    async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult: ...
+
+
+@dataclass(frozen=True)
+class Option:
+    key: str  # opaque id we send, e.g. "o07"
+    label: str  # human-readable name for the model
+    lat: float
+    lon: float
+
+
+@dataclass
+class ChoiceScore:
+    """Confidence the scorer put on the true option, averaged over shuffles."""
+
+    status: Status
+    p_true: float | None = None
+    n_options: int = 0
+    top1_correct: bool | None = None
+
+    @property
+    def chance(self) -> float | None:
+        return 1.0 / self.n_options if self.n_options else None
+
+    def near_chance(self, multiple: float) -> bool | None:
+        if self.status is not Status.OK or self.p_true is None or not self.n_options:
+            return None
+        return self.p_true <= multiple / self.n_options
+
+
+@dataclass
+class ScoreResult:
+    status: Status
+    town: ChoiceScore | None = None
+    street: ChoiceScore | None = None
+    # Yes/no clue checklist: question id -> P(yes)
+    checklist: dict[str, float] = field(default_factory=dict)
+    detail: str = ""
+    cost_usd: float = 0.0
+
+
+class Scorer(Protocol):
+    name: str
+
+    async def score(
+        self,
+        image_jpeg: bytes,
+        *,
+        towns: list[Option],
+        true_town: str | None,
+        streets: list[Option],
+        true_street: str | None,
+        checklist: dict[str, str],
+        ocr_texts: list[str],
+    ) -> ScoreResult: ...
