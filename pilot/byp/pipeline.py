@@ -38,6 +38,9 @@ class CheckOutcome:
     timings_ms: dict[str, int] = field(default_factory=dict)
     attack_status: Status = Status.OK
     score_status: Status | None = None
+    # Internal only, for the live test script; the app never serialises these.
+    attack: AttackResult | None = None
+    score: ScoreResult | None = None
 
 
 class CheckPipeline:
@@ -153,6 +156,8 @@ class CheckPipeline:
             timings_ms=timings,
             attack_status=attack.status,
             score_status=score.status if score else None,
+            attack=attack,
+            score=score,
         )
 
     async def score_only(
