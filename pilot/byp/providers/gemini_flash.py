@@ -4,9 +4,10 @@ Returns clues with boxes and 3 location guesses as structured output. A
 refusal, a safety block or anything unparseable comes back as a non-OK
 status, which the rules treat as "unknown", never as a pass.
 
-Data handling: turn logging off for the project in AI Studio (Logs and
-Datasets) and use a paid-tier key only. There is no per-request store flag on
-generateContent in Google's docs, so none is sent.
+Data handling: every request sends top-level ``"store": false``, which the
+generateContent reference documents as overriding the project-level logging
+setting. Also turn logging off in AI Studio (aistudio.google.com/logs,
+Settings) and use a paid-tier key only.
 """
 
 from __future__ import annotations
@@ -127,6 +128,7 @@ class GeminiAttacker:
             parts.append({"text": evidence})
         return {
             "contents": [{"role": "user", "parts": parts}],
+            "store": False,
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "responseSchema": to_gemini_schema(ATTACK_SCHEMA),

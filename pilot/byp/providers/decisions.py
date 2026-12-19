@@ -9,6 +9,11 @@ Request shape follows public write-ups of the Decisions API
 (POST {base}/decisions with model, input and questions). Verify field names
 against Google's reference on first live use; the parser is tolerant.
 
+Every request sends ``"store": false`` to keep it out of Google's request
+logs. Google documents that field for generateContent and Interactions; for
+Decisions it is unconfirmed, so if the API rejects the field as unknown, the
+scorer retries once without it and stops sending it for this process.
+
 Safety blocks come back as HTTP 400 with codes such as safety,
 prohibited_content, blocklist, image_safety or content_blocked. They count as
 unknown, never as a pass.
@@ -152,7 +157,7 @@ class DecisionScorer:
         api_key: str,
         model: str,
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
-        send_store_false: bool = False,
+        send_store_false: bool = True,
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 30.0,
         seed: int | None = None,
@@ -217,6 +222,15 @@ class DecisionScorer:
             )
         except httpx.HTTPError as exc:
             return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
+        if resp.status_code == 400 and self._send_store_false and _rejects_store(resp):
+            self._send_store_false = False
+            req.pop("store", None)
+            try:
+                resp = await self._client.post(
+                    self._url, json=req, headers={"x-goog-api-key": self._api_key}
+                )
+            except httpx.HTTPError as exc:
+                return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
         code = safety_code(resp)
         if code:
             return ScoreResult(status=Status.BLOCKED, detail=code)
@@ -232,3 +246,9 @@ class DecisionScorer:
         )
         result.cost_usd = EST_COST_PER_REQUEST_USD
         return result
+
+
+def _rejects_store(resp: httpx.Response) -> bool:
+    """A 400 complaining that the "store" field is unknown."""
+    text = resp.text.lower()
+    return "store" in text and ("unknown" in text or "invalid json payload" in text)

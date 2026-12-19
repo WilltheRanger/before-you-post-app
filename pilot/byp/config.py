@@ -57,11 +57,11 @@ class Settings:
     decision_model: str = field(
         default_factory=lambda: _env("BYP_DECISION_MODEL", "gemini-decision-2")
     )
-    # The plan asks for store=false on Decisions requests. Google's public docs
-    # only describe a project-level logging switch, so the field is opt-in until
-    # someone confirms the API accepts it (an unknown field returns HTTP 400).
+    # store=false keeps requests out of Google's logs. Documented for
+    # generateContent (always sent); unconfirmed for Decisions, so the scorer
+    # drops it automatically if the API rejects the field.
     decisions_send_store_false: bool = field(
-        default_factory=lambda: _bool("BYP_DECISIONS_SEND_STORE_FALSE", False)
+        default_factory=lambda: _bool("BYP_DECISIONS_SEND_STORE_FALSE", True)
     )
 
     # Bands and pass rule.

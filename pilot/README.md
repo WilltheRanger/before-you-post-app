@@ -35,7 +35,7 @@ curl -F image=@photo.jpg -F lat=10.0 -F lon=-140.31 -F consent=true \
 ```
 
 Live: copy `.env.example` to `.env`, set `BYP_PROVIDERS=live` and
-`GEMINI_API_KEY` (paid tier, logging turned off in AI Studio), then run the
+`GEMINI_API_KEY` (paid tier; also turn logging off at aistudio.google.com/logs, Settings), then run the
 same command. Deploy with `modal deploy modal_app.py` (see its docstring).
 
 ## API
@@ -122,9 +122,9 @@ another model.
   `POST /v1beta/decisions` with `model`, `input` blocks and a `questions` map;
   yes/no questions use type `noul`. The parser is tolerant, but confirm against
   Google's reference.
-- **`store: false` on Decisions** is off by default (`BYP_DECISIONS_SEND_STORE_FALSE`).
-  Google's docs only describe a project-level logging switch, and an unknown
-  field would return HTTP 400.
+- **`store: false`** is sent on every Gemini call. The generateContent reference
+  documents it as overriding project logging. For Decisions it's unconfirmed, so if
+  the API rejects the field, the scorer retries once without it and stops sending it.
 - **Model IDs** `gemini-3.8-flash`, `gemini-decision-2` and the Gemini Pro name are
   pinned in env vars. Check them against the models list.
 - **Cost estimates** in the spend guard are per-call constants from the plan,
