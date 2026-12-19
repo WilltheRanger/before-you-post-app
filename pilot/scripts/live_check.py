@@ -26,6 +26,28 @@ from byp.config import Settings  # noqa: E402
 from byp.images import read_exif_gps  # noqa: E402
 
 
+class StaticTowns:
+    """Stand-in for OsmClient when Overpass can't be reached."""
+
+    def __init__(self, names: list[str]) -> None:
+        import random
+
+        from byp.providers.base import Option
+
+        self.options = [Option(f"t{i:03d}", n, 0.0, 0.0) for i, n in enumerate(names)]
+        self.true_key = self.options[0].key
+        random.shuffle(self.options)
+
+    async def nearby_towns(self, lat, lon, n, radius_m):
+        return self.options[:n], self.true_key
+
+    async def nearby_streets(self, lat, lon, n, radius_m):
+        return [], None
+
+    async def confirm_clue(self, *a, **k):
+        return None
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("image")
@@ -33,6 +55,11 @@ async def main() -> int:
     ap.add_argument("--lon", type=float)
     ap.add_argument("--mode", default="photo")
     ap.add_argument("--ocr", action="append", default=[])
+    ap.add_argument(
+        "--towns",
+        help="comma-separated town names, true town first; skips OpenStreetMap "
+        "(no street question, no clue confirmation) when Overpass is unreachable",
+    )
     args = ap.parse_args()
 
     data = Path(args.image).read_bytes()
@@ -47,6 +74,9 @@ async def main() -> int:
     os.environ.setdefault("BYP_PROVIDERS", "live")
     settings = Settings()
     pipe = build_pipeline(settings)
+    if args.towns:
+        pipe.osm = StaticTowns([t.strip() for t in args.towns.split(",") if t.strip()])
+        print("using --towns instead of OpenStreetMap")
     out = await pipe.run(data, lat=lat, lon=lon, mode=args.mode, ocr_texts=args.ocr)
     v, a, s = out.verdict, out.attack, out.score
 
