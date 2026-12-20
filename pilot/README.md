@@ -140,7 +140,8 @@ Boxes are normalised `[x0, y0, x1, y1]`.
 calls Gemini. If it already places the photo inside the pass margin, the check
 fails there and nothing is spent (`tested_against` is `local`). It can only
 fail a photo, never pass one. It's off by default: it needs PyTorch, and it
-works at region level, so it will rarely land that close.
+works at region level, so it will rarely land that close. The first run
+downloads 1.6 GB; after that a photo took about 6 seconds on an M3 Pro.
 
 `/v1/fix` doesn't use it, because it can't say which clue gave the place away.
 There the free step is reading the photo again: if we can still read a clue,
