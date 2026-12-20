@@ -86,6 +86,11 @@ begin
 end;
 $$;
 
+-- The server (service_role) gets explicit table rights, so this works whether or not the
+-- project's "grant API access to new tables automatically" setting is on.
+grant select, insert, update, delete on table public.check_counts, public.photo_fingerprints to service_role;
+grant usage, select on sequence public.photo_fingerprints_id_seq to service_role;
+
 -- Only the server (service_role) may call these RPCs.
 revoke execute on function public.count_check(text, boolean, boolean) from public, anon, authenticated;
 revoke execute on function public.take_photo_slot(text, int) from public, anon, authenticated;
