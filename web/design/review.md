@@ -415,3 +415,9 @@ The owner approved fixing every finding of the whole-frontend audit (Dec 20).
 - A short desktop window (860 px or less) closes up the clue rows, so "Fix quietly" stays in view with the pass's six clues.
 
 Checked: the top of the landing at 1900, 1440, 1024 and on a phone; the app's start, found (porch, pass, screenshot, Max), checking and result steps on a 390 by 844 phone in light and dark; the start and found steps at 768; the found step at 1024 × 768 through 1900 × 1000; the screens board's phones (nothing hidden under a bottom bar); axe finds nothing on the landing, /check and /screens at 1440 and 390, light and dark; `tsc` and the build pass; no console errors.
+
+## Round 7 · the owner's note on the model caption
+
+The owner asked to drop "Tested against Gemini 3.8 Flash" under the fixed side of "Checked again after the fix" (Dec 20): the site names no AI model or provider. In its place the fixed side's line mirrors the original's: "Name, route and barcode swapped" against "Name, route and barcode readable".
+
+Checked: the section at 1440 and on a phone; no other page names a model or provider; `tsc` and the build pass; no console errors.
