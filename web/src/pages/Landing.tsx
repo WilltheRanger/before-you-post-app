@@ -1,6 +1,5 @@
 import * as React from 'react'
-import { Link } from 'wouter'
-import { ArrowRight, EyeOff, Send, Smartphone } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
@@ -8,15 +7,10 @@ import { ScanLoop } from '@/components/site/scan-loop'
 import { RideScreen } from '@/components/product/ride-screen'
 import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/components/product/phone-3d'
 import { VerdictChip } from '@/components/product/verdict-chip'
-import { PhotoSlot } from '@/components/product/photo-slot'
-import { ScanSweep } from '@/components/product/scan-sweep'
-import { Button } from '@/components/ui/button'
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
+import { CompareSlider } from '@/components/product/compare-slider'
 import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
 import { MagnifierLens } from '@/components/ui/magnifier-lens'
-import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { getSample } from '@/lib/samples'
-import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import signBefore from '@/assets/photos/sign-before.webp'
 import signAfter from '@/assets/photos/sign-after.webp'
@@ -62,18 +56,9 @@ export default function Landing() {
           <ScanLoop className="w-full px-6 py-10 md:px-12 md:py-14" />
         </Split>
 
-        <Split
-          title="Checked again after the fix"
-          body="After the fix, the same AI tries again. The photo is ready only when its guess lands far off. If we can’t get there quietly, we tell you."
-          panel="tint"
-          flip
-        >
-          <SecondCheck />
-        </Split>
-
+        <SecondCheck />
         <Privacy />
         <Limits />
-        <Closing />
       </main>
       <SiteFooter />
     </div>
@@ -214,96 +199,43 @@ function FixCrops() {
   )
 }
 
-/*
-  The second check, on the boarding pass from "See it the way an AI does", now fixed. Once it is on
-  screen the same AI reads the fixed photo again (one ink sweep) and its answer lands under the
-  first one: the two answers sit side by side on the panel, with no card around them. Under reduced
-  motion it shows the outcome at once.
-*/
 const pass = getSample('pass')
 
+/*
+  The second check (option B "Dusk bookend", the owner's pick, Dec 20): the two answers flank one
+  before-and-after slider of the boarding pass. The first answer stands on the original's side, the
+  second on the fixed side, so dragging the divider puts the evidence under your hand.
+*/
 function SecondCheck() {
-  const reduced = useReducedMotion()
-  const ref = React.useRef<HTMLDivElement>(null)
-  // once, when half in view: the fix wipes in (1400ms), then one ink sweep (1900ms, its own length), then the answer
-  const [phase, setPhase] = React.useState<'wait' | 'fixing' | 'checking' | 'done'>('wait')
-  React.useEffect(() => {
-    const el = ref.current
-    if (!el || reduced) return
-    const timers: number[] = []
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return
-        io.disconnect()
-        // wait for the panel's reveal first
-        timers.push(window.setTimeout(() => setPhase('fixing'), 500))
-        timers.push(window.setTimeout(() => setPhase('checking'), 2200))
-        timers.push(window.setTimeout(() => setPhase('done'), 4100))
-      },
-      { threshold: 0.5 },
-    )
-    io.observe(el)
-    return () => {
-      io.disconnect()
-      timers.forEach((t) => window.clearTimeout(t))
-    }
-  }, [reduced])
-  const done = reduced || phase === 'done'
-  const wiped = reduced || phase !== 'wait'
   return (
-    <div
-      ref={ref}
-      className="flex w-full flex-col items-center gap-8 px-6 py-10 sm:flex-row sm:justify-center sm:gap-12 md:px-12 md:py-14 xl:gap-16"
-    >
-      <PhotoSlot
-        aspect="928 / 1152"
-        slot="The boarding pass, then the same pass after the fix, with a stand-in name, route, booking code and barcode"
-        photo={pass.photo}
-        tone="original"
-        radius="rounded-2xl"
-        className="w-[min(100%,380px)] shrink-0 shadow-[var(--shadow-card)] ring-1 ring-hairline sm:w-[min(52%,380px)]"
-      >
-        {/* the fix wipes in from the left, as in the hero, and only the clues' pixels change under it */}
-        <div
-          className="absolute inset-0"
-          style={{
-            clipPath: `inset(0 ${wiped ? 0 : 100}% 0 0)`,
-            transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : 'none',
-          }}
-        >
-          <img src={pass.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
+    <section aria-labelledby="again-title" className="mx-auto max-w-[1344px] px-6 py-16 md:px-12 md:py-24">
+      <Reveal data-stagger className="flex flex-col gap-4">
+        <h2 id="again-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
+          Checked again after the fix
+        </h2>
+        <p className="max-w-[36rem] text-lead text-ink-2">
+          The same AI tries again on the fixed photo. It’s ready only when the guess lands far off.
+        </p>
+      </Reveal>
+      <Reveal delay={80} className="mt-12 grid items-center gap-8 md:mt-14 md:grid-cols-[1fr_minmax(0,400px)_1fr] md:gap-12">
+        <div className="order-2 flex flex-col items-start gap-3 md:order-1 md:items-end md:text-right">
+          <span className="text-small text-ink-2">Before the fix</span>
+          <VerdictChip state={pass.before} size="hero" />
+          <p className="max-w-[15rem] text-small text-ink-3">Name, route and barcode readable</p>
         </div>
-        <div
-          aria-hidden
-          className="absolute inset-0"
-          style={{
-            transform: `translateX(${wiped ? 100 : 0}%)`,
-            opacity: phase === 'fixing' ? 1 : 0,
-            transition: phase === 'fixing' ? 'transform 1400ms var(--ease-sweep), opacity 160ms var(--ease)' : 'opacity 240ms var(--ease)',
-          }}
-        >
-          <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
+        <CompareSlider
+          sample={pass}
+          originalMarks={false}
+          radius="rounded-2xl"
+          className="order-1 shadow-[var(--shadow-card)] md:order-2"
+        />
+        <div className="order-3 flex flex-col items-start gap-3">
+          <span className="text-small text-ink-2">After the fix, same AI</span>
+          <VerdictChip state={pass.after} size="hero" />
+          <p className="max-w-[15rem] text-small text-ink-3">Tested against Gemini 3.8 Flash</p>
         </div>
-        {phase === 'checking' ? <ScanSweep tone="ink" /> : null}
-      </PhotoSlot>
-      <div className="flex flex-col items-center gap-7 sm:items-start">
-        <dl className="flex flex-col items-center gap-6 sm:items-start">
-          <div className="flex flex-col items-center gap-2.5 sm:items-start">
-            <dt className="text-small text-ink-2">Before the fix</dt>
-            <dd>
-              <VerdictChip state={pass.before} size="hero" />
-            </dd>
-          </div>
-          <div className="flex flex-col items-center gap-2.5 sm:items-start">
-            <dt className="text-small text-ink-2">After the fix, same AI</dt>
-            <dd>
-              <VerdictChip state={done ? pass.after : phase === 'checking' ? 'checking' : 'fixing'} size="hero" />
-            </dd>
-          </div>
-        </dl>
-        <p className="text-small text-ink-2">Tested against Gemini 3.8 Flash</p>
-      </div>
-    </div>
+      </Reveal>
+    </section>
   )
 }
 
@@ -391,66 +323,48 @@ function PhonePair() {
   )
 }
 
+/* Privacy as three plain sentences set large, the claim in ink and the detail in grey. No icons. */
 function Privacy() {
-  const facts = [
-    {
-      icon: Smartphone,
-      title: 'The scan runs on your phone',
-      body: 'Text, barcodes and hidden data are found and fixed first. Nothing is sent until that’s done.',
-    },
-    {
-      icon: Send,
-      title: 'Only a test copy goes out',
-      body: 'With your OK, a shrunk copy of the fixed photo goes to the AI. It isn’t stored.',
-    },
-    {
-      icon: EyeOff,
-      title: 'The guess stays hidden',
-      body: 'You see a band, never a spot on a map. We keep counts, not photos or places.',
-    },
+  const lines: [string, string][] = [
+    ['The scan runs on your phone.', ' Text, barcodes and hidden data are found and fixed before anything is sent.'],
+    ['Only a test copy goes out.', ' With your OK, a shrunk copy of the fixed photo goes to the AI, and it isn’t stored.'],
+    ['The guess stays hidden.', ' You see a band, never a spot on a map. We keep counts, not photos or places.'],
   ]
   return (
-    <section id="privacy" data-nav-dark="slant" aria-labelledby="privacy-title" className="scheme-night relative isolate my-8 scroll-mt-16">
-      {/* navy band; its edges rise 10.5vw across the page, the same 6 degree angle as the hero's band */}
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 bg-page [clip-path:polygon(0_10.5vw,100%_0,100%_calc(100%_-_10.5vw),0_100%)]"
-      />
-      <div className="mx-auto grid max-w-[1344px] gap-10 px-6 pb-[calc(10.5vw+72px)] pt-[calc(10.5vw+72px)] md:px-12 lg:grid-cols-3 lg:gap-12 lg:pb-[calc(10.5vw+72px)] lg:pt-[calc(10.5vw+64px)]">
-        <Reveal className="flex flex-col gap-4">
+    <section
+      id="privacy"
+      aria-labelledby="privacy-title"
+      className="mx-auto max-w-[1344px] scroll-mt-24 border-t border-hairline px-6 py-20 md:px-12 md:py-28"
+    >
+      <div className="grid gap-10 lg:grid-cols-3 lg:gap-12">
+        <Reveal>
           <h2 id="privacy-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
             Checked on your phone, never stored
           </h2>
         </Reveal>
-        <ul className="border-t border-hairline lg:col-span-2">
-          {facts.map((f, i) => (
-            <Reveal
-              as="li"
-              key={f.title}
-              delay={i * 80}
-              className="grid grid-cols-[20px_1fr] gap-x-4 gap-y-1 border-b border-hairline py-6 md:grid-cols-[20px_minmax(0,18rem)_1fr] md:gap-x-6"
-            >
-              <f.icon className="row-span-2 mt-1 size-5 text-ink-2 md:row-span-1 md:mt-0 md:self-center" strokeWidth={1.5} aria-hidden />
-              <h3 className="self-center text-lead font-medium text-ink-1">{f.title}</h3>
-              <p className="col-start-2 text-body text-ink-2 md:col-start-3 md:self-center">{f.body}</p>
+        <div className="flex flex-col gap-8 lg:col-span-2">
+          {lines.map(([claim, detail], i) => (
+            <Reveal key={claim} delay={i * 80}>
+              <p className="text-[24px] font-medium leading-[34px] tracking-[-0.01em] text-ink-3 md:text-[28px] md:leading-[38px]">
+                <span className="text-ink-1">{claim}</span>
+                {detail}
+              </p>
             </Reveal>
           ))}
-        </ul>
+        </div>
       </div>
     </section>
   )
 }
 
+/* Limits as four open notes in a two by two grid, each under a dark rule. */
 function Limits() {
-  const items = [
+  const items: [string, string][] = [
     [
       'A place given away by the whole scene',
       'A famous view or a one-of-a-kind house can’t be fixed quietly. The deep fix tries, and if it fails too, the app says so instead of blurring.',
     ],
-    [
-      'The in-app AI isn’t the strongest',
-      'Some photos it passes could still be placed by a stronger model. We publish that rate.',
-    ],
+    ['The in-app AI isn’t the strongest', 'Some photos it passes could still be placed by a stronger model. We publish that rate.'],
     [
       'Future models, and many posts together',
       'Tomorrow’s models may see through today’s fixes. A series of posts can also add up to a place.',
@@ -458,46 +372,27 @@ function Limits() {
     ['Tested in California only', 'All our test photos are from California. Accuracy elsewhere is untested.'],
   ]
   return (
-    <section id="limits" aria-labelledby="limits-title" className="mx-auto max-w-[1344px] scroll-mt-24 px-6 py-20 md:px-12 md:py-28">
+    <section
+      id="limits"
+      aria-labelledby="limits-title"
+      className="mx-auto max-w-[1344px] scroll-mt-24 border-t border-hairline px-6 py-20 md:px-12 md:py-28"
+    >
       <div className="grid gap-10 lg:grid-cols-3 lg:gap-12">
-        <Reveal className="flex flex-col gap-4">
+        <Reveal data-stagger className="flex flex-col gap-4">
           <h2 id="limits-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
             What it can’t do
           </h2>
           <p className="max-w-[24rem] text-lead text-ink-2">Said plainly, before you rely on it</p>
         </Reveal>
-        <Accordion type="single" collapsible defaultValue="0" className="border-t border-hairline lg:col-span-2">
+        <div className="grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:col-span-2">
           {items.map(([q, a], i) => (
-            <AccordionItem key={q} value={String(i)}>
-              <AccordionTrigger>{q}</AccordionTrigger>
-              <AccordionContent>{a}</AccordionContent>
-            </AccordionItem>
+            <Reveal key={q} delay={i * 60} className="flex flex-col gap-2 border-t border-ink-1 pt-5">
+              <h3 className="text-lead font-medium text-ink-1">{q}</h3>
+              <p className="text-body text-ink-2">{a}</p>
+            </Reveal>
           ))}
-        </Accordion>
-      </div>
-    </section>
-  )
-}
-
-/*
-  The last ask, set like a prompt box: pick how hard the fix works, then go. The level rides along
-  on the link, so the app opens on it.
-*/
-function Closing() {
-  const [level, setLevel] = React.useState<Level>('normal')
-  return (
-    <section className="mx-auto max-w-[1344px] px-6 pb-24 md:px-12">
-      <Reveal className="flex flex-col items-start justify-between gap-8 rounded-2xl bg-raised px-8 py-12 ring-1 ring-hairline lg:flex-row lg:items-center lg:px-12 lg:py-14">
-        <h2 className="max-w-[36rem] text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          Fix your next photo before it goes out
-        </h2>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-          <PrivacyLevel value={level} onChange={setLevel} className="w-full sm:w-[264px]" />
-          <Button asChild size="lg">
-            <Link href={level === 'normal' ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
-          </Button>
         </div>
-      </Reveal>
+      </div>
     </section>
   )
 }

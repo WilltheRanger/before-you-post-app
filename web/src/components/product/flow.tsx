@@ -2,17 +2,15 @@ import * as React from 'react'
 import { Camera, EyeOff, Locate, Send, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Switch } from '@/components/ui/switch'
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import { BAND_LABEL, type Band } from '@/components/brand/band'
+import { BAND_LABEL } from '@/components/brand/band'
 import { cn } from '@/lib/utils'
-import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Sample } from '@/lib/samples'
+import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
-import { VerdictChip } from './verdict-chip'
+import { VerdictChip, type ChipState } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
 import { StepList } from './step-list'
 import { Findings } from './findings'
-import { CompareCaptions, CompareSlider } from './compare-slider'
+import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
@@ -27,8 +25,6 @@ export type FlowCtx = {
   progress: number // index of the active named step while scanning or fixing
   adult: boolean
   setAdult: (v: boolean) => void
-  showChanges: boolean
-  setShowChanges: (v: boolean) => void
   level: Level // how hard the fix works: Normal, Strong or Max
   setLevel: (l: Level) => void
   hovered: number | null
@@ -68,44 +64,14 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   // on desktop the photo takes the column's full height (header 64 + 32 above and below)
   // on a phone the found list needs room for every clue above the actions, so a photo is a bit shorter
   // there; a screenshot is too narrow for that (its list scrolls anyway), so it keeps its size
-  const maxH = ctx.compact
-    ? sample.mode === 'screenshot' && step === 'result'
-      ? '360px'
-      : step === 'found' && sample.mode !== 'screenshot'
-        ? '240px'
-        : '320px'
-    : step === 'result'
-      ? 'calc(100dvh - 160px)' // room for the Original and Fixed captions under the photo
-      : 'calc(100dvh - 128px)'
+  const maxH = ctx.compact ? (step === 'found' && sample.mode !== 'screenshot' ? '240px' : '320px') : 'calc(100dvh - 128px)'
   // there is no photo yet: desktop starts on StartScreen below, phones on the panel
   if (step === 'start') return null
+  if (isEnding(step)) return <Bleed ctx={ctx} className={className} />
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
-  if (step === 'result') {
-    if (sample.mode === 'screenshot')
-      return (
-        <div className={className}>
-          <Fit aspect={sample.aspect} maxH={maxH} count={2}>
-            <ScreenshotPair sample={sample} showChanges={ctx.showChanges} className={ctx.compact ? '[--badge:16px]' : undefined} />
-          </Fit>
-        </div>
-      )
-    return (
-      <div className={className}>
-        <Fit aspect={sample.aspect} maxH={maxH}>
-          <div className="relative">
-            <CompareSlider sample={sample} showChanges={ctx.showChanges} initial={ctx.compact ? 46 : 50} />
-            {/* over the fixed half, which is the photo the answer is about */}
-            <VerdictChip state="far" corner="br" radius="xl" className="pointer-events-none absolute bottom-0 right-0" />
-          </div>
-          <CompareCaptions />
-        </Fit>
-      </div>
-    )
-  }
   const rectClues = sample.clues.filter((c) => c.rect)
-  const chip =
-    step === 'consent' ? null : step === 'scan' ? 'checking' : step === 'fixing' ? 'fixing' : step === 'miss' ? 'town' : step === 'unknown' ? 'unknown' : sample.before
+  const chip = step === 'consent' ? null : step === 'scan' ? 'checking' : step === 'fixing' ? 'fixing' : sample.before
   return (
     <div className={className}>
       <Fit aspect={sample.aspect} maxH={maxH}>
@@ -136,7 +102,6 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
                 .slice(0, Math.max(1, ctx.progress))
                 .map((c, i) => <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone="change" animate delay={i * 60} />)
             : null}
-          {step === 'miss' ? <ClueOutline rect={{ x: 4, y: 6, w: 92, h: 58 }} tone="clue" /> : null}
         </PhotoSlot>
         {chip ? (
           <VerdictChip
@@ -152,6 +117,198 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           />
         ) : null}
       </Fit>
+    </div>
+  )
+}
+
+/* ---------- the endings: the result, can't hide quietly, couldn't check ---------- */
+
+const ENDINGS: StepId[] = ['result', 'miss', 'unknown']
+export const isEnding = (s: StepId) => ENDINGS.includes(s)
+const kept = (c: Clue) => c.fix.startsWith('Kept')
+
+/*
+  The endings (option C "Full bleed", the owner's pick, Dec 20). On a desktop the photo is the whole
+  left side of the window, edge to edge and as tall as the window under the header, with no frame
+  and no radius; it stays put if the words run longer than the window. On a phone it runs edge to
+  edge across the screen. The answer sits flush in its bottom right corner, over the fixed half of
+  the slider. A very tall window caps it at 62% of the width and centres it. A screenshot pair can't
+  fill a photo's shape, so it sits in the middle of the same space on a quiet ground.
+*/
+function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
+  const { sample, step, compact } = ctx
+  const screenshot = sample.mode === 'screenshot'
+  const chip: ChipState = step === 'result' ? sample.after : step === 'miss' ? 'town' : 'unknown'
+  const label = (
+    <VerdictChip state={chip} corner="br" radius={screenshot ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 right-0" />
+  )
+  const photo =
+    step === 'result' && screenshot ? (
+      <ScreenshotPair sample={sample} label={label} className={cn('w-full', compact ? '[--badge:16px]' : 'px-[8%] py-[6%]')} />
+    ) : step === 'result' ? (
+      <div className="relative w-full">
+        <CompareSlider sample={sample} initial={compact ? 46 : 50} radius="rounded-none" eager />
+        {label}
+      </div>
+    ) : (
+      <div className={cn('relative', screenshot ? 'mx-auto w-[56%]' : 'w-full')}>
+        <PhotoSlot
+          aspect={sample.aspect}
+          slot={sample.slot}
+          photo={sample.photo}
+          screen={sample.screen}
+          tone={step === 'miss' ? 'fixed' : 'original'}
+          radius={screenshot ? 'rounded-xl' : 'rounded-none'}
+          eager
+        >
+          {/* what the quiet fix had to leave: the clues it kept, which still place the photo */}
+          {step === 'miss'
+            ? sample.clues.filter((c) => c.rect && kept(c)).map((c) => <ClueOutline key={c.n} rect={pad(c.rect!)} tone="clue" label="Still shows" />)
+            : null}
+        </PhotoSlot>
+        {label}
+      </div>
+    )
+  // on a phone it spans the screen and starts right under the bar, whatever spacing the stage was given
+  if (compact)
+    return <div className={cn(className, '-mx-4 mt-0 w-auto', screenshot && 'bg-sunken px-4 py-5')}>{photo}</div>
+  return (
+    <div
+      className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken', className)}
+      style={{ width: `min(62vw, calc((100dvh - 64px) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
+    >
+      {photo}
+    </div>
+  )
+}
+const pad = (r: Rect, p = 2): Rect => ({ ...r, x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p })
+
+/* A window onto one clue, twice its width and a little taller, kept inside the picture. */
+function crop(r: Rect, W: number, H: number, aspect = 2) {
+  const cx = ((r.x + r.w / 2) / 100) * W
+  const cy = ((r.y + r.h / 2) / 100) * H
+  let w = (r.w / 100) * W * 1.35
+  let h = w / aspect
+  const minH = (r.h / 100) * H * 1.6
+  if (h < minH) {
+    h = minH
+    w = h * aspect
+  }
+  w = Math.min(w, W)
+  h = Math.min(h, H)
+  return { x: Math.max(0, Math.min(W - w, cx - w / 2)), y: Math.max(0, Math.min(H - h, cy - h / 2)), w, h, W, H }
+}
+
+/*
+  One change, shown rather than told: the clue cropped from the original beside the same crop of the
+  fixed photo, then its name and what happened to it. A kept clue shows once; data hidden in the
+  file has no place in the picture, so it gets a plain tag.
+*/
+function CropPair({ sample, c }: { sample: Sample; c: Clue }) {
+  const compact = React.useContext(CompactContext)
+  // the photos are 928 by 1152; the drawn screenshot is laid out at 390 by 844
+  const [W, H] = sample.screen ? [390, 844] : [928, 1152]
+  return (
+    <li className="flex items-center gap-4 py-3">
+      <div className={cn('flex shrink-0 gap-1', compact ? 'w-[132px]' : 'w-[168px]')}>
+        {c.rect ? (
+          (kept(c) ? (['original'] as const) : (['original', 'fixed'] as const)).map((t) => (
+            <PhotoSlot
+              key={t}
+              aspect="2 / 1"
+              slot={`${c.type}, ${t}`}
+              photo={sample.photo}
+              screen={sample.screen}
+              tone={t}
+              radius="rounded-md"
+              view={crop(c.rect!, W, H)}
+              className={kept(c) ? 'w-full' : 'w-1/2'}
+            />
+          ))
+        ) : (
+          <div className="grid h-[42px] w-full place-items-center rounded-md text-small text-ink-3 shadow-[inset_0_0_0_1px_var(--hairline-strong)]">
+            File data
+          </div>
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="text-body text-ink-1">{c.type}</p>
+        <p className="text-small text-ink-3">{c.fix}</p>
+      </div>
+    </li>
+  )
+}
+
+function CropList({ sample, clues }: { sample: Sample; clues: Clue[] }) {
+  return (
+    <ol className="flex flex-col divide-y divide-[var(--hairline)] border-y border-hairline">
+      {clues.map((c) => (
+        <CropPair key={c.n} sample={sample} c={c} />
+      ))}
+    </ol>
+  )
+}
+
+/*
+  The prompt before the original goes out: the two photos side by side, the fixed one ringed as the
+  one to send, each with its answer in the corner. The buttons do the choosing.
+*/
+export function WhichOneGoesOut({
+  sample,
+  onShareFixed,
+  onShareOriginal,
+}: {
+  sample: Sample
+  onShareFixed?: () => void
+  onShareOriginal?: () => void
+}) {
+  const compact = React.useContext(CompactContext)
+  const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
+  return (
+    <div className="flex flex-col">
+      <div className="grid grid-cols-2 gap-4">
+        {(
+          [
+            ['Fixed', sample.after, true],
+            ['Original', sample.before, false],
+          ] as const
+        ).map(([name, band, picked]) => (
+          <figure key={name} className="flex flex-col">
+            <div
+              className={cn(
+                'relative mx-auto w-full rounded-[14px] p-[3px]',
+                picked ? 'shadow-[0_0_0_2px_var(--brand)]' : 'shadow-[0_0_0_1px_var(--hairline-strong)]',
+              )}
+              // a tall screenshot is held to a height, so the prompt fits on a phone
+              style={sample.mode === 'screenshot' ? { maxWidth: `${(compact ? 220 : 300) * ratio(sample.aspect) + 6}px` } : undefined}
+            >
+              <PhotoSlot
+                aspect={sample.aspect}
+                slot={`${name}. ${sample.slot}`}
+                photo={sample.photo}
+                screen={sample.screen}
+                tone={name === 'Fixed' ? 'fixed' : 'original'}
+                radius="rounded-xl"
+                className={sample.mode === 'screenshot' ? '[--badge:14px]' : undefined}
+              >
+                {name === 'Original'
+                  ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} tone="clue" /> : null))
+                  : null}
+              </PhotoSlot>
+              <VerdictChip state={band} corner="bl" radius="xl" className="pointer-events-none absolute bottom-[3px] left-[3px]" />
+            </div>
+            <figcaption className={cn('mt-2 text-body', picked ? 'font-semibold text-ink-1' : 'text-ink-2')}>{name}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button size="tall" className="w-full" onClick={onShareFixed}>
+          Share fixed {word}
+        </Button>
+        <Button size="tall" variant="ghost" className="w-full" onClick={onShareOriginal}>
+          Share original anyway
+        </Button>
+      </div>
     </div>
   )
 }
@@ -257,21 +414,15 @@ function SampleList({ ctx, center, className }: { ctx: FlowCtx; center?: boolean
   )
 }
 
-function ScreenshotPair({ sample, showChanges, className }: { sample: Sample; showChanges: boolean; className?: string }) {
+function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: React.ReactNode; className?: string }) {
   return (
     <div className={cn('grid grid-cols-2 gap-3', className)}>
       {(['original', 'fixed'] as const).map((side) => (
         <figure key={side} className="flex flex-col gap-2">
           <PhotoSlot aspect={sample.aspect} slot={`${side === 'original' ? 'Original' : 'Fixed'}. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone={side}>
-            {sample.clues.map((c) =>
-              c.rect ? (
-                side === 'original' ? (
-                  <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" />
-                ) : showChanges ? (
-                  <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="change" />
-                ) : null
-              ) : null,
-            )}
+            {side === 'original'
+              ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
+              : label}
           </PhotoSlot>
           <figcaption className="text-small text-ink-3">{side === 'original' ? 'Original' : 'Fixed'}</figcaption>
         </figure>
@@ -386,15 +537,12 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           <StepList steps={FIX_STEPS} active={ctx.progress} />
         </PanelShell>
       )
-    case 'result':
+    case 'result': {
+      const proof = `Second try, after the fix: ${BAND_LABEL[sample.after].toLowerCase()}. First try: ${BAND_LABEL[sample.before].toLowerCase()}.`
       return (
         <PanelShell
           title={sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
-          lead={
-            sample.mode === 'screenshot'
-              ? 'Every leak now points to the same decoy town, so nothing looks covered up'
-              : 'We fixed the photo, then the same AI tried again and landed far off'
-          }
+          lead={sample.mode === 'screenshot' ? `Every leak now points to one decoy town. ${proof}` : proof}
           actions={
             <>
               <Button size="tall" className="w-full" onClick={ctx.share}>
@@ -406,27 +554,23 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          <BandProof before={sample.before} after={sample.after} tested="A quick AI attack" />
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-y border-hairline py-2">
-            <span className="text-body text-ink-1">Show changes</span>
-            <Switch checked={ctx.showChanges} onCheckedChange={ctx.setShowChanges} />
-          </label>
-          <Accordion type="single" collapsible className="-mt-2">
-            <AccordionItem value="changed" className="border-0">
-              <AccordionTrigger className="py-3 text-body">What changed</AccordionTrigger>
-              <AccordionContent>
-                <Findings clues={sample.clues} mode="fixed" />
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
-          <p className="text-small text-ink-3">Clues checked against OpenStreetMap data © OpenStreetMap contributors</p>
+          <CropList sample={sample} clues={sample.clues} />
+          <p className="-mt-2 text-small text-ink-3">Clues checked against OpenStreetMap data © OpenStreetMap contributors</p>
         </PanelShell>
       )
-    case 'miss':
+    }
+    case 'miss': {
+      // what the quick fix swapped, and what it had to keep because painting it out would show
+      const swapped = sample.clues.filter((c) => c.rect && !kept(c))
+      const still = sample.clues.filter((c) => c.rect && kept(c))
+      const names = (cs: Clue[]) => cs.map((c) => `the ${c.type.toLowerCase()}`).join(', ').replace(/, ([^,]*)$/, ' and $1')
+      const lead = still.length
+        ? `We swapped ${names(swapped)}. ${names(still).replace(/^t/, 'T')} still ${still.length > 1 ? 'give' : 'gives'} your town away, and painting ${still.length > 1 ? 'them' : 'it'} out would show.`
+        : 'The view itself gives the place away. Blurring it would show, so we don’t.'
       return (
         <PanelShell
           title="We can’t hide this one quietly"
-          lead="The view itself gives the place away. Blurring it would show, so we don’t."
+          lead={lead}
           actions={
             <>
               <Button size="tall" className="w-full">
@@ -438,15 +582,15 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          <BandProof before="town" after="town" tested="A quick AI attack" />
-          <p className="text-small text-ink-3">The deep fix changes the whole photo a little, and it can still miss. We’ll say so if it does.</p>
+          <CropList sample={sample} clues={[...sample.clues.filter(kept), ...sample.clues.filter((c) => !kept(c))]} />
         </PanelShell>
       )
+    }
     case 'unknown':
       return (
         <PanelShell
           title="We couldn’t check this one"
-          lead="The check didn’t finish, so this photo hasn’t passed. Nothing was saved."
+          lead="The AI refused it or took too long. That never counts as a pass. Nothing was saved."
           actions={
             <>
               <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>
@@ -457,9 +601,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               </Button>
             </>
           }
-        >
-          <p className="text-small text-ink-3">This happens when an AI refuses a photo or takes too long. It never counts as a pass.</p>
-        </PanelShell>
+        />
       )
   }
 }
@@ -513,42 +655,5 @@ function Fact({ icon: Icon, children }: { icon: React.ComponentType<{ className?
       <Icon className="mt-0.5 size-[18px] shrink-0 text-ink-3" strokeWidth={1.5} />
       <span className="text-body text-ink-2">{children}</span>
     </li>
-  )
-}
-
-const BAND_TEXT: Record<Band, string> = { block: 'text-block', town: 'text-town', far: 'text-far' }
-
-/* The proof line: before and after, in bands only. */
-export function BandProof({
-  before,
-  after,
-  tested,
-  className,
-}: {
-  before: Band
-  after: Band
-  tested?: string
-  className?: string
-}) {
-  return (
-    <dl className={cn('grid grid-cols-2 overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--hairline)]', className)}>
-      {(
-        [
-          ['Before the fix', before],
-          ['After the fix', after],
-        ] as const
-      ).map(([k, b], i) => (
-        <div key={k} className={cn('flex flex-col gap-2 p-4', i === 1 && 'border-l border-hairline')}>
-          <dt className="text-small text-ink-3">{k}</dt>
-          <dd className={cn('text-body font-semibold tracking-[-0.01em]', BAND_TEXT[b])}>{BAND_LABEL[b]}</dd>
-        </div>
-      ))}
-      {tested ? (
-        <div className="col-span-2 flex items-center justify-between gap-4 border-t border-hairline px-4 py-3">
-          <dt className="text-small text-ink-3">Tested against</dt>
-          <dd className="text-small text-ink-1">{tested}</dd>
-        </div>
-      ) : null}
-    </dl>
   )
 }

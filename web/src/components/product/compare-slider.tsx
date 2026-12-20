@@ -7,13 +7,12 @@ import { PhotoSlot, ClueOutline } from './photo-slot'
 
 /*
   Before and after on one photo. The handle is a Radix Slider thumb, so arrows, Home/End and
-  screen readers work. The fixed photo should look the same as the original, so "Show changes"
-  outlines what was edited, or a judge may think nothing happened (design doc). The Original and
-  Fixed labels sit under the photo (CompareCaptions), where they read on any picture.
+  screen readers work. The fixed photo should look the same as the original; `showChanges` can
+  outline what was edited. The endings pair each clue's crops instead, so nothing passes it today.
 */
 export function CompareSlider({
   sample,
-  showChanges,
+  showChanges = false,
   initial = 50,
   className,
   radius = 'rounded-xl',
@@ -22,7 +21,7 @@ export function CompareSlider({
   eager = false,
 }: {
   sample: Sample
-  showChanges: boolean
+  showChanges?: boolean
   initial?: number
   className?: string
   radius?: string
@@ -32,12 +31,15 @@ export function CompareSlider({
 }) {
   const [pos, setPos] = React.useState(initial)
   const touched = React.useRef(false)
-  // once, shortly after it appears: the divider leans right and settles back, so it reads as
-  // something to drag. Any touch of the slider stops it.
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  // once, shortly after it comes into view: the divider leans right and settles back, so it reads as
+  // something to drag. Any touch of the slider stops it. On a screen of the app it is in view at
+  // once; on the landing page it waits until it is scrolled to.
   React.useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const el = rootRef.current
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let raf = 0
-    const start = performance.now() + 500
+    let start = 0
     const tick = (now: number) => {
       if (touched.current) return
       const t = Math.min(1, Math.max(0, (now - start) / 1100))
@@ -47,12 +49,24 @@ export function CompareSlider({
       if (t < 1) raf = requestAnimationFrame(tick)
       else setPos(initial)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return
+        io.disconnect()
+        start = performance.now() + 500
+        raf = requestAnimationFrame(tick)
+      },
+      { threshold: 0.6 },
+    )
+    io.observe(el)
+    return () => {
+      io.disconnect()
+      cancelAnimationFrame(raf)
+    }
   }, [initial])
   const edited = sample.clues.filter((c) => c.rect && !c.fix.startsWith('Kept'))
   return (
-    <div className={cn('relative select-none', className)}>
+    <div ref={rootRef} className={cn('relative select-none', className)}>
       {/* original, full; its clues were shown on the find step, so here it stays clean */}
       <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} photo={sample.photo} screen={sample.screen} radius={radius} eager={eager}>
         {originalMarks
@@ -99,16 +113,6 @@ export function CompareSlider({
           <ChevronsLeftRight aria-hidden className="size-[18px]" strokeWidth={1.75} />
         </Slider.Thumb>
       </Slider.Root>
-    </div>
-  )
-}
-
-/* plain words under the slider, lined up with the side each one names */
-export function CompareCaptions({ className }: { className?: string }) {
-  return (
-    <div aria-hidden className={cn('mt-2 flex justify-between text-small text-ink-3', className)}>
-      <span>Original</span>
-      <span>Fixed</span>
     </div>
   )
 }

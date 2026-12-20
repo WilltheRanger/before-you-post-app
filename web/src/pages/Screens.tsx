@@ -2,7 +2,7 @@ import { Link } from 'wouter'
 import { ArrowLeft } from 'lucide-react'
 import { PhoneScreen, staticCtx } from '@/components/product/phone-screen'
 import { PhoneFrame, StatusBar, AppBar } from '@/components/product/phone'
-import { CompactContext, Panel, Stage } from '@/components/product/flow'
+import { CompactContext, Panel, Stage, WhichOneGoesOut } from '@/components/product/flow'
 import { Button } from '@/components/ui/button'
 import { getSample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
@@ -17,11 +17,11 @@ const BOARD = [
   { n: 3, title: 'Checking', ctx: staticCtx({ sample: porch, step: 'scan', progress: 2 }) },
   { n: 4, title: 'What gives you away', ctx: staticCtx({ sample: porch, step: 'found' }) },
   { n: 5, title: 'Fixing quietly', ctx: staticCtx({ sample: porch, step: 'fixing', progress: 1 }) },
-  { n: 6, title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result', showChanges: true }) },
+  { n: 6, title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result' }) },
   { n: 8, title: 'Can’t fix quietly', ctx: staticCtx({ sample: porch, step: 'miss' }) },
   { n: 9, title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown' }) },
   { n: 10, title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
-  { n: 11, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result', showChanges: true }) },
+  { n: 11, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result' }) },
   { n: 12, title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'found', level: 'max' }) },
 ]
 
@@ -92,14 +92,11 @@ function SharePromptPhone() {
           <Panel ctx={{ ...ctx, compact: true }} />
         </div>
         <div className="absolute inset-0 z-30 bg-[var(--overlay)]" />
-        <div className="absolute inset-x-0 bottom-0 z-40 rounded-t-2xl bg-surface px-6 pb-10 pt-3">
+        <div className="absolute inset-x-0 bottom-0 z-40 rounded-t-2xl bg-surface px-5 pb-8 pt-3">
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
-          <p className="text-lead font-semibold text-ink-1">Share the original?</p>
-          <p className="mt-2 text-body text-ink-2">An AI found your block in it. The fixed photo looks the same to your friends.</p>
-          <div className="mt-6 flex flex-col gap-1">
-            <span className="flex h-[52px] items-center justify-center rounded-md bg-brand text-lead font-medium text-white">Share fixed photo</span>
-            <span className="flex h-[52px] items-center justify-center rounded-md text-lead font-medium text-ink-2">Share original anyway</span>
-          </div>
+          <p className="text-lead font-semibold text-ink-1">Which one goes out?</p>
+          <p className="mb-6 mt-2 text-body text-ink-2">They look the same to friends. Only one shows an AI your block.</p>
+          <WhichOneGoesOut sample={porch} />
         </div>
       </CompactContext.Provider>
     </PhoneFrame>

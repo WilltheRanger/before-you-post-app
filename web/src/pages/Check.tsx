@@ -3,8 +3,8 @@ import { flushSync } from 'react-dom'
 import { Link, useSearch } from 'wouter'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
-import { Wordmark } from '@/components/brand/band'
-import { CompactContext, Panel, Stage, StartScreen, type FlowCtx, type StepId } from '@/components/product/flow'
+import { BAND_LABEL, Wordmark } from '@/components/brand/band'
+import { CompactContext, Panel, Stage, StartScreen, WhichOneGoesOut, isEnding, type FlowCtx, type StepId } from '@/components/product/flow'
 import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
@@ -39,7 +39,6 @@ export default function Check() {
   const [step, setStep] = React.useState<StepId>(params.get('sample') && initialStep === 'start' ? 'consent' : initialStep)
   const [progress, setProgress] = React.useState(initialStep === 'scan' || initialStep === 'fixing' ? 0 : 2)
   const [adult, setAdult] = React.useState(false)
-  const [showChanges, setShowChanges] = React.useState(false)
   const [level, setLevel] = React.useState<Level>(() => {
     const asked = params.get('level')
     return isLevel(asked) ? asked : 'normal'
@@ -48,6 +47,8 @@ export default function Check() {
   const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
   const onBand = step === 'start' && desktop
+  // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
+  const bleed = isEnding(step) && desktop
 
   // named steps advance one at a time, then the flow moves on
   React.useEffect(() => {
@@ -67,7 +68,6 @@ export default function Check() {
   const go = (s: StepId) =>
     softly(() => {
       if (s === 'scan' || s === 'fixing') setProgress(0)
-      if (s === 'result') setShowChanges(false)
       setStep(s)
       window.scrollTo({ top: 0 })
     })
@@ -78,8 +78,6 @@ export default function Check() {
     progress,
     adult,
     setAdult,
-    showChanges,
-    setShowChanges,
     level,
     setLevel,
     hovered,
@@ -102,6 +100,8 @@ export default function Check() {
           'sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]',
           // on the desktop start the header sits on the band: no fill, light words, and it scrolls away with it
           onBand && 'scheme-night relative bg-transparent shadow-none',
+          // over a full-bleed ending the photo starts right under it, so no hairline
+          bleed && 'shadow-none',
         )}
       >
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
@@ -122,6 +122,16 @@ export default function Check() {
           <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
             <StartScreen ctx={ctx} />
           </main>
+        ) : bleed ? (
+          // the photo is the window's left side, edge to edge; the words are centred in the rest
+          <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
+            <Stage ctx={ctx} className="vt-stage" />
+            <div className="vt-panel flex px-8 xl:px-12">
+              <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+                <Panel ctx={ctx} />
+              </div>
+            </div>
+          </main>
         ) : (
           <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
             {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
@@ -135,35 +145,25 @@ export default function Check() {
         )}
       </CompactContext.Provider>
 
+      {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}
       <ResponsiveSheet
         open={sheet}
         onOpenChange={setSheet}
-        title="Share the original?"
-        description="An AI found your block in it. The fixed photo looks the same to your friends."
+        title="Which one goes out?"
+        description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before].toLowerCase()}.`}
+        width={600}
       >
-        <div className="flex flex-col gap-2">
-          <Button
-            size="tall"
-            className="w-full"
-            onClick={() => {
-              setSheet(false)
-              toast('Fixed photo ready to share')
-            }}
-          >
-            Share fixed photo
-          </Button>
-          <Button
-            size="tall"
-            variant="ghost"
-            className="w-full"
-            onClick={() => {
-              setSheet(false)
-              toast('Original shared')
-            }}
-          >
-            Share original anyway
-          </Button>
-        </div>
+        <WhichOneGoesOut
+          sample={sample}
+          onShareFixed={() => {
+            setSheet(false)
+            toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+          }}
+          onShareOriginal={() => {
+            setSheet(false)
+            toast('Original shared')
+          }}
+        />
       </ResponsiveSheet>
     </div>
   )

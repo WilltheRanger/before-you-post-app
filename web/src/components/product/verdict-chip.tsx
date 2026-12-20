@@ -29,17 +29,18 @@ const SIZE = {
 } as const
 /*
   Where the label sits. In a photo's corner it is flush with both edges: its outer corner follows
-  the photo's own radius (2xl on landing photos, xl in the app) and its inner corner is softer.
+  the photo's own radius (2xl on landing photos, xl in the app, none on the app's full-bleed endings)
+  and its inner corner is softer.
   'br' sits over the fixed half of a before and after slider. 'b' is the middle of a photo's bottom
   edge, for a phone screenshot narrower than the label.
   Without a corner it stands on its own, as a plain rounded label.
 */
 type Corner = 'tl' | 'bl' | 'br' | 'b'
-const SHAPE: Record<Corner, Record<'xl' | '2xl', string>> = {
-  tl: { xl: 'rounded-tl-xl rounded-br-[10px]', '2xl': 'rounded-tl-2xl rounded-br-[10px]' },
-  bl: { xl: 'rounded-bl-xl rounded-tr-[10px]', '2xl': 'rounded-bl-2xl rounded-tr-[10px]' },
-  br: { xl: 'rounded-br-xl rounded-tl-[10px]', '2xl': 'rounded-br-2xl rounded-tl-[10px]' },
-  b: { xl: 'rounded-t-[10px]', '2xl': 'rounded-t-[10px]' },
+const SHAPE: Record<Corner, Record<'none' | 'xl' | '2xl', string>> = {
+  tl: { none: 'rounded-br-[10px]', xl: 'rounded-tl-xl rounded-br-[10px]', '2xl': 'rounded-tl-2xl rounded-br-[10px]' },
+  bl: { none: 'rounded-tr-[10px]', xl: 'rounded-bl-xl rounded-tr-[10px]', '2xl': 'rounded-bl-2xl rounded-tr-[10px]' },
+  br: { none: 'rounded-tl-[10px]', xl: 'rounded-br-xl rounded-tl-[10px]', '2xl': 'rounded-br-2xl rounded-tl-[10px]' },
+  b: { none: 'rounded-t-[10px]', xl: 'rounded-t-[10px]', '2xl': 'rounded-t-[10px]' },
 }
 
 /*
@@ -58,7 +59,7 @@ export function VerdictChip({
   state: ChipState
   size?: keyof typeof SIZE
   corner?: Corner
-  radius?: 'xl' | '2xl'
+  radius?: 'none' | 'xl' | '2xl'
   className?: string
 }) {
   const busy = state === 'checking' || state === 'fixing'

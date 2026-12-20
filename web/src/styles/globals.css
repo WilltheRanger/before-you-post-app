@@ -68,10 +68,18 @@
 
   /* the signature gradient: the scan sweep in the app */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
-  /* the owner's two picks from the background experiments (Dec 20), each with film grain: dusk, an
-     evening sky from navy to warm amber, in the band behind the landing's hero photo (it echoes the
-     porch photo, shot at dusk); and grain, navy to the brand blue, across the top of the app's start */
-  --band-gradient: linear-gradient(180deg, #0a2540 0%, #1f3478 45%, #4a5bb8 72%, #c99a7a 90%, #f0c48e 100%);
+  /* the owner's two picks from the background experiments (Dec 20), each with film grain. Dusk, an
+     evening sky from navy to an orange horizon (warmed toward orange at the owner's ask): the hero's
+     sky and the closing share these stops, drawn parallel to their 6 degree edges (hero.tsx, nav.tsx).
+     It echoes the porch photo, shot at dusk. Grain, navy to the brand blue: the app's start and the
+     "Swapped, not blurred" band */
+  --dusk-navy: #0a2540;
+  --dusk-blue: #1f3478;
+  --dusk-indigo: #3d50aa;
+  --dusk-rose: #b0708e;
+  --dusk-orange: #f08a52;
+  --dusk-amber: #fbb263;
+  --dusk-glow: #ffc879;
   --start-gradient: linear-gradient(160deg, #0a2540 0%, #2a46d8 55%, #3a5bff 100%);
 
   /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
@@ -510,28 +518,6 @@
 .nav-link:focus-visible {
   background-position-x: left;
   background-size: 100% 1.5px;
-}
-
-/* 4 · accordion: answers open and close at their own height instead of snapping */
-@keyframes accordion-down {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-  to {
-    height: var(--radix-accordion-content-height);
-    opacity: 1;
-  }
-}
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
-    opacity: 1;
-  }
-  to {
-    height: 0;
-    opacity: 0;
-  }
 }
 
 /* 5 · app steps: the words and actions cross-fade with a short rise; the photo stays put and only

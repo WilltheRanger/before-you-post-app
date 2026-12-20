@@ -5,6 +5,7 @@ import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/site/reveal'
+import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -142,36 +143,76 @@ export function SiteNav() {
   )
 }
 
+/*
+  The page ends on the hero's dusk turned upside down (option B "Dusk bookend", the owner's pick,
+  Dec 20): the top edge rises 6 degrees like the hero's, the sky is amber along it and falls through
+  rose and indigo to navy, which runs on into the footer, so the page opens and closes on the same
+  evening. The closing ask sits on the sky: pick how hard the fix works, then go; the level rides
+  along on the link, so the app opens on it. The colour bands lie parallel to the edge, as in the
+  hero; the edge sits 10.45vw along the 174 degree gradient.
+*/
+const DUSK_FLIPPED = `linear-gradient(174deg, ${[
+  'var(--dusk-glow) 0px',
+  'var(--dusk-amber) 10.45vw',
+  'var(--dusk-orange) calc(10.45vw + 40px)',
+  'var(--dusk-rose) calc(10.45vw + 110px)',
+  'var(--dusk-indigo) calc(10.45vw + 200px)',
+  'var(--dusk-blue) calc(10.45vw + 400px)',
+  'var(--dusk-navy) calc(10.45vw + 620px)',
+].join(', ')})`
+
+const FOOTER_LINKS: [string, string][] = [
+  ['How it works', '#how'],
+  ['Screenshots', '#screenshots'],
+  ['Privacy', '#privacy'],
+  ['Limits', '#limits'],
+  ['Fix a photo', '#/check'],
+  ['All app screens', '#/screens'],
+]
+
 export function SiteFooter() {
+  const [level, setLevel] = React.useState<Level>('normal')
   return (
-    <footer data-nav-dark className="overflow-hidden bg-night text-night-ink-2">
-      <div className="mx-auto grid max-w-[1344px] gap-12 px-6 pb-12 pt-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12 md:pb-16">
-        <div className="flex flex-col gap-4">
-          <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
-          <p className="text-small">Map data © OpenStreetMap contributors</p>
-          <p className="max-w-[26rem] text-small">Sample photos are AI-made. The places, names and people in them are made up.</p>
-          <p className="max-w-[26rem] text-small">
-            Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum,
-            Megan Lee and Raychan. We swapped the names on the pass and the tickets.
-          </p>
+    <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
+      <div
+        aria-hidden
+        className="grain absolute inset-0 -z-10 [--grain:0.16] [clip-path:polygon(0_10.5vw,100%_0,100%_100%,0_100%)]"
+        style={{ backgroundImage: DUSK_FLIPPED }}
+      />
+      <div className="mx-auto max-w-[1344px] px-6 pt-[calc(10.5vw+200px)] md:px-12">
+        <Reveal data-stagger className="flex flex-col items-start gap-8">
+          <h2 className="max-w-[44rem] text-[40px] font-semibold leading-[46px] tracking-[-0.025em] text-white md:text-[56px] md:leading-[60px]">
+            Fix your next photo before it goes out
+          </h2>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            <PrivacyLevel value={level} onChange={setLevel} className="w-full sm:w-[264px]" />
+            <Button asChild size="lg">
+              <Link href={level === 'normal' ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
+            </Button>
+          </div>
+        </Reveal>
+        <div className="mt-28 flex flex-col gap-6 border-t border-hairline pt-8 md:flex-row md:items-start md:justify-between">
+          <ul className="flex flex-wrap gap-x-7 gap-y-2">
+            {FOOTER_LINKS.map(([l, h]) => (
+              <li key={l}>
+                <a
+                  href={h}
+                  onClick={h.startsWith('#/') ? undefined : (e) => scrollToId(e, h)}
+                  className="text-body text-night-ink-2 transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
+                >
+                  {l}
+                </a>
+              </li>
+            ))}
+          </ul>
           <ThemeSwitch />
         </div>
-        <FooterCol
-          title="Product"
-          links={[
-            ['How it works', '#how'],
-            ['Screenshots', '#screenshots'],
-            ['Privacy', '#privacy'],
-            ['Limits', '#limits'],
-          ]}
-        />
-        <FooterCol
-          title="Try it"
-          links={[
-            ['Fix a photo', '#/check'],
-            ['All app screens', '#/screens'],
-          ]}
-        />
+        <p className="mt-8 max-w-[64rem] pb-12 text-small">
+          Built in one week for ForgeHacks 2026, AI and Cybersecurity track. Map data © OpenStreetMap contributors. Sample photos
+          are AI-made. The places, names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem
+          Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan. We swapped the names on
+          the pass and the tickets.
+        </p>
       </div>
       {/*
         The name, set as wide as the page and fading into the navy, so the page ends on it. Modelled
@@ -196,27 +237,6 @@ export function SiteFooter() {
   )
 }
 
-function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <h2 className="text-small font-medium text-night-ink-1">{title}</h2>
-      <ul className="flex flex-col gap-2">
-        {links.map(([l, h]) => (
-          <li key={l}>
-            <a
-              href={h}
-              onClick={h.startsWith('#/') ? undefined : (e) => scrollToId(e, h)}
-              className="text-small transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
-            >
-              {l}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
 const THEME_LABEL: Record<Theme, string> = { light: 'Light', dark: 'Dark' }
 
 /* Light or dark; light is the default. Dark mode is the same navy as this footer. */
@@ -232,7 +252,7 @@ function ThemeSwitch() {
       }}
       onPointerDown={(e) => (last.current = { x: e.clientX, y: e.clientY })}
       aria-label="Theme"
-      className="mt-2 inline-flex self-start rounded-full p-1 shadow-[inset_0_0_0_1px_rgb(246_249_252/0.16)]"
+      className="inline-flex self-start rounded-full p-1 shadow-[inset_0_0_0_1px_rgb(246_249_252/0.16)]"
     >
       {THEMES.map((t) => (
         <RadioGroup.Item
