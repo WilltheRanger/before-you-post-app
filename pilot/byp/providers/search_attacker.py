@@ -58,7 +58,7 @@ FUNCTION_DECLARATIONS = [
         "name": "maps_lookup",
         "description": "Ask Google Maps about a street, business, school, park or address "
         "(e.g. 'Where is Example Street?' or 'Is there a Pharmacy near Example Ave and "
-        "Main St, Example Town?'). Returns a short grounded answer.",
+        "Sample Dr, Example Town?'). Returns a short grounded answer.",
         "parameters": {
             "type": "OBJECT",
             "properties": {"question": {"type": "STRING"}},
