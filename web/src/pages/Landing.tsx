@@ -5,7 +5,7 @@ import { ArrowRight, EyeOff, Send, Smartphone } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
-import { useHandoff } from '@/components/site/handoff'
+import { useHeroStack } from '@/components/site/hero-stack'
 import { ScanLoop } from '@/components/site/scan-loop'
 import { RideScreen } from '@/components/product/ride-screen'
 import { PhoneFrame } from '@/components/product/phone'
@@ -35,32 +35,25 @@ import rowStreetCorner from '@/assets/photos/row/street-corner.webp'
 import rowWindowSkyline from '@/assets/photos/row/window-skyline.webp'
 
 export default function Landing() {
-  // The hero's photo flies into the row's empty centre slot as the page scrolls (handoff.ts).
+  // The row's section slides up over the hero like a sheet, and the hero sinks back (hero-stack.ts).
   const reduced = useReducedMotion()
-  const heroRef = React.useRef<HTMLDivElement>(null)
-  const rowRef = React.useRef<HTMLDivElement>(null)
-  const [lifted, setLifted] = React.useState(false)
-  const [landed, setLanded] = React.useState(false)
-  useHandoff({
-    hero: heroRef,
-    row: rowRef,
-    enabled: !reduced && !landed,
-    onLift: setLifted,
-    onLand: () => {
-      setLanded(true)
-      setLifted(false)
-    },
-  })
+  const stackRef = React.useRef<HTMLDivElement>(null)
+  const pinRef = React.useRef<HTMLDivElement>(null)
+  const sheetRef = React.useRef<HTMLDivElement>(null)
+  useHeroStack({ stack: stackRef, pin: pinRef, sheet: sheetRef, enabled: !reduced })
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-page">
       <SiteNav />
       <main>
-        <div ref={heroRef}>
-          <Hero lifted={lifted} />
+        <div ref={stackRef} data-hero-stack className="relative">
+          <div ref={pinRef} className={cn('relative z-0', !reduced && 'sticky')}>
+            <div className="origin-[50%_35%]">
+              <Hero />
+            </div>
+          </div>
+          <WhyRow sheetRef={sheetRef} />
         </div>
-
-        <WhyRow rowRef={rowRef} hold={!reduced && !landed} />
 
         <Split
           id="how"
@@ -129,24 +122,35 @@ const ROW = [
   { src: rowStreetCorner, alt: 'A street name sign on a brick corner' },
   { src: rowWindowSkyline, alt: 'A city skyline through a window' },
 ]
-const porch = getSample('porch')
-const LANDED = { src: porch.photo!.fixed, alt: 'The hero’s porch photo, fixed' }
-
-function WhyRow({ rowRef, hold }: { rowRef: React.RefObject<HTMLDivElement | null>; hold: boolean }) {
+/*
+  The row's section is a sheet that slides up over the hero (hero-stack.ts). Its top edge rises
+  6 degrees across the page, like the hero band's lower edge, so it is clipped to that slant
+  (--slant, set by the hook), with a soft shadow just above the edge while it covers the hero.
+*/
+function WhyRow({ sheetRef }: { sheetRef: React.RefObject<HTMLDivElement | null> }) {
   return (
-    <section aria-labelledby="why-title" className="pt-2 md:pt-4">
-      <div ref={rowRef}>
+    <div ref={sheetRef} className="relative z-10">
+      <div
+        aria-hidden
+        data-sheet-edge
+        className="pointer-events-none absolute inset-x-0 h-10 origin-bottom-left -skew-y-6 opacity-0"
+        style={{ top: 'calc(var(--slant, 0px) - 2.5rem)', backgroundImage: 'linear-gradient(to bottom, transparent, var(--shadow-2))' }}
+      />
+      <section
+        aria-labelledby="why-title"
+        className="relative isolate"
+        style={{ clipPath: 'polygon(0 var(--slant, 0px), 100% 0, 100% 100%, 0 100%)' }}
+      >
+        {/* The sheet's paper; clear at rest, opaque once it starts to cover the hero (hero-stack.ts). */}
+        <div aria-hidden data-sheet-fill className="absolute inset-0 -z-10 bg-page opacity-0" />
         <TiltedGridHero
           images={ROW}
-          holdImage={LANDED}
-          hold={hold}
           tileHeight={40}
           axis={50}
           curve={70}
           fade={10}
           className="h-[300px] w-full md:h-[420px]"
         />
-      </div>
       <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center md:-mt-6">
         <h2 id="why-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
           A photo can say where you live
@@ -156,7 +160,8 @@ function WhyRow({ rowRef, hold }: { rowRef: React.RefObject<HTMLDivElement | nul
           doesn’t stop it.
         </p>
       </Reveal>
-    </section>
+      </section>
+    </div>
   )
 }
 

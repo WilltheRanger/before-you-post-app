@@ -19,14 +19,13 @@ const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
   left edge leans like a slash and its bottom edge rises 6 degrees, the angle of the navy band
   further down. The band never reaches the copy, and it runs up behind the frosted nav.
 */
-export function Hero({ lifted = false }: { lifted?: boolean }) {
+export function Hero() {
   const heroRef = React.useRef<HTMLElement>(null)
   const cardRef = React.useRef<HTMLDivElement>(null)
   const bandRef = React.useRef<HTMLDivElement>(null)
   useBandShape(heroRef, cardRef, bandRef)
   return (
-    // z-10: when the photo leaves for the row below (see handoff.ts) it flies over the next section.
-    <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate z-10">
+    <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
       <div ref={bandRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0">
         <div
           className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
@@ -58,7 +57,7 @@ export function Hero({ lifted = false }: { lifted?: boolean }) {
             </Link>
           </div>
         </div>
-        <HeroPhoto ref={cardRef} lifted={lifted} />
+        <HeroPhoto ref={cardRef} />
       </div>
     </section>
   )
@@ -81,12 +80,20 @@ function useBandShape(
     if (!hero || !card || !band) return
     const k = Math.tan((6 * Math.PI) / 180)
     const place = () => {
-      const h = hero.getBoundingClientRect()
-      const c = card.getBoundingClientRect()
-      const top = h.top + window.scrollY // the hero's distance from the top of the page
-      const w = h.width
-      const x0 = c.left - h.left
-      const y0 = c.top - h.top + top
+      // Layout sizes, not boxes on screen: the hero can be pinned or shrunk a little while the row's
+      // sheet slides over it (hero-stack.ts), and the band is drawn in the hero's own, unshrunk space.
+      const w = hero.offsetWidth
+      const c = { width: card.offsetWidth, height: card.offsetHeight }
+      let x0 = 0
+      let y = 0
+      for (let el: HTMLElement | null = card; el && el !== hero; el = el.offsetParent as HTMLElement | null) {
+        x0 += el.offsetLeft
+        y += el.offsetTop
+      }
+      // The hero's distance from the top of the page, read off the stack it sits in, which never pins.
+      const anchor = hero.closest<HTMLElement>('[data-hero-stack]') ?? hero
+      const top = anchor.getBoundingClientRect().top + window.scrollY
+      const y0 = y + top
       const beside = x0 > w * 0.4
       let pts: [number, number][]
       if (beside) {
@@ -126,9 +133,6 @@ function useBandShape(
   1500 · far off, hold 3400 · back to the original 700 · checking 700 · the three clues 550, 550, 650.
   It opens on "found" so the first look already shows the clues. Under reduced motion it holds the
   outcome: the fixed photo, the swapped clues outlined, "Far off".
-
-  Once the page scrolls and the photo lifts off toward the row (handoff.ts), the loop runs the fix
-  if it hasn't yet and holds on the fixed photo, so the photo that joins the row is the fixed one.
 */
 type Phase = 'found' | 'fixing' | 'far' | 'reset' | 'checking' | 'scan1' | 'scan2' | 'scan3'
 const BEATS: [Phase, number][] = [
@@ -141,7 +145,6 @@ const BEATS: [Phase, number][] = [
   ['scan2', 550],
   ['scan3', 650],
 ]
-const FIXING = BEATS.findIndex(([p]) => p === 'fixing')
 const SHOWN: Record<Phase, number> = { found: 3, fixing: 3, far: 3, reset: 0, checking: 0, scan1: 1, scan2: 2, scan3: 3 }
 const CHIP: Record<Phase, ChipState> = {
   found: porch.before,
@@ -154,14 +157,7 @@ const CHIP: Record<Phase, ChipState> = {
   scan3: 'checking',
 }
 
-/*
-  The photo is built for the flight to the row. The outer box keeps the photo's place and size in the
-  layout (the band above is measured from it); everything that moves is inside it, marked with
-  data-flight for handoff.ts: the mover (one transform), its shadow, the frame that crops the photo
-  from portrait to the row's 16:9, and the picture at full size inside the frame. The outlines, the
-  chip and the wipe's edge fade out as it lifts (--overlay).
-*/
-const HeroPhoto = React.forwardRef<HTMLDivElement, { lifted: boolean }>(function HeroPhoto({ lifted }, ref) {
+const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const reduced = useReducedMotion()
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [beat, setBeat] = React.useState(0)
@@ -176,89 +172,71 @@ const HeroPhoto = React.forwardRef<HTMLDivElement, { lifted: boolean }>(function
   }, [])
 
   React.useEffect(() => {
-    if (reduced) return
-    const now = BEATS[beat][0]
-    if (lifted) {
-      if (now !== 'fixing' && now !== 'far') {
-        setBeat(FIXING)
-        return
-      }
-      if (now === 'far') return
-    } else if (!inView) return
+    if (reduced || !inView) return
     const t = window.setTimeout(() => setBeat((b) => (b + 1) % BEATS.length), BEATS[beat][1])
     return () => window.clearTimeout(t)
-  }, [beat, inView, reduced, lifted])
+  }, [beat, inView, reduced])
 
   const phase: Phase = reduced ? 'far' : BEATS[beat][0]
   const wiped = phase === 'fixing' || phase === 'far'
   const shown = SHOWN[phase]
-  const overlay = { opacity: 'var(--overlay, 1)' } as React.CSSProperties
 
   return (
-    <div ref={ref} className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto" style={{ aspectRatio: '928 / 1152' }}>
-      <div data-flight="mover" className="absolute inset-0 origin-center">
-        <div data-flight="shade" aria-hidden className="absolute inset-0 rounded-2xl shadow-[var(--shadow-deep)]" />
-        <div
-          ref={boxRef}
-          data-flight="frame"
-          role="img"
-          aria-label="A sample photo of a front porch. The street sign, the house number and the skyline are outlined, then the sign and the number are swapped for stand-ins, and the check lands far off."
-          className="on-photo absolute inset-0 overflow-hidden rounded-2xl bg-slot ring-1 ring-[rgb(10_37_64/0.08)]"
-        >
-          <div data-flight="picture" aria-hidden className="absolute inset-x-0 top-0 h-full">
-            <img
-              src={porch.photo!.original}
-              alt=""
-              draggable={false}
-              fetchPriority="high"
-              className="absolute inset-0 size-full select-none object-cover"
+    <div ref={ref} className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
+      <div
+        ref={boxRef}
+        role="img"
+        aria-label="A sample photo of a front porch. The street sign, the house number and the skyline are outlined, then the sign and the number are swapped for stand-ins, and the check lands far off."
+        className="on-photo relative overflow-hidden rounded-2xl bg-slot shadow-[var(--shadow-deep)] ring-1 ring-[rgb(10_37_64/0.08)]"
+        style={{ aspectRatio: '928 / 1152' }}
+      >
+        <div aria-hidden className="absolute inset-0">
+          <img
+            src={porch.photo!.original}
+            alt=""
+            draggable={false}
+            fetchPriority="high"
+            className="absolute inset-0 size-full select-none object-cover"
+          />
+          {marked.slice(0, shown).map((c) => (
+            <ClueOutline
+              key={c.n}
+              rect={c.rect!}
+              label={c.type}
+              labelBelow={c.type === 'Skyline'}
+              tone="clue"
+              animate={phase.startsWith('scan')}
             />
-            <div className="absolute inset-0" style={overlay}>
-              {marked.slice(0, shown).map((c) => (
-                <ClueOutline
-                  key={c.n}
-                  rect={c.rect!}
-                  label={c.type}
-                  labelBelow={c.type === 'Skyline'}
-                  tone="clue"
-                  animate={phase.startsWith('scan')}
-                />
-              ))}
-            </div>
-            {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
-            <div
-              className="absolute inset-0"
-              style={{
-                clipPath: `inset(0 ${wiped ? 0 : 100}% 0 0)`,
-                opacity: phase === 'reset' ? 0 : 1,
-                transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none',
-              }}
-            >
-              <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
-              <div className="absolute inset-0" style={overlay}>
-                {swapped.map((c) => (
-                  <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" tone="change" />
-                ))}
-              </div>
-            </div>
-            {/* the wipe's edge */}
-            <div
-              className="absolute inset-0"
-              style={{
-                transform: `translateX(${wiped ? 100 : 0}%)`,
-                opacity: phase === 'fixing' ? 'var(--overlay, 1)' : 0,
-                transition:
-                  phase === 'fixing'
-                    ? 'transform 1400ms var(--ease-sweep), opacity 160ms var(--ease)'
-                    : 'opacity 240ms var(--ease)',
-              }}
-            >
-              <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
-            </div>
+          ))}
+          {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
+          <div
+            className="absolute inset-0"
+            style={{
+              clipPath: `inset(0 ${wiped ? 0 : 100}% 0 0)`,
+              opacity: phase === 'reset' ? 0 : 1,
+              transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none',
+            }}
+          >
+            <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
+            {swapped.map((c) => (
+              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" tone="change" />
+            ))}
           </div>
-          <div className="pointer-events-none absolute bottom-4 left-4" style={overlay}>
-            <VerdictChip state={CHIP[phase]} size="md" />
+          {/* the wipe's edge */}
+          <div
+            className="absolute inset-0"
+            style={{
+              transform: `translateX(${wiped ? 100 : 0}%)`,
+              opacity: phase === 'fixing' ? 1 : 0,
+              transition:
+                phase === 'fixing'
+                  ? 'transform 1400ms var(--ease-sweep), opacity 160ms var(--ease)'
+                  : 'opacity 240ms var(--ease)',
+            }}
+          >
+            <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
           </div>
+          <VerdictChip state={CHIP[phase]} size="md" className="pointer-events-none absolute bottom-4 left-4" />
         </div>
       </div>
     </div>

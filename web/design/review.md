@@ -237,3 +237,14 @@ The reviewer passed this build and gave three small notes, done in the same roun
 - The title said "found first" though the section now comes after the two fix sections, so it is "Every clue, found". The order stays, since leading with the fix is the owner's call.
 - The cream "Your town" chip sat right under the barcode's yellow block and read as part of the highlighting. It now sits top left, on the dark backdrop above the pass, a size smaller on phones so it clears the pass's corner (it only touches the blank corner on a 320-wide screen).
 - The row photos' credits were already in `assets.md`, with each photographer and photo ID.
+
+## Round 5 · the owner's note on the hand-off
+
+The owner tried the hand-off and wrote "I don't like the transition much". Three replacements went to the owner: the row slides over the hero, the scroll turns the row, or the photos flip in. The first, the recommended one, is built while the owner chooses:
+
+- The hero holds still once all of it is on screen, and the row's section slides up over it like a sheet. The sheet's top edge rises 6 degrees, like the hero band and the navy band. As it is covered, the hero sinks back (to 96% and 30% opacity), with a soft shadow along the edge.
+- The sheet's paper is clear at rest and fades in over its first 40px of overlap. An opaque sheet cut the hero photo's long shadow along the slanted edge before anything moved.
+- The flight and its parts are gone: `handoff.ts`, the hero's flight layers and the row's `holdImage` and `hold`. The row's reduced-motion fix stays.
+- The hero band is now measured from layout sizes and the stack's place on the page, so pinning and shrinking can't throw it off.
+
+Checked: `tsc` and the build pass; nothing scrolls sideways at six widths; filmed at 1360, 1024, 1440 in dark mode and on a phone, where the tall hero scrolls until its bottom reaches the screen's bottom and then pins; under reduced motion nothing pins or sinks and the row is a still band; no page errors.
