@@ -10,10 +10,10 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 |---|---|---|---|---|
 | Nav (floating frosted bar) | | "Fix a photo" (filled, accent) | Comma logo + wordmark, 4 text links (L4) | none |
 | Hero | "Post the photo, not your address" + "Fix a photo" | Sub-line; "Try this photo" text link; the porch photo card with its loop (found, the fix wipes in, far off) | Gradient band behind the card | **the hero loop** |
-| The curved row | | "A photo can say where you live" + one line | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration | **the row** |
+| The curved row | | "A photo can say where you live" + one line, below the band | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration; the hero's photo lands in its empty centre tile on scroll (the hand-off) | **the row** |
 | Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed | none |
 | Swapped, not blurred (white panel) | | Heading + 1 sentence | Phone with the drawn ride screenshot, Original/Fixed toggle | none |
-| Every clue, found first (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass + findings card | **the scan loop** |
+| Every clue, found first (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass: yellow highlighter strokes, one ink sweep, the chip; a plain list beside it (xl) | **the scan loop** |
 | Checked again after the fix (blue tint) | | Heading + 1 sentence | The fixed pass + before/after chips, one ink sweep | none |
 | Privacy (navy band) | | Heading | Three facts, icon + title + one sentence | none |
 | Limits | | Heading | Accordion, 4 plain limits | none |
@@ -49,14 +49,15 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | Mobile menu | L4 | Radix Dialog | Nav links on phones · quiet · Persuade · no · needed | none |
 | `SiteNav`, `SiteFooter` | L4 | Hand-built; round 4 nav is a floating frosted-glass bar | Navigation · quiet · Persuade · no · needed | Comma logo (`brand/logo.tsx`, from the logo set) |
 | `Hero` + `HeroPhoto` | L1/L2 | Hand-built (round 4): one photo card with the product loop on it, a clip-path gradient band behind | The promise + the product · L1 copy, L2 photo · Persuade · photo right, text left · needed | `porch.webp`, `porch-fixed.webp` |
-| `PhotoSlot`, `ClueOutline` | L2 | Hand-built | The photo and what gives it away · Operate · no · core | Sample photos or the drawn screenshot, see `assets.md` |
-| `ScanLoop` | L2 | Hand-built, modelled on Signal's encryption panel | Shows the attack in one look · Persuade · in its own section · strongest "how it works" | `pass.webp` |
+| `PhotoSlot`, `ClueOutline` | L2 | Hand-built; PhotoSlot takes an optional `view` (a crop in photo pixels) | The photo and what gives it away · Operate · no · core | Sample photos or the drawn screenshot, see `assets.md` |
+| `ScanLoop` | L2 | Hand-built, modelled on Signal's encryption panel; round 5 swaps the numbered boxes for highlighter strokes (SVG masks along each line, multiply blend) | Shows the attack in one look · Persuade · in its own section · strongest "how it works" | `pass.webp`, cropped closer with PhotoSlot's `view` |
 | `CompareSlider`, `CompareCaptions` | L1 on Result | Radix Slider for the handle (keyboard, screen reader) + hand layout; captions under the photo | Proof nothing looks edited · Operate/Persuade · no · core | Original and fixed photos |
 | `RideScreen`, `ScreenShot` | L2 | Hand-built: a ride app screen drawn at 390 × 844, scaled into slots | The screenshot sample · both · no · needed | Drawn in code |
 | `VerdictChip` + `RollText` | L1 detail | Hand-built (signature) | Names the band · solid pill · both · no · core | none |
 | `BandMark` | L2 | A span | One dot in the band's colour: block, town, far off; no guess, no distance · both · no · core | none |
 | `Findings`, `StepList` | L3 | Hand-built lists | Clue types grouped; named steps · Operate · no · core | none |
 | Icons | L4 | Lucide (one set, 1.5–1.75 stroke) | Facts, status bar, close/back · quiet · no · needed | Lucide, ISC |
-| `TiltedGridHero` (`ui/tilted-grid-hero.tsx`) | L2 | 21st.dev, the owner's pick (Dec 20), copied as given minus "use client" | Why it matters, in pictures · decoration (aria-hidden) · Persuade · its own section, words above it · the page's only moving row | Ten Unsplash photos, see `assets.md` |
-| `PrivacyLevel` (`product/privacy-level.tsx`) | L2 | Hand-built from the owner's pick on the animation board: chatcn's reasoning-effort pill (21st.dev) | Normal, Strong, Max, names only · a radio group with roving focus · Operate (app), Persuade (closing band) · beside the main action · needed by the plan's Max mode | none |
+| `TiltedGridHero` (`ui/tilted-grid-hero.tsx`) | L2 | 21st.dev, the owner's pick (Dec 20), copied as given minus "use client"; added `holdImage` and `hold` (an empty centre tile that waits for the hero's photo), and fixed reduced motion, which used to stack every tile in the middle | Why it matters, in pictures · decoration (aria-hidden) · Persuade · its own section, words below it · the page's only moving row | Ten Unsplash photos, see `assets.md` |
+| `useHandoff` (`site/handoff.ts`) | L2 | Hand-built | Flies the hero's photo into the row's empty tile as the page scrolls, one frame at a time from the scroll position; hands over and stops listening once it lands · Persuade · off under reduced motion | none |
+| `PrivacyLevel` (`product/privacy-level.tsx`) | L2 | Hand-built from the owner's pick on the animation board: chatcn's reasoning-effort pill (21st.dev); round 5 makes the knob draggable with hand-rolled springs and detents (no animation library) | Normal, Strong, Max, names only · a radio group with roving focus, plus drag · Operate (app), Persuade (closing band) · beside the main action · needed by the plan's Max mode | none |
 | Font | all | Inter Variable via `@fontsource-variable/inter` | Signal's family; calm, technical | Inter, OFL |

@@ -211,3 +211,23 @@ The reviewer's two fixes from the b2e2ff6 pass are in the same round:
 - `pass-fixed.webp` was a whole new render (8.9% of pixels changed, across the whole frame). It is now the original pass with only the four clue areas laid in, lined up and colour-matched: outside the clue boxes, 0.3% of pixels differ by more than 8/255, and that is compression.
 - "Checked again" now shows the fix: the fixed pass wipes in over the original with the hero's white edge ("Fixing quietly"), then one ink sweep ("Checking"), then "Far off". No "Swapped" tags, so the clue boxes still aren't repeated per section.
 
+
+## Round 5 · the owner's notes: hand-off, draggable pill, clearer glass, cleaner analysis
+
+The owner looked at the round 4 build and asked for four changes:
+
+1. **The hand-off.** "Some sort of animation from the header to that carousel, it looks a bit weird." The row now waits with its centre tile empty. As the page scrolls, the hero's photo finishes its fix, drops its marks and chip, shrinks and lands in that tile, and then the row starts to stream. The flight follows the scroll (no timer), so scrolling back reverses it; once it lands, the hero is restored for anyone who scrolls back up. Under reduced motion nothing flies and the tile already holds the fixed photo. The row's words moved below the band, so the flight has a clear path.
+2. **The pill.** "I like that effort thing but I want it to be slidable with some tension." The knob drags: it sticks a little at each level and hurries through the gaps, squashes against the ends if pulled past them, and springs to the nearest level when let go, a flick carrying it one further. The level changes only on release. Taps and the arrow keys work as before.
+3. **The glass.** "The frosted glass has to be more clear, not opaque." This reverses round 4's 88%: `--glass` is 56% white (64% navy in dark mode), the blur stays and saturation goes up to 180%, so what passes behind shows through as colour while the words stay readable.
+4. **The analysis.** "The analysis part is sloppy", read as "Every clue, found first". The numbered boxes, badges and findings card are gone. Each clue is a yellow highlighter stroke drawn along its line of the pass, in reading order, under one ink sweep, and the photo is cropped closer so the marks are larger. The list beside it is plain text with a yellow swatch per clue. In the app, the pass's clue boxes no longer overlap and their badges sit just outside the words.
+
+Found while building: under reduced motion the curved row stacked every tile in the middle, because the global reset made the tiles' animations finish. The tiles now pause where they stand.
+
+Checked:
+- `tsc` and `npm run build` pass.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
+- Contrast from pixels with the text hidden: 104 text items (the row's words, the clue list, the closing band, and the nav at five scroll depths over the hero band, the row, the panels and the navy band) at 375, 1024 and 1440, light and dark. None fail. Lowest 4.57:1, the unpicked pill names (unchanged); the nav's lowest is 5.7:1, the wordmark over the navy band in dark mode.
+- The pill, by script: a slow drag lands on Strong, a pull past the end lands on Max with a visible squash, a flick from Max lands on Strong, a short drag snaps back, a tap, the arrow keys and a drag from another level all work, the closing link carries the level, and no inline styles are left at rest.
+- The hand-off, frame by frame at 1360, 1024, 1440 in dark mode and on a phone: the card clears the neighbouring tiles, the landing swap is seamless, and the top of the page shows the hero on "Far off" again.
+- Reduced motion: no flight, a still row with the porch photo in its tile, and a knob that jumps.
+- By eye: the glass over the band, the row and the navy band, light and dark; the highlighter at 1360, 1360 in dark mode and on a phone; the app's pass found step.

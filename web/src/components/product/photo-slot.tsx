@@ -19,6 +19,7 @@ export function PhotoSlot({
   children,
   radius = 'rounded-xl',
   eager = false,
+  view,
 }: {
   aspect?: string
   slot: string
@@ -29,6 +30,8 @@ export function PhotoSlot({
   children?: React.ReactNode
   radius?: string
   eager?: boolean
+  /** A crop of the photo, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
+  view?: { x: number; y: number; w: number; h: number; W: number; H: number }
 }) {
   const src = photo ? (tone === 'fixed' ? photo.fixed : photo.original) : undefined
   return (
@@ -46,7 +49,17 @@ export function PhotoSlot({
           draggable={false}
           decoding="async"
           loading={eager ? 'eager' : 'lazy'}
-          className="absolute inset-0 size-full select-none object-cover"
+          className={cn('absolute select-none', view ? 'max-w-none' : 'inset-0 size-full object-cover')}
+          style={
+            view
+              ? {
+                  left: `${(-view.x / view.w) * 100}%`,
+                  top: `${(-view.y / view.h) * 100}%`,
+                  width: `${(view.W / view.w) * 100}%`,
+                  height: `${(view.H / view.h) * 100}%`,
+                }
+              : undefined
+          }
         />
       ) : screen === 'ride' ? (
         <ScreenShot version={tone} />
@@ -64,6 +77,7 @@ const BADGE_AT = {
   br: 'right-[calc(var(--badge,20px)/-2.5)] bottom-[calc(var(--badge,20px)/-2.5)]',
   l: 'left-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
   r: 'right-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
+  out: 'left-[calc(100%+4px)] top-1/2 -translate-y-1/2',
 }
 
 // Marks never use a verdict colour. Clues are solid, changes dashed, each with a halo for contrast.

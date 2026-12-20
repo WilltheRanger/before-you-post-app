@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils";
  * hands a tile its next image each time it wraps, out of sight.
  *
  * From 21st.dev (the owner's pick, Dec 20), copied as given except: no
- * "use client" (this is a Vite app, not React Server Components).
+ * "use client" (this is a Vite app, not React Server Components), and the
+ * `holdImage` / `hold` props, so the hero's photo can land in the row.
  * ─────────────────────────────────────────────────────────────── */
 
 // Strips per tile. Each is a few degrees of arc, too little to read as a
@@ -122,6 +123,18 @@ export type TiltedGridHeroProps = {
   curve?: number;
   /** Width of the fade at each end, as a percentage of the hero's width. @default 12 */
   fade?: number;
+  /**
+   * A photo that joins the row from elsewhere on the page. Its tile starts
+   * at dead centre (marked `data-hold` so the page can find it) and shows
+   * this image until it first wraps. Added for the landing (Dec 20).
+   */
+  holdImage?: TiltedGridImage;
+  /**
+   * With `holdImage`: keep the row still and the centre tile empty, waiting
+   * for the photo to land there. Set it false to show the tile and let the
+   * row run. @default false
+   */
+  hold?: boolean;
   /** Content rendered above the band. */
   children?: React.ReactNode;
   className?: string;
@@ -136,6 +149,8 @@ export function TiltedGridHero({
   axis = 56,
   curve = 80,
   fade = 12,
+  holdImage,
+  hold = false,
   children,
   className,
   ...props
@@ -210,10 +225,19 @@ export function TiltedGridHero({
     // Pausing rather than removing the motion keeps the band whole: every
     // tile is already placed by its negative delay, so it freezes as a
     // finished still.
-    `@media(prefers-reduced-motion:reduce){.${tile}{animation-play-state:paused}}`;
+    // !important, or the inline shorthand's own play state would win and the
+    // row would keep moving; the duration and count are restated so the
+    // page's global reduced-motion reset (1 ms, once) can't finish the loop
+    // and stack every tile at the centre (fixes to the component as given).
+    `@media(prefers-reduced-motion:reduce){.${tile}{animation-play-state:paused!important;` +
+    `animation-duration:${columns * speed}s!important;animation-iteration-count:infinite!important}}`;
 
   const share = aspectRatio / SLICES;
   const duration = columns * speed;
+  // A tile at dead centre for the held photo: with an odd count the
+  // tiles sit either side of the centre, so the loop starts half a tile on.
+  const centre = Math.floor(columns / 2);
+  const offset = holdImage && columns % 2 ? speed / 2 : 0;
   const mask = `linear-gradient(90deg,transparent,#000 ${fade}%,#000 ${
     100 - fade
   }%,transparent)`;
@@ -244,19 +268,27 @@ export function TiltedGridHero({
           // Tile `columns - 1` starts nearest the exit and tile 0 furthest
           // back, so this numbers tiles in the order they come on.
           const first = columns - 1 - t;
-          const img = images[(shown[t] ?? first) % Math.max(images.length, 1)];
+          const held = !!holdImage && t === centre;
+          const img =
+            held && shown[t] === undefined
+              ? holdImage
+              : images[(shown[t] ?? first) % Math.max(images.length, 1)];
           return (
             <div
               key={t}
               className={cn(tile, "absolute")}
+              data-hold={held ? "" : undefined}
               style={{
                 left: `calc(50% - ${u(aspectRatio / 2)})`,
                 top: `calc(${axis}% - ${u(0.5)})`,
                 width: u(aspectRatio),
                 height: u(1),
                 transformStyle: "preserve-3d",
-                // Tile t starts t tiles along the loop.
-                animation: `${orbit} ${duration}s linear ${-t * speed}s infinite`,
+                // Tile t starts t tiles along the loop. The play state rides in
+                // the shorthand: set on its own, a later change to the shorthand
+                // would reset it to running.
+                animation: `${orbit} ${duration}s linear ${-(t * speed + offset)}s infinite ${hold ? "paused" : "running"}`,
+                opacity: hold && held ? 0 : undefined,
               }}
               onAnimationIteration={(e) => {
                 // elapsedTime counts whole loops, missed events included.

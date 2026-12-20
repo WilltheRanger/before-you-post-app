@@ -5,6 +5,7 @@ import { ArrowRight, EyeOff, Send, Smartphone } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
+import { useHandoff } from '@/components/site/handoff'
 import { ScanLoop } from '@/components/site/scan-loop'
 import { RideScreen } from '@/components/product/ride-screen'
 import { PhoneFrame } from '@/components/product/phone'
@@ -34,13 +35,32 @@ import rowStreetCorner from '@/assets/photos/row/street-corner.webp'
 import rowWindowSkyline from '@/assets/photos/row/window-skyline.webp'
 
 export default function Landing() {
+  // The hero's photo flies into the row's empty centre slot as the page scrolls (handoff.ts).
+  const reduced = useReducedMotion()
+  const heroRef = React.useRef<HTMLDivElement>(null)
+  const rowRef = React.useRef<HTMLDivElement>(null)
+  const [lifted, setLifted] = React.useState(false)
+  const [landed, setLanded] = React.useState(false)
+  useHandoff({
+    hero: heroRef,
+    row: rowRef,
+    enabled: !reduced && !landed,
+    onLift: setLifted,
+    onLand: () => {
+      setLanded(true)
+      setLifted(false)
+    },
+  })
+
   return (
     <div className="min-h-dvh overflow-x-clip bg-page">
       <SiteNav />
       <main>
-        <Hero />
+        <div ref={heroRef}>
+          <Hero lifted={lifted} />
+        </div>
 
-        <WhyRow />
+        <WhyRow rowRef={rowRef} hold={!reduced && !landed} />
 
         <Split
           id="how"
@@ -88,11 +108,14 @@ export default function Landing() {
 }
 
 /*
-  Why it matters, over a curved row of everyday photos streaming past (the owner's pick from
-  21st.dev). Each photo carries a clue an AI can read: a street sign, a house number, a plate, a
-  landmark. They are the owner's picks from Unsplash, credited in the footer; the names on the
-  boarding pass and the ferry tickets (and the tickets' QR codes) are swapped for stand-ins. The row
-  is decoration (aria-hidden); the heading and the line carry the meaning.
+  Why it matters: a curved row of everyday photos streaming past (the owner's pick from 21st.dev),
+  each with a clue an AI can read: a street sign, a house number, a plate, a landmark. They are the
+  owner's picks from Unsplash, credited in the footer; the names on the boarding pass and the ferry
+  tickets (and the tickets' QR codes) are swapped for stand-ins. The row comes straight after the
+  hero and waits, still, with an empty slot in the middle until the hero's photo lands in it (the
+  owner's ask: the jump from the header to the row looked weird). The words follow the row, so the
+  photo's path from the hero to the slot crosses nothing. The row is decoration (aria-hidden); the
+  heading and the line carry the meaning.
 */
 const ROW = [
   { src: rowStreetSign, alt: 'Two green street signs on a pole at dusk' },
@@ -106,12 +129,25 @@ const ROW = [
   { src: rowStreetCorner, alt: 'A street name sign on a brick corner' },
   { src: rowWindowSkyline, alt: 'A city skyline through a window' },
 ]
+const porch = getSample('porch')
+const LANDED = { src: porch.photo!.fixed, alt: 'The hero’s porch photo, fixed' }
 
-function WhyRow() {
+function WhyRow({ rowRef, hold }: { rowRef: React.RefObject<HTMLDivElement | null>; hold: boolean }) {
   return (
-    <section aria-labelledby="why-title" className="pt-10 md:pt-14">
-      {/* The words sit above the band, not over it, so the swelling ends never reach them on a phone. */}
-      <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center">
+    <section aria-labelledby="why-title" className="pt-2 md:pt-4">
+      <div ref={rowRef}>
+        <TiltedGridHero
+          images={ROW}
+          holdImage={LANDED}
+          hold={hold}
+          tileHeight={40}
+          axis={50}
+          curve={70}
+          fade={10}
+          className="h-[300px] w-full md:h-[420px]"
+        />
+      </div>
+      <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center md:-mt-6">
         <h2 id="why-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
           A photo can say where you live
         </h2>
@@ -120,7 +156,6 @@ function WhyRow() {
           doesn’t stop it.
         </p>
       </Reveal>
-      <TiltedGridHero images={ROW} tileHeight={40} axis={50} curve={70} fade={10} className="mt-2 h-[300px] w-full md:mt-4 md:h-[420px]" />
     </section>
   )
 }

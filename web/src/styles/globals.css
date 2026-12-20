@@ -51,6 +51,8 @@
   --marker-halo: rgb(255 255 255 / 0.85);
   --change: #2a3f9e;
   --change-ink: #ffffff;
+  /* the highlighter on the landing's boarding pass: multiplied onto the photo, so the print stays black */
+  --highlight: #ffe35b;
 
   /* footer */
   --night: #0a2540;
@@ -68,8 +70,9 @@
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
   --band-gradient: linear-gradient(118deg, #3a5bff 8%, #7a5cff 46%, #00c2ff 92%);
 
-  /* the frosted nav: a milky tint over a strong blur, a hairline and a soft shadow */
-  --glass: rgb(255 255 255 / 0.88);
+  /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
+     it see-through (Dec 20): at 0.56 the darkest backdrop still leaves ink-1 at 4.6:1 */
+  --glass: rgb(255 255 255 / 0.56);
   --glass-edge: rgb(10 37 64 / 0.08);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(10 37 64 / 0.05), 0 10px 30px -12px rgb(10 37 64 / 0.22);
 
@@ -164,7 +167,7 @@
   --shadow-3: rgb(0 0 0 / 0.5);
   --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
   --chip-highlight: rgb(255 255 255 / 0.06);
-  --glass: rgb(15 45 79 / 0.86);
+  --glass: rgb(15 45 79 / 0.64);
   --glass-edge: rgb(246 249 252 / 0.1);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
 }
@@ -228,6 +231,7 @@
   --color-marker: var(--marker);
   --color-marker-ink: var(--marker-ink);
   --color-change: var(--change);
+  --color-highlight: var(--highlight);
   --color-change-ink: var(--change-ink);
   --color-night: var(--night);
   --color-night-ink-1: var(--night-ink-1);

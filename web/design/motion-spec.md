@@ -44,7 +44,7 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 | Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Your block" |
 | Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
 | Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out; dots, "Checking" | 600ms, `--ease` |
-| Scan loop (pass photo) | in view (35%) | numbered boxes, findings rows, chip | opacity | one clue every 650ms × 5, hold 3000 on "Your town", fade 600 | about 8s a loop |
+| Scan loop (pass photo) | in view (35%) | highlighter strokes (round 5, replacing numbered boxes), list rows, chip | stroke-dashoffset of a mask; opacity | one clue every 650ms × 5, each stroke drawn left to right in 420ms (`--ease`; the route's second line 180ms after its first), hold 3000 on "Your town", fade 600 | about 8s a loop |
 | Second check | 500ms after the block is half in view, once | the fixed pass wipes in over the original with a white edge, then one ink sweep, then the "After the fix" chip | clip-path, x; transform; letters | fixing → checking → far off | wipe 1400ms `--ease-sweep`, hold 300, sweep 1900ms, then the chip's letter roll. Under reduced motion it shows the fixed pass and "Far off" |
 | Screenshot toggle | Original or Fixed picked | the two drawn screenshots | opacity | crossfade | 420ms (`--dur-enter`), `--ease` |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
@@ -54,7 +54,8 @@ Round 4, the owner's picks (Dec 20):
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
 | Curved row | always, on the landing | ten photo tiles round a cylinder, each cut into 16 strips | transform (one rotateY per tile) | right → left round the arc | one tile per 4s, linear, infinite; a tile takes its next photo while off screen. Under reduced motion every tile pauses where it stands, so the band is a finished still |
-| Level pill | a level is picked | the white knob; the label colours | transform; colour | translateX(index × 100%) | 340ms, `--ease`; colour 200ms. Under reduced motion the knob jumps |
+| Level pill | a level is picked, or the knob is dragged | the white knob; the label colours | translate, scale; colour | to the level's slot | springs, not a timed slide (round 5). Held: a stiff critically damped spring (ω 55) chasing the finger through detents, so the knob moves at 0.45× the finger's speed at a level and 1.55× between. Let go: ω 23, ζ 0.62, a slight overshoot, aimed 0.12s ahead of the release speed. Past an end: at most 2px of give and up to 10% narrower. Pressed: 0.96. Labels crossfade with the knob's position. Under reduced motion the knob jumps |
+| Hand-off | scroll, from the hero card's top passing under the nav until the row's centre tile reaches mid-screen | the hero photo's layers (mover, shadow, frame, picture); the row's empty tile | transform; opacity; top, bottom, height, border-radius | the hero card → the row's centre tile | tied to scroll, no timer. Size, crop and sideways move ease out early, `1 − (1 − t)³`; the drop eases in and out, so the card clears the neighbouring tiles. Marks and chip fade over the first quarter, the shadow over the last 60%. On landing the row's tile takes the fixed photo, the row streams and the listeners go. Off under reduced motion |
 
 Interaction feedback, not decoration, so it stays:
 
@@ -70,7 +71,7 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
 - The signature gradient moves in one place per screen: inside the hero band on the landing, the sweep in the app.
-- Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties.
+- Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties. The exception is the hand-off: it sets top, bottom, height and border-radius on the flying photo's few absolute layers so the crop changes without stretching the picture. Nothing around them reflows.
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame and the second check shows far off.
+- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the second check shows far off, nothing flies from the hero (the row is a still band with the fixed porch photo in its centre tile), and the level pill's knob jumps.
