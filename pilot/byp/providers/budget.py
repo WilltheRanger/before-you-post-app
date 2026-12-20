@@ -60,3 +60,10 @@ class BudgetedEditor:
         if not self._budget.take():
             return EditResult(status=Status.ERROR, detail=DETAIL)
         return await self._inner.edit(rgb, edits, decoy)
+
+    async def write(self, rgb, writes):
+        from .editor import EditResult
+
+        if not self._budget.take():
+            return EditResult(status=Status.ERROR, detail=DETAIL)
+        return await self._inner.write(rgb, writes)

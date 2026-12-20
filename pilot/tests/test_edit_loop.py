@@ -83,7 +83,7 @@ async def test_edits_until_far_off_then_stops():
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "far" and out.after.verdict.passed
     assert out.rounds == 1 and ed.calls == 1
-    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "filled")]
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]  # blank, then a stand-in
 
 
 async def test_a_photo_that_already_passes_is_not_edited():
@@ -336,7 +336,7 @@ async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
 
     lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits())
     out = await lp.run(make_jpeg(seed=16), lat=LAT, lon=LON)
-    assert sorted((f.kind, f.action) for f in out.fixes) == [("other", "swapped"), ("street_sign", "filled")]
+    assert sorted((f.kind, f.action) for f in out.fixes) == [("other", "swapped"), ("street_sign", "swapped")]
 
 
 async def test_a_blank_sign_the_attacker_still_boxes_is_not_reported_as_kept():
@@ -345,3 +345,69 @@ async def test_a_blank_sign_the_attacker_still_boxes_is_not_reported_as_kept():
     out = await lp.run(make_jpeg(seed=17), lat=LAT, lon=LON)
     assert [f.kind for f in out.fixes] == ["street_sign"]  # one fix, not one per round
     assert out.not_fixed == []
+
+
+# --- stand-ins ------------------------------------------------------------
+
+
+class Unreachable(FakeOsm):
+    async def street_absent(self, *a, **k):
+        return None
+
+
+def standin_loop(attacks, osm, **overrides):
+    s = Settings(providers="fake", **overrides)
+    check = CheckPipeline(settings=s, attacker=SequenceAttacker(attacks), scorer=FakeScorer(0.0), osm=osm)
+    ed = CountingEditor()
+    writes = []
+    orig = ed.write
+
+    async def spy(rgb, ws):
+        writes.extend(ws)
+        return await orig(rgb, ws)
+
+    ed.write = spy
+    return EditLoop(settings=s, check=check, planner=FakePlanner(), editor=ed, rng=__import__("random").Random(3)), writes
+
+
+NUMBER = Box(0.6, 0.5, 0.7, 0.6)
+
+
+def two_clues(guesses=NEAR):
+    return AttackResult(
+        Status.OK,
+        guesses=guesses,
+        clues=[ClueFinding("street_sign", "Example Street", SIGN), ClueFinding("house_number", "4821", NUMBER)],
+    )
+
+
+async def test_stand_ins_are_made_up_and_written_after_the_blank_photo_passed():
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()))
+    out = await lp.run(make_jpeg(seed=18), lat=LAT, lon=LON)
+    assert out.after.verdict.passed and {f.action for f in out.fixes} == {"swapped"}
+    texts = {w.kind: w.text for w in writes}
+    assert texts["house_number"].isdigit() and texts["house_number"] != "4821"
+    assert texts["street_sign"] != "Example Street" and "Example" not in texts["street_sign"]
+
+
+async def test_street_stays_blank_when_the_map_cannot_say_the_name_is_made_up():
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], Unreachable(set()))
+    out = await lp.run(make_jpeg(seed=19), lat=LAT, lon=LON)
+    assert [w.kind for w in writes] == ["house_number"]
+    assert {f.kind: f.action for f in out.fixes} == {"street_sign": "filled", "house_number": "swapped"}
+
+
+async def test_no_stand_ins_on_a_photo_that_did_not_pass_or_when_off():
+    lp, writes = standin_loop([two_clues()], FakeOsm(set()))
+    await lp.run(make_jpeg(seed=20), lat=LAT, lon=LON)
+    assert writes == []
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()), edit_standins=False)
+    await lp.run(make_jpeg(seed=21), lat=LAT, lon=LON)
+    assert writes == []
+
+
+def test_write_prompt_has_only_our_text():
+    from byp.providers.editor import Write, write_prompt
+
+    text = write_prompt([Write("house_number", NUMBER, "5170")])
+    assert "Text: 5170" in text and "Do not add any other text" in text

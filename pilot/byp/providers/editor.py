@@ -25,6 +25,9 @@ from PIL import Image
 from ..fix.fill import PlainFiller, box_mask
 from .base import Status
 from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety
+from ..fix.standins import draw_text
+from ..fix.regions import Region
+from ..images import Box
 from .planner import Decoy, EditStep
 
 # Third-party price for one ~1-2K Nano Banana 3 edit (Dec 2026), rounded up.
@@ -50,6 +53,15 @@ KIND_WORDS = {
 }
 
 
+@dataclass(frozen=True)
+class Write:
+    """Stand-in text this server made up, to go on a part that is already blank."""
+
+    kind: str
+    box: "Box"
+    text: str
+
+
 @dataclass
 class EditResult:
     status: Status
@@ -63,8 +75,10 @@ class Editor(Protocol):
 
     async def edit(self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None) -> EditResult: ...
 
+    async def write(self, rgb: np.ndarray, writes: list[Write]) -> EditResult: ...
 
-def _box_1000(step: EditStep) -> str:
+
+def _box_1000(step: EditStep | Write) -> str:
     b = step.box.clamp()
     return f"[{round(b.y0 * 1000)}, {round(b.x0 * 1000)}, {round(b.y1 * 1000)}, {round(b.x1 * 1000)}]"
 
@@ -94,6 +108,20 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None) -> str:
             f"Where a change is needed, lean the details towards {decoy.description}, "
             "without adding anything readable."
         )
+    return "\n".join(lines)
+
+
+def write_prompt(writes: list[Write]) -> str:
+    lines = [
+        "Some signs in this photo are blank. Letter each numbered area below with exactly the text given, "
+        "as if it had always been there: the same lettering style, colour, size, angle, lighting, wear, "
+        "focus and grain as a real sign of that kind in this photo.",
+        "Change nothing else in the photo: same framing and size. Do not add any other text.",
+        "Areas, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 scale:",
+    ]
+    for i, w in enumerate(writes, 1):
+        what = KIND_WORDS.get(w.kind, KIND_WORDS["other"])
+        lines.append(f"{i}. {_box_1000(w)}: {what}. Text: {w.text}")
     return "\n".join(lines)
 
 
@@ -142,13 +170,16 @@ class NanoBananaEditor:
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
 
     def build_request(self, jpeg: bytes, edits: list[EditStep], decoy: Decoy | None) -> dict[str, Any]:
+        return self._request(jpeg, edit_prompt(edits, decoy))
+
+    def _request(self, jpeg: bytes, prompt: str) -> dict[str, Any]:
         return {
             "contents": [
                 {
                     "role": "user",
                     "parts": [
                         {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
-                        {"text": edit_prompt(edits, decoy)},
+                        {"text": prompt},
                     ],
                 }
             ],
@@ -159,10 +190,19 @@ class NanoBananaEditor:
     async def edit(self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None) -> EditResult:
         if not edits:
             return EditResult(status=Status.OK, rgb=rgb)
+        return await self._call(rgb, edit_prompt(edits, decoy))
+
+    async def write(self, rgb: np.ndarray, writes: list[Write]) -> EditResult:
+        """Letter stand-ins this server made up onto parts that are already blank."""
+        if not writes:
+            return EditResult(status=Status.OK, rgb=rgb)
+        return await self._call(rgb, write_prompt(writes))
+
+    async def _call(self, rgb: np.ndarray, prompt: str) -> EditResult:
         jpeg, _ = _encode(rgb, self._long_edge)
         try:
             resp = await self._client.post(
-                self._url, json=self.build_request(jpeg, edits, decoy), headers={"x-goog-api-key": self._api_key}
+                self._url, json=self._request(jpeg, prompt), headers={"x-goog-api-key": self._api_key}
             )
         except httpx.HTTPError as exc:
             return EditResult(status=Status.ERROR, detail=type(exc).__name__)
@@ -195,3 +235,9 @@ class FakeEditor:
         for e in edits:
             out = self._fill.fill(out, box_mask(h, w, e.box, 0.05))
         return EditResult(status=Status.OK, rgb=out)
+
+    async def write(self, rgb: np.ndarray, writes: list[Write]) -> EditResult:
+        img = Image.fromarray(rgb)
+        for w in writes:
+            img = draw_text(img, Region(w.kind, w.box), w.text, (255, 255, 255))
+        return EditResult(status=Status.OK, rgb=np.asarray(img))

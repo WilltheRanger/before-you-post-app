@@ -25,6 +25,7 @@ the location, model text or clue text.
 from __future__ import annotations
 
 import asyncio
+import random
 import time
 
 import numpy as np
@@ -36,12 +37,16 @@ from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
 from ..pipeline import CheckOutcome, CheckPipeline
 from ..providers.base import Status
-from ..providers.editor import Editor
+from ..providers.editor import Editor, Write
 from ..providers.fake import fake_fixed
 from ..providers.planner import Candidate, Decoy, Planner
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .regions import area, overlap
+from .standins import fake_house_number, fake_street_name
+
+# Text clues that get a made-up stand-in once the blanked photo has passed.
+STAND_IN_KINDS = {"house_number", "street_sign"}
 
 MAX_CANDIDATES = 24
 # Broad, far-apart kinds of place the planner can steer swaps towards. Region
@@ -139,7 +144,9 @@ class EditLoop:
         planner: Planner,
         editor: Editor,
         finders: list[Finder] | None = None,
+        rng: random.Random | None = None,
     ) -> None:
+        self._rng = rng or random.SystemRandom()
         self.settings = settings
         self.check = check
         self.planner = planner
@@ -231,6 +238,14 @@ class EditLoop:
             cost += after.cost_usd
             timings["recheck"] = timings.get("recheck", 0) + _ms(t)
 
+        if s.edit_standins and self._done(after) and done:
+            t = time.perf_counter()
+            photo, swapped, extra = await self._stand_ins(photo, before, done, lat, lon)
+            cost += extra
+            for b in swapped:
+                done[b] = Fix(done[b].kind, b, "swapped")
+            timings["stand_ins"] = _ms(t)
+
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())
         if not after.verdict.passed and after.attack:
@@ -253,6 +268,41 @@ class EditLoop:
             timings_ms=timings,
             stopped=stopped,
         )
+
+    async def _stand_ins(
+        self, photo: np.ndarray, before: CheckOutcome, done: dict[Box, Fix], lat: float, lon: float
+    ) -> tuple[np.ndarray, list[Box], float]:
+        """Swap blanked house numbers and street signs for made-up ones, once the blank photo passed.
+
+        Like the fill flow's stand-ins (BYP_STANDINS), this runs after the verdict: the rules fail
+        any readable sign on sight, including one we wrote, so the verdict is the blank photo's.
+        What we write never points to a real place: a random house number that isn't the real one,
+        and a street name the map says doesn't exist within 25 miles. If the map can't say, that
+        sign stays blank. The image model gets only our own text, never anything read from the photo.
+        """
+        clues = before.attack.clues if before.attack else []
+        writes: list[Write] = []
+        for box, fix in done.items():
+            if fix.kind not in STAND_IN_KINDS:
+                continue
+            if fix.kind == "house_number":
+                real = next((c.text or "" for c in clues if c.box and c.kind == fix.kind and overlap(c.box, box) > 0.3), "")
+                text: str | None = fake_house_number(real, self._rng)
+            else:
+                text = await fake_street_name(self.check.osm, lat, lon, self._rng)
+            if text:
+                writes.append(Write(fix.kind, box, text))
+        if not writes:
+            return photo, [], 0.0
+        result = await self.editor.write(photo, writes)
+        boxes = [w.box for w in writes]
+        if (
+            result.status is not Status.OK
+            or result.rgb is None
+            or misaligned(photo, result.rgb, boxes, self.settings.edit_max_outside_diff)
+        ):
+            return photo, [], result.cost_usd  # the signs stay blank
+        return await asyncio.to_thread(composite, photo, result.rgb, boxes), boxes, result.cost_usd
 
 
 def _ms(t: float) -> int:

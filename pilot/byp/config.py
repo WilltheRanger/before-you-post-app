@@ -174,6 +174,10 @@ class Settings:
     # Mean per-pixel change (0-255) outside the boxes above which an edit is
     # thrown away as moved or recoloured.
     edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))
+    # Once the blanked photo passes, letter blank house numbers and street signs with made-up
+    # stand-ins (the owner wants decoys, not blanks, Dec 20). Street names must be absent within
+    # 25 miles on the map, or the sign stays blank.
+    edit_standins: bool = field(default_factory=lambda: _bool("BYP_EDIT_STANDINS", True))
     # Decoy styles must be at least this far from the user.
     edit_decoy_min_km: float = field(default_factory=lambda: _float("BYP_EDIT_DECOY_MIN_KM", 1500.0))
     # Comma-separated: text, barcodes, plates, or fake. Each needs the "fix" extra.

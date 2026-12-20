@@ -93,6 +93,11 @@ const FIXED: Record<FixResponse['fixes'][number]['action'], string> = {
   filled: 'Cleared, so nothing on it can be read',
   swapped: 'Swapped for an ordinary look-alike',
 }
+// house numbers and street signs get stand-ins the server made up, never a real place
+const MADE_UP: Record<string, string> = {
+  house_number: 'Swapped for a made-up number',
+  street_sign: 'Swapped for a street that isn’t near you',
+}
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
   too_big: 'Kept: too big to change quietly',
@@ -138,7 +143,9 @@ export function resultSample(original: Sample, r: FixResponse): { sample: Sample
     const [type, group] = KIND[kind] ?? KIND.other
     clues.push({ n: ++n, type, group, rect: rect(box), fix })
   }
-  r.fixes.forEach((f) => add(f.kind, f.box, FIXED[f.action] ?? FIXED.filled))
+  r.fixes.forEach((f) =>
+    add(f.kind, f.box, f.action === 'swapped' && f.kind in MADE_UP ? MADE_UP[f.kind] : (FIXED[f.action] ?? FIXED.filled)),
+  )
   r.not_fixed.forEach((f) => add(f.kind, f.box, KEPT[f.reason] ?? KEPT.still_found))
   r.hidden_data.forEach((h) =>
     clues.push({ n: ++n, type: h.kind === 'gps' ? 'Location in the file' : 'Details in the file', group: 'Hidden data', fix: 'Removed' }),

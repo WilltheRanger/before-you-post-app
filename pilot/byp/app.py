@@ -350,8 +350,9 @@ def create_app(
                 turnstile_token,
                 checks=1 + edit_rounds,
                 scored=shown,
-                extra_calls=2 * edit_rounds,
-                extra_usd=edit_rounds * EST_COST_PER_EDIT_USD,
+                # plan + edit per round, and one more edit for the stand-ins
+                extra_calls=2 * edit_rounds + 1,
+                extra_usd=(edit_rounds + 1) * EST_COST_PER_EDIT_USD,
             )
         else:
             await gate(

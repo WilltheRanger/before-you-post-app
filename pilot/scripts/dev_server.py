@@ -48,7 +48,9 @@ class StaticTowns:
         return None
 
     async def street_absent(self, *a, **k):
-        return None
+        # Overpass is blocked here, so the 25-mile check can't run. BYP_DEV_STREETS_ABSENT=1 lets
+        # stand-in street names through anyway, to see how they look. Never set it on a real server.
+        return True if os.environ.get("BYP_DEV_STREETS_ABSENT") == "1" else None
 
 
 def _app():
