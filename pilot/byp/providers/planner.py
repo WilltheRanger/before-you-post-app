@@ -1,0 +1,258 @@
+"""The fix loop's brain: Gemini Decision 2 decides which parts of a photo give
+the place away and what each part should become.
+
+One Decisions request per round carries the whole photo plus a crop of every
+candidate region (the attacker's clue boxes, our own finders' boxes and a
+coarse grid), and asks for each region:
+
+- ``leak_<i>`` (yes/no): could someone use this part to work out where the
+  photo was taken?
+- ``plan_<i>`` (choice): blank it, swap it for a look-alike, remove it, or
+  leave it.
+
+and once for the photo:
+
+- ``decoy`` (choice): which far-away kind of place the scene could pass for
+  after small edits. Swaps lean that way, to point an attacker somewhere wrong.
+
+Decisions only ever returns probabilities, so no model text reaches us. The
+region list and the decoy list are ours; no OCR or clue text is sent.
+
+Safety blocks (HTTP 400 safety codes) and errors come back as BLOCKED or
+ERROR; the loop then stops and the photo keeps its last verdict, which is
+never upgraded to a pass by a failure.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import httpx
+import numpy as np
+from PIL import Image
+
+from ..images import Box
+from .base import HARD_TEXT_CLUES, Status
+from .decisions import YESNO_TYPE, _rejects_store, safety_code
+
+EST_COST_PER_PLAN_USD = 0.0005  # ~5-25k image tokens at $0.10/M, rounded up
+
+# What a region can become. "leave" is the only option that changes nothing.
+ACTIONS = ("blank", "swap", "remove", "leave")
+# Readable text, codes and plates are never swapped for a look-alike: a
+# look-alike sign could carry new text. They are blanked or removed.
+NO_SWAP = HARD_TEXT_CLUES | {"license_plate", "qr_code", "boarding_pass", "utility_tag", "bin_hauler"}
+
+
+@dataclass(frozen=True)
+class Candidate:
+    """A part of the photo that might give the place away."""
+
+    kind: str
+    box: Box
+    source: str  # "attack", "finder" or "grid"
+
+
+@dataclass(frozen=True)
+class Decoy:
+    key: str
+    description: str  # e.g. "a leafy town in the northeastern US"
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True)
+class EditStep:
+    kind: str
+    box: Box
+    action: str  # "blank", "swap" or "remove"
+    leak: float
+
+
+@dataclass
+class Plan:
+    status: Status
+    edits: list[EditStep] = field(default_factory=list)
+    decoy: Decoy | None = None
+    detail: str = ""  # error code only, never model text
+    cost_usd: float = 0.0
+
+
+class Planner(Protocol):
+    name: str
+
+    async def plan(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> Plan: ...
+
+
+def _jpeg_b64(img: Image.Image, long_edge: int, quality: int = 85) -> str:
+    img = img.copy()
+    img.thumbnail((long_edge, long_edge), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=quality)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def crop_with_context(img: Image.Image, box: Box, context: float = 0.15) -> Image.Image:
+    w, h = img.size
+    bw, bh = box.x1 - box.x0, box.y1 - box.y0
+    padded = Box(box.x0 - bw * context, box.y0 - bh * context, box.x1 + bw * context, box.y1 + bh * context).clamp()
+    x0, y0, x1, y1 = padded.to_pixels(w, h)
+    return img.crop((x0, y0, max(x1, x0 + 1), max(y1, y0 + 1)))
+
+
+def leak_cutoff(c: Candidate, cutoff: float, grid_cutoff: float) -> float:
+    return grid_cutoff if c.source == "grid" else cutoff
+
+
+def choose_edits(
+    answers: dict[str, Any],
+    candidates: list[Candidate],
+    *,
+    cutoff: float,
+    grid_cutoff: float,
+) -> list[EditStep]:
+    """Turn Decisions' probabilities into edits. Code decides, not the model.
+
+    A region the attacker or our finders read as location text is always
+    edited, whatever the leak score: readable signs fail the check on their own.
+    """
+    out: list[EditStep] = []
+    for i, c in enumerate(candidates):
+        leak_ans = answers.get(f"leak_{i}")
+        leak = leak_ans.get(YESNO_TYPE) if isinstance(leak_ans, dict) else None
+        leak = float(leak) if isinstance(leak, (int, float)) else None
+        must = c.source != "grid" and c.kind in NO_SWAP
+        if not must and (leak is None or leak < leak_cutoff(c, cutoff, grid_cutoff)):
+            continue
+        plan_ans = answers.get(f"plan_{i}")
+        probs = plan_ans.get("probabilities") if isinstance(plan_ans, dict) else None
+        probs = {k: float(v) for k, v in probs.items() if k in ACTIONS} if isinstance(probs, dict) else {}
+        allowed = ("blank", "remove") if c.kind in NO_SWAP else ("blank", "swap", "remove")
+        # The region leaks, so "leave" is not an answer here; take the best edit.
+        action = max(allowed, key=lambda a: probs.get(a, 0.0)) if probs else allowed[0]
+        out.append(EditStep(kind=c.kind, box=c.box, action=action, leak=leak if leak is not None else 1.0))
+    return out
+
+
+def pick_decoy(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
+    ans = answers.get("decoy")
+    probs = ans.get("probabilities") if isinstance(ans, dict) else None
+    if not isinstance(probs, dict) or not probs:
+        return None
+    best = max(probs, key=lambda k: float(probs[k]))
+    return next((d for d in decoys if d.key == best), None)
+
+
+class DecisionPlanner:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        send_store_false: bool = True,
+        cutoff: float = 0.5,
+        grid_cutoff: float = 0.7,
+        client: httpx.AsyncClient | None = None,
+        timeout_s: float = 30.0,
+    ) -> None:
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY is not set")
+        self.name = model
+        self._model = model
+        self._api_key = api_key
+        self._url = f"{base_url.rstrip('/')}/decisions"
+        self._send_store_false = send_store_false
+        self._cutoff, self._grid_cutoff = cutoff, grid_cutoff
+        self._client = client or httpx.AsyncClient(timeout=timeout_s)
+
+    def build_request(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> dict[str, Any]:
+        img = Image.fromarray(rgb)
+        blocks: list[dict[str, Any]] = [
+            {"type": "text", "text": "The whole photo:"},
+            {"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(img, 1536)},
+        ]
+        questions: dict[str, Any] = {}
+        for i, c in enumerate(candidates):
+            blocks.append({"type": "text", "text": f"Region {i}, a close-up of part of the same photo:"})
+            blocks.append(
+                {"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(crop_with_context(img, c.box), 512)}
+            )
+            questions[f"leak_{i}"] = {
+                "type": YESNO_TYPE,
+                "instructions": (
+                    f"Look at region {i}. Could someone use what is in it (readable text or numbers, a logo, "
+                    "a distinctive building, landmark, plant, sign style, road marking or skyline) to work out "
+                    "where this photo was taken?"
+                ),
+            }
+            questions[f"plan_{i}"] = {
+                "type": "choice",
+                "instructions": (
+                    f"Region {i} is being edited so the photo no longer shows where it was taken. "
+                    "Which quiet edit would look most natural there while hiding the place?"
+                ),
+                "criteria": {
+                    "blank": "Keep the object but take off every letter, number and logo (a blank sign, plain wall, bare plate).",
+                    "swap": "Repaint it as an ordinary look-alike from somewhere else (a different style of sign, mailbox, plant, fence or facade), with nothing readable.",
+                    "remove": "Take the object out and continue the background behind it.",
+                    "leave": "Leave it as it is; it gives nothing away.",
+                },
+            }
+        if len(decoys) >= 2:
+            questions["decoy"] = {
+                "type": "choice",
+                "instructions": (
+                    "If a few details in this photo were changed (plants, sign styles, road markings, fences, "
+                    "house details), which of these could the scene most believably pass for?"
+                ),
+                "criteria": {d.key: d.description for d in decoys[:255]},
+            }
+        req: dict[str, Any] = {"model": self._model, "input": blocks, "questions": questions}
+        if self._send_store_false:
+            req["store"] = False
+        return req
+
+    async def _post(self, req: dict[str, Any]) -> httpx.Response:
+        return await self._client.post(self._url, json=req, headers={"x-goog-api-key": self._api_key})
+
+    async def plan(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> Plan:
+        if not candidates:
+            return Plan(status=Status.OK)
+        req = self.build_request(rgb, candidates, decoys)
+        try:
+            resp = await self._post(req)
+            if resp.status_code == 400 and self._send_store_false and _rejects_store(resp):
+                # Decisions rejects top-level "store" (seen Dec 20); drop it for this endpoint only.
+                self._send_store_false = False
+                req.pop("store", None)
+                resp = await self._post(req)
+        except httpx.HTTPError as exc:
+            return Plan(status=Status.ERROR, detail=type(exc).__name__)
+        code = safety_code(resp)
+        if code:
+            return Plan(status=Status.BLOCKED, detail=code)
+        if resp.status_code != 200:
+            return Plan(status=Status.ERROR, detail=f"http_{resp.status_code}")
+        answers = resp.json().get("answers")
+        if not isinstance(answers, dict):
+            return Plan(status=Status.ERROR, detail="no_answers")
+        return Plan(
+            status=Status.OK,
+            edits=choose_edits(answers, candidates, cutoff=self._cutoff, grid_cutoff=self._grid_cutoff),
+            decoy=pick_decoy(answers, decoys),
+            cost_usd=EST_COST_PER_PLAN_USD,
+        )
+
+
+class FakePlanner:
+    """Offline: edits every region the attacker or a finder pointed at, by blanking it."""
+
+    name = "fake-planner"
+
+    async def plan(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> Plan:
+        edits = [EditStep(c.kind, c.box, "blank", 1.0) for c in candidates if c.source != "grid"]
+        return Plan(status=Status.OK, edits=edits, decoy=decoys[0] if decoys else None)

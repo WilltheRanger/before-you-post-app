@@ -9,7 +9,7 @@ routes and shapes are meant to carry over to `server/`.
 cd pilot
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-BYP_PROVIDERS=fake BYP_SERVER_FIX=1 BYP_ALLOWED_ORIGINS=http://localhost:5173 \
+BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 \
     uvicorn byp.app:app --reload
 ```
 
@@ -26,9 +26,20 @@ to reset them.
 
 ## `POST /v1/fix`: one photo end to end
 
-Finds clues, fills them in, attacks the result, and tries again at most twice. **Off unless
-`BYP_SERVER_FIX=1`**, because it needs the unfixed photo. In the product the phone does this step,
-so the original never leaves it.
+The owner's design (Dec 20): the server fixes the photo. It attacks the photo as sent, then
+**Gemini Decision 2 decides** which parts give the place away (the attacker's clue boxes, our own
+finders' boxes and a 3 x 3 grid) and what each should become: blanked, swapped for a look-alike
+from a far-away kind of place, or removed. **The image model (Nano Banana, `BYP_EDIT_MODEL`) edits
+only those parts**, and we paste back just those boxes so nothing else in the photo changes. Then
+the attacker tries again. It stops when the photo passes as far off, and goes round at most twice
+more (`BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes.
+
+On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
+find-and-fill flow (`fix/flow.py`), which needs no image model. A live run takes about one to two
+minutes and costs roughly 5 to 25 cents.
+
+To run it live from a cloud container, where OpenStreetMap is blocked, use
+`scripts/dev_server.py` with a fixed town list (see its docstring).
 
 Multipart form:
 
@@ -69,7 +80,9 @@ const result = await res.json() // on an error: { detail }
 - `box` is `[x0, y0, x1, y1]` from 0 to 1. For `samples.ts` rects, multiply by 100:
   `x = x0`, `y = y0`, `w = x1 - x0`, `h = y1 - y0`.
 - `hidden_data` describes the photo that was sent. All of it is gone from `photo`.
-- `action` is `filled` or `swapped`. `reason` is `part_of_the_scene` or `too_big`.
+- `action` is `filled` (blanked or removed) or `swapped` (a look-alike). `reason` is `too_big`,
+  `still_found` (the last attack still pointed there) or, with the fill engine,
+  `part_of_the_scene`.
 - `before` is `null` unless `compare` was `true`.
 
 ## `POST /v1/check`: check an already-fixed photo
@@ -98,3 +111,15 @@ server doesn't send either.
 | 404 | `/v1/fix` isn't switched on |
 | 429 | hourly or weekly limit reached |
 | 503 | today's checks are used up; show `detail`, which is written for users |
+
+## Running the app against the server
+
+`web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
+when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
+Unset, the app plays its samples only. A picked photo goes through the consent step, the phone's
+live location is read once, and `/v1/fix` is called with `compare=true`.
+
+```bash
+cd web && npm ci && VITE_API_BASE_URL=/ npm run build
+cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   # open localhost:8000
+```

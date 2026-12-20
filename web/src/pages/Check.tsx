@@ -11,6 +11,9 @@ import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
+import { fixPhoto, liveChecks, liveLocation, photoSize, resultSample, uploadSample } from '@/lib/api'
+
+type Live = ReturnType<typeof resultSample>
 
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
@@ -52,27 +55,92 @@ export default function Check() {
   // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
   const bleed = isEnding(step) && desktop
 
-  // named steps advance one at a time, then the flow moves on
+  // A photo of the user's own goes to the check server (api.ts); samples play their recorded result.
+  const [upload, setUpload] = React.useState<{ file: File; sample: Sample } | null>(null)
+  const [live, setLive] = React.useState<Live | null>(null)
+  const asked = React.useRef(false)
+  const camera = React.useRef<HTMLInputElement>(null)
+  const library = React.useRef<HTMLInputElement>(null)
+
+  // named steps advance one at a time, then the flow moves on. A live check holds on its last step
+  // until the server answers (about a minute or two).
   React.useEffect(() => {
     if (step !== 'scan' && step !== 'fixing') return
     const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
+    const waiting = step === 'scan' && upload !== null && live === null
+    if (waiting && progress >= total - 1) return
     const t = window.setTimeout(() => {
       if (progress < total) setProgress((p) => p + 1)
       else
         softly(() => {
           setProgress(2)
-          setStep(step === 'scan' ? 'found' : 'result')
+          if (step === 'fixing') return setStep(live ? live.outcome : 'result')
+          if (live) {
+            setSample(live.sample)
+            // nothing to show before the fix (the first check didn't finish, or found nothing to mark):
+            // go straight to the answer
+            if (live.firstUnknown || !live.sample.clues.some((c) => c.rect)) return setStep(live.outcome)
+          }
+          setStep('found')
         })
     }, progress === total ? 500 : TICK)
     return () => window.clearTimeout(t)
-  }, [step, progress])
+  }, [step, progress, upload, live])
 
   const go = (s: StepId) =>
     softly(() => {
       if (s === 'scan' || s === 'fixing') setProgress(0)
+      if (s === 'scan' && upload) {
+        setLive(null)
+        asked.current = false
+        setSample(upload.sample)
+      }
       setStep(s)
       window.scrollTo({ top: 0 })
     })
+
+  // the live check starts when the user agrees; the location is read once, here
+  React.useEffect(() => {
+    if (step !== 'scan' || !upload || asked.current) return
+    asked.current = true
+    const ctrl = new AbortController()
+    liveLocation()
+      .then((where) => fixPhoto(upload.file, where, ctrl.signal))
+      .then((r) => setLive(resultSample(upload.sample, r)))
+      .catch((e: Error) => {
+        if (ctrl.signal.aborted) return
+        toast(e.message)
+        go('consent')
+      })
+    return () => {
+      // leaving the step (Close, another photo) drops the answer
+      if (!ctrl.signal.aborted) ctrl.abort()
+      asked.current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step === 'scan', upload])
+
+  const onPhoto = async (file: File) => {
+    if (!liveChecks) {
+      toast('This preview isn’t connected to the checker yet. Try a sample.')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    const s = uploadSample(url, await photoSize(url))
+    setUpload({ file, sample: s })
+    setLive(null)
+    setSample(s)
+    go('consent')
+  }
+
+  const saveFixed = () => {
+    if (!live) return toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+    const a = document.createElement('a')
+    a.href = live.sample.photo!.fixed
+    a.download = 'fixed-photo.jpg'
+    a.click()
+    toast('Fixed photo saved')
+  }
 
   const ctx: FlowCtx = {
     sample,
@@ -86,11 +154,15 @@ export default function Check() {
     setHovered,
     go,
     pick: (id) => {
+      setUpload(null)
+      setLive(null)
       setSample(getSample(id))
       go('consent')
     },
-    share: () => toast('Fixed photo ready to share'),
+    share: saveFixed,
     shareOriginal: () => setSheet(true),
+    onPhoto,
+    choose: (useCamera) => (useCamera ? camera : library).current?.click(),
   }
 
   return (
@@ -150,6 +222,25 @@ export default function Check() {
         </PageHeadingContext.Provider>
       </CompactContext.Provider>
 
+      {/* the phone's two ways in: the camera, or the photo library */}
+      {(['camera', 'library'] as const).map((k) => (
+        <input
+          key={k}
+          ref={k === 'camera' ? camera : library}
+          type="file"
+          accept="image/*,.heic,.heif"
+          capture={k === 'camera' ? 'environment' : undefined}
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void onPhoto(f)
+          }}
+        />
+      ))}
+
       {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}
       <ResponsiveSheet
         open={sheet}
@@ -162,7 +253,7 @@ export default function Check() {
           sample={sample}
           onShareFixed={() => {
             setSheet(false)
-            toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+            saveFixed()
           }}
           onShareOriginal={() => {
             setSheet(false)

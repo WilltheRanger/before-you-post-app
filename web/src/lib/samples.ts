@@ -18,10 +18,11 @@ export type Clue = {
 }
 
 export type Sample = {
-  id: 'porch' | 'pass' | 'screenshot'
+  id: 'porch' | 'pass' | 'screenshot' | 'upload' // upload: the user's own photo, checked live (api.ts)
   name: string
   mode: 'photo' | 'screenshot'
   aspect: string // CSS aspect-ratio
+  size?: [number, number] // the photo's pixels; samples are 928 by 1152
   slot: string // what the photo shows; also its alt text
   hint: string // what an AI reads in it, under its name in the phone start's list
   photo?: { original: string; fixed: string } // sample photos: AI-made, fictional places and people

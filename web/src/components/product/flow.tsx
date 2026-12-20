@@ -35,6 +35,8 @@ export type FlowCtx = {
   share: () => void // share the fixed photo
   shareOriginal: () => void // one light prompt first
   compact?: boolean // inside a phone frame
+  onPhoto?: (file: File) => void // a photo of the user's own, checked live (api.ts)
+  choose?: (camera: boolean) => void // opens the camera or the photo library
 }
 
 /* ---------- stage: what sits in the photo area ---------- */
@@ -140,7 +142,8 @@ const kept = (c: Clue) => c.fix.startsWith('Kept')
 function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
   const { sample, step, compact } = ctx
   const screenshot = sample.mode === 'screenshot'
-  const chip: ChipState = step === 'result' ? sample.after : step === 'miss' ? 'town' : 'unknown'
+  // a checked photo of the user's own says what the last attack found; the sample's miss shows its town
+  const chip: ChipState = step === 'result' ? sample.after : step === 'miss' ? (sample.id === 'upload' ? sample.after : 'town') : 'unknown'
   const label = (
     <VerdictChip state={chip} corner="br" radius={screenshot ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 right-0" />
   )
@@ -209,7 +212,7 @@ function crop(r: Rect, W: number, H: number, aspect = 2) {
 function CropPair({ sample, c }: { sample: Sample; c: Clue }) {
   const compact = React.useContext(CompactContext)
   // the photos are 928 by 1152; the drawn screenshot is laid out at 390 by 844
-  const [W, H] = sample.screen ? [390, 844] : [928, 1152]
+  const [W, H] = sample.screen ? [390, 844] : (sample.size ?? [928, 1152])
   return (
     <li className="flex items-center gap-4 py-3">
       <div className={cn('flex shrink-0 gap-1', compact ? 'w-[132px]' : 'w-[168px]')}>
@@ -332,7 +335,7 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
       {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
       <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
         <StartBand />
-        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12" onPhoto={() => ctx.go('consent')} />
+        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
       </div>
       <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10">Or try a sample</p>
       <SampleList ctx={ctx} center className="mt-5 w-[640px] gap-6" />
@@ -488,10 +491,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           band
           actions={
             <>
-              <Button size="tall" className="w-full" onClick={() => ctx.go('consent')}>
+              <Button size="tall" className="w-full" onClick={() => (ctx.choose ? ctx.choose(true) : ctx.go('consent'))}>
                 <Camera strokeWidth={1.75} /> Take a photo
               </Button>
-              <Button size="tall" variant="secondary" className="w-full" onClick={() => ctx.go('consent')}>
+              <Button size="tall" variant="secondary" className="w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
                 Choose from your photos
               </Button>
             </>
@@ -550,7 +553,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       )
       return (
         <PanelShell
-          title={sample.before === 'block' ? 'This photo shows your block' : 'This photo shows your town'}
+          title={
+            sample.before === 'block'
+              ? 'This photo shows your block'
+              : sample.before === 'town'
+                ? 'This photo shows your town'
+                : 'The AI was far off, but it found clues'
+          }
           lead={
             compact
               ? `An AI placed it from these ${n} clues` // short on phones so every clue fits above the actions

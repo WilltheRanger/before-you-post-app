@@ -151,9 +151,35 @@ class Settings:
     fingerprint_salt: str = field(
         default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
     )
-    # The fix step on the server. The product fixes photos on the phone so the
-    # original never leaves it; this is for building the app, so off by default.
-    server_fix: bool = field(default_factory=lambda: _bool("BYP_SERVER_FIX", False))
+    # The fix step on the server (/v1/fix). The owner chose (Dec 20) to fix on
+    # the server: the phone only strips the file's GPS and obvious text.
+    server_fix: bool = field(default_factory=lambda: _bool("BYP_SERVER_FIX", True))
+    # "edit": Decision 2 plans and the image model edits (the owner's design).
+    # "fill": h1matthew's finders + fill flow (fix/flow.py), no image model.
+    fix_engine: str = field(default_factory=lambda: _env("BYP_FIX_ENGINE", "edit"))
+    edit_model: str = field(default_factory=lambda: _env("BYP_EDIT_MODEL", "gemini-nano-banana-3"))
+    plan_model: str = field(
+        default_factory=lambda: _env("BYP_PLAN_MODEL", os.environ.get("BYP_DECISION_MODEL", "gemini-decision-2"))
+    )
+    # A region is edited when Decision 2's "this gives the place away" is at
+    # least this. Grid tiles (scene, not a named clue) need more.
+    edit_leak_cutoff: float = field(default_factory=lambda: _float("BYP_EDIT_LEAK_CUTOFF", 0.5))
+    edit_grid_cutoff: float = field(default_factory=lambda: _float("BYP_EDIT_GRID_CUTOFF", 0.7))
+    # Grid tiles per side shown to the planner besides the named clues (0 = none).
+    edit_grid: int = field(default_factory=lambda: _int("BYP_EDIT_GRID", 3))
+    # One edit bigger than this share of the photo is reported, not made.
+    edit_max_area: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_AREA", 0.35))
+    # Long edge of the copy the image model edits.
+    edit_long_edge: int = field(default_factory=lambda: _int("BYP_EDIT_LONG_EDGE", 2048))
+    # Mean per-pixel change (0-255) outside the boxes above which an edit is
+    # thrown away as moved or recoloured.
+    edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))
+    # Once the blanked photo passes, letter blank house numbers and street signs with made-up
+    # stand-ins (the owner wants decoys, not blanks, Dec 20). Street names must be absent within
+    # 25 miles on the map, or the sign stays blank.
+    edit_standins: bool = field(default_factory=lambda: _bool("BYP_EDIT_STANDINS", True))
+    # Decoy styles must be at least this far from the user.
+    edit_decoy_min_km: float = field(default_factory=lambda: _float("BYP_EDIT_DECOY_MIN_KM", 1500.0))
     # Comma-separated: text, barcodes, plates, or fake. Each needs the "fix" extra.
     finders: str = field(default_factory=lambda: _env("BYP_FINDERS", ""))
     # opencv, migan, lama, or plain (NumPy only). Left empty, it follows fill_model:

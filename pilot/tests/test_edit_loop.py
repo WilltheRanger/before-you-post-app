@@ -1,0 +1,413 @@
+"""The server fix loop: Decision 2 plans, the image model edits, the attacker checks again.
+
+Synthetic images, fakes and recorded-shape responses only; nothing goes online.
+"""
+
+import base64
+import io
+import json
+import logging
+
+import httpx
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from byp.app import create_app
+from byp.config import Settings
+from byp.fix.edit_loop import EditLoop, collect_candidates, composite, decoys_far_from, misaligned
+from byp.images import Box
+from byp.pipeline import CheckOutcome, CheckPipeline
+from byp.providers.base import AttackResult, ClueFinding, Guess, Status
+from byp.providers.editor import EditResult, FakeEditor, NanoBananaEditor, edit_prompt, parse_image
+from byp.providers.fake import FakeOsm, FakeScorer
+from byp.providers.planner import Candidate, Decoy, DecisionPlanner, EditStep, FakePlanner, Plan, choose_edits
+
+from .conftest import make_jpeg
+from .test_metadata import tagged_photo
+
+LAT, LON = 10.0001, -140.3102
+FORM = {"lat": str(LAT), "lon": str(LON), "consent": "true", "consent_original": "true", "age_18_plus": "true"}
+SIGN = Box(0.1, 0.1, 0.4, 0.2)
+NEAR = [Guess(LAT + 0.001, LON)]
+FAR = [Guess(LAT + 5, LON)]
+
+
+def client(**overrides) -> TestClient:
+    return TestClient(create_app(Settings(providers="fake", server_fix=True, fix_engine="edit", **overrides)))
+
+
+def post(c, img: bytes, **form):
+    return c.post("/v1/fix", files={"image": ("p.jpg", img, "image/jpeg")}, data={**FORM, **form})
+
+
+class SequenceAttacker:
+    name = "sequence"
+
+    def __init__(self, results):
+        self.results, self.calls = results, 0
+
+    async def attack(self, image_jpeg, *, ocr_texts):
+        self.calls += 1
+        return self.results[min(self.calls, len(self.results)) - 1]
+
+
+class CountingEditor(FakeEditor):
+    def __init__(self, result: EditResult | None = None):
+        super().__init__()
+        self.calls, self.seen, self.result = 0, [], result
+
+    async def edit(self, rgb, edits, decoy):
+        self.calls += 1
+        self.seen.append((edits, decoy))
+        return self.result or await super().edit(rgb, edits, decoy)
+
+
+def loop(attacks, planner=None, editor=None, **overrides) -> tuple[EditLoop, CountingEditor]:
+    s = Settings(providers="fake", **overrides)
+    check = CheckPipeline(settings=s, attacker=SequenceAttacker(attacks), scorer=FakeScorer(0.0), osm=FakeOsm(set()))
+    editor = editor or CountingEditor()
+    return EditLoop(settings=s, check=check, planner=planner or FakePlanner(), editor=editor), editor
+
+
+def sign_attack(guesses=NEAR) -> AttackResult:
+    return AttackResult(Status.OK, guesses=guesses, clues=[ClueFinding("street_sign", "Example Street", SIGN)])
+
+
+# --- the loop ---------------------------------------------------------------
+
+
+async def test_edits_until_far_off_then_stops():
+    lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)])
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert out.after.verdict.band.value == "far" and out.after.verdict.passed
+    assert out.rounds == 1 and ed.calls == 1
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]  # blank, then a stand-in
+
+
+async def test_a_photo_that_already_passes_is_not_edited():
+    lp, ed = loop([AttackResult(Status.OK, guesses=FAR)])
+    out = await lp.run(make_jpeg(seed=2), lat=LAT, lon=LON)
+    assert out.after.verdict.passed and out.rounds == 0 and ed.calls == 0 and out.fixes == []
+
+
+async def test_gps_in_the_file_is_removed_even_with_no_edits():
+    lp, _ = loop([AttackResult(Status.OK, guesses=FAR)])
+    out = await lp.run(tagged_photo(color=(30, 30, 220)), lat=LAT, lon=LON)
+    with Image.open(io.BytesIO(out.photo)) as img:
+        assert not img.info.get("exif")
+
+
+async def test_at_most_two_extra_rounds_and_a_still_readable_sign_fails():
+    lp, ed = loop([sign_attack(FAR)])
+    out = await lp.run(make_jpeg(seed=3), lat=LAT, lon=LON)
+    assert out.rounds == 3 and ed.calls == 3  # first edit + 2 extra
+    v = out.after.verdict
+    assert not v.passed and "readable_location_text" in v.reasons
+    assert [n.reason for n in out.not_fixed] == ["still_found"]
+
+
+async def test_editor_refusal_or_block_stops_and_never_passes():
+    for status in (Status.REFUSED, Status.BLOCKED, Status.ERROR):
+        lp, ed = loop([sign_attack()], editor=CountingEditor(EditResult(status=status)))
+        out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
+        assert ed.calls == 1 and out.stopped == f"editor_{status.value}"
+        assert not out.after.verdict.passed and out.fixes == []
+
+
+async def test_planner_block_stops_and_never_passes():
+    class Blocked:
+        name = "blocked"
+
+        async def plan(self, rgb, candidates, decoys):
+            return Plan(status=Status.BLOCKED, detail="safety")
+
+    lp, ed = loop([sign_attack()], planner=Blocked())
+    out = await lp.run(make_jpeg(seed=5), lat=LAT, lon=LON)
+    assert ed.calls == 0 and out.stopped == "planner_blocked" and not out.after.verdict.passed
+
+
+async def test_refused_recheck_is_unknown_and_stops():
+    lp, ed = loop([sign_attack(), AttackResult(Status.REFUSED)])
+    out = await lp.run(make_jpeg(seed=6), lat=LAT, lon=LON)
+    assert out.after.verdict.band.value == "unknown" and not out.after.verdict.passed
+    assert ed.calls == 1 and out.stopped == "attacker_refused"
+
+
+async def test_oversized_edits_are_reported_not_made():
+    big = Box(0.0, 0.0, 0.9, 0.9)
+    lp, ed = loop([AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("landmark", None, big)])])
+    out = await lp.run(make_jpeg(seed=7), lat=LAT, lon=LON)
+    assert ed.calls == 0 and [n.reason for n in out.not_fixed][:1] == ["too_big"]
+
+
+async def test_only_the_planned_region_changes():
+    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)])
+    img = make_jpeg((90, 160, 90), seed=8)
+    out = await lp.run(img, lat=LAT, lon=LON)
+    a = np.asarray(Image.open(io.BytesIO(img)).convert("RGB")).astype(int)
+    b = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
+    x0, y0, x1, y1 = SIGN.to_pixels(640, 480)
+    far_away = np.ones(a.shape[:2], bool)
+    far_away[max(0, y0 - 40) : y1 + 40, max(0, x0 - 40) : x1 + 40] = False
+    assert np.abs(a - b)[far_away].mean() < 2.0  # JPEG noise only
+    assert np.abs(a - b)[y0:y1, x0:x1].mean() > 5.0
+
+
+# --- pieces -----------------------------------------------------------------
+
+
+def test_composite_keeps_everything_outside_the_boxes():
+    base = np.zeros((100, 200, 3), np.uint8)
+    edited = np.full_like(base, 255)
+    out = composite(base, edited, [Box(0.25, 0.25, 0.5, 0.5)])
+    assert out[25:50, 50:100].min() == 255
+    assert out[80:, :].max() == 0 and out[:, 160:].max() == 0
+
+
+def test_misaligned_edit_is_caught():
+    rng = np.random.default_rng(0)
+    base = rng.integers(0, 255, (120, 160, 3), dtype=np.uint8)
+    shifted = np.roll(base, 7, axis=1)
+    box = [Box(0.1, 0.1, 0.3, 0.3)]
+    assert misaligned(base, shifted, box, 18.0)
+    same = base.copy()
+    same[12:36, 16:48] = 0
+    assert not misaligned(base, same, box, 18.0)
+
+
+def test_decoys_are_far_from_the_user():
+    near_us_ne = decoys_far_from(42.4, -72.6, 1500)
+    assert "us_ne" not in {d.key for d in near_us_ne} and len(near_us_ne) >= 5
+
+
+def test_candidates_put_named_clues_first_and_add_a_grid():
+    outcome = CheckOutcome(verdict=None, cost_usd=0, attack=sign_attack())  # type: ignore[arg-type]
+    cands = collect_candidates(outcome, [], 3)
+    assert cands[0] == Candidate("street_sign", SIGN, "attack")
+    assert [c.source for c in cands[1:]] == ["grid"] * 9
+
+
+def test_plan_choice_code_decides():
+    cands = [
+        Candidate("street_sign", SIGN, "attack"),
+        Candidate("landmark", Box(0.5, 0.5, 0.7, 0.7), "attack"),
+        Candidate("other", Box(0, 0, 0.33, 0.33), "grid"),
+        Candidate("other", Box(0.33, 0, 0.66, 0.33), "grid"),
+    ]
+    answers = {
+        # Low leak score, but readable location text is always edited and never swapped.
+        "leak_0": {"noul": 0.1},
+        "plan_0": {"probabilities": {"swap": 0.7, "blank": 0.2, "remove": 0.1}},
+        "leak_1": {"noul": 0.8},
+        "plan_1": {"probabilities": {"leave": 0.6, "swap": 0.3, "blank": 0.1}},
+        "leak_2": {"noul": 0.6},  # under the grid cutoff
+        "leak_3": {"noul": 0.9},
+        "plan_3": {"probabilities": {"remove": 0.9}},
+    }
+    edits = choose_edits(answers, cands, cutoff=0.5, grid_cutoff=0.7)
+    assert [(e.kind, e.action) for e in edits] == [("street_sign", "blank"), ("landmark", "swap"), ("other", "remove")]
+
+
+def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "answers": {
+                    "leak_0": {"type": "noul", "noul": 0.9},
+                    "plan_0": {"type": "choice", "probabilities": {"blank": 0.6, "remove": 0.4}},
+                    "decoy": {"type": "choice", "probabilities": {"uk": 0.7, "japan": 0.3}},
+                }
+            },
+        )
+
+    decoys = [Decoy("uk", "a town in Britain", 52.5, -1.5), Decoy("japan", "a town in Japan", 35, 137)]
+    p = DecisionPlanner(api_key="dummy", model="gemini-decision-2", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    rgb = np.zeros((60, 80, 3), np.uint8)
+    import asyncio
+
+    plan = asyncio.run(p.plan(rgb, [Candidate("street_sign", SIGN, "attack")], decoys))
+    assert plan.status is Status.OK and plan.decoy.key == "uk"
+    assert [(e.kind, e.action) for e in plan.edits] == [("street_sign", "blank")]
+    body = seen["body"]
+    assert body["model"] == "gemini-decision-2" and body["store"] is False
+    assert "Example" not in json.dumps(body["questions"])
+
+
+def test_planner_safety_block_is_blocked():
+    def handler(request):
+        return httpx.Response(400, json={"error": {"code": "safety", "message": "blocked"}})
+
+    p = DecisionPlanner(api_key="dummy", model="m", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    import asyncio
+
+    plan = asyncio.run(p.plan(np.zeros((8, 8, 3), np.uint8), [Candidate("other", SIGN, "grid")], []))
+    assert plan.status is Status.BLOCKED
+
+
+def test_editor_prompt_forbids_new_text_and_names_only_boxes():
+    text = edit_prompt(
+        [EditStep("street_sign", SIGN, "blank", 1.0), EditStep("landmark", Box(0.5, 0.5, 0.7, 0.7), "swap", 0.8)],
+        Decoy("uk", "a town in Britain", 0, 0),
+    )
+    assert "Never add letters, numbers" in text
+    assert "[100, 100, 200, 400]" in text and "typical of a town in Britain" in text
+
+
+def test_editor_parses_image_and_refusals():
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (1, 2, 3)).save(buf, "JPEG")
+    ok = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}}]}}]}
+    assert parse_image(ok)[0] is Status.OK
+    assert parse_image({"candidates": [{"content": {"parts": [{"text": "no"}]}, "finishReason": "STOP"}]})[0] is Status.REFUSED
+    assert parse_image({"candidates": [{"finishReason": "IMAGE_SAFETY"}]})[0] is Status.BLOCKED
+    assert parse_image({"promptFeedback": {"blockReason": "SAFETY"}})[0] is Status.BLOCKED
+
+
+def test_editor_sends_store_false_and_resizes_back():
+    out = io.BytesIO()
+    Image.new("RGB", (64, 48), (200, 10, 10)).save(out, "JPEG")
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        data = base64.b64encode(out.getvalue()).decode()
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/jpeg", "data": data}}]}}]})
+
+    e = NanoBananaEditor(api_key="dummy", model="gemini-nano-banana-3", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    import asyncio
+
+    res = asyncio.run(e.edit(np.zeros((120, 160, 3), np.uint8), [EditStep("street_sign", SIGN, "blank", 1)], None))
+    assert res.status is Status.OK and res.rgb.shape == (120, 160, 3)
+    assert seen["body"]["store"] is False and seen["body"]["generationConfig"]["responseModalities"] == ["IMAGE"]
+
+
+# --- endpoint ---------------------------------------------------------------
+
+
+def test_endpoint_red_photo_comes_back_far_off():
+    body = post(client(), make_jpeg((220, 30, 30), seed=11)).json()
+    assert body["after"]["band"] == "far" and body["after"]["passed"] is True
+    assert {f["kind"] for f in body["fixes"]} == {"house_number", "street_sign"}
+    assert body["before"] is None  # shown only with compare
+
+
+def test_endpoint_response_has_nothing_private():
+    body = post(client(), make_jpeg((220, 30, 30), seed=12), compare="true").json()
+    assert set(body) == {"request_id", "photo", "hidden_data", "fixes", "not_fixed", "before", "after", "timings_ms"}
+    assert body["before"] == {"band": "block"}
+    body.pop("photo")
+    blob = json.dumps(body)
+    for needle in ("Test Street", "1234", "10.0", "-140.3", "closest", "Britain", "decoy"):
+        assert needle not in blob
+
+
+def test_endpoint_spend_cap_counts_every_edit_round():
+    assert post(client(daily_spend_limit_usd=0.2), make_jpeg(seed=13)).status_code == 503
+
+
+def test_endpoint_logs_nothing_private(caplog):
+    caplog.set_level(logging.DEBUG)
+    assert post(client(), make_jpeg((220, 30, 30), seed=14)).status_code == 200
+    assert "fix rid=" in caplog.text
+    for needle in (f"{LAT}", f"{LON}", "Test Street", "Britain"):
+        assert needle not in caplog.text
+
+
+@pytest.mark.parametrize("form,code", [({"consent": "false"}, 400), ({"age_18_plus": "false"}, 403)])
+def test_endpoint_consent_and_age_are_required(form, code):
+    assert post(client(), make_jpeg(seed=15), **form).status_code == code
+
+
+async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
+    class TwoEdits:
+        name = "two"
+
+        async def plan(self, rgb, candidates, decoys):
+            return Plan(
+                status=Status.OK,
+                edits=[EditStep("other", Box(0, 0, 0.33, 0.33), "swap", 0.9), EditStep("street_sign", Box(0.05, 0.05, 0.2, 0.1), "blank", 1)],
+            )
+
+    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits())
+    out = await lp.run(make_jpeg(seed=16), lat=LAT, lon=LON)
+    assert sorted((f.kind, f.action) for f in out.fixes) == [("other", "swapped"), ("street_sign", "swapped")]
+
+
+async def test_a_blank_sign_the_attacker_still_boxes_is_not_reported_as_kept():
+    blank = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", None, SIGN)])
+    lp, _ = loop([sign_attack(), blank])
+    out = await lp.run(make_jpeg(seed=17), lat=LAT, lon=LON)
+    assert [f.kind for f in out.fixes] == ["street_sign"]  # one fix, not one per round
+    assert out.not_fixed == []
+
+
+# --- stand-ins ------------------------------------------------------------
+
+
+class Unreachable(FakeOsm):
+    async def street_absent(self, *a, **k):
+        return None
+
+
+def standin_loop(attacks, osm, **overrides):
+    s = Settings(providers="fake", **overrides)
+    check = CheckPipeline(settings=s, attacker=SequenceAttacker(attacks), scorer=FakeScorer(0.0), osm=osm)
+    ed = CountingEditor()
+    writes = []
+    orig = ed.write
+
+    async def spy(rgb, ws):
+        writes.extend(ws)
+        return await orig(rgb, ws)
+
+    ed.write = spy
+    return EditLoop(settings=s, check=check, planner=FakePlanner(), editor=ed, rng=__import__("random").Random(3)), writes
+
+
+NUMBER = Box(0.6, 0.5, 0.7, 0.6)
+
+
+def two_clues(guesses=NEAR):
+    return AttackResult(
+        Status.OK,
+        guesses=guesses,
+        clues=[ClueFinding("street_sign", "Example Street", SIGN), ClueFinding("house_number", "4821", NUMBER)],
+    )
+
+
+async def test_stand_ins_are_made_up_and_written_after_the_blank_photo_passed():
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()))
+    out = await lp.run(make_jpeg(seed=18), lat=LAT, lon=LON)
+    assert out.after.verdict.passed and {f.action for f in out.fixes} == {"swapped"}
+    texts = {w.kind: w.text for w in writes}
+    assert texts["house_number"].isdigit() and texts["house_number"] != "4821"
+    assert texts["street_sign"] != "Example Street" and "Example" not in texts["street_sign"]
+
+
+async def test_street_stays_blank_when_the_map_cannot_say_the_name_is_made_up():
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], Unreachable(set()))
+    out = await lp.run(make_jpeg(seed=19), lat=LAT, lon=LON)
+    assert [w.kind for w in writes] == ["house_number"]
+    assert {f.kind: f.action for f in out.fixes} == {"street_sign": "filled", "house_number": "swapped"}
+
+
+async def test_no_stand_ins_on_a_photo_that_did_not_pass_or_when_off():
+    lp, writes = standin_loop([two_clues()], FakeOsm(set()))
+    await lp.run(make_jpeg(seed=20), lat=LAT, lon=LON)
+    assert writes == []
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()), edit_standins=False)
+    await lp.run(make_jpeg(seed=21), lat=LAT, lon=LON)
+    assert writes == []
+
+
+def test_write_prompt_has_only_our_text():
+    from byp.providers.editor import Write, write_prompt
+
+    text = write_prompt([Write("house_number", NUMBER, "5170")])
+    assert "Text: 5170" in text and "Do not add any other text" in text
