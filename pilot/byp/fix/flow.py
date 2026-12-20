@@ -40,6 +40,7 @@ from .standins import draw_text, fake_house_number, fake_street_name, text_colou
 # at its edge, so it gets a wider fill.
 REFILL_PAD = 0.35
 PAD = 0.12
+FREE_REFILLS = 2
 
 
 @dataclass(frozen=True)
@@ -142,7 +143,7 @@ class FixPipeline:
 
         before = None
         if compare:
-            before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode)
+            before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True)
             cost += before.cost_usd
 
         t = time.perf_counter()
@@ -164,12 +165,22 @@ class FixPipeline:
             t = time.perf_counter()
             token = fake_fixed.set(bool(pads))  # only the offline fakes read this
             try:
-                photo = await asyncio.to_thread(self._fill, original, pads)
-                still = [r for r in await asyncio.to_thread(self._find, photo) if r.kind != "business_name"]
+                # If we can still read a clue ourselves the check is bound to fail, so
+                # refill before paying for one.
+                for attempt in range(FREE_REFILLS + 1):
+                    photo = await asyncio.to_thread(self._fill, original, pads)
+                    still = [r for r in await asyncio.to_thread(self._find, photo) if r.kind != "business_name"]
+                    if attempt == FREE_REFILLS or not self._plan(still, pads, kinds, left):
+                        break
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
                 timings["fill"] = timings.get("fill", 0) + _ms(t)
                 after = await self.check.run(
-                    data, lat=lat, lon=lon, mode=mode, ocr_texts=[r.text for r in still if r.text]
+                    data,
+                    lat=lat,
+                    lon=lon,
+                    mode=mode,
+                    ocr_texts=[r.text for r in still if r.text],
+                    need_clues=True,
                 )
             finally:
                 fake_fixed.reset(token)

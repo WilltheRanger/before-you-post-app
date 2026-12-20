@@ -6,6 +6,7 @@ away, not softened, so nothing can be recovered from the result.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Protocol
 
 import numpy as np
@@ -135,6 +136,12 @@ class AutoFiller:
         edge = rgb[win][~mask[win]].astype(np.float32).mean(axis=1)
         flat = edge.size > 0 and float(edge.std()) < self._flat_std
         return (self._flat if flat else self._textured).fill(rgb, mask)
+
+
+def default_filler(model_path: str) -> str:
+    """The best tool we have installed."""
+    name = Path(model_path).name.lower()
+    return next((n for n in ("lama", "migan") if n in name), "opencv")
 
 
 def make_filler(name: str, model_path: str = "") -> Filler:

@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from byp.app import create_app
 from byp.config import Settings
-from byp.fix.fill import AutoFiller, PlainFiller, add_grain, box_mask
+from byp.fix.fill import AutoFiller, PlainFiller, add_grain, box_mask, default_filler
 from byp.fix.flow import FixPipeline
 from byp.fix.onnx_fill import LamaFiller, MiganFiller
 from byp.fix.regions import Region, classify_text, merge
@@ -184,6 +184,15 @@ async def test_second_round_fixes_what_the_attacker_points_at():
     assert [(x.kind, x.action) for x in out.fixes] == [("house_number", "filled")]
 
 
+async def test_refills_what_it_can_still_read_before_paying_for_a_check():
+    f = fixer([Region("street_sign", SIGN, "Example Street")], [AttackResult(Status.OK, FAR)])
+    wide = box_mask(480, 640, SIGN, 0.35).sum()
+    # A tool that only works once it's told to go wider.
+    f.filler.fill = lambda rgb, mask: PlainFiller().fill(rgb, mask) if mask.sum() >= wide else rgb.copy()
+    out = await f.run(busy_photo([SIGN]), lat=LAT, lon=LON)
+    assert out.after.verdict.passed and f.check.attacker.calls == 1
+
+
 async def test_stops_after_two_extra_rounds_and_says_it_failed():
     attacks = [
         AttackResult(Status.OK, FAR, [ClueFinding("house_number", "4821", Box(x, 0.5, x + 0.05, 0.55))])
@@ -339,6 +348,12 @@ def test_model_fill_changes_only_the_clue_and_never_sees_it(kind, cls, box):
     assert (out[mask] == 100).all() and (out[~mask] == 60).all()
 
 
+def test_default_filler_is_the_best_one_installed():
+    assert default_filler("") == "opencv"
+    assert default_filler("models/lama_fp32.onnx") == "lama"
+    assert default_filler("models/migan_pipeline_v2.onnx") == "migan"
+
+
 def test_auto_fill_picks_by_surface():
     class Tag:
         def __init__(self, name):
@@ -379,13 +394,15 @@ def test_real_text_finder_reads_a_sign_and_nothing_after_the_fill(caplog):
 
 
 @pytest.mark.skipif(importlib.util.find_spec("zxingcpp") is None, reason="needs the fix extra")
-def test_real_barcode_finder():
+@pytest.mark.parametrize("fmt,kind", [("PDF417", "boarding_pass"), ("QRCode", "qr_code")])
+def test_real_barcode_is_found_and_gone_after_the_fill(fmt, kind):
     import zxingcpp
 
     from byp.fix.finders import BarcodeFinder
 
-    code = np.asarray(zxingcpp.create_barcode("M1TEST", zxingcpp.BarcodeFormat.PDF417).to_image(scale=4))
+    code = np.asarray(zxingcpp.create_barcode("M1TEST", getattr(zxingcpp.BarcodeFormat, fmt)).to_image(scale=4))
     rgb = np.full((500, 900, 3), 255, np.uint8)
     rgb[100 : 100 + code.shape[0], 100 : 100 + code.shape[1]] = code.reshape(*code.shape[:2], -1)[..., :1]
     (r,) = BarcodeFinder().find(rgb)
-    assert r.kind == "boarding_pass" and r.text is None
+    assert r.kind == kind and r.text is None
+    assert BarcodeFinder().find(PlainFiller().fill(rgb, box_mask(500, 900, r.box))) == []
