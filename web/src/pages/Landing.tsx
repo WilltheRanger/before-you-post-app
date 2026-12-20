@@ -116,7 +116,7 @@ const ROW = [
 function WhyRow() {
   return (
     <section aria-labelledby="why-title" className="relative isolate pt-10 md:pt-14">
-      <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center">
+      <Reveal data-stagger className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center">
         <h2 id="why-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
           A photo can say where you live
         </h2>
@@ -162,12 +162,13 @@ function Split({
   return (
     <section id={id} aria-label={title} className="mx-auto max-w-[1344px] scroll-mt-24 px-6 py-12 md:px-12 md:py-16">
       <div className="grid items-center gap-8 lg:grid-cols-3 lg:gap-12">
-        <Reveal className={cn('flex flex-col gap-4 lg:col-span-1', flip && 'lg:order-2')}>
+        <Reveal data-stagger className={cn('flex flex-col gap-4 lg:col-span-1', flip && 'lg:order-2')}>
           <h2 className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">{title}</h2>
           <p className="max-w-[28rem] text-lead text-ink-2">{body}</p>
         </Reveal>
         <Reveal
           delay={80}
+          data-settle
           className={cn(
             'flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl ring-1 ring-hairline lg:col-span-2 lg:min-h-[600px]',
             panelBg,

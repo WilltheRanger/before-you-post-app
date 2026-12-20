@@ -31,6 +31,25 @@ export function CompareSlider({
   eager?: boolean
 }) {
   const [pos, setPos] = React.useState(initial)
+  const touched = React.useRef(false)
+  // once, shortly after it appears: the divider leans right and settles back, so it reads as
+  // something to drag. Any touch of the slider stops it.
+  React.useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let raf = 0
+    const start = performance.now() + 500
+    const tick = (now: number) => {
+      if (touched.current) return
+      const t = Math.min(1, Math.max(0, (now - start) / 1100))
+      // out and back, eased: sin(pi t) with a soft start
+      const lean = Math.sin(Math.PI * t) * (1 - 0.35 * t)
+      setPos(initial + 14 * lean)
+      if (t < 1) raf = requestAnimationFrame(tick)
+      else setPos(initial)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [initial])
   const edited = sample.clues.filter((c) => c.rect && !c.fix.startsWith('Kept'))
   return (
     <div className={cn('relative select-none', className)}>
@@ -55,7 +74,11 @@ export function CompareSlider({
       />
       <Slider.Root
         value={[pos]}
-        onValueChange={([v]) => setPos(v)}
+        onValueChange={([v]) => {
+          touched.current = true
+          setPos(v)
+        }}
+        onPointerDown={() => (touched.current = true)}
         min={0}
         max={100}
         step={1}

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useSearch } from 'wouter'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
@@ -10,6 +11,17 @@ import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
+
+/*
+  Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
+  photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
+  simply change step.
+*/
+function softly(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
+  doc.startViewTransition(() => flushSync(update))
+}
 
 const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
@@ -43,20 +55,22 @@ export default function Check() {
     const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
     const t = window.setTimeout(() => {
       if (progress < total) setProgress((p) => p + 1)
-      else {
-        setProgress(2)
-        setStep(step === 'scan' ? 'found' : 'result')
-      }
+      else
+        softly(() => {
+          setProgress(2)
+          setStep(step === 'scan' ? 'found' : 'result')
+        })
     }, progress === total ? 500 : TICK)
     return () => window.clearTimeout(t)
   }, [step, progress])
 
-  const go = (s: StepId) => {
-    if (s === 'scan' || s === 'fixing') setProgress(0)
-    if (s === 'result') setShowChanges(false)
-    setStep(s)
-    window.scrollTo({ top: 0 })
-  }
+  const go = (s: StepId) =>
+    softly(() => {
+      if (s === 'scan' || s === 'fixing') setProgress(0)
+      if (s === 'result') setShowChanges(false)
+      setStep(s)
+      window.scrollTo({ top: 0 })
+    })
 
   const ctx: FlowCtx = {
     sample,
@@ -112,9 +126,9 @@ export default function Check() {
           <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
             {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
             <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-              {step === 'start' ? null : <Stage ctx={ctx} className="mx-auto w-full" />}
+              {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto w-full" />}
             </div>
-            <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+            <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
               <Panel ctx={ctx} />
             </div>
           </main>

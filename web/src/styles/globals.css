@@ -429,6 +429,168 @@
   }
 }
 
+/*
+  Feel pass (Dec 20 proposals). CSS only: no animation library, nothing tied to scroll position.
+*/
+
+/* 1 · hero, first load only: copy rises in line by line, the photo settles, the dusk band fades up */
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes intro-settle {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.intro {
+  animation: intro-rise 760ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 90ms + 60ms);
+}
+.intro-photo {
+  animation: intro-settle 1000ms var(--ease) 180ms both;
+}
+.intro-band {
+  transition: opacity 1200ms var(--ease) 120ms;
+}
+
+/* 2 · scroll reveal, staggered: a block's children arrive one after another, 70 ms apart */
+[data-reveal][data-stagger] {
+  opacity: 1 !important;
+  transform: none !important;
+}
+[data-reveal][data-stagger] > * {
+  transition:
+    opacity 700ms var(--ease),
+    transform 700ms var(--ease);
+}
+[data-reveal][data-stagger] > :nth-child(2) {
+  transition-delay: 70ms;
+}
+[data-reveal][data-stagger] > :nth-child(3) {
+  transition-delay: 140ms;
+}
+[data-reveal='hidden'][data-stagger] > * {
+  opacity: 0;
+  transform: translateY(14px);
+}
+/* a panel settles from a hair smaller as it rises */
+[data-reveal='hidden'][data-settle] {
+  transform: translateY(20px) scale(0.985);
+}
+
+/* the footer's big name rises further and slower, like a line of type settling */
+.foot-word[data-reveal] {
+  transition-duration: 1200ms;
+}
+.foot-word[data-reveal='hidden'] {
+  transform: translateY(40%);
+}
+
+/* 3 · nav links: a hairline draws in from the left under the hovered link, and back out to the right */
+.nav-link {
+  background: linear-gradient(currentColor, currentColor) no-repeat right bottom / 0 1.5px;
+  padding-bottom: 2px;
+  transition:
+    color var(--dur-press) var(--ease),
+    background-size 320ms var(--ease);
+}
+.nav-link:hover,
+.nav-link:focus-visible {
+  background-position-x: left;
+  background-size: 100% 1.5px;
+}
+
+/* 4 · accordion: answers open and close at their own height instead of snapping */
+@keyframes accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+/* 5 · app steps: the words and actions cross-fade with a short rise; the photo stays put and only
+   its marks cross-fade (View Transitions; where a browser has none, the step simply changes) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease);
+}
+.vt-panel {
+  view-transition-name: flow-panel;
+}
+.vt-stage {
+  view-transition-name: flow-stage;
+}
+::view-transition-group(flow-panel),
+::view-transition-group(flow-stage) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease);
+}
+::view-transition-old(flow-panel) {
+  animation: vt-out 180ms var(--ease) both;
+}
+::view-transition-new(flow-panel) {
+  animation: vt-in 420ms var(--ease) 80ms both;
+}
+::view-transition-old(flow-stage),
+::view-transition-new(flow-stage) {
+  animation-duration: 300ms;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* 6 · theme switch: the new theme opens as a circle from the switch you pressed */
+html.theme-swap::view-transition-old(root) {
+  animation: none;
+}
+html.theme-swap::view-transition-new(root) {
+  animation: theme-open 620ms var(--ease) both;
+}
+@keyframes theme-open {
+  from {
+    clip-path: circle(0 at var(--swap-x, 50%) var(--swap-y, 100%));
+  }
+  to {
+    clip-path: circle(var(--swap-r, 150vmax) at var(--swap-x, 50%) var(--swap-y, 100%));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -436,5 +598,10 @@
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

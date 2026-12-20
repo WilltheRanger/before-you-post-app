@@ -4,6 +4,7 @@ import { Menu, X } from 'lucide-react'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
+import { Reveal } from '@/components/site/reveal'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
@@ -88,7 +89,7 @@ export function SiteNav() {
               key={href}
               href={href}
               onClick={(e) => scrollToId(e, href)}
-              className="text-body text-ink-1 transition-colors duration-[var(--dur-press)] ease-[var(--ease)] hover:text-brand-ink"
+              className="nav-link text-body text-ink-1 hover:text-brand-ink"
             >
               {label}
             </a>
@@ -178,7 +179,7 @@ export function SiteFooter() {
         (cqw: the name is 7 of its own font sizes wide), and it is only a picture of the name: the nav
         already says it.
       */}
-      <div aria-hidden className="pointer-events-none mx-auto max-w-[1344px] select-none px-6 @container md:px-12">
+      <Reveal aria-hidden margin="0px" className="foot-word pointer-events-none mx-auto max-w-[1344px] select-none px-6 @container md:px-12">
         <p
           className="whitespace-nowrap text-[length:calc(100cqw/7.01)] font-semibold leading-[0.8] tracking-[-0.045em]"
           style={{
@@ -190,7 +191,7 @@ export function SiteFooter() {
         >
           Before You Post
         </p>
-      </div>
+      </Reveal>
     </footer>
   )
 }
@@ -221,10 +222,15 @@ const THEME_LABEL: Record<Theme, string> = { light: 'Light', dark: 'Dark' }
 /* Light or dark; light is the default. Dark mode is the same navy as this footer. */
 function ThemeSwitch() {
   const [theme, setTheme] = useTheme()
+  const last = React.useRef<{ x: number; y: number } | undefined>(undefined)
   return (
     <RadioGroup.Root
       value={theme}
-      onValueChange={(v) => setTheme(v as Theme)}
+      onValueChange={(v) => {
+        setTheme(v as Theme, last.current)
+        last.current = undefined
+      }}
+      onPointerDown={(e) => (last.current = { x: e.clientX, y: e.clientY })}
       aria-label="Theme"
       className="mt-2 inline-flex self-start rounded-full p-1 shadow-[inset_0_0_0_1px_rgb(246_249_252/0.16)]"
     >

@@ -231,7 +231,7 @@ function SampleList({ ctx, center, className }: { ctx: FlowCtx; center?: boolean
             <span
               data-slot={s.slot}
               className={cn(
-                'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+                'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-[box-shadow,translate] duration-[var(--dur-menu)] ease-[var(--ease)] group-hover:-translate-y-0.5 group-active:translate-y-0 group-active:scale-[0.98]',
                 s.screen && 'ring-1 ring-[var(--hairline-strong)]',
                 'group-hover:shadow-[0_0_0_2px_var(--brand)]',
               )}

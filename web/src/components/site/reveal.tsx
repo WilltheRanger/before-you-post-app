@@ -8,10 +8,11 @@ import { cn } from '@/lib/utils'
 export function Reveal({
   as = 'div',
   delay = 0,
+  margin = '0px 0px -8% 0px',
   className,
   children,
   ...rest
-}: { as?: 'div' | 'li'; delay?: number } & React.HTMLAttributes<HTMLElement>) {
+}: { as?: 'div' | 'li'; delay?: number; margin?: string } & React.HTMLAttributes<HTMLElement>) {
   const ref = React.useRef<HTMLElement>(null)
   const [state, setState] = React.useState<'idle' | 'hidden' | 'shown'>('idle')
 
@@ -27,11 +28,11 @@ export function Reveal({
           io.disconnect()
         }
       },
-      { rootMargin: '0px 0px -8% 0px' },
+      { rootMargin: margin },
     )
     io.observe(el)
     return () => io.disconnect()
-  }, [])
+  }, [margin])
 
   return React.createElement(
     as,

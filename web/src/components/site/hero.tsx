@@ -28,7 +28,7 @@ export function Hero() {
   useBandShape(heroRef, cardRef, bandRef)
   return (
     <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
-      <div ref={bandRef} aria-hidden className="grain pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
+      <div ref={bandRef} aria-hidden className="grain intro-band pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
         <div
           className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
           style={{ backgroundImage: 'var(--band-gradient)' }}
@@ -38,15 +38,15 @@ export function Hero() {
         <div className="flex flex-col items-start gap-6">
           <h1
             id="hero-title"
-            className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-ink-1 md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
+            className="intro text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-ink-1 md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
           >
             Post the photo, not your address
           </h1>
-          <p className="max-w-[31rem] text-lead text-ink-2">
+          <p className="intro max-w-[31rem] text-lead text-ink-2 [--i:1]">
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
             ready to post
           </p>
-          <div className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
+          <div className="intro flex flex-wrap items-center gap-x-7 gap-y-4 pt-2 [--i:2]">
             <Button asChild size="lg">
               <Link href="/check">Fix a photo</Link>
             </Button>
@@ -192,7 +192,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   }
 
   return (
-    <div ref={ref} data-hero-photo className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
+    <div ref={ref} data-hero-photo className="intro-photo relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
       <div
         ref={boxRef}
         role="img"
