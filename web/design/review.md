@@ -274,3 +274,15 @@ At about 1900 px wide the owner caught the transition halfway and asked why it l
 
 Checked: `tsc` and the build pass; filmed at 1895 by 886, 1440 by 900, 1280 by 720 and 1024 by 768, and with scroll timelines switched off; phones unchanged (they pin after the buttons have scrolled away, at 375 by 812 and on an iPhone 13); under reduced motion nothing pins and the copy has no animation; nothing scrolls sideways at six widths with motion off, or at four with it on; the "Swapped" tag is never cut while the photo shows, at 375, on an iPhone 13 and at 1360.
 
+## Round 5 · the owner's pick for the verdict
+
+The owner called the verdict pill (a dot and "Far off" floating over the photo) "so ai". Three replacements went to the owner on a board, each on the hero photo before and after the fix: a scale along the photo's bottom, a caption under the photo (recommended), and a flat label in the corner. The owner picked the label in the corner:
+
+- The verdict is a flat tinted label, flush in the photo's corner: no pill, no dot, no shadow. Its outer corner follows the photo's radius and its inner corner is softer. The band tints and inks are unchanged, and its words still roll when the answer changes.
+- Hero: bottom left. "Every clue, found": top left, where the reviewer moved it away from the barcode's yellow. App: bottom left; on the result's before and after slider it sits bottom right, over the fixed half the answer is about; under a narrow phone screenshot it sits in the middle of the bottom edge.
+- Off a photo ("Checked again after the fix") it is a plain rounded label.
+- While a check or a fix runs the label turns ink with the typing dots, as before.
+- The status dot (`BandMark`) is gone everywhere, including the result's before and after rows, which now show the words in the band's colour.
+
+Checked: `tsc` and the build pass; nothing scrolls sideways at six widths; captured the hero on its found and far-off beats at 1360, at 375 and at 1440 in dark mode, both landing sections, the app's found and result steps at 1360 and 375, and the phone frames on the screens page. The colours are the old chip's, so contrast is as before.
+

@@ -14,8 +14,8 @@ const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
 
 /*
   Hero: the copy on paper, and one real photo on the right that shows the whole idea in a few
-  seconds. The clues get outlined, then a wipe swaps in the fixed photo and the chip lands on
-  "Far off". Behind the photo, the signature gradient sits in one hard-edged diagonal band: its
+  seconds. The clues get outlined, then a wipe swaps in the fixed photo and the label in its
+  corner lands on "Far off". Behind the photo, the signature gradient sits in one hard-edged diagonal band: its
   left edge leans like a slash and its bottom edge rises 6 degrees, the angle of the navy band
   further down. The band never reaches the copy, and it runs up behind the frosted nav.
 */
@@ -250,7 +250,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
           >
             <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
           </div>
-          <VerdictChip state={CHIP[phase]} size="md" className="pointer-events-none absolute bottom-4 left-4" />
+          <VerdictChip state={CHIP[phase]} size="md" corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
         </div>
       </div>
     </div>

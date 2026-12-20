@@ -1,19 +1,19 @@
 import { Dots } from './dots'
-import { BAND_LABEL, BandMark, type Band } from '@/components/brand/band'
+import { BAND_LABEL, type Band } from '@/components/brand/band'
 import { RollText } from '@/components/brand/roll-text'
 import { cn } from '@/lib/utils'
 
 export type ChipState = Band | 'checking' | 'fixing' | 'unknown'
 
-// Quiet tinted chips: a soft fill with dark text in the same hue, so the photo stays the hero.
-// Shape and words carry the meaning; colour only backs it up.
+// A soft fill with dark text in the same hue, so the photo stays the hero. The words carry the
+// meaning; colour only backs them up.
 const FILL: Record<ChipState, string> = {
-  block: 'bg-block-tint text-block ring-block/25',
-  town: 'bg-town-tint text-town ring-town/25',
-  far: 'bg-far-tint text-far ring-far/25',
-  checking: 'bg-ink-1 text-page ring-transparent',
-  fixing: 'bg-ink-1 text-page ring-transparent',
-  unknown: 'bg-surface text-ink-1 ring-hairline-strong',
+  block: 'bg-block-tint text-block',
+  town: 'bg-town-tint text-town',
+  far: 'bg-far-tint text-far',
+  checking: 'bg-ink-1 text-page',
+  fixing: 'bg-ink-1 text-page',
+  unknown: 'bg-surface text-ink-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)]',
 }
 const TEXT: Record<ChipState, string> = {
   ...BAND_LABEL,
@@ -21,15 +21,43 @@ const TEXT: Record<ChipState, string> = {
   fixing: 'Fixing quietly',
   unknown: 'Couldn’t check',
 }
+const SIZE = {
+  sm: 'gap-1.5 px-3 py-1.5 text-[13px] leading-[18px]',
+  md: 'gap-2 px-4 py-2.5 text-[15px] leading-5',
+  lg: 'gap-2.5 px-5 py-3 text-body',
+} as const
+/*
+  Where the label sits. In a photo's corner it is flush with both edges: its outer corner follows
+  the photo's own radius (2xl on landing photos, xl in the app) and its inner corner is softer.
+  'br' sits over the fixed half of a before and after slider. 'b' is the middle of a photo's bottom
+  edge, for a phone screenshot narrower than the label.
+  Without a corner it stands on its own, as a plain rounded label.
+*/
+type Corner = 'tl' | 'bl' | 'br' | 'b'
+const SHAPE: Record<Corner, Record<'xl' | '2xl', string>> = {
+  tl: { xl: 'rounded-tl-xl rounded-br-[10px]', '2xl': 'rounded-tl-2xl rounded-br-[10px]' },
+  bl: { xl: 'rounded-bl-xl rounded-tr-[10px]', '2xl': 'rounded-bl-2xl rounded-tr-[10px]' },
+  br: { xl: 'rounded-br-xl rounded-tl-[10px]', '2xl': 'rounded-br-2xl rounded-tl-[10px]' },
+  b: { xl: 'rounded-t-[10px]', '2xl': 'rounded-t-[10px]' },
+}
 
-/* The verdict chip: a solid pill like Signal's message chip. Its words roll when the band changes. */
+/*
+  The verdict: a flat tinted label, flush in the photo's corner like a label on a print. No pill,
+  no status dot, no shadow (the owner found the floating pill AI-looking and picked this, Dec 20).
+  While a check or a fix runs it turns ink and shows Signal's typing dots. Its words roll when the
+  answer changes.
+*/
 export function VerdictChip({
   state,
   size = 'md',
+  corner,
+  radius = '2xl',
   className,
 }: {
   state: ChipState
   size?: 'sm' | 'md' | 'lg'
+  corner?: Corner
+  radius?: 'xl' | '2xl'
   className?: string
 }) {
   const busy = state === 'checking' || state === 'fixing'
@@ -37,27 +65,15 @@ export function VerdictChip({
     <span
       role="status"
       className={cn(
-        'inline-flex items-center gap-2 whitespace-nowrap rounded-full font-medium ring-1 ring-inset',
-        busy
-          ? 'shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_var(--shadow-1),0_4px_10px_-4px_var(--shadow-2)]'
-          : 'shadow-[inset_0_1px_0_var(--chip-highlight),0_1px_2px_var(--shadow-1),0_4px_10px_-4px_var(--shadow-2)]',
+        'inline-flex items-center whitespace-nowrap font-semibold tracking-[-0.005em]',
         'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
-        size === 'sm' && (busy ? 'h-7 pl-2 pr-3 text-small' : 'h-7 px-3 text-small'),
-        size === 'md' && (busy ? 'h-9 pl-2.5 pr-4 text-body' : 'h-9 px-4 text-body'),
-        size === 'lg' && (busy ? 'h-11 pl-3 pr-5 text-lead' : 'h-11 px-5 text-lead'),
+        SIZE[size],
+        corner ? SHAPE[corner][radius] : 'rounded-lg',
         FILL[state],
         className,
       )}
     >
-      {busy ? (
-        <span className={cn('grid place-items-center', size === 'lg' ? 'size-6' : 'size-5')}>
-          <Dots />
-        </span>
-      ) : state === 'unknown' ? (
-        <span aria-hidden className={cn('rounded-full shadow-[inset_0_0_0_1.5px_currentColor]', size === 'lg' ? 'size-2.5' : 'size-2')} />
-      ) : (
-        <BandMark className={size === 'lg' ? 'size-2.5' : 'size-2'} />
-      )}
+      {busy ? <Dots className="opacity-80" /> : null}
       <RollText text={TEXT[state]} />
     </span>
   )

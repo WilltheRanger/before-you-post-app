@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import { BAND_LABEL, BandMark, type Band } from '@/components/brand/band'
+import { BAND_LABEL, type Band } from '@/components/brand/band'
 import { cn } from '@/lib/utils'
 import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
@@ -99,7 +99,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         <Fit aspect={sample.aspect} maxH={maxH}>
           <div className="relative">
             <CompareSlider sample={sample} showChanges={ctx.showChanges} initial={ctx.compact ? 46 : 50} />
-            <VerdictChip state="far" className="pointer-events-none absolute bottom-3 left-3" size={ctx.compact ? 'sm' : 'lg'} />
+            {/* over the fixed half, which is the photo the answer is about */}
+            <VerdictChip state="far" corner="br" radius="xl" className="pointer-events-none absolute bottom-0 right-0" size={ctx.compact ? 'sm' : 'lg'} />
           </div>
           <CompareCaptions />
         </Fit>
@@ -143,10 +144,13 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         {chip ? (
           <VerdictChip
             state={chip}
-            // a phone-size screenshot is narrower than the chip, so the chip centres on its bottom edge
+            // flush in the photo's corner; a phone-size screenshot is narrower than the label, so there
+            // it sits in the middle of the bottom edge
+            corner={ctx.compact && sample.mode === 'screenshot' ? 'b' : 'bl'}
+            radius="xl"
             className={cn(
-              'pointer-events-none absolute bottom-3',
-              ctx.compact && sample.mode === 'screenshot' ? 'left-1/2 -translate-x-1/2' : 'left-3',
+              'pointer-events-none absolute bottom-0',
+              ctx.compact && sample.mode === 'screenshot' ? 'left-1/2 -translate-x-1/2' : 'left-0',
             )}
             size={ctx.compact ? 'sm' : 'lg'}
           />
@@ -489,10 +493,7 @@ export function BandProof({
       ).map(([k, b], i) => (
         <div key={k} className={cn('flex flex-col gap-2 p-4', i === 1 && 'border-l border-hairline')}>
           <dt className="text-small text-ink-3">{k}</dt>
-          <dd className={cn('flex items-center gap-2 text-body font-medium', BAND_TEXT[b])}>
-            <BandMark />
-            {BAND_LABEL[b]}
-          </dd>
+          <dd className={cn('text-body font-semibold tracking-[-0.01em]', BAND_TEXT[b])}>{BAND_LABEL[b]}</dd>
         </div>
       ))}
       {tested ? (

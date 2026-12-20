@@ -91,10 +91,10 @@ export function ScanLoop({ className }: { className?: string }) {
             {beat < FOUND ? <ScanSweep tone="ink" /> : null}
           </PhotoSlot>
         </div>
-        {/* Top left, on the dark backdrop above the pass: at the bottom the cream "Your town" chip sat
-            under the barcode's yellow block and read as part of the highlighting (reviewer, Dec 20). On phones the photo is narrower and the pass's
-            top corner comes near, so the chip is a size smaller and closer to the edge. */}
-        <VerdictChip state={chip} size={wide ? 'lg' : 'md'} className="pointer-events-none absolute left-3 top-3 sm:left-5 sm:top-5" />
+        {/* Flush in the top left corner, over the dark backdrop above the pass: at the bottom the cream
+            "Your town" label sat under the barcode's yellow block and read as part of the highlighting
+            (reviewer, Dec 20). */}
+        <VerdictChip state={chip} size={wide ? 'lg' : 'md'} corner="tl" className="pointer-events-none absolute left-0 top-0" />
       </div>
       {/* The list holds every row from the start, so nothing below it shifts as clues are found. */}
       <div aria-hidden className="hidden w-[220px] shrink-0 flex-col gap-3 xl:flex">
