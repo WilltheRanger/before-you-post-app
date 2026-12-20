@@ -9,11 +9,15 @@ from PIL import Image
 
 from byp.app import create_app
 from byp.config import Settings
+from byp.geo import Band
 from byp.images import decode_safely, encode_jpeg
 from byp.metadata import MESSAGES, scan_hidden_data
+from byp.providers.base import AttackResult, Status
+from byp.rules import decide
 
 from .conftest import make_jpeg
 from .test_app import client, post
+from .test_core import RULES, score
 
 SECRETS = ("12.5", "45.25", "TestPhone", "Model Nine", "2001:02:03", "Pat Example", "SN-000", "private note")
 
@@ -72,6 +76,26 @@ def test_api_reports_hidden_data_without_values():
     assert [h["kind"] for h in body["hidden_data"]] == list(MESSAGES)
     assert all(set(h) == {"kind", "message"} for h in body["hidden_data"])
     assert not any(s in json.dumps(body["hidden_data"]) for s in SECRETS)
+
+
+def test_gps_in_the_file_fails_a_photo_that_would_pass():
+    body = post(client(), tagged_photo()).json()
+    assert body["passed"] is False and body["band"] == "block"
+    assert body["reasons"] == ["gps_in_file"]
+
+
+def test_other_hidden_data_does_not_fail_the_check():
+    exif = Image.Exif()
+    exif[0x010F] = "TestPhone"
+    out = io.BytesIO()
+    Image.new("RGB", (640, 480), (30, 30, 220)).save(out, "JPEG", exif=exif)
+    body = post(client(), out.getvalue()).json()
+    assert [h["kind"] for h in body["hidden_data"]] == ["device"] and body["passed"] is True
+
+
+def test_gps_fails_even_when_the_attacker_refuses():
+    v = decide(attack=AttackResult(Status.REFUSED), score=score(0.0), clues=[], gps_in_file=True, **RULES)
+    assert v.band is Band.BLOCK and not v.passed
 
 
 def test_api_hidden_data_is_empty_for_a_clean_file():

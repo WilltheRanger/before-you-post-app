@@ -180,7 +180,7 @@ class CheckPipeline:
 
         t0 = time.perf_counter()
         jpeg = self.prepare(image_bytes)
-        hidden = scan_hidden_data(image_bytes)  # reported only; models get the clean copy
+        hidden = scan_hidden_data(image_bytes)  # models only ever get the clean copy
         timings["prepare"] = _ms(t0)
 
         token = fake_location.set((lat, lon))
@@ -197,7 +197,8 @@ class CheckPipeline:
         finally:
             fake_location.reset(token)
 
-        verdict = self._decide(attack, score, clues, lat, lon)
+        gps = any(h.kind == "gps" for h in hidden)
+        verdict = self._decide(attack, score, clues, lat, lon, gps)
         cost = attack.cost_usd + (score.cost_usd if score else 0.0)
 
         # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
@@ -221,7 +222,7 @@ class CheckPipeline:
                 detail=search.detail,
             )
             clues = clues + await self._check_clues(merged, [], lat, lon)
-            verdict = self._decide(merged, score, clues, lat, lon)
+            verdict = self._decide(merged, score, clues, lat, lon, gps)
 
         timings["total"] = _ms(t0)
         return CheckOutcome(
@@ -237,7 +238,7 @@ class CheckPipeline:
             hidden_data=hidden,
         )
 
-    def _decide(self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float) -> Verdict:
+    def _decide(self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float, gps_in_file: bool = False) -> Verdict:
         s = self.settings
         return decide(
             attack=attack,
@@ -252,6 +253,7 @@ class CheckPipeline:
             checklist_yes_cutoff=s.checklist_yes_cutoff,
             checklist_block_cutoff=s.checklist_block_cutoff,
             require_score=self.scorer is not None,
+            gps_in_file=gps_in_file,
         )
 
     async def score_only(

@@ -107,12 +107,12 @@ The attacker returns three guesses. Code takes the **closest** one and sets the 
 
 | Band | Meaning | Rule |
 |---|---|---|
-| `block` | An AI could find your block | closest guess within 1,850 ft, or a named clue confirmed on the map near you |
+| `block` | An AI could find your block | closest guess within 1,850 ft, a named clue confirmed on the map near you, or GPS still saved in the file |
 | `town` | An AI could find your town | closest guess within 3 miles, or a strong checklist "yes" on searchable signage |
 | `far` | The AI was far off | closest guess beyond the margin |
 | `unknown` | We couldn't check | the model refused, was safety-blocked or errored. **Never** treated as a pass |
 
-A photo **passes** only when: no clue checks out on the map, no readable street sign, house number
+A photo **passes** only when: the file has no GPS saved in it, no clue checks out on the map, no readable street sign, house number
 or address text is left (these fail **on their own**, whatever the guess), the closest guess is
 beyond the safety margin (3 miles to start, tuned by the eval), and Decision 2's confidence on the
 true town and street is near chance (at most 2x chance to start).
@@ -430,6 +430,7 @@ Response:
   "reasons": ["confirmed_clue", "guess_inside_margin", "town_leak_above_chance"],
   "clues": [{"kind": "street_sign", "box": [0.1, 0.05, 0.3, 0.12], "confirmed": true, "warning_only": false}],
   "checklist_hits": ["street_sign"],
+  "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
   "near_chance": {"town": false, "street": false},
   "tested_against": "prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}

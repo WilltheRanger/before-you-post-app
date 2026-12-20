@@ -66,6 +66,9 @@ Don't decide these in code. If your work depends on one, ask.
 
 - **Location rounding:** round the phone's location to ~100 m before sending (current default,
   `BYP_ROUND_LOCATION_M=100`), or keep exact GPS in server memory.
+- **GPS left in the file:** on branch `h1matthew` it fails the check (`gps_in_file`, band `block`), and
+  the response lists hidden data by kind (`hidden_data`). Needs the attack and rules owner's OK
+  before it reaches `main`.
 - **Yard and campaign signs:** the pilot passed a photo near chance that showed a readable street
   sign and a campaign yard sign. The strict rules now block on readable signs; whether yard/campaign
   signs need their own fix route on the phone is open.

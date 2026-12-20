@@ -101,9 +101,10 @@ Response:
 
 It never returns the AI's guess, its words, the clue text or the location.
 `hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
-`time`, `owner`, `xmp`, `comment`) as fixed sentences, never the values. It
-doesn't change the band or `passed`: the app should strip the file before
-sharing. The server only ever works on a copy rebuilt from raw pixels.
+`time`, `owner`, `xmp`, `comment`) as fixed sentences, never the values. GPS
+in the file fails the check on its own (`gps_in_file`, band `block`); the
+other kinds are only reported. The server works on a copy rebuilt from raw
+pixels.
 Boxes are normalised `[x0, y0, x1, y1]`.
 
 `POST /v1/score` takes the same fields and runs Decision 2 only (about
@@ -118,6 +119,8 @@ Boxes are normalised `[x0, y0, x1, y1]`.
 - **Readable street signs, house numbers and address text fail on their own**,
   whatever the guess or town score (`readable_location_text`). Confirmed nearby
   on the map, or unchecked because the map was down, they mean `block`.
+- GPS still saved in the uploaded file fails and means `block` (`gps_in_file`),
+  whatever the photo shows.
 - Any other name that checks out on the map near the user means `block`.
 - A strong checklist "yes" (>= 0.8, `BYP_CHECKLIST_BLOCK_CUTOFF`) for searchable
   signage fails the check (`checklist_<item>`) and means at least `town`.
