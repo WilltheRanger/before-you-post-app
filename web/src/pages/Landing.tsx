@@ -382,7 +382,7 @@ function Privacy() {
     },
   ]
   return (
-    <section id="privacy" aria-labelledby="privacy-title" className="scheme-night relative isolate my-8 scroll-mt-16">
+    <section id="privacy" data-nav-dark="slant" aria-labelledby="privacy-title" className="scheme-night relative isolate my-8 scroll-mt-16">
       {/* navy band; its edges rise 10.5vw across the page, the same 6 degree angle as the hero's band */}
       <div
         aria-hidden

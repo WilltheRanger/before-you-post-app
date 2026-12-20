@@ -10,13 +10,15 @@ const PROBLEM = {
 } as const
 
 /*
-  The desktop start screen's drop zone (phones keep "Take a photo"). Drop a photo on it, or anywhere
-  on the page, or click it to choose one. It is a label round a native file input, so Tab reaches
-  it, Enter or Space opens the file picker, and the focus ring shows on the whole zone. While a file
-  is dragged over the page the zone lights up in the brand blue. Anything that isn't a photo, or is
-  too big, gets one line saying so. Modelled on 21st.dev's File Dropzone (joyco), without an
-  animation library. The wireframe has no checker behind it yet, so a photo moves on the way
-  "Choose from your photos" does.
+  The desktop start screen's one way in, besides the samples (phones keep "Take a photo"). Drop a
+  photo on it, or anywhere on the page, or click it to choose one: it is both the drop area and the
+  file picker's button, so there is no second "Choose" button beside it (owner, Dec 20: the big
+  zone, "Take a photo" and "Choose from your photos" all did the same job). It is a label round a
+  native file input, so Tab reaches it, Enter or Space opens the picker, and the focus ring shows on
+  the whole card. A modest white card with the page's hairline, never a grey slab; while a file is
+  dragged over the page it lights up in the brand blue. Anything that isn't a photo, or is too big,
+  gets one line saying so. Modelled on 21st.dev's File Dropzone (joyco), without an animation
+  library. The wireframe has no checker behind it yet, so a photo moves on to the consent step.
 */
 export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => void; className?: string }) {
   const [over, setOver] = React.useState(false)
@@ -76,11 +78,11 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
     <label
       data-over={over || undefined}
       className={cn(
-        'group grid aspect-[4/5] w-full cursor-pointer place-items-center rounded-xl bg-raised text-center',
-        'shadow-[inset_0_0_0_1.5px_var(--hairline-strong)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
-        'hover:shadow-[inset_0_0_0_1.5px_var(--ink-3)]',
-        'has-[:focus-visible]:shadow-[inset_0_0_0_1.5px_var(--hairline-strong),0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
-        'data-[over]:bg-[color-mix(in_oklab,var(--brand)_7%,var(--raised))] data-[over]:shadow-[inset_0_0_0_2px_var(--brand)]',
+        'group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl bg-surface px-8 py-11 text-center',
+        'shadow-[inset_0_0_0_1px_var(--hairline),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
+        'hover:shadow-[inset_0_0_0_1px_var(--hairline-strong),var(--shadow-float)]',
+        'has-[:focus-visible]:shadow-[inset_0_0_0_1px_var(--hairline),0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+        'data-[over]:bg-[color-mix(in_oklab,var(--brand)_6%,var(--card-surface))] data-[over]:shadow-[inset_0_0_0_2px_var(--brand),var(--shadow-float)]',
         className,
       )}
     >
@@ -94,17 +96,18 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
           e.target.value = ''
         }}
       />
-      <div className="flex flex-col items-center gap-3 px-8">
-        <ImagePlus
-          className="size-8 text-ink-3 transition-[translate,color] duration-[var(--dur-menu)] ease-[var(--ease)] group-data-[over]:-translate-y-1 group-data-[over]:text-brand motion-reduce:transition-none"
-          strokeWidth={1.5}
-          aria-hidden
-        />
-        <p className="text-lead text-ink-1">Drop a photo here</p>
-        <p id={hintId} aria-live="polite" className={cn('text-small', problem ? 'font-medium text-ink-1' : 'text-ink-3')}>
-          {problem ? PROBLEM[problem] : 'JPEG, HEIC or PNG, straight from your camera'}
-        </p>
-      </div>
+      <ImagePlus
+        className="size-7 text-ink-3 transition-[translate,color] duration-[var(--dur-menu)] ease-[var(--ease)] group-data-[over]:-translate-y-1 group-data-[over]:text-brand-ink motion-reduce:transition-none"
+        strokeWidth={1.5}
+        aria-hidden
+      />
+      <p className="text-lead text-ink-1">
+        Drop a photo here or{' '}
+        <span className="text-brand-ink underline-offset-4 group-hover:underline">choose one</span>
+      </p>
+      <p id={hintId} aria-live="polite" className={cn('-mt-1 text-small', problem ? 'font-medium text-ink-1' : 'text-ink-3')}>
+        {problem ? PROBLEM[problem] : 'JPEG, HEIC or PNG'}
+      </p>
     </label>
   )
 }

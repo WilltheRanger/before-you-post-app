@@ -77,14 +77,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     : step === 'result'
       ? 'calc(100dvh - 160px)' // room for the Original and Fixed captions under the photo
       : 'calc(100dvh - 128px)'
-  if (step === 'start')
-    return ctx.compact ? null : (
-      <div className={className}>
-        <Fit aspect="4 / 5" maxH={maxH}>
-          <StartStage ctx={ctx} />
-        </Fit>
-      </div>
-    )
+  // there is no photo yet: desktop starts on StartScreen below, phones on the panel
+  if (step === 'start') return null
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
   if (step === 'result') {
@@ -162,10 +156,61 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   )
 }
 
-// On desktop the start screen's stage is a drop zone (photo-drop.tsx); phones keep "Take a photo".
-function StartStage({ ctx, className }: { ctx: FlowCtx; className?: string }) {
-  if (ctx.compact) return null
-  return <PhotoDrop className={className} onPhoto={() => ctx.go('consent')} />
+/*
+  The desktop start: one centred column of the heading, the drop area (which is also the button
+  that opens the file picker) and the samples under it. The owner found the old one redundant
+  (Dec 20): a big empty zone, "Take a photo" and "Choose from your photos" did the same job, and
+  most computers have no camera to take one with. Phones start on the panel, with "Take a photo".
+*/
+export function StartScreen({ ctx }: { ctx: FlowCtx }) {
+  return (
+    <div className="mx-auto flex w-full max-w-[720px] flex-col items-center text-center">
+      <h2 className="text-section font-semibold text-ink-1">Fix a photo before you post it</h2>
+      <p className="mt-3 text-body text-ink-2">Pick one you took where you’re standing now</p>
+      <PhotoDrop className="mt-10 max-w-[560px]" onPhoto={() => ctx.go('consent')} />
+      <p className="mt-12 text-small text-ink-3">Or try a sample</p>
+      <SampleList ctx={ctx} center className="mt-4 w-[392px] gap-4" />
+    </div>
+  )
+}
+
+function SampleList({ ctx, center, className }: { ctx: FlowCtx; center?: boolean; className?: string }) {
+  return (
+    <ul className={cn('grid grid-cols-3 gap-3', className)}>
+      {SAMPLES.map((s) => (
+        <li key={s.id}>
+          <button
+            onClick={() => ctx.pick(s.id)}
+            className={cn('group flex w-full flex-col gap-2 rounded-lg', center ? 'items-center text-center' : 'text-left')}
+            aria-label={`Try the ${s.name.toLowerCase()} sample`}
+          >
+            <span
+              data-slot={s.slot}
+              className={cn(
+                'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+                s.screen && 'ring-1 ring-[var(--hairline-strong)]',
+                'group-hover:shadow-[0_0_0_2px_var(--brand)]',
+              )}
+            >
+              {s.photo ? (
+                <img
+                  src={s.photo.original}
+                  alt=""
+                  draggable={false}
+                  decoding="async"
+                  loading="lazy"
+                  className="absolute inset-0 size-full object-cover"
+                />
+              ) : s.screen === 'ride' ? (
+                <ScreenShot version="original" />
+              ) : null}
+            </span>
+            <span className="text-small text-ink-2">{s.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function ScreenshotPair({ sample, showChanges, className }: { sample: Sample; showChanges: boolean; className?: string }) {
@@ -205,6 +250,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   )
   switch (step) {
     case 'start':
+      // phones only: a desktop starts on StartScreen. A phone leads with its camera.
       return (
         <PanelShell
           title="Fix a photo before you post it"
@@ -222,40 +268,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         >
           <div>
             <p className="mb-3 text-small text-ink-3">Or try a sample</p>
-            <ul className="grid grid-cols-3 gap-3">
-              {SAMPLES.map((s) => (
-                <li key={s.id}>
-                  <button
-                    onClick={() => ctx.pick(s.id)}
-                    className="group flex w-full flex-col gap-2 rounded-lg text-left"
-                    aria-label={`Try the ${s.name.toLowerCase()} sample`}
-                  >
-                    <span
-                      data-slot={s.slot}
-                      className={cn(
-                        'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
-                        s.screen && 'ring-1 ring-[var(--hairline-strong)]',
-                        'group-hover:shadow-[0_0_0_2px_var(--brand)]',
-                      )}
-                    >
-                      {s.photo ? (
-                        <img
-                          src={s.photo.original}
-                          alt=""
-                          draggable={false}
-                          decoding="async"
-                          loading="lazy"
-                          className="absolute inset-0 size-full object-cover"
-                        />
-                      ) : s.screen === 'ride' ? (
-                        <ScreenShot version="original" />
-                      ) : null}
-                    </span>
-                    <span className="text-small text-ink-2">{s.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <SampleList ctx={ctx} />
           </div>
         </PanelShell>
       )

@@ -20,7 +20,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 - Landing panels use the neutral ramp (card, raised) plus one tint, pale blue, each with a 1px hairline. Neighbouring panels never repeat a fill.
 - The level pill's track is `--pill-track` (`#E6EBF2`, `#0A1A2F` in dark) with a card-white knob; unpicked names are muted ink, 4.57:1 on the track.
 - Navy is a contrast band further down the landing (the privacy section), never the whole hero. Its edges are cut at the same 6 degrees as the hero band.
-- No glows, coloured shadows or blobs. One glass element, the floating nav bar (the owner's ask): a clear tint (`--glass`: 56% white, 64% navy in dark mode) over a strong blur that lifts the colours behind it (saturate 180%), a hairline (`--glass-edge`) and a soft shadow (`--shadow-glass`). The owner asked for it clear, not opaque (Dec 20, replacing the earlier 88%). At 56% the darkest thing that can pass behind it still leaves the nav's text at 4.6:1. Nothing else is see-through.
+- No glows, coloured shadows or blobs. One glass element, the floating nav bar (the owner's ask): a clear tint (`--glass`: 56% white, 64% navy in dark mode) over a strong blur that lifts the colours behind it (saturate 180%), a hairline (`--glass-edge`) and a soft shadow (`--shadow-glass`). The owner asked for it clear, not opaque (Dec 20, replacing the earlier 88%). At 56% the darkest thing that can pass behind it still leaves the nav's text at 4.6:1. Over the navy privacy band and the footer the bar takes the dark scheme (navy glass, light text) so it never turns into a grey slab (reviewer, Dec 20); on the band it switches where the slanted edge crosses the middle of the bar. Nothing else is see-through.
 
 ## Dark mode
 

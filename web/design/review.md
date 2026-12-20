@@ -314,3 +314,12 @@ From five suggestions the owner picked three (Dec 20): a magnifier on the stand-
 
 Checked: `tsc` and the build pass; the lens hovered on both crops at 1440 (light and dark) and 1024, and it leaves with the mouse; the footer name measured at 1895, 1440, 1024 and 375 (it spans the content width with no overflow) and captured in light and dark; the drop zone driven at 1440 through rest, hover, keyboard focus, a file dragged over the page, a PDF (one line) and a photo by the picker and by a HEIC dropped on the panel (both go on to the consent step); no drop zone on a phone; nothing scrolls sideways at six widths.
 
+## Round 5 · the reviewer's three fixes and the owner's start screen
+
+The reviewer passed the three picks with three fixes, and the owner then called the desktop start screen redundant and badly designed (Dec 20): a big empty zone, "Take a photo" and "Choose from your photos" all did the same job.
+
+- Start (desktop): one centred column. The heading, one line ("Pick one you took where you’re standing now"), a modest drop area that is also the button that opens the file picker ("Drop a photo here or choose one", "JPEG, HEIC or PNG"), and the three samples under it. No "Take a photo" (most computers have no camera) and no separate "Choose" button. The drop area is a white card with the standard hairline and the card shadow, not a grey slab; the brand ring is kept for a file dragged over the page. Phones are unchanged: "Take a photo" leads and "Choose from your photos" follows.
+- Nav over navy: the glass bar takes the dark scheme over the privacy band and the footer, so its clear white glass no longer turns muddy over navy. On the band it switches halfway down the slanted edge. On a desktop the footer is shorter than the window and never reaches the bar, so there it only matters on phones.
+
+Checked: `tsc` and the build pass; the start screen captured at 1440 by 900, 1280 by 720, 1024 by 768 and 1895 by 880 in light and dark (no scrolling either way), driven at 1440 through hover, keyboard focus (three Tabs), a file dragged over the page, a PDF (one line), the picker (on to the consent step) and a sample; the phone start keeps its camera; the nav checked over the band's slant at 1440 and 375 and over the footer at 375; nothing scrolls sideways at six widths and no clue badge is cut by a photo's edge.
+

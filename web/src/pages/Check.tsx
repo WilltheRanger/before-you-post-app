@@ -3,7 +3,7 @@ import { Link, useSearch } from 'wouter'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { Wordmark } from '@/components/brand/band'
-import { CompactContext, Panel, Stage, type FlowCtx, type StepId } from '@/components/product/flow'
+import { CompactContext, Panel, Stage, StartScreen, type FlowCtx, type StepId } from '@/components/product/flow'
 import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
@@ -13,7 +13,10 @@ import { isLevel, type Level } from '@/components/product/privacy-level'
 const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
 
-/* The app itself: photo stage on the left, one panel of words and actions on the right; stacked on phones. */
+/*
+  The app itself: photo stage on the left, one panel of words and actions on the right; stacked on
+  phones. A desktop starts on one centred column instead, since there is no photo yet.
+*/
 export default function Check() {
   const params = new URLSearchParams(useSearch())
   const initialSample = getSample(params.get('sample') ?? 'porch')
@@ -90,15 +93,22 @@ export default function Check() {
       </header>
 
       <CompactContext.Provider value={!desktop}>
-        <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
-          {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
-          <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-            {step === 'start' && !desktop ? null : <Stage ctx={ctx} className="mx-auto w-full" />}
-          </div>
-          <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
-            <Panel ctx={ctx} />
-          </div>
-        </main>
+        {step === 'start' && desktop ? (
+          // a little above the middle of the window, where the eye lands
+          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8">
+            <StartScreen ctx={ctx} />
+          </main>
+        ) : (
+          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
+            {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
+            <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
+              {step === 'start' ? null : <Stage ctx={ctx} className="mx-auto w-full" />}
+            </div>
+            <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+              <Panel ctx={ctx} />
+            </div>
+          </main>
+        )}
       </CompactContext.Provider>
 
       <ResponsiveSheet
