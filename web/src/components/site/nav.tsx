@@ -94,12 +94,9 @@ export function SiteNav() {
 
 export function SiteFooter() {
   return (
-    <footer className="bg-night text-night-ink-2">
-      <div className="mx-auto grid max-w-[1344px] gap-12 px-6 py-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12">
+    <footer className="overflow-hidden bg-night text-night-ink-2">
+      <div className="mx-auto grid max-w-[1344px] gap-12 px-6 pb-12 pt-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12 md:pb-16">
         <div className="flex flex-col gap-4">
-          <span className="inline-flex items-center gap-2.5 text-lead font-semibold leading-none text-night-ink-1">
-            Before You Post
-          </span>
           <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
           <p className="text-small">Map data © OpenStreetMap contributors</p>
           <p className="max-w-[26rem] text-small">Sample photos are AI-made. The places, names and people in them are made up.</p>
@@ -125,6 +122,25 @@ export function SiteFooter() {
             ['All app screens', '#/screens'],
           ]}
         />
+      </div>
+      {/*
+        The name, set as wide as the page and fading into the navy, so the page ends on it. Modelled
+        on 21st.dev's wordmark footer (vilqor), without its status line. Its size follows the width
+        (cqw: the name is 7 of its own font sizes wide), and it is only a picture of the name: the nav
+        already says it.
+      */}
+      <div aria-hidden className="pointer-events-none mx-auto max-w-[1344px] select-none px-6 @container md:px-12">
+        <p
+          className="whitespace-nowrap text-[length:calc(100cqw/7.01)] font-semibold leading-[0.8] tracking-[-0.045em]"
+          style={{
+            backgroundImage: 'linear-gradient(to bottom, rgb(246 249 252 / 0.2), rgb(246 249 252 / 0) 96%)',
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
+            color: 'transparent',
+          }}
+        >
+          Before You Post
+        </p>
       </div>
     </footer>
   )

@@ -14,6 +14,7 @@ import { ScanSweep } from '@/components/product/scan-sweep'
 import { Button } from '@/components/ui/button'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
+import { MagnifierLens } from '@/components/ui/magnifier-lens'
 import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { getSample } from '@/lib/samples'
 import { useMedia, useReducedMotion } from '@/lib/use-media'
@@ -204,22 +205,21 @@ function FixCrops() {
       {CROPS.map((c) => (
         <figure key={c.label} className="flex flex-col gap-3">
           <div className="grid grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] items-center gap-x-3 md:gap-x-4">
-            <img
+            {/* a lens follows the mouse over either crop, so anyone can look for seams (magnifier-lens.tsx) */}
+            <MagnifierLens
               src={c.before}
               width={c.w}
               height={c.h}
               alt={`${c.label}, original`}
-              loading="lazy"
-              className="h-auto w-full rounded-xl shadow-[var(--shadow-card)] ring-1 ring-hairline"
+              imgClassName="h-auto w-full rounded-xl shadow-[var(--shadow-card)] ring-1 ring-hairline"
             />
             <ArrowRight className="size-5 text-ink-3" strokeWidth={1.75} aria-hidden />
-            <img
+            <MagnifierLens
               src={c.after}
               width={c.w}
               height={c.h}
               alt={`${c.label}, fixed`}
-              loading="lazy"
-              className="h-auto w-full rounded-xl shadow-[var(--shadow-card)] ring-1 ring-hairline"
+              imgClassName="h-auto w-full rounded-xl shadow-[var(--shadow-card)] ring-1 ring-hairline"
             />
           </div>
           <figcaption className="text-body font-medium text-ink-1">{c.label}</figcaption>

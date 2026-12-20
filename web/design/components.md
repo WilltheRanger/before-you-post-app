@@ -11,20 +11,20 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | Nav (floating frosted bar) | | "Fix a photo" (filled, accent) | Comma logo + wordmark, 4 text links (L4) | none |
 | Hero | "Post the photo, not your address" + "Fix a photo" | Sub-line; "Try this photo" text link; the porch photo card with its loop (found, the fix wipes in, far off) | Gradient band behind the card | **the hero loop** |
 | The curved row | | "A photo can say where you live" + one line, below the band | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration, in a plain section under the hero (its top edge rises 6 degrees) | **the row** |
-| Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed | none |
+| Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed; a lens follows the mouse over each crop (MagnifierLens) | none |
 | Swapped, not blurred (white panel) | | Heading + 1 sentence | Phone with the drawn ride screenshot, Original/Fixed toggle | none |
 | Every clue, found (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass: yellow highlighter strokes, one ink sweep, the verdict label in the top left corner; a plain list beside it (xl) | **the scan loop** |
 | Checked again after the fix (blue tint) | | Heading + 1 sentence | The fixed pass + before/after chips, one ink sweep | none |
 | Privacy (navy band) | | Heading | Three facts, icon + title + one sentence | none |
 | Limits | | Heading | Accordion, 4 plain limits | none |
 | Closing (raised block) | | Heading + "Fix a photo" | Privacy level pill (Normal, Strong, Max) beside the button | none |
-| Footer (navy) | | | Name, one line, OSM credit, sample and row photo credits, links, Light/Dark switch (L4) | none |
+| Footer (navy) | | | One line, OSM credit, sample and row photo credits, links, Light/Dark switch (L4); the name set as wide as the page at the bottom, fading into the navy (decoration) | none |
 
 ### Check (`#/check`) · mode: Operate · spectacle budget 0
 
 | Step | L1 | L2 | L3 / L4 |
 |---|---|---|---|
-| Start | "Fix a photo before you post it" + "Take a photo" | "Choose from your photos"; drop zone (desktop) | Three sample tiles |
+| Start | "Fix a photo before you post it" + "Take a photo" | "Choose from your photos"; drop zone (desktop: PhotoDrop, drop anywhere or click to choose) | Three sample tiles |
 | Consent | "Before anything leaves your phone" + "Agree and check" (disabled until 18+) | "Not now" | Four plain facts, 18+ checkbox |
 | Checking | The photo with outlines appearing + verdict label ("Checking") | Named steps list | |
 | Found | Band headline ("This photo shows your block") + "Fix quietly" ("Fix with Max" at Max) | Photo with numbered outlines, chip; privacy level pill | Clues grouped by kind (type only); Max's one-line warning |
@@ -57,5 +57,8 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `Findings`, `StepList` | L3 | Hand-built lists | Clue types grouped; named steps · Operate · no · core | none |
 | Icons | L4 | Lucide (one set, 1.5–1.75 stroke) | Facts, status bar, close/back · quiet · no · needed | Lucide, ISC |
 | `TiltedGridHero` (`ui/tilted-grid-hero.tsx`) | L2 | 21st.dev, the owner's pick (Dec 20), copied as given minus "use client"; fixed reduced motion, which used to stack every tile in the middle | Why it matters, in pictures · decoration (aria-hidden) · Persuade · its own section, words below it · the page's only moving row | Ten Unsplash photos, see `assets.md` |
+| `MagnifierLens` (`ui/magnifier-lens.tsx`) | L3 | Modelled on 21st.dev's MagnifierLens (baozhouqi), the owner's pick (Dec 20), rebuilt without an animation library | Lets anyone look for seams in the stand-in crops · decoration (aria-hidden lens; the picture keeps its alt) · Persuade · mouse and pen only, touch keeps scrolling; it is the cursor while it shows · fades in under 200ms, off under reduced motion | The crops themselves |
+| `PhotoDrop` (`product/photo-drop.tsx`) | L2 | Modelled on 21st.dev's File Dropzone (joyco), the owner's pick (Dec 20); a label round a native file input | The desktop start screen's drop zone · Tab, Enter and Space through the native input, focus ring on the zone · Operate · lights up in brand blue while a file is dragged anywhere over the page; one line for a file that isn't a photo or is over 40 MB; a photo moves on like "Choose from your photos" · phones keep "Take a photo" | none |
+| Footer name (`SiteFooter`) | L4 | Modelled on 21st.dev's wordmark footer (vilqor), the owner's pick (Dec 20), without its status line | The page ends on the name · decoration (aria-hidden; the nav says the name) · Persuade · sized to the page with container units (`100cqw / 7.01`), white at 20% fading to nothing | none |
 | `PrivacyLevel` (`product/privacy-level.tsx`) | L2 | Hand-built from the owner's pick on the animation board: chatcn's reasoning-effort pill (21st.dev); round 5 makes the knob draggable with hand-rolled springs and detents (no animation library) | Normal, Strong, Max, names only · a radio group with roving focus, plus drag · Operate (app), Persuade (closing band) · beside the main action · needed by the plan's Max mode | none |
 | Font | all | Inter Variable via `@fontsource-variable/inter` | Signal's family; calm, technical | Inter, OFL |

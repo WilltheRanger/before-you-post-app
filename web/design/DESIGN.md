@@ -26,6 +26,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 
 - Navy based: page `#0A2540`, cards `#0F2D4F`, text `#F6F9FC`. The verdict tints turn deep and their text turns light, so each band keeps its hue. The nav's glass turns navy.
 - The page opens light, whatever the device says. The footer has a Light and Dark switch, with no System option (the owner's ask); the choice is saved on the device (`byp-theme`) and set as `data-theme` on `<html>`.
+- The footer ends on the name, set as wide as the page in Inter 600 at -0.045em, white at 20% fading to nothing into the navy. It is a picture of the name, not a lockup (no Comma), so the logo's lockup rules don't apply to it. The footer no longer repeats the name in small type above its credits.
 - The navy band uses the same dark tokens inside a light page (`.scheme-night`).
 - Every token has a dark value in the same file. Use tokens, never raw colours, so new screens get dark mode for free.
 

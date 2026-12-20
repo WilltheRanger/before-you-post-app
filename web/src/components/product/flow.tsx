@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Camera, ImagePlus, EyeOff, Locate, Send, Smartphone } from 'lucide-react'
+import { Camera, EyeOff, Locate, Send, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
@@ -15,6 +15,7 @@ import { Findings } from './findings'
 import { CompareCaptions, CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { PrivacyLevel, type Level } from './privacy-level'
+import { PhotoDrop } from './photo-drop'
 
 export const CompactContext = React.createContext(false)
 
@@ -161,22 +162,10 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   )
 }
 
+// On desktop the start screen's stage is a drop zone (photo-drop.tsx); phones keep "Take a photo".
 function StartStage({ ctx, className }: { ctx: FlowCtx; className?: string }) {
   if (ctx.compact) return null
-  return (
-    <div
-      className={cn(
-        'grid aspect-[4/5] w-full place-items-center rounded-xl bg-raised text-center shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
-        className,
-      )}
-    >
-      <div className="flex flex-col items-center gap-3 px-8">
-        <ImagePlus className="size-8 text-ink-3" strokeWidth={1.5} aria-hidden />
-        <p className="text-lead text-ink-1">Drop a photo here</p>
-        <p className="text-small text-ink-3">JPEG, HEIC or PNG, straight from your camera</p>
-      </div>
-    </div>
-  )
+  return <PhotoDrop className={className} onPhoto={() => ctx.go('consent')} />
 }
 
 function ScreenshotPair({ sample, showChanges, className }: { sample: Sample; showChanges: boolean; className?: string }) {

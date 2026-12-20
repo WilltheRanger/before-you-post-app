@@ -304,3 +304,13 @@ At about 1900 px wide the owner caught the slide-over mid-scroll again, and it s
 
 Checked: `tsc` and the build pass; filmed every 80 px of scroll from the top to below the row's heading at 1895 by 880, 1440 by 900, 1024 by 768, 390 by 844 and 375 by 812 (the hero, its photo and band move together, nothing overlaps, and the row follows below); nothing scrolls sideways at six widths.
 
+## Round 5 · the owner's three 21st.dev picks
+
+From five suggestions the owner picked three (Dec 20): a magnifier on the stand-in crops, the name set large in the footer, and a drop zone on the desktop start screen. The 21st.dev code needs a sign-in here, so each one is rebuilt from the component's description, in CSS with no animation library, in the site's palette:
+
+- Magnifier: a round lens follows the mouse or pen over each stand-in crop and shows it 2.5 times closer, so anyone can look for seams. It has a paper ring, a hairline and the floating shadow, and it is the cursor while it shows. Touch screens keep the plain picture, so a finger still scrolls the page. It stays off the result step, where the whole photo is the before and after slider's drag area.
+- Footer: the name runs as wide as the page along the footer's bottom, white at 20% fading to nothing into the navy, with no status line. The small name above the credits is gone, since the big one says it.
+- Drop zone: the desktop start screen's empty frame is now a real drop zone. Drop a photo on it, or anywhere on the page, or click it to choose one. It is a label round a native file input, so Tab reaches it and Enter or Space opens the picker, with the focus ring on the whole zone. It lights up in brand blue while a file is dragged over the page. A file that isn't a photo, or is over 40 MB, gets one line saying so. A photo moves on the way "Choose from your photos" does, because the wireframe has no checker behind it yet. Phones keep "Take a photo".
+
+Checked: `tsc` and the build pass; the lens hovered on both crops at 1440 (light and dark) and 1024, and it leaves with the mouse; the footer name measured at 1895, 1440, 1024 and 375 (it spans the content width with no overflow) and captured in light and dark; the drop zone driven at 1440 through rest, hover, keyboard focus, a file dragged over the page, a PDF (one line) and a photo by the picker and by a HEIC dropped on the panel (both go on to the consent step); no drop zone on a phone; nothing scrolls sideways at six widths.
+
