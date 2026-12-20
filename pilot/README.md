@@ -156,6 +156,20 @@ Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
 
+## Single-shot attacker benchmark (Dec 20, 3 photos x 2 runs)
+
+`BYP_ATTACK_MODEL` picks the pre-screen attacker. Distance is the closest of
+3 guesses. IMG_1771's true spot is that agent's answer (about 10 m); the coastal
+and night spots are approximate, to a few hundred metres.
+
+(A table with every AI model's distances stood here. The labs hear first.)
+
+No single-shot model read the "Example Street" sign, which is why a
+readable sign is now a hard block on its own. The newest models think much longer
+(thinking tokens drive their cost) without doing better on the street photo.
+Costs use third-party prices in `MODEL_PRICES_PER_M`; check Google's page.
+Rerun with `scripts/bench_attackers.py truth.json --models a,b --reps 2`.
+
 ## Searching attacker: live numbers (Dec 20, one residential photo)
 
 | Setting | Steps | Tools used | Time | Cost |

@@ -49,8 +49,10 @@ class Settings:
             "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
         )
     )
-    # In-app attacker. The plan keeps the final re-check on 3.8 Flash because
-    # Gemini 4 models keep evicted cache prefixes on disk for up to 12 hours.
+    # Single-shot pre-screen attacker; any generateContent model works
+    # (BYP_ATTACK_MODEL). Gemini 4 models keep evicted cache prefixes on disk for
+    # up to 12 hours; the owner allowed that for the hackathon (Dec 20) and will
+    # revisit it before real users. scripts/bench_attackers.py compares models.
     attack_model: str = field(
         default_factory=lambda: _env("BYP_ATTACK_MODEL", "gemini-3.8-flash")
     )
