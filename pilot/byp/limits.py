@@ -54,6 +54,28 @@ def client_limiter(per_hour: int, clock: Callable[[], float] = time.time) -> Sli
 
 
 @dataclass
+class CallBudget:
+    """How many paid model calls are left today. The day starts at midnight UTC."""
+
+    daily_limit: int
+    clock: Callable[[], float] = time.time
+    _day: int = -1
+    _used: int = 0
+
+    def left(self) -> int:
+        day = int(self.clock() // 86400)
+        if day != self._day:
+            self._day, self._used = day, 0
+        return self.daily_limit - self._used
+
+    def take(self, calls: int = 1) -> bool:
+        if self.left() < calls:
+            return False
+        self._used += calls
+        return True
+
+
+@dataclass
 class SpendGuard:
     """Global daily kill switch for API spend (estimated)."""
 

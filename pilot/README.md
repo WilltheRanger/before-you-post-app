@@ -97,7 +97,7 @@ Response:
   "checklist_hits": ["street_sign"],
   "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
   "near_chance": {"town": false, "street": false},
-  "tested_against": "prescreen | search",
+  "tested_against": "local | prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}
 }
 ```
@@ -134,12 +134,27 @@ Boxes are normalised `[x0, y0, x1, y1]`.
   (and street) at most 2x chance. Town and street choices are each asked
   twice with shuffled option order and averaged.
 
+### Trying a free model first
+
+`BYP_LOCAL_ATTACKER=geoclip` runs GeoCLIP on the server before `/v1/check`
+calls Gemini. If it already places the photo inside the pass margin, the check
+fails there and nothing is spent (`tested_against` is `local`). It can only
+fail a photo, never pass one. It's off by default: it needs PyTorch, and it
+works at region level, so it will rarely land that close.
+
+`/v1/fix` doesn't use it, because it can't say which clue gave the place away.
+There the free step is reading the photo again: if we can still read a clue,
+it's refilled before Gemini is asked.
+
 ### Limits (`byp/limits.py`)
 
 Per device: 6 checks an hour. Per photo: 2 scored checks a week, keyed by a
 salted HMAC of a perceptual hash. Global: a daily spend kill switch (default
-$5). All in memory, one Modal container. They move to Supabase before a
-public link goes out.
+$5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
+before every call. When either runs out, people are told to try again
+tomorrow, and a check caught halfway is `unknown`, never a pass. All in
+memory, one Modal container. They move to Supabase before a public link goes
+out.
 
 ## Eval workflow
 
@@ -201,17 +216,23 @@ blank version is what gets attacked, and fakes are written on only after it
 passes. A fake street name is used only if the map shows none like it within
 25 miles.
 
-Fill options, on one synthetic 2,400 x 1,800 brick wall (M3 Pro, CPU, whole
-request with a scripted attacker). Text couldn't be read back after any:
+How close each fill gets to the real surface (PSNR in dB, higher is better;
+`scripts/bench_fill.py` on made-up surfaces, M3 Pro, CPU):
 
-| `BYP_FILLER` | Time | Look |
-|---|---|---|
-| `opencv` | 4 s | clean on flat signs, smears brick |
-| `migan` (28 MB) | 5 s | rebuilds brick, lines a little bent |
-| `lama` (208 MB) | 11-14 s | closest to the real wall |
+| Surface | `opencv` | `migan` (28 MB) | `lama` (208 MB) |
+|---|---|---|---|
+| plain wall | 35.2 | 35.2 | 35.2 |
+| siding | 21.6 | 25.8 | 29.2 |
+| brick | 20.4 | 20.9 | 29.1 |
+| foliage | 19.3 | 17.9 | 18.9 |
+| seconds per clue | 0.04 | 0.28 | 1.77 |
 
-`migan` and `lama` still use OpenCV on flat surfaces. None of this has been
-tried on real photos yet.
+So LaMa is the default when `BYP_FILL_MODEL` points to it, and OpenCV when no
+model is set. `migan` and `lama` use OpenCV on flat surfaces, which is why the
+plain wall row is the same. PSNR is harsh on leaves, where a believable fill
+needn't match the original. None of this has been tried on real photos yet.
+
+iPhone HEIC files work with `pip install -e ".[heic]"`.
 
 ## Prior art
 

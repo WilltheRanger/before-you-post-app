@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from byp.providers.base import Guess, Status
-from eval.geoclip_attacker import GeoClipAttacker
+from byp.providers.geoclip import GeoClipAttacker
 from eval.report import accuracy_at_km, per_photo_error_m
 from eval.run_attack import make_attacker
 

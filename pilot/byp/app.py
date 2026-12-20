@@ -28,14 +28,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
-from .fix.fill import make_filler
+from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, salted_fingerprint
-from .limits import SpendGuard, client_limiter, photo_limiter
+from .limits import CallBudget, SpendGuard, client_limiter, photo_limiter
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
+from .providers.budget import BudgetedAttacker, BudgetedScorer
 from .providers.decisions import DecisionScorer
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
 from .providers.gemini_flash import GeminiAttacker
@@ -43,11 +44,24 @@ from .providers.gemini_flash import GeminiAttacker
 log = logging.getLogger("byp")
 
 MODES = {"photo", "screenshot"}
+TRY_LATER = "We've used up today's checks. Please try again tomorrow."
 # Rough worst case for one check (pre-screen ~2 cents; the searching
 # attacker is capped separately by BYP_SEARCH_MAX_COST_USD).
 
 
-def build_pipeline(settings: Settings) -> CheckPipeline:
+def build_local_attacker(settings: Settings):
+    if not settings.local_attacker:
+        return None
+    if settings.local_attacker == "geoclip":
+        from .providers.geoclip import GeoClipAttacker
+
+        return GeoClipAttacker()
+    raise ValueError(f"unknown BYP_LOCAL_ATTACKER={settings.local_attacker!r}")
+
+
+def build_pipeline(settings: Settings, calls: CallBudget | None = None) -> CheckPipeline:
+    calls = calls or CallBudget(settings.gemini_daily_max)
+    local = build_local_attacker(settings)
     if settings.providers == "live":
         attacker = GeminiAttacker(
             api_key=settings.gemini_api_key,
@@ -84,10 +98,23 @@ def build_pipeline(settings: Settings) -> CheckPipeline:
                 max_cost_usd=settings.search_max_cost_usd,
                 thinking_level=settings.search_thinking or None,
             )
-        return CheckPipeline(settings=settings, attacker=attacker, scorer=scorer, osm=osm, searcher=searcher)
+            # Each step is one model call, and may trigger a Maps lookup of its own.
+            searcher = BudgetedAttacker(searcher, calls, calls=2 * settings.search_max_steps)
+        return CheckPipeline(
+            settings=settings,
+            attacker=BudgetedAttacker(attacker, calls),
+            scorer=BudgetedScorer(scorer, calls),
+            osm=osm,
+            searcher=searcher,
+            local=local,
+        )
     if settings.providers == "fake":
         return CheckPipeline(
-            settings=settings, attacker=FakeAttacker(), scorer=FakeScorer(), osm=FakeOsm()
+            settings=settings,
+            attacker=BudgetedAttacker(FakeAttacker(), calls),
+            scorer=BudgetedScorer(FakeScorer(), calls),
+            osm=FakeOsm(),
+            local=local,
         )
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
@@ -98,7 +125,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline) -> FixPipeline:
         settings=settings,
         check=pipeline,
         finders=make_finders(settings.finders or ("fake" if fake else "text,barcodes,plates")),
-        filler=make_filler(settings.filler or ("plain" if fake else "opencv"), settings.fill_model),
+        filler=make_filler(settings.filler or ("plain" if fake else default_filler(settings.fill_model)), settings.fill_model),
     )
 
 
@@ -133,7 +160,8 @@ def create_app(
     settings: Settings | None = None, pipeline: CheckPipeline | None = None, fixer: FixPipeline | None = None
 ) -> FastAPI:
     settings = settings or get_settings()
-    pipeline = pipeline or build_pipeline(settings)
+    calls = CallBudget(settings.gemini_daily_max)
+    pipeline = pipeline or build_pipeline(settings, calls)
     if fixer is None and settings.server_fix:
         fixer = build_fixer(settings, pipeline)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
@@ -150,6 +178,7 @@ def create_app(
     app.state.settings = settings
     app.state.pipeline = pipeline
     app.state.spend = spend
+    app.state.calls = calls
     app.state.per_photo = per_photo
     app.state.per_client = per_client
 
@@ -196,7 +225,10 @@ def create_app(
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
         if not spend.can_spend(0.02 * checks + (settings.search_max_cost_usd if deep else 0)):
-            raise HTTPException(503, "daily check budget reached; try again tomorrow")
+            raise HTTPException(503, TRY_LATER)
+        # Two model calls a check; a deep check can add two per step.
+        if calls.left() < 2 * checks + (2 * settings.search_max_steps if deep else 0):
+            raise HTTPException(503, TRY_LATER)
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
         )
@@ -316,8 +348,8 @@ def create_app(
         await verify_turnstile(turnstile_token, request)
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(0.001):
-            raise HTTPException(503, "daily check budget reached; try again tomorrow")
+        if not spend.can_spend(0.001) or calls.left() < 1:
+            raise HTTPException(503, TRY_LATER)
         result, cost = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
         del data
         spend.record(cost)

@@ -30,7 +30,7 @@ from .metadata import HiddenData, scan_hidden_data
 from .prompts import checklist_for
 from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
 from .providers.fake import fake_location
-from .rules import CheckedClue, Verdict, clue_is_warning, decide
+from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide
 
 MAX_CLUES_TO_CHECK = 8
 MAX_OCR_TO_CHECK = 8
@@ -78,8 +78,10 @@ class CheckPipeline:
         scorer: Scorer | None,
         osm,
         searcher: Attacker | None = None,
+        local: Attacker | None = None,
     ) -> None:
         self.settings = settings
+        self.local = local
         self.attacker = attacker
         self.searcher = searcher
         self.scorer = scorer
@@ -172,7 +174,9 @@ class CheckPipeline:
         mode: str = "photo",
         ocr_texts: list[str] | None = None,
         deep: bool = False,
+        need_clues: bool = False,
     ) -> CheckOutcome:
+        """``need_clues`` skips the free local model, which can't say what gave the place away."""
         s = self.settings
         ocr = ocr_texts or []
         lat, lon = round_location(lat, lon, s.round_location_m)
@@ -182,6 +186,27 @@ class CheckPipeline:
         jpeg = self.prepare(image_bytes)
         hidden = scan_hidden_data(image_bytes)  # models only ever get the clean copy
         timings["prepare"] = _ms(t0)
+
+        if self.local is not None and not need_clues:
+            t1 = time.perf_counter()
+            local = await self.local.attack(jpeg, ocr_texts=ocr)
+            timings["local"] = _ms(t1)
+            dist = closest_guess_m(local, lat, lon)
+            # Only ever used to fail a photo. A miss or an error says nothing.
+            if dist is not None and dist <= s.pass_margin_m:
+                clues = await self._check_clues(local, ocr, lat, lon)
+                gps = any(h.kind == "gps" for h in hidden)
+                verdict = self._decide(local, None, clues, lat, lon, gps, require_score=False)
+                timings["total"] = _ms(t0)
+                return CheckOutcome(
+                    verdict=verdict,
+                    cost_usd=0.0,
+                    timings_ms=timings,
+                    attack_status=local.status,
+                    attack=local,
+                    tested_against="local",
+                    hidden_data=hidden,
+                )
 
         token = fake_location.set((lat, lon))
         try:
@@ -238,7 +263,10 @@ class CheckPipeline:
             hidden_data=hidden,
         )
 
-    def _decide(self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float, gps_in_file: bool = False) -> Verdict:
+    def _decide(
+        self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float, gps_in_file: bool = False,
+        require_score: bool = True,
+    ) -> Verdict:
         s = self.settings
         return decide(
             attack=attack,
@@ -252,7 +280,7 @@ class CheckPipeline:
             near_chance_multiple=s.near_chance_multiple,
             checklist_yes_cutoff=s.checklist_yes_cutoff,
             checklist_block_cutoff=s.checklist_block_cutoff,
-            require_score=self.scorer is not None,
+            require_score=require_score and self.scorer is not None,
             gps_in_file=gps_in_file,
         )
 

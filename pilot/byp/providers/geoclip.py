@@ -1,4 +1,4 @@
-"""GeoCLIP as a free, local attacker for the benchmark (never in the app).
+"""GeoCLIP as a free, local attacker: in the benchmark, and optionally before Gemini.
 
 Optional: ``pip install -e ".[geoclip]"``. The package is imported only when
 this attacker is asked for. The first run downloads the CLIP backbone from
@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import io
 
-from byp.providers.base import AttackResult, Guess, Status
+from .base import AttackResult, Guess, Status
 
 N_GUESSES = 3
 

@@ -144,6 +144,10 @@ class Settings:
     daily_spend_limit_usd: float = field(
         default_factory=lambda: _float("BYP_DAILY_SPEND_LIMIT_USD", 5.0)
     )
+    # Paid model calls a day, checked before each one. A check makes two.
+    gemini_daily_max: int = field(default_factory=lambda: _int("BYP_GEMINI_DAILY_MAX", 500))
+    # "geoclip" tries a free local model before /v1/check calls Gemini.
+    local_attacker: str = field(default_factory=lambda: _env("BYP_LOCAL_ATTACKER", ""))
     fingerprint_salt: str = field(
         default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
     )
@@ -152,7 +156,8 @@ class Settings:
     server_fix: bool = field(default_factory=lambda: _bool("BYP_SERVER_FIX", False))
     # Comma-separated: text, barcodes, plates, or fake. Each needs the "fix" extra.
     finders: str = field(default_factory=lambda: _env("BYP_FINDERS", ""))
-    # opencv, migan, lama, or plain (NumPy only). migan and lama need fill_model.
+    # opencv, migan, lama, or plain (NumPy only). Left empty, it follows fill_model:
+    # LaMa or MI-GAN if that file is set, else OpenCV. See scripts/bench_fill.py.
     filler: str = field(default_factory=lambda: _env("BYP_FILLER", ""))
     fill_model: str = field(default_factory=lambda: _env("BYP_FILL_MODEL", ""))
     # Write fake numbers and street names instead of leaving clues blank.

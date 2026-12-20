@@ -53,7 +53,7 @@ def make_attacker(spec: str) -> Attacker:
     if spec == "fake":
         return FakeAttacker()
     if spec == "geoclip":
-        from .geoclip_attacker import GeoClipAttacker
+        from byp.providers.geoclip import GeoClipAttacker
 
         return GeoClipAttacker()
     if spec == "flash":
