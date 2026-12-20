@@ -382,3 +382,11 @@ The owner said the verdict colours didn't look good (Dec 20). Three sets were re
 
 Checked: every label in light and dark, on paper, on navy and on the porch and pass photos; the hero, "Every clue, found", the second check, the app's found step, the endings and the share prompt at 1440; the words measure 6.3:1 (ink on orange) to 7.2:1 (white on indigo); no console errors.
 
+
+## Round 7 · the owner's gap in the curved row
+
+The owner asked why the curved row had an empty slot at about 1900 px wide (Dec 20). The row adds a tile whenever the frame gets wide enough to need one, and a tile added mid-run started its loop from the moment it appeared, out of step with the rest. Two tiles then travelled on top of each other and left a slot empty. It showed after the window had been widened past one of those steps (about 1220, 1630 and 2030 px), so a fresh load at the same width looked fine.
+
+The row now starts over, every tile in step, whenever the number of tiles changes, and each tile's photo is remembered per row size, so a restart can't repeat a photo.
+
+Checked: loaded at 1900, 1440 and 1024 and watched for 40 s each; widened 1400 to 1900 and 1700 to 2300, and narrowed 1900 to 1400, mid-run; the widest bare stretch between photos stays the normal 10 to 16 px gutter, the photos run in order with no repeats, and the phone row shows its three tiles with the same gutters.

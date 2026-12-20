@@ -21,8 +21,9 @@ import { cn } from "@/lib/utils";
  * hands a tile its next image each time it wraps, out of sight.
  *
  * From 21st.dev (the owner's pick, Dec 20), copied as given except: no
- * "use client" (this is a Vite app, not React Server Components), and the
- * reduced-motion fix below.
+ * "use client" (this is a Vite app, not React Server Components), the
+ * reduced-motion fix below, and a fresh start whenever the frame's width
+ * changes how many tiles the loop needs (see the band's key).
  * ─────────────────────────────────────────────────────────────── */
 
 // Strips per tile. Each is a few degrees of arc, too little to read as a
@@ -155,8 +156,13 @@ export function TiltedGridHero({
 
   // The image each tile shows, as a position in the run of images. It
   // only changes when the tile wraps, which is out of sight, so a resize
-  // never swaps an image on screen either.
-  const [shown, setShown] = React.useState<Record<number, number>>({});
+  // never swaps an image on screen either. They hold for one tile count
+  // only: when the count changes the band starts afresh (see its key), and
+  // so does the run of images, in order from the first.
+  const [shown, setShown] = React.useState<{
+    columns: number;
+    at: Record<number, number>;
+  }>({ columns: 0, at: {} });
 
   React.useEffect(() => {
     const el = ref.current;
@@ -233,7 +239,17 @@ export function TiltedGridHero({
     >
       <style>{css}</style>
 
+      {/*
+        Keyed by the tile count. A tile's place on the loop comes from its
+        animation's delay, counted from when the tile mounted, so a tile
+        added mid-run (a window widened past a threshold) would start out of
+        step with the rest: two tiles overlap and a slot stays empty (the
+        owner saw it at 1900 px, Dec 20). Remounting the band starts every
+        tile together, evenly spaced. Removing a tile needs it too, so the
+        images run in order again.
+      */}
       <div
+        key={columns}
         aria-hidden
         className="pointer-events-none absolute inset-0 transition-opacity duration-500"
         style={{
@@ -250,7 +266,8 @@ export function TiltedGridHero({
           // Tile `columns - 1` starts nearest the exit and tile 0 furthest
           // back, so this numbers tiles in the order they come on.
           const first = columns - 1 - t;
-          const img = images[(shown[t] ?? first) % Math.max(images.length, 1)];
+          const at = shown.columns === columns ? shown.at : {};
+          const img = images[(at[t] ?? first) % Math.max(images.length, 1)];
           return (
             <div
               key={t}
@@ -269,7 +286,8 @@ export function TiltedGridHero({
                 const lap = Math.round(e.elapsedTime / duration);
                 setShown((prev) => {
                   const next = lap * columns + first;
-                  return prev[t] === next ? prev : { ...prev, [t]: next };
+                  const at = prev.columns === columns ? prev.at : {};
+                  return at[t] === next ? prev : { columns, at: { ...at, [t]: next } };
                 });
               }}
             >
