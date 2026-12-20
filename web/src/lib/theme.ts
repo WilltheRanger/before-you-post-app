@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 
 /* The page opens light, whatever the device says. Dark is a choice in the footer (no "System" option). */
 export const THEMES = ['light', 'dark'] as const
@@ -15,11 +16,15 @@ function read(): Theme {
   }
 }
 
+/* The browser's bar colour follows the page colour of each theme (--page). */
+const BAR: Record<Theme, string> = { light: '#F6F9FC', dark: '#0A2540' }
+
 /* Puts the choice on <html data-theme>; light is the default and needs no attribute. */
 export function applyTheme(theme: Theme = read()) {
   const root = document.documentElement
   if (theme === 'light') delete root.dataset.theme
   else root.dataset.theme = theme
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[theme])
   try {
     if (theme === 'light') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, theme)
@@ -28,8 +33,28 @@ export function applyTheme(theme: Theme = read()) {
   }
 }
 
+/*
+  A new theme opens as a circle from the point pressed (a View Transition). Without one, or under
+  reduced motion, it switches at once.
+*/
 export function useTheme() {
   const [theme, setTheme] = React.useState<Theme>(read)
   React.useEffect(() => applyTheme(theme), [theme])
-  return [theme, setTheme] as const
+  const swap = React.useCallback((next: Theme, from?: { x: number; y: number }) => {
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
+    if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return setTheme(next)
+    const root = document.documentElement
+    const x = from?.x ?? innerWidth / 2
+    const y = from?.y ?? innerHeight
+    root.style.setProperty('--swap-x', `${x}px`)
+    root.style.setProperty('--swap-y', `${y}px`)
+    root.style.setProperty('--swap-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`)
+    root.classList.add('theme-swap')
+    const t = doc.startViewTransition(() => {
+      applyTheme(next)
+      flushSync(() => setTheme(next))
+    })
+    t.finished.finally(() => root.classList.remove('theme-swap'))
+  }, [])
+  return [theme, swap] as const
 }

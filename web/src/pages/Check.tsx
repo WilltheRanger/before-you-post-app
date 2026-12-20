@@ -1,15 +1,27 @@
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useSearch } from 'wouter'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
-import { Wordmark } from '@/components/brand/band'
-import { CompactContext, Panel, Stage, StartScreen, type FlowCtx, type StepId } from '@/components/product/flow'
+import { BAND_LABEL, Wordmark } from '@/components/brand/band'
+import { CompactContext, PageHeadingContext, Panel, Stage, StartScreen, WhichOneGoesOut, isEnding, type FlowCtx, type StepId } from '@/components/product/flow'
 import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
+
+/*
+  Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
+  photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
+  simply change step.
+*/
+function softly(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
+  doc.startViewTransition(() => flushSync(update))
+}
 
 const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
@@ -27,7 +39,6 @@ export default function Check() {
   const [step, setStep] = React.useState<StepId>(params.get('sample') && initialStep === 'start' ? 'consent' : initialStep)
   const [progress, setProgress] = React.useState(initialStep === 'scan' || initialStep === 'fixing' ? 0 : 2)
   const [adult, setAdult] = React.useState(false)
-  const [showChanges, setShowChanges] = React.useState(false)
   const [level, setLevel] = React.useState<Level>(() => {
     const asked = params.get('level')
     return isLevel(asked) ? asked : 'normal'
@@ -36,6 +47,10 @@ export default function Check() {
   const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
   const onBand = step === 'start' && desktop
+  // on a phone the start's heading sits on the grain band too, so the header goes over it the same way
+  const headerOnBand = step === 'start'
+  // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
+  const bleed = isEnding(step) && desktop
 
   // named steps advance one at a time, then the flow moves on
   React.useEffect(() => {
@@ -43,20 +58,21 @@ export default function Check() {
     const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
     const t = window.setTimeout(() => {
       if (progress < total) setProgress((p) => p + 1)
-      else {
-        setProgress(2)
-        setStep(step === 'scan' ? 'found' : 'result')
-      }
+      else
+        softly(() => {
+          setProgress(2)
+          setStep(step === 'scan' ? 'found' : 'result')
+        })
     }, progress === total ? 500 : TICK)
     return () => window.clearTimeout(t)
   }, [step, progress])
 
-  const go = (s: StepId) => {
-    if (s === 'scan' || s === 'fixing') setProgress(0)
-    if (s === 'result') setShowChanges(false)
-    setStep(s)
-    window.scrollTo({ top: 0 })
-  }
+  const go = (s: StepId) =>
+    softly(() => {
+      if (s === 'scan' || s === 'fixing') setProgress(0)
+      setStep(s)
+      window.scrollTo({ top: 0 })
+    })
 
   const ctx: FlowCtx = {
     sample,
@@ -64,8 +80,6 @@ export default function Check() {
     progress,
     adult,
     setAdult,
-    showChanges,
-    setShowChanges,
     level,
     setLevel,
     hovered,
@@ -87,14 +101,16 @@ export default function Check() {
         className={cn(
           'sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]',
           // on the desktop start the header sits on the band: no fill, light words, and it scrolls away with it
-          onBand && 'scheme-night relative bg-transparent shadow-none',
+          headerOnBand && 'scheme-night relative bg-transparent shadow-none',
+          // over a full-bleed ending the photo starts right under it, so no hairline
+          bleed && 'shadow-none',
         )}
       >
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
           <Link href="/" className="rounded-md" aria-label="Before You Post, home">
             <Wordmark />
           </Link>
-          <Button asChild variant="ghost" size="sm" className="px-3">
+          <Button asChild variant="ghost" size="sm" className={cn('px-3', headerOnBand && 'text-ink-1')}>
             <Link href="/">
               <X strokeWidth={1.5} /> Close
             </Link>
@@ -103,53 +119,56 @@ export default function Check() {
       </header>
 
       <CompactContext.Provider value={!desktop}>
-        {onBand ? (
-          // a little above the middle of the window, where the eye lands
-          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
-            <StartScreen ctx={ctx} />
-          </main>
-        ) : (
-          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
-            {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
-            <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-              {step === 'start' ? null : <Stage ctx={ctx} className="mx-auto w-full" />}
-            </div>
-            <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
-              <Panel ctx={ctx} />
-            </div>
-          </main>
-        )}
+        <PageHeadingContext.Provider value={true}>
+          {onBand ? (
+            // a little above the middle of the window, where the eye lands
+            <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
+              <StartScreen ctx={ctx} />
+            </main>
+          ) : bleed ? (
+            // the photo is the window's left side, edge to edge; the words are centred in the rest
+            <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
+              <Stage ctx={ctx} className="vt-stage" />
+              <div className="vt-panel flex px-8 xl:px-12">
+                <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+                  <Panel ctx={ctx} />
+                </div>
+              </div>
+            </main>
+          ) : (
+            <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 [--gutter:16px] md:px-12 md:[--gutter:48px] lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
+              {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
+              <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
+                {/* on a phone the photo keeps a little air under the header's line */}
+                {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto mt-4 w-full lg:mt-0" />}
+              </div>
+              <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+                <Panel ctx={ctx} />
+              </div>
+            </main>
+          )}
+        </PageHeadingContext.Provider>
       </CompactContext.Provider>
 
+      {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}
       <ResponsiveSheet
         open={sheet}
         onOpenChange={setSheet}
-        title="Share the original?"
-        description="An AI found your block in it. The fixed photo looks the same to your friends."
+        title="Which one goes out?"
+        description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before].toLowerCase()}.`}
+        width={600}
       >
-        <div className="flex flex-col gap-2">
-          <Button
-            size="tall"
-            className="w-full"
-            onClick={() => {
-              setSheet(false)
-              toast('Fixed photo ready to share')
-            }}
-          >
-            Share fixed photo
-          </Button>
-          <Button
-            size="tall"
-            variant="ghost"
-            className="w-full"
-            onClick={() => {
-              setSheet(false)
-              toast('Original shared')
-            }}
-          >
-            Share original anyway
-          </Button>
-        </div>
+        <WhichOneGoesOut
+          sample={sample}
+          onShareFixed={() => {
+            setSheet(false)
+            toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+          }}
+          onShareOriginal={() => {
+            setSheet(false)
+            toast('Original shared')
+          }}
+        />
       </ResponsiveSheet>
     </div>
   )

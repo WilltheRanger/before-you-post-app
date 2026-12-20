@@ -23,6 +23,7 @@ export type Sample = {
   mode: 'photo' | 'screenshot'
   aspect: string // CSS aspect-ratio
   slot: string // what the photo shows; also its alt text
+  hint: string // what an AI reads in it, under its name in the phone start's list
   photo?: { original: string; fixed: string } // sample photos: AI-made, fictional places and people
   screen?: 'ride' // the ride sample is a screenshot drawn in code (ride-screen.tsx), not a photo
   clues: Clue[]
@@ -34,22 +35,26 @@ export const SAMPLES: Sample[] = [
   {
     id: 'porch',
     name: 'Front porch',
+    hint: 'House number, street signs, skyline',
     mode: 'photo',
     aspect: '4 / 5',
-    slot: 'A front porch at dusk with a house number by the door, a green street sign at the corner and a few towers on the skyline',
+    slot: 'A front porch at dusk with a house number by the door, two green street signs at the corner and a few towers on the skyline',
     photo: { original: porchPhoto, fixed: porchFixedPhoto },
     before: 'block',
     after: 'far',
     clues: [
       { n: 1, type: 'House number', group: 'Text', rect: { x: 70.6, y: 47.4, w: 8.9, h: 4.2 }, fix: 'Swapped for another number' },
       { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'Swapped for a street that isn’t near you' },
-      { n: 3, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
-      { n: 4, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
+      // the small blade under the main sign: with it, the two names give away the corner
+      { n: 3, type: 'Cross street', group: 'Text', rect: { x: 16.9, y: 27.3, w: 5.7, h: 6.7, b: 'r' }, fix: 'Swapped too, so the signs don’t name your corner' },
+      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
+      { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
   },
   {
     id: 'pass',
     name: 'Boarding pass',
+    hint: 'Name, route, booking code, barcode',
     mode: 'photo',
     aspect: '4 / 5',
     slot: 'A paper boarding pass next to a coffee on a café table, with the passenger name, the route, the booking code and a barcode legible',
@@ -60,13 +65,17 @@ export const SAMPLES: Sample[] = [
       { n: 1, type: 'Barcode', group: 'Codes', rect: { x: 11.5, y: 65, w: 31.8, h: 10.2, r: 25.2, b: 'l' }, fix: 'Redrawn with fake data' },
       { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34, y: 44, w: 15.7, h: 2.7, r: 16.5, b: 'out' }, fix: 'Swapped for a stand-in name' },
       { n: 3, type: 'Flight route', group: 'Text', rect: { x: 32.8, y: 48.7, w: 22.4, h: 5.3, r: 16.5, b: 'out' }, fix: 'Swapped for a route far from you' },
-      { n: 4, type: 'Booking code', group: 'Text', rect: { x: 32.7, y: 63.4, w: 11.1, h: 3, r: 17.5, b: 'out' }, fix: 'Swapped for a stand-in code' },
-      { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
+      // the flight number and date together look up the real route, so they change with it; the
+      // two sit on a line flatter than the page's print (13.5°), which keeps the box off FLIGHT:
+      { n: 4, type: 'Flight and date', group: 'Text', rect: { x: 25.9, y: 54.3, w: 29.1, h: 2.9, r: 13.5, b: 'out' }, fix: 'Swapped too, so they can’t look up the route' },
+      { n: 5, type: 'Booking code', group: 'Text', rect: { x: 32.7, y: 63.4, w: 11.1, h: 3, r: 17.5, b: 'out' }, fix: 'Swapped for a stand-in code' },
+      { n: 6, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
   },
   {
     id: 'screenshot',
     name: 'Ride screenshot',
+    hint: 'Map, pickup address, driver, plate',
     mode: 'screenshot',
     aspect: '390 / 844',
     screen: 'ride',

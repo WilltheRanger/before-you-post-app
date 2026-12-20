@@ -36,9 +36,9 @@ export function PhoneFrame({
   )
 }
 
-export function StatusBar() {
+export function StatusBar({ className }: { className?: string }) {
   return (
-    <div aria-hidden className="flex h-[54px] shrink-0 items-center justify-between px-8 pt-1 text-[16px] font-semibold text-ink-1">
+    <div aria-hidden className={cn('flex h-[54px] shrink-0 items-center justify-between px-8 pt-1 text-[16px] font-semibold text-ink-1', className)}>
       <span className="tabular w-[54px] text-center">9:41</span>
       <span className="flex items-center gap-1.5">
         <SignalHigh className="size-[18px]" strokeWidth={2} />

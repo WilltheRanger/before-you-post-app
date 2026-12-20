@@ -11,12 +11,15 @@ export function ResponsiveSheet({
   onOpenChange,
   title,
   description,
+  width = 440,
   children,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   title: string
   description?: string
+  /** the dialog's width on a desktop */
+  width?: number
   children: React.ReactNode
 }) {
   const desktop = useMedia('(min-width: 768px)', true)
@@ -27,9 +30,10 @@ export function ResponsiveSheet({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
           <Dialog.Content
             className={cn(
-              'fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-surface p-8',
+              'fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface p-8',
               'shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)]',
             )}
+            style={{ width: `min(${width}px, calc(100vw - 48px))` }}
           >
             <Dialog.Title className="pr-8 text-lead font-semibold text-ink-1">{title}</Dialog.Title>
             {description ? (

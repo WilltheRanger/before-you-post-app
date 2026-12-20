@@ -30,7 +30,7 @@ export function PhotoSlot({
   children?: React.ReactNode
   radius?: string
   eager?: boolean
-  /** A crop of the photo, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
+  /** A crop of the photo or the drawn screenshot, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
   view?: { x: number; y: number; w: number; h: number; W: number; H: number }
 }) {
   const src = photo ? (tone === 'fixed' ? photo.fixed : photo.original) : undefined
@@ -62,7 +62,21 @@ export function PhotoSlot({
           }
         />
       ) : screen === 'ride' ? (
-        <ScreenShot version={tone} />
+        view ? (
+          <div
+            className="absolute"
+            style={{
+              left: `${(-view.x / view.w) * 100}%`,
+              top: `${(-view.y / view.h) * 100}%`,
+              width: `${(view.W / view.w) * 100}%`,
+              height: `${(view.H / view.h) * 100}%`,
+            }}
+          >
+            <ScreenShot version={tone} />
+          </div>
+        ) : (
+          <ScreenShot version={tone} />
+        )
       ) : null}
       {children}
     </div>

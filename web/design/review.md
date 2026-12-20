@@ -339,3 +339,79 @@ From four flat, print-like gradients made to avoid the soft purple glow, the own
 
 Checked: `tsc` and the build pass; the hero and the start captured in light and dark at 1440 by 900, and light at 1895 by 880, 1366 by 768, 1280 by 720 and 1024 by 768; the phone hero at 390; the start fits without scrolling down to 768 tall (9 px of scroll at 720); nothing scrolls sideways at six widths.
 
+## Round 5 · the owner's 3D phones
+
+The owner sent a screenshot of the "Big stage" draft and asked for its phones to look 3D and good (Dec 20). The draft's "Swapped, not blurred" was not on the page yet, so it is now, with the phones rebuilt:
+
+- The section is a full-width grain band (navy to `#2A46D8` to `#3A5BFF` at 160 degrees, grain at 0.4). The heading is white and the line pale blue `#C9D6FF`; the two phones sit on the right. The Original/Fixed toggle is gone: both screenshots show at once, labelled under each phone.
+- The phones are built in CSS 3D (`components/product/phone-3d.tsx`). The front is the 390 by 844 screen in black glass inside a thin metal rim. Behind it a band 36 px deep runs round the sides: four flat sides and twelve thin facets per rounded corner, with the side buttons standing out of it and thin antenna breaks across it. The band's cross-section is flat with rounded edges. Every facet is lit once, in code, for one camera: dark blue-grey titanium reflecting a dim room, the blue backdrop, a soft key light from the upper left and a strip light from the right. The browser only draws it in perspective; nothing moves.
+- The phones face each other, each turned 24 degrees toward the other and tipped back 5 degrees, so both screenshots stay in full view. The owner asked why they were first turned the same way and picked this from three other stances (Dec 20; facing each other, the fixed one facing you with the original behind, both facing you leaning back). A soft shadow falls down and to the right, away from the key light. The pair is sized from its column; on a phone the two are a little larger for the width and sit nearer the edges so they don't overlap.
+- The nav takes the dark glass over the band, as over the privacy band and the footer.
+- In dark mode the screenshots follow the theme and show the dark ride app.
+- The privacy pill's knob uses the surface colour, so it turns navy inside a navy band instead of staying white over its label (found by the components board).
+- The animation thread's feel pass, which the owner approved, is merged (de0903d). The band's words rise in a stagger and the phones settle in, like the other sections.
+
+Checked: `tsc` and the build pass; the band captured at 1895, 1440, 1024, 768, 390 and 375 wide, light and dark; filmed every 80 px of scroll through the band at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 (the phones and words reveal, the nav turns dark over the band, nothing breaks); nothing scrolls sideways at six widths.
+
+
+## Round 6 · the owner's dusk hero, dusk closing and full-bleed endings
+
+The owner picked one of three prototypes for each of three parts of the site (Dec 20):
+
+- Hero, option A "Dusk horizon", with "a bit more orange to the gradient". A dusk sky now fills the whole top of the page, from behind the nav down to one hard edge rising 6 degrees, and the photo breaks out over that edge onto the paper. The words sit on the sky in white, the sub-line in pale blue `#C9D6FF` (the earlier grey measured only 3.9 to 4.3:1 there). The sky is warmer than the gradient the owner picked earlier: indigo `#3D50AA`, then rose `#B0708E`, orange `#F08A52`, amber `#FBB263` and a glow `#FFC879` along the edge. Its colour bands run parallel to the edge, so the orange horizon lies along all of it. The edge is measured at every width: it clears the end of the words by 72 px and the links by 96, and crosses the photo below its middle, so the photo always breaks out. The warm part starts below the links. The nav keeps its dark glass until the edge passes it. Nothing pins; the hero scrolls away like any section.
+- Closing sections, option B "Dusk bookend". The second check is a before-and-after slider of the boarding pass between its two answers, the first beside the original's side and the second beside the fixed side. Privacy is three sentences set large on paper, the claim in ink and the rest in grey, with no icons; the navy privacy band is gone. The limits are four open notes in a two by two grid under dark rules; the accordion is gone. The closing moves into the footer, on the hero's dusk turned over: a 6 degree edge with the glow along it, darkening to navy, then "Fix your next photo before it goes out" with the privacy pill and "Fix a photo", the links, the Light/Dark switch, the credits and the name. The page starts and ends on the same sky.
+- Result screens, option C "Full bleed" (the screenshot the owner sent matched C, not A). Every ending runs the photo edge to edge: on desktop it fills the left of the screen at full height and stays put while the words scroll beside it; on phones it runs to both edges above the words. The result's photo is the compare slider, with the "Far off" label flush in its corner and rounded only inside. Each clue is a pair of crops, before and after, cut from the two photos. "Can't hide" outlines what still shows on the fixed photo and says in one sentence what was swapped and what still gives the place away. "Couldn't check" shows the original with its label and says it never counts as a pass. "Share original anyway" now asks "Which one goes out?" with the fixed photo and the original side by side, the fixed one ringed in blue. "Show changes" and "What changed" are gone; the crop pairs show the changes instead.
+- The compare slider's one lean now waits until the slider is in view, so the landing's second check leans when it is reached, not while it is off screen.
+- Removed with them: the Switch and the Accordion (nothing uses them now), the slider's Original and Fixed captions, and the accordion's height animation from the feel pass.
+
+Checked: `tsc` and the build pass. The hero captured at 1895, 1440, 1024 and 390 wide in light and dark; the hero's lines measured on the sky at seven sizes (sub-line at least 5.2:1 for 95% of its pixels, 4.7 at its worst grain speck; links 6.3; headline 7.8). Filmed every 80 px of scroll from the top through the hero and the row, and through the last sections into the footer, at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 in light, and 1440 and 390 in dark: nothing pins or scrolls sideways, and the nav is dark over the sky, the grain band and the closing's edge. The endings captured for the porch, the pass and the screenshot at 1440, 1024 and 390, light and dark, with the share prompt on desktop and phone; the screens board shows the new endings and prompt. No console errors, and nothing overflows from 375 to 1440.
+
+## Round 6 · the owner's note on the theme switch
+
+The owner said the light and dark animation broke (Dec 20). It still ran, but the switch now sits on the closing's dusk, which looked the same in both themes and filled the screen at the bottom of the page, so the circle opened over an unchanged picture. Dark now turns the dusk into night (deeper blues over an ember horizon, in the hero and the closing alike), so the circle visibly opens night over dusk from the switch, and back.
+
+Checked: the swap filmed frame by frame at the bottom of the page at 1900 by 880, 1440 by 900 and 390 by 844 (the circle shows at every size, both ways); the dark hero and closing captured at 1440 and 390; no console errors.
+
+## Round 7 · the owner's verdict colours
+
+The owner said the verdict colours didn't look good (Dec 20). Three sets were rendered on the real pages next to the pale tints: A Paper (white labels, coloured words), B Ink (navy labels, coloured words) and C Dusk (solid colours from the sky). The owner picked C:
+
+- Far off is indigo `#3D50AA` with white words, your town is sunset orange `#F08A52` with ink words, and your block is ember red `#B3261E` with white words. The closer the guess, the warmer the colour, and the colours are the hero's and the closing's own.
+- The same in both themes, so the dark block no longer redefines them. Couldn't check stays a plain card, and a running check or fix stays ink.
+- The orange sits well apart from the yellow highlighter in "Every clue, found", and the indigo is deeper and greyer than the button blue.
+
+Checked: every label in light and dark, on paper, on navy and on the porch and pass photos; the hero, "Every clue, found", the second check, the app's found step, the endings and the share prompt at 1440; the words measure 6.3:1 (ink on orange) to 7.2:1 (white on indigo); no console errors.
+
+
+## Round 7 · the owner's gap in the curved row
+
+The owner asked why the curved row had an empty slot at about 1900 px wide (Dec 20). The row adds a tile whenever the frame gets wide enough to need one, and a tile added mid-run started its loop from the moment it appeared, out of step with the rest. Two tiles then travelled on top of each other and left a slot empty. It showed after the window had been widened past one of those steps (about 1220, 1630 and 2030 px), so a fresh load at the same width looked fine.
+
+The row now starts over, every tile in step, whenever the number of tiles changes, and each tile's photo is remembered per row size, so a restart can't repeat a photo.
+
+Checked: loaded at 1900, 1440 and 1024 and watched for 40 s each; widened 1400 to 1900 and 1700 to 2300, and narrowed 1900 to 1400, mid-run; the widest bare stretch between photos stays the normal 10 to 16 px gutter, the photos run in order with no repeats, and the phone row shows its three tiles with the same gutters.
+
+## Round 7 · the owner's server fix
+
+The owner moved the fix to the server (Dec 20): AI decides what gives a place away and repaints those parts, so the photo now leaves the phone, and the owner asked for a consent screen that says so. The old lines ("The scan runs on your phone", "Only a test copy goes out", "never stored") were no longer true. A first pass named the AI provider; the owner asked for no provider names and a more professional tone.
+
+- The consent step is titled "Your photo will be sent to our server". Its first two facts say that AI checks the photo on our server and edits anything that could reveal where you live, and that we delete it as soon as the fix is ready. The location and counts-only facts stay.
+- The landing's privacy section is now "Fixed on our server, then deleted": nothing is sent until you agree; we delete it once the fix is ready and keep counts only; the guess stays hidden. "Never stored" is gone: "we delete it" speaks for our server only.
+- The screens board's consent title matches.
+
+Checked: the consent step at 1440 in light and dark and on a phone (all four facts and the 18+ box above the button); the privacy section at 1440 and on a phone; the screens board; `tsc` and the build pass; no console errors.
+
+## Round 7 · the audit fixes
+
+The owner approved fixing every finding of the whole-frontend audit (Dec 20).
+
+- The fixed porch photo still read the small cross-street sign under the main one, and the two names give away the corner. It now shows another name, and it is a clue of its own ("Cross street", Text), outlined in the hero and the app and listed with its crop pair in the result.
+- The fixed pass still showed the flight number and date, which look up the route. Both are swapped and form a clue ("Flight and date"), with its own highlighter strokes in "Every clue, found" and a box turned 13.5 degrees, flatter than the print, so it stays off the FLIGHT: label.
+- "Checked again after the fix" rests at 30%, so the fixed pass is what shows; the two answers are labels in their photos' corners instead of tags beside the slider, which read as buttons.
+- Privacy's body is the same 20 px as Limits (it was 28).
+- Dark mode: the Swapped band and the desktop start's band turn to night indigo; they stayed electric blue.
+- Phones: the start's heading sits on the grain band like the desktop's, and the samples are rows with what an AI reads in each, so the screen no longer leaves 300 px empty. The found photo is 340 px tall (it was 240), the clues sit in two columns by number, and the level picker and both buttons are in the bottom bar, so all of it shows on a 390 by 844 screen.
+- Small: a share picture and card tags; the browser bar follows the theme; the hero's line ends in a full stop; the map credit names OpenStreetMap once; data in the file has a file icon instead of an empty ring that read as unticked; /check has one h1 (the step's title); the sample buttons are named by their visible words; two contrast misses on the screens board (4.4:1) now pass; footer links are 44 px tall to tap.
+- A short desktop window (860 px or less) closes up the clue rows, so "Fix quietly" stays in view with the pass's six clues.
+
+Checked: the top of the landing at 1900, 1440, 1024 and on a phone; the app's start, found (porch, pass, screenshot, Max), checking and result steps on a 390 by 844 phone in light and dark; the start and found steps at 768; the found step at 1024 × 768 through 1900 × 1000; the screens board's phones (nothing hidden under a bottom bar); axe finds nothing on the landing, /check and /screens at 1440 and 390, light and dark; `tsc` and the build pass; no console errors.
