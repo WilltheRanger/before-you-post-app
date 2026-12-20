@@ -329,3 +329,13 @@ The owner asked whether the words should go above the curved row, and approved t
 
 Checked: `tsc` and the build pass; filmed every 80 px of scroll from the top through the row at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 (the hero, the words and the row move together, nothing overlaps or pins); on 390, 375 and 768 the row's swelling ends stay clear of the line above; nothing scrolls sideways at six widths.
 
+## Round 5 · the owner's two gradients
+
+From four flat, print-like gradients made to avoid the soft purple glow, the owner picked two (Dec 20):
+
+- Dusk, in the hero band: an evening sky top to bottom, navy `#0A2540`, `#1F3478`, `#4A5BB8`, then warm `#C99A7A` and `#F0C48E`, with light grain. On a desktop the band shows navy into indigo; on a phone, where the band sits lower behind the photo, the warm end shows at its foot. The sky still drifts a little; the grain stays put.
+- Grain, on the app's desktop start: navy to `#2A46D8` to `#3A5BFF` at 160 degrees with stronger grain, from the top of the page down to an edge rising 6 degrees. The edge crosses the middle of the page 24 px under the drop card, so it passes behind the card's lower right and stays clear of "Or try a sample" at any width. The header and the heading sit on the band in the night scheme (the logo's mark turns `#7D93FF`, as the logo rules say on navy). The drop card grows to 760 px wide (80 px above and below its words) and the samples row to 640 px, as in the mockup; on windows under 860 px tall the card is 48 px less tall and the gaps tighten so the samples stay in view.
+- Grain is one 256 px tile of black and white specks (8.5 KB, `assets/texture/grain.png`), shown at 128 px so each speck is one device pixel at 2x, blended soft-light over the gradient; `--grain` sets its strength (0.16 in the hero, 0.3 on the start). No canvas.
+
+Checked: `tsc` and the build pass; the hero and the start captured in light and dark at 1440 by 900, and light at 1895 by 880, 1366 by 768, 1280 by 720 and 1024 by 768; the phone hero at 390; the start fits without scrolling down to 768 tall (9 px of scroll at 720); nothing scrolls sideways at six widths.
+

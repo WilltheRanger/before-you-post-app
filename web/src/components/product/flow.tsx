@@ -160,17 +160,61 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   The desktop start: one centred column of the heading, the drop area (which is also the button
   that opens the file picker) and the samples under it. The owner found the old one redundant
   (Dec 20): a big empty zone, "Take a photo" and "Choose from your photos" did the same job, and
-  most computers have no camera to take one with. Phones start on the panel, with "Take a photo".
+  most computers have no camera to take one with. The heading sits on the grain band, and the
+  white drop card straddles the band's edge. Phones start on the panel, with "Take a photo".
 */
 export function StartScreen({ ctx }: { ctx: FlowCtx }) {
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col items-center text-center">
-      <h2 className="text-section font-semibold text-ink-1">Fix a photo before you post it</h2>
-      <p className="mt-3 text-body text-ink-2">Pick one you took where you’re standing now</p>
-      <PhotoDrop className="mt-10 max-w-[560px]" onPhoto={() => ctx.go('consent')} />
-      <p className="mt-12 text-small text-ink-3">Or try a sample</p>
-      <SampleList ctx={ctx} center className="mt-4 w-[392px] gap-4" />
+    <div className="mx-auto flex w-full max-w-[960px] flex-col items-center text-center">
+      <h2 className="scheme-night text-[44px] font-semibold leading-[52px] tracking-[-0.02em] text-ink-1">
+        Fix a photo before you post it
+      </h2>
+      <p className="scheme-night mt-3 text-lead text-ink-2">Pick one you took where you’re standing now</p>
+      {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
+      <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
+        <StartBand />
+        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12" onPhoto={() => ctx.go('consent')} />
+      </div>
+      <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10">Or try a sample</p>
+      <SampleList ctx={ctx} center className="mt-5 w-[640px] gap-6" />
     </div>
+  )
+}
+
+/*
+  The start's band, the owner's grain pick (Dec 20): navy to the brand blue at 160 degrees with
+  film grain, from the top of the page down to an edge that rises 6 degrees across the page, like
+  the landing's bands. The edge crosses the middle of the page 24 px under the drop card, so it
+  passes behind the card's lower right corner and stays clear of "Or try a sample" at any width.
+  It is placed from the card, so the top is measured: the band starts at the top of the page
+  whatever sits above the card.
+*/
+function StartBand() {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const band = ref.current
+    const anchor = band?.parentElement
+    const column = anchor?.parentElement
+    if (!band || !anchor || !column) return
+    const place = () => {
+      band.style.top = `${-Math.round(anchor.getBoundingClientRect().top + window.scrollY)}px`
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(column)
+    window.addEventListener('resize', place)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [])
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.3]"
+      style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 10.51vw), 0 100%)' }}
+    />
   )
 }
 

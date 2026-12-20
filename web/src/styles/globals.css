@@ -66,9 +66,13 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app, and the band behind the landing's hero photo */
+  /* the signature gradient: the scan sweep in the app */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
-  --band-gradient: linear-gradient(118deg, #3a5bff 8%, #7a5cff 46%, #00c2ff 92%);
+  /* the owner's two picks from the background experiments (Dec 20), each with film grain: dusk, an
+     evening sky from navy to warm amber, in the band behind the landing's hero photo (it echoes the
+     porch photo, shot at dusk); and grain, navy to the brand blue, across the top of the app's start */
+  --band-gradient: linear-gradient(180deg, #0a2540 0%, #1f3478 45%, #4a5bb8 72%, #c99a7a 90%, #f0c48e 100%);
+  --start-gradient: linear-gradient(160deg, #0a2540 0%, #2a46d8 55%, #3a5bff 100%);
 
   /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
      it see-through (Dec 20): at 0.56 the darkest backdrop still leaves ink-1 at 4.6:1 */
@@ -375,6 +379,22 @@
   to {
     transform: translateY(360%);
   }
+}
+
+/*
+  Film grain over a gradient: a tiled picture of black and white specks, one speck per device pixel
+  at 2x, blended soft-light so it lifts and darkens the colour beneath by about the same amount.
+  The element it sits on must be positioned and clip or isolate (the hero band and the start band
+  both have a clip-path). --grain sets how strong.
+*/
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('../assets/texture/grain.png') 0 0 / 128px 128px;
+  mix-blend-mode: soft-light;
+  opacity: var(--grain, 0.3);
 }
 
 /* the hero band: the gradient slides a little inside its fixed, hard-edged shape */

@@ -69,7 +69,7 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 ## Rules kept
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
-- The signature gradient moves in one place per screen: inside the hero band on the landing, the sweep in the app.
+- One gradient moves per screen: the dusk sky drifts inside the hero band on the landing (its grain stays still), and the signature gradient is the sweep in the app. The start's grain band is still.
 - Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.

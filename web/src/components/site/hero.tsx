@@ -15,9 +15,11 @@ const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
 /*
   Hero: the copy on paper, and one real photo on the right that shows the whole idea in a few
   seconds. The clues get outlined, then a wipe swaps in the fixed photo and the label in its
-  corner lands on "Far off". Behind the photo, the signature gradient sits in one hard-edged diagonal band: its
-  left edge leans like a slash and its bottom edge rises 6 degrees, the angle of the navy band
-  further down. The band never reaches the copy, and it runs up behind the frosted nav.
+  corner lands on "Far off". Behind the photo sits one hard-edged diagonal band: its left edge leans
+  like a slash and its bottom edge rises 6 degrees, the angle of the navy band further down. It is
+  filled with a dusk sky, navy fading through indigo toward amber, with light film grain (the
+  owner's pick, Dec 20); the grain stays still while the sky drifts. The band never reaches the
+  copy, and it runs up behind the frosted nav.
 */
 export function Hero() {
   const heroRef = React.useRef<HTMLElement>(null)
@@ -26,7 +28,7 @@ export function Hero() {
   useBandShape(heroRef, cardRef, bandRef)
   return (
     <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
-      <div ref={bandRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0">
+      <div ref={bandRef} aria-hidden className="grain pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
         <div
           className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
           style={{ backgroundImage: 'var(--band-gradient)' }}

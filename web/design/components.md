@@ -9,7 +9,7 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | Section | L1 | L2 | L3 / L4 | Spectacle |
 |---|---|---|---|---|
 | Nav (floating frosted bar) | | "Fix a photo" (filled, accent) | Comma logo + wordmark, 4 text links (L4) | none |
-| Hero | "Post the photo, not your address" + "Fix a photo" | Sub-line; "Try this photo" text link; the porch photo card with its loop (found, the fix wipes in, far off) | Gradient band behind the card | **the hero loop** |
+| Hero | "Post the photo, not your address" + "Fix a photo" | Sub-line; "Try this photo" text link; the porch photo card with its loop (found, the fix wipes in, far off) | Dusk band with light grain behind the card | **the hero loop** |
 | The curved row | | "A photo can say where you live" + one line, above the photos | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration, in a plain section under the hero | **the row** |
 | Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed; a lens follows the mouse over each crop (MagnifierLens) | none |
 | Swapped, not blurred (white panel) | | Heading + 1 sentence | Phone with the drawn ride screenshot, Original/Fixed toggle | none |
@@ -24,7 +24,7 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 
 | Step | L1 | L2 | L3 / L4 |
 |---|---|---|---|
-| Start | "Fix a photo before you post it". Desktop: one centred column, the heading, one line, the drop area that is also the button that opens the picker (PhotoDrop), the samples under it; no "Take a photo" and no separate "Choose" button (owner, Dec 20). Phones: "Take a photo" | Phones: "Choose from your photos" | Three sample tiles |
+| Start | "Fix a photo before you post it". Desktop: one centred column on the grain band (heading and line in light words, the 760 px drop card straddling the band's 6 degree edge, 640 px samples on paper below), the drop area being also the button that opens the picker (PhotoDrop); no "Take a photo" and no separate "Choose" button (owner, Dec 20). Phones: "Take a photo" | Phones: "Choose from your photos" | Three sample tiles |
 | Consent | "Before anything leaves your phone" + "Agree and check" (disabled until 18+) | "Not now" | Four plain facts, 18+ checkbox |
 | Checking | The photo with outlines appearing + verdict label ("Checking") | Named steps list | |
 | Found | Band headline ("This photo shows your block") + "Fix quietly" ("Fix with Max" at Max) | Photo with numbered outlines, chip; privacy level pill | Clues grouped by kind (type only); Max's one-line warning |
@@ -48,7 +48,7 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `Toaster` | L4 | Sonner | Share confirmation · quiet · Operate · no · needed | none |
 | Mobile menu | L4 | Radix Dialog | Nav links on phones · quiet · Persuade · no · needed | none |
 | `SiteNav`, `SiteFooter` | L4 | Hand-built; round 4 nav is a floating frosted-glass bar | Navigation · quiet · Persuade · no · needed | Comma logo (`brand/logo.tsx`, from the logo set) |
-| `Hero` + `HeroPhoto` | L1/L2 | Hand-built (round 4): one photo card with the product loop on it, a clip-path gradient band behind | The promise + the product · L1 copy, L2 photo · Persuade · photo right, text left · needed | `porch.webp`, `porch-fixed.webp` |
+| `Hero` + `HeroPhoto` | L1/L2 | Hand-built (round 4): one photo card with the product loop on it, a clip-path dusk band with grain behind | The promise + the product · L1 copy, L2 photo · Persuade · photo right, text left · needed | `porch.webp`, `porch-fixed.webp` |
 | `PhotoSlot`, `ClueOutline` | L2 | Hand-built; PhotoSlot takes an optional `view` (a crop in photo pixels) | The photo and what gives it away · Operate · no · core | Sample photos or the drawn screenshot, see `assets.md` |
 | `ScanLoop` | L2 | Hand-built, modelled on Signal's encryption panel; round 5 swaps the numbered boxes for highlighter strokes (SVG masks along each line, multiply blend) | Shows the attack in one look · Persuade · in its own section · strongest "how it works" | `pass.webp`, cropped closer with PhotoSlot's `view` |
 | `CompareSlider`, `CompareCaptions` | L1 on Result | Radix Slider for the handle (keyboard, screen reader) + hand layout; captions under the photo | Proof nothing looks edited · Operate/Persuade · no · core | Original and fixed photos |

@@ -8,6 +8,7 @@ import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
+import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
 
 const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
@@ -34,6 +35,7 @@ export default function Check() {
   const [hovered, setHovered] = React.useState<number | null>(null)
   const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
+  const onBand = step === 'start' && desktop
 
   // named steps advance one at a time, then the flow moves on
   React.useEffect(() => {
@@ -78,8 +80,16 @@ export default function Check() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-page">
-      <header className="sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]">
+    // isolate, so the start's band can sit under everything but still over the page colour;
+    // clipped sideways, since the band is as wide as the window
+    <div className="isolate flex min-h-dvh flex-col overflow-x-clip bg-page">
+      <header
+        className={cn(
+          'sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]',
+          // on the desktop start the header sits on the band: no fill, light words, and it scrolls away with it
+          onBand && 'scheme-night relative bg-transparent shadow-none',
+        )}
+      >
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
           <Link href="/" className="rounded-md" aria-label="Before You Post, home">
             <Wordmark />
@@ -93,9 +103,9 @@ export default function Check() {
       </header>
 
       <CompactContext.Provider value={!desktop}>
-        {step === 'start' && desktop ? (
+        {onBand ? (
           // a little above the middle of the window, where the eye lands
-          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8">
+          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
             <StartScreen ctx={ctx} />
           </main>
         ) : (
