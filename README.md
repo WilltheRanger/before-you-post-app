@@ -64,6 +64,20 @@ The strongest models (Claude Opus 5.5 with a browser, Gemini 3.1 Pro) test the f
 the writeup can say, with numbers and confidence intervals, how well the fix holds up, including
 where it fails.
 
+**Why now:**
+
+- Privacy International, *Nowhere to Hide?* (Feb 2026): most people don't know that widely
+  available AI tools can tell where a personal photo was taken, even with the GPS data removed.
+  It lists covert surveillance, doxxing and profiling among the risks.
+  ([report](https://privacyinternational.org/report/5736/nowhere-hide-privacy-risks-and-policy-implications-ai-geolocation))
+- A test of 14 leading vision models found they often give away more about a location than people
+  would want, and can be talked into it ([arXiv 2602.05023](https://arxiv.org/abs/2602.05023)).
+- Researchers are working on models that hold back on their own
+  ([arXiv 2610.27323](https://arxiv.org/abs/2610.27323)). That only helps if the attacker uses such
+  a model. Fixing the photo helps against all of them.
+- The OECD's AI incident tracker lists photo location-finding as a doxxing risk
+  ([Apr 2025](https://oecd.ai/en/incidents/2025-04-21-5e35)).
+
 **Why it can win:** judging weighs real-world impact and technical implementation equally. Past
 winners beat a baseline on real data and showed where they lost. We do both, and add real
 (adult) users.
@@ -107,12 +121,12 @@ The attacker returns three guesses. Code takes the **closest** one and sets the 
 
 | Band | Meaning | Rule |
 |---|---|---|
-| `block` | An AI could find your block | closest guess within 1,850 ft, or a named clue confirmed on the map near you |
+| `block` | An AI could find your block | closest guess within 1,850 ft, a named clue confirmed on the map near you, or GPS still saved in the file |
 | `town` | An AI could find your town | closest guess within 3 miles, or a strong checklist "yes" on searchable signage |
 | `far` | The AI was far off | closest guess beyond the margin |
 | `unknown` | We couldn't check | the model refused, was safety-blocked or errored. **Never** treated as a pass |
 
-A photo **passes** only when: no clue checks out on the map, no readable street sign, house number
+A photo **passes** only when: the file has no GPS saved in it, no clue checks out on the map, no readable street sign, house number
 or address text is left (these fail **on their own**, whatever the guess), the closest guess is
 beyond the safety margin (3 miles to start, tuned by the eval), and Decision 2's confidence on the
 true town and street is near chance (at most 2x chance to start).
@@ -430,8 +444,9 @@ Response:
   "reasons": ["confirmed_clue", "guess_inside_margin", "town_leak_above_chance"],
   "clues": [{"kind": "street_sign", "box": [0.1, 0.05, 0.3, 0.12], "confirmed": true, "warning_only": false}],
   "checklist_hits": ["street_sign"],
+  "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
   "near_chance": {"town": false, "street": false},
-  "tested_against": "prescreen | search",
+  "tested_against": "local | prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}
 }
 ```

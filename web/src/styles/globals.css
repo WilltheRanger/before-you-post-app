@@ -1,0 +1,440 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/*
+  Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
+  Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
+  buttons and links. The signature gradient appears once per screen: as one crisp diagonal band behind
+  the landing's hero photo, and as the scan sweep in the app. The nav is the one frosted-glass element
+  (the owner asked for it). Verdicts are tinted chips, never traffic-light green. The page opens light;
+  a navy dark mode is one switch away in the footer, and the same navy is the contrast band further down.
+  Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
+*/
+
+:root {
+  color-scheme: light;
+
+  /* neutrals: cool paper, navy ink */
+  --page: #f6f9fc;
+  --card-surface: #ffffff;
+  --raised: #edf1f7;
+  --sunken: #e2e8f0;
+  --pill-track: #e6ebf2; /* the privacy level's track: ink-3 on it is 4.57:1 */
+  --slot: #cbd5e1;
+  --hairline: rgb(10 37 64 / 0.1);
+  --hairline-strong: rgb(10 37 64 / 0.18);
+  --ink-1: #0a2540;
+  --ink-2: #425466;
+  --ink-3: #5a6b7e;
+
+  /* one accent, for buttons and links only */
+  --brand: #3a5bff;
+  --brand-hover: #2a47e0;
+  --brand-ink: #3a5bff;
+  --brand-tint: #e8eeff;
+  --logo: #3a5bff;
+
+  /* the one tinted panel; the others use the neutral ramp */
+  --panel-blue: #dce4ff;
+
+  /* the verdicts: tinted chips, never traffic-light green */
+  --band-block: #a3261a;
+  --band-block-tint: #fbe7e4;
+  --band-town: #8a5a00;
+  --band-town-tint: #fbf1dd;
+  --band-far: #2a3f9e;
+  --band-far-tint: #e8eeff;
+
+  /* marks drawn on photos: clues in ink, changes in the pass hue, each with a halo */
+  --marker: #0a2540;
+  --marker-ink: #ffffff;
+  --marker-halo: rgb(255 255 255 / 0.85);
+  --change: #2a3f9e;
+  --change-ink: #ffffff;
+  /* the highlighter on the landing's boarding pass: multiplied onto the photo, so the print stays black */
+  --highlight: #ffe35b;
+
+  /* footer */
+  --night: #0a2540;
+  --night-ink-1: #f6f9fc;
+  --night-ink-2: #adbdcc;
+
+  /* device frame, overlays, soft shadows */
+  --bezel: #0b1a2b;
+  --overlay: rgb(10 37 64 / 0.4);
+  --shadow-1: rgb(10 37 64 / 0.06);
+  --shadow-2: rgb(10 37 64 / 0.14);
+  --shadow-3: rgb(10 37 64 / 0.26);
+
+  /* the signature gradient: the scan sweep in the app */
+  --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
+  /* the owner's two picks from the background experiments (Dec 20), each with film grain: dusk, an
+     evening sky from navy to warm amber, in the band behind the landing's hero photo (it echoes the
+     porch photo, shot at dusk); and grain, navy to the brand blue, across the top of the app's start */
+  --band-gradient: linear-gradient(180deg, #0a2540 0%, #1f3478 45%, #4a5bb8 72%, #c99a7a 90%, #f0c48e 100%);
+  --start-gradient: linear-gradient(160deg, #0a2540 0%, #2a46d8 55%, #3a5bff 100%);
+
+  /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
+     it see-through (Dec 20): at 0.56 the darkest backdrop still leaves ink-1 at 4.6:1 */
+  --glass: rgb(255 255 255 / 0.56);
+  --glass-edge: rgb(10 37 64 / 0.08);
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(10 37 64 / 0.05), 0 10px 30px -12px rgb(10 37 64 / 0.22);
+
+  --shadow-card: 0 1px 2px var(--shadow-1), 0 6px 20px -8px var(--shadow-2);
+  --shadow-float: 0 1px 2px var(--shadow-1), 0 12px 32px -12px var(--shadow-3);
+  /* the hero photo only: two long, soft layers. Everything else uses --shadow-card */
+  --shadow-deep: 0 50px 100px -20px rgb(10 37 64 / 0.22), 0 30px 60px -30px rgb(10 37 64 / 0.28);
+  --chip-highlight: rgb(255 255 255 / 0.7);
+
+  /* shadcn variables, all overridden */
+  --background: var(--page);
+  --foreground: var(--ink-1);
+  --card: var(--card-surface);
+  --card-foreground: var(--ink-1);
+  --popover: var(--card-surface);
+  --popover-foreground: var(--ink-1);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--raised);
+  --secondary-foreground: var(--ink-1);
+  --muted: var(--raised);
+  --muted-foreground: var(--ink-3);
+  --accent: var(--brand-tint);
+  --accent-foreground: var(--ink-1);
+  --destructive: var(--band-block);
+  --destructive-foreground: #ffffff;
+  --border: var(--hairline);
+  --input: var(--hairline-strong);
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: var(--band-town);
+  --chart-3: var(--band-block);
+  --chart-4: var(--band-far);
+  --chart-5: var(--ink-3);
+  --sidebar: var(--raised);
+  --sidebar-foreground: var(--ink-1);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: var(--ink-1);
+  --sidebar-border: var(--hairline);
+  --sidebar-ring: var(--brand);
+  --radius: 0.75rem;
+
+  /* motion: one curve, a few durations */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sweep: cubic-bezier(0.45, 0, 0.55, 1);
+  --dur-press: 140ms;
+  --dur-menu: 200ms;
+  --dur-enter: 420ms;
+}
+
+/* Dark: the page opens light; the footer switch picks Dark */
+:root[data-theme='dark'],
+.scheme-night {
+  color-scheme: dark;
+  --page: #0a2540;
+  --card-surface: #0f2d4f;
+  --raised: #12345a;
+  --sunken: #081e35;
+  --pill-track: #0a1a2f;
+  --slot: #24466f;
+  --hairline: rgb(246 249 252 / 0.1);
+  --hairline-strong: rgb(246 249 252 / 0.2);
+  --ink-1: #f6f9fc;
+  --ink-2: #adbdcc;
+  --ink-3: #8fa3b8;
+  --brand: #3a5bff;
+  --brand-hover: #2a47e0;
+  --brand-ink: #9db0ff;
+  --brand-tint: #1d2d6b;
+  --logo: #7d93ff;
+  --panel-blue: #16315f;
+  --band-block: #ffb3a8;
+  --band-block-tint: #46181a;
+  --band-town: #f4c063;
+  --band-town-tint: #3b2a0b;
+  --band-far: #c9d4ff;
+  --band-far-tint: #1d2d6b;
+  --marker: #f6f9fc;
+  --marker-ink: #0a2540;
+  --marker-halo: rgb(10 37 64 / 0.85);
+  --change: #9db0ff;
+  --change-ink: #0a2540;
+  --night: #061a2e;
+  --night-ink-1: #f6f9fc;
+  --night-ink-2: #adbdcc;
+  --bezel: #050f1a;
+  --overlay: rgb(2 8 16 / 0.6);
+  --shadow-1: rgb(0 0 0 / 0.2);
+  --shadow-2: rgb(0 0 0 / 0.3);
+  --shadow-3: rgb(0 0 0 / 0.5);
+  --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
+  --chip-highlight: rgb(255 255 255 / 0.06);
+  --glass: rgb(15 45 79 / 0.64);
+  --glass-edge: rgb(246 249 252 / 0.1);
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
+}
+/* the navy band inside a light page: dark tokens, and text that follows them */
+.scheme-night {
+  color: var(--ink-1);
+}
+
+/* marks on a real photo, in either theme: white with a navy halo reads on any picture */
+.on-photo {
+  --marker: #ffffff;
+  --marker-ink: #0a2540;
+  --marker-halo: rgb(10 37 64 / 0.55);
+  --change: #c9d4ff;
+  --change-ink: #0a2540;
+}
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-page: var(--page);
+  --color-surface: var(--card-surface);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-pill-track: var(--pill-track);
+  --color-slot: var(--slot);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-tint: var(--brand-tint);
+  --color-panel-blue: var(--panel-blue);
+  --color-block: var(--band-block);
+  --color-block-tint: var(--band-block-tint);
+  --color-town: var(--band-town);
+  --color-town-tint: var(--band-town-tint);
+  --color-far: var(--band-far);
+  --color-far-tint: var(--band-far-tint);
+  --color-marker: var(--marker);
+  --color-marker-ink: var(--marker-ink);
+  --color-change: var(--change);
+  --color-highlight: var(--highlight);
+  --color-change-ink: var(--change-ink);
+  --color-night: var(--night);
+  --color-night-ink-1: var(--night-ink-1);
+  --color-night-ink-2: var(--night-ink-2);
+  --color-bezel: var(--bezel);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+
+  --ease-out-soft: var(--ease);
+
+}
+
+/*
+  Type scale, kept out of the inline theme so the utilities read the variables and the lead step
+  can drop on phones. Desktop: 14 / 16 / 20 / 40 / 60. Phones: 14 / 16 / 18 / 32 / 40.
+*/
+@theme {
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-lead: 20px;
+  --text-lead--line-height: 28px;
+  --text-section: 40px;
+  --text-section--line-height: 44px;
+  --text-section--letter-spacing: -0.02em;
+  --text-display: 60px;
+  --text-display--line-height: 64px;
+  --text-display--letter-spacing: -0.03em;
+}
+
+@layer base {
+  * {
+    border-color: var(--hairline);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--page);
+    color: var(--ink-1);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (width < 48rem) {
+    :root {
+      --text-lead: 18px;
+      --text-lead--line-height: 26px;
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--brand-tint);
+    color: var(--ink-1);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Letter roll, borrowed from Signal's ciphertext-to-text reveal: each new letter rises in */
+@keyframes roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.roll-char {
+  display: inline-block;
+  white-space: pre;
+  animation: roll-in 260ms var(--ease) both;
+}
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes outline-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* the scan sweep: the signature gradient crossing the photo, top to bottom */
+@keyframes scan-sweep {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(360%);
+  }
+}
+
+/*
+  Film grain over a gradient: a tiled picture of black and white specks, one speck per device pixel
+  at 2x, blended soft-light so it lifts and darkens the colour beneath by about the same amount.
+  The element it sits on must be positioned and clip or isolate (the hero band and the start band
+  both have a clip-path). --grain sets how strong.
+*/
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('../assets/texture/grain.png') 0 0 / 128px 128px;
+  mix-blend-mode: soft-light;
+  opacity: var(--grain, 0.3);
+}
+
+/* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
+@keyframes band-drift {
+  from {
+    transform: translate3d(-6%, 2%, 0);
+  }
+  to {
+    transform: translate3d(6%, -2%, 0);
+  }
+}
+
+/* scroll reveal: a short rise, once, only for what starts below the fold */
+[data-reveal] {
+  transition:
+    opacity 700ms var(--ease),
+    transform 700ms var(--ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+[data-reveal='hidden'] {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+@keyframes dot-step {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

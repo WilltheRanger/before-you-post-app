@@ -1,0 +1,100 @@
+# API for the app
+
+How `web/` (later `app/`) talks to the check server. The server lives in `pilot/` for now; the
+routes and shapes are meant to carry over to `server/`.
+
+## Run it with no keys
+
+```bash
+cd pilot
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+BYP_PROVIDERS=fake BYP_SERVER_FIX=1 BYP_ALLOWED_ORIGINS=http://localhost:5173 \
+    uvicorn byp.app:app --reload
+```
+
+Nothing leaves your machine in fake mode. The photo's main colour picks the result:
+
+| Photo | Before | After `/v1/fix` | Screen to build |
+|---|---|---|---|
+| mostly red | `block` | `far`, passed, 2 fixes | result |
+| anything else | `town` | `town`, not passed | miss |
+| mostly blue | `far` | `far`, passed, no fixes | nothing to fix |
+
+Limits apply in fake mode too: 6 requests an hour, 2 results per photo a week. Restart the server
+to reset them.
+
+## `POST /v1/fix`: one photo end to end
+
+Finds clues, fills them in, attacks the result, and tries again at most twice. **Off unless
+`BYP_SERVER_FIX=1`**, because it needs the unfixed photo. In the product the phone does this step,
+so the original never leaves it.
+
+Multipart form:
+
+| Field | Notes |
+|---|---|
+| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 48 MP |
+| `lat`, `lon` | the phone's live location |
+| `consent`, `age_18_plus` | both `true` |
+| `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
+| `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
+| `mode` | `photo` (default) or `screenshot` |
+| `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
+
+```js
+const form = new FormData()
+form.set('image', file)
+form.set('lat', String(coords.latitude))
+form.set('lon', String(coords.longitude))
+for (const k of ['consent', 'consent_original', 'age_18_plus', 'compare']) form.set(k, 'true')
+const res = await fetch(`${API}/v1/fix`, { method: 'POST', body: form })
+const result = await res.json() // on an error: { detail }
+```
+
+```json
+{
+  "request_id": "9837d2efe9d6",
+  "photo": "data:image/jpeg;base64,...",
+  "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
+  "fixes": [{"kind": "street_sign", "box": [0.15, 0.18, 0.39, 0.24], "action": "filled"}],
+  "not_fixed": [{"kind": "skyline", "box": [0.0, 0.1, 1.0, 0.3], "reason": "part_of_the_scene"}],
+  "before": {"band": "block"},
+  "after": {"band": "far", "passed": true, "...": "the same fields as /v1/check"},
+  "timings_ms": {"find": 1700, "fill": 2600, "total": 15000}
+}
+```
+
+- `photo` goes straight into an `<img src>`. It has the original's size and no metadata.
+- `box` is `[x0, y0, x1, y1]` from 0 to 1. For `samples.ts` rects, multiply by 100:
+  `x = x0`, `y = y0`, `w = x1 - x0`, `h = y1 - y0`.
+- `hidden_data` describes the photo that was sent. All of it is gone from `photo`.
+- `action` is `filled` or `swapped`. `reason` is `part_of_the_scene` or `too_big`.
+- `before` is `null` unless `compare` was `true`.
+
+## `POST /v1/check`: check an already-fixed photo
+
+Fields and response are in the [root README](../README.md#the-check-api).
+
+## Showing the result
+
+| `band` | `passed` | Say |
+|---|---|---|
+| `block` | false | An AI could find your block |
+| `town` | false | An AI could find your town |
+| `far` | true | The AI was far off |
+| `far` | false | Not a pass: the AI missed, but clues are still there |
+| `unknown` | false | We couldn't check this photo |
+
+Go by `passed`, not by `band` alone. Never say "safe", and never show a distance or a guess: the
+server doesn't send either.
+
+## Errors
+
+| Status | Meaning |
+|---|---|
+| 400 | bad file, missing consent, bad location |
+| 403 | under 18, or the bot check failed |
+| 404 | `/v1/fix` isn't switched on |
+| 429 | hourly or weekly limit reached |
+| 503 | today's checks are used up; show `detail`, which is written for users |

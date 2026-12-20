@@ -1,0 +1,84 @@
+"""Clue regions: what we found, where, and whether a quiet fix can handle it."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from ..images import Box
+from ..providers.base import HARD_TEXT_CLUES, WARNING_ONLY
+
+# Scene-wide clues and unnamed things are reported, not edited.
+NOT_EDITED = WARNING_ONLY | {"other"}
+
+_STREET = (
+    r"(street|st|road|rd|avenue|ave|boulevard|blvd|drive|dr|lane|ln|court|ct|place|pl|"
+    r"parkway|pkwy|way|circle|cir|terrace|ter|highway|hwy|trail|trl)"
+)
+_HOUSE_NUMBER = re.compile(r"#?\s*\d{1,6}[A-Za-z]?")
+_STREET_SIGN = re.compile(rf"(\d+\s+)?([NSEW]\.?\s+)?[A-Za-z0-9'.\- ]*[A-Za-z0-9]\s+{_STREET}\.?", re.I)
+_ADDRESS = re.compile(rf"\b\d{{1,6}}\s+[A-Za-z0-9'.\- ]+\s{_STREET}\b", re.I)
+_POSTCODE = re.compile(r"\b[A-Z]{2}\s+\d{5}(-\d{4})?\b")
+_PHONE = re.compile(r"\(?\b\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}\b")
+_WEBSITE = re.compile(r"\b(www\.|https?://)?[a-z0-9\-]{2,}\.(com|org|net|gov|edu|us)\b", re.I)
+
+
+@dataclass(frozen=True)
+class Region:
+    """One clue. ``text`` stays on the server: never returned, never logged."""
+
+    kind: str
+    box: Box
+    text: str | None = None
+    # Corners of slanted text, normalised, clockwise from top left.
+    quad: tuple[tuple[float, float], ...] | None = None
+
+
+def classify_text(text: str) -> str:
+    """What kind of clue a piece of sign text is.
+
+    ``business_name`` means "some other words": worth fixing only if the map
+    has that name nearby or the attacker points at it.
+    """
+    t = " ".join(text.split())
+    if _ADDRESS.search(t) or _POSTCODE.search(t) or _PHONE.search(t) or _WEBSITE.search(t):
+        return "map_or_address_text"
+    if _HOUSE_NUMBER.fullmatch(t):
+        return "house_number"
+    if _STREET_SIGN.fullmatch(t):
+        return "street_sign"
+    return "business_name"
+
+
+def area(b: Box) -> float:
+    return max(0.0, b.x1 - b.x0) * max(0.0, b.y1 - b.y0)
+
+
+def overlap(a: Box, b: Box) -> float:
+    """Shared area over the smaller box, so a box inside another scores 1."""
+    w = min(a.x1, b.x1) - max(a.x0, b.x0)
+    h = min(a.y1, b.y1) - max(a.y0, b.y0)
+    small = min(area(a), area(b))
+    return w * h / small if w > 0 and h > 0 and small > 0 else 0.0
+
+
+def _rank(r: Region) -> tuple[bool, bool, bool, bool]:
+    return r.kind not in HARD_TEXT_CLUES, r.kind in NOT_EDITED, r.kind == "business_name", r.text is None
+
+
+def merge(regions: list[Region], same: float = 0.6) -> list[Region]:
+    """Drop repeats of the same clue found by two finders.
+
+    Location text wins, then kinds that always get fixed. Plain words come
+    last: they are usually left alone, so they must not hide a plate.
+    """
+    ranked = sorted(regions, key=_rank)
+    kept: list[Region] = []
+    for r in ranked:
+        if area(r.box) <= 0:
+            continue
+        # A small clue inside a big scene clue (a sign on a landmark) is its own clue.
+        if any(overlap(r.box, k.box) >= same and (r.kind in NOT_EDITED) == (k.kind in NOT_EDITED) for k in kept):
+            continue
+        kept.append(r)
+    return kept

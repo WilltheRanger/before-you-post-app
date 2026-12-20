@@ -184,6 +184,20 @@ class OsmClient:
             return None
         return len(elements) > 0
 
+    async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
+        """True if no street has this name within the radius; None if OSM is unreachable."""
+        rx = name_regex(name)
+        if not rx:
+            return False
+        body = rx.strip("^$")
+        ql = (
+            "[out:json][timeout:25];"
+            f'way["highway"]["name"~"^{body}$",i](around:{radius_m:.0f},{lat:.6f},{lon:.6f});'
+            "out ids 1;"
+        )
+        elements = await self._query(ql)
+        return None if elements is None else len(elements) == 0
+
 
 def pick_towns(
     elements: list[dict[str, Any]], lat: float, lon: float, n: int
