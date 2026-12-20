@@ -8,27 +8,27 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 
 | Section | L1 | L2 | L3 / L4 | Spectacle |
 |---|---|---|---|---|
-| Nav | | "Check a photo" (filled, accent) | Wordmark, 4 text links (L4) | none |
-| Hero (pale blue block) | "Post the photo, not your address" + white "Check a photo" button | Subhead; "or try a sample photo" link; two phones: before (found your block) and after (far off) | Phone chrome | none: phones are static |
-| Intro | | "Why check before you post?" | One sentence | none |
-| See it the way an AI does (violet panel) | | Heading + 1 sentence | Scan panel: photo, clue outlines, findings card | **Slot 1 of 1: scan to verdict loop** |
-| Believable stand-ins (cyan) | | Heading + 1 sentence | Compare slider + "Show changes" switch (interactive, not a showpiece) | none |
-| Checked again after the fix (blue) | | Heading + 1 sentence | Two band dials (before, after) + one caption | none |
-| Swapped, not blurred (violet) | | Heading + 1 sentence | Original/fixed screenshot pair | none |
-| Privacy (raised band) | | Heading | Three facts, icon + title + one sentence | none |
+| Nav (floating frosted bar) | | "Fix a photo" (filled, accent) | Comma logo + wordmark, 4 text links (L4) | none |
+| Hero | "Post the photo, not your address" + "Fix a photo" | Sub-line; "Try this photo" text link; the porch photo card with its loop (found, the fix wipes in, far off) | Gradient band behind the card | **the hero loop** |
+| The curved row | | "A photo can say where you live" + one line | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration | **the row** |
+| Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed | none |
+| Swapped, not blurred (white panel) | | Heading + 1 sentence | Phone with the drawn ride screenshot, Original/Fixed toggle | none |
+| Every clue, found first (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass + findings card | **the scan loop** |
+| Checked again after the fix (blue tint) | | Heading + 1 sentence | The fixed pass + before/after chips, one ink sweep | none |
+| Privacy (navy band) | | Heading | Three facts, icon + title + one sentence | none |
 | Limits | | Heading | Accordion, 4 plain limits | none |
-| Closing (cyan block) | | Heading + white "Check a photo" | | none |
-| Footer (navy) | | | Name, one line, OSM credit, links, theme switch (L4) | none |
+| Closing (raised block) | | Heading + "Fix a photo" | Privacy level pill (Normal, Strong, Max) beside the button | none |
+| Footer (navy) | | | Name, one line, OSM credit, sample and row photo credits, links, Light/Dark switch (L4) | none |
 
 ### Check (`#/check`) · mode: Operate · spectacle budget 0
 
 | Step | L1 | L2 | L3 / L4 |
 |---|---|---|---|
-| Start | "Check a photo before you post it" + "Take a photo" | "Choose from your photos"; drop zone (desktop) | Three sample tiles |
+| Start | "Fix a photo before you post it" + "Take a photo" | "Choose from your photos"; drop zone (desktop) | Three sample tiles |
 | Consent | "Before anything leaves your phone" + "Agree and check" (disabled until 18+) | "Not now" | Four plain facts, 18+ checkbox |
 | Checking | The photo with outlines appearing + verdict chip ("Checking") | Named steps list | |
-| Found | Band headline ("This photo shows your block") + "Fix quietly" | Photo with numbered outlines, chip | Clues grouped by kind (type only) |
-| Fixing | Photo with change outlines + chip ("Fixing quietly") | Named steps | |
+| Found | Band headline ("This photo shows your block") + "Fix quietly" ("Fix with Max" at Max) | Photo with numbered outlines, chip; privacy level pill | Clues grouped by kind (type only); Max's one-line warning |
+| Fixing | Photo with change outlines + chip ("Fixing quietly", or "Fixing with Max") | Named steps | |
 | Result | "The AI missed" + "Share fixed photo" | Compare slider, before/after bands | Show changes, What changed, OSM credit, "Share original anyway" |
 | Miss | "We can't hide this one quietly" + "Try the deep fix" | Band proof | One plain sentence |
 
@@ -57,4 +57,6 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `BandMark` | L2 | A span | One dot in the band's colour: block, town, far off; no guess, no distance · both · no · core | none |
 | `Findings`, `StepList` | L3 | Hand-built lists | Clue types grouped; named steps · Operate · no · core | none |
 | Icons | L4 | Lucide (one set, 1.5–1.75 stroke) | Facts, status bar, close/back · quiet · no · needed | Lucide, ISC |
+| `TiltedGridHero` (`ui/tilted-grid-hero.tsx`) | L2 | 21st.dev, the owner's pick (Dec 20), copied as given minus "use client" | Why it matters, in pictures · decoration (aria-hidden) · Persuade · its own section, words above it · the page's only moving row | Ten Unsplash photos, see `assets.md` |
+| `PrivacyLevel` (`product/privacy-level.tsx`) | L2 | Hand-built from the owner's pick on the animation board: chatcn's reasoning-effort pill (21st.dev) | Normal, Strong, Max, names only · a radio group with roving focus · Operate (app), Persuade (closing band) · beside the main action · needed by the plan's Max mode | none |
 | Font | all | Inter Variable via `@fontsource-variable/inter` | Signal's family; calm, technical | Inter, OFL |

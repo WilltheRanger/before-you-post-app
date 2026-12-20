@@ -14,6 +14,7 @@ import { StepList } from './step-list'
 import { Findings } from './findings'
 import { CompareCaptions, CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
+import { PrivacyLevel, type Level } from './privacy-level'
 
 export const CompactContext = React.createContext(false)
 
@@ -27,6 +28,8 @@ export type FlowCtx = {
   setAdult: (v: boolean) => void
   showChanges: boolean
   setShowChanges: (v: boolean) => void
+  level: Level // how hard the fix works: Normal, Strong or Max
+  setLevel: (l: Level) => void
   hovered: number | null
   setHovered: (n: number | null) => void
   go: (s: StepId) => void
@@ -198,11 +201,19 @@ function ScreenshotPair({ sample, showChanges, className }: { sample: Sample; sh
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { sample, step } = ctx
+  const compact = React.useContext(CompactContext)
+  // Names only, like a model's effort picker. Max warns before it runs, as the plan asks.
+  const picker = (
+    <div className="flex flex-col gap-2">
+      <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} />
+      {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
+    </div>
+  )
   switch (step) {
     case 'start':
       return (
         <PanelShell
-          title="Check a photo before you post it"
+          title="Fix a photo before you post it"
           lead="Take it here, or pick one you took where you’re standing now"
           actions={
             <>
@@ -299,8 +310,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
           actions={
             <>
+              {/* beside the button on desktop; on phones it sits under the clues so the action bar stays short */}
+              {compact ? null : <div className="mb-2">{picker}</div>}
               <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-                Fix quietly
+                {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
               </Button>
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Choose another photo
@@ -309,12 +322,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={ctx.compact} />
+          {compact ? <div className="pb-3">{picker}</div> : null}
         </PanelShell>
       )
     }
     case 'fixing':
       return (
-        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change">
+        <PanelShell
+          title={ctx.level === 'max' ? 'Fixing with Max' : 'Fixing quietly'}
+          lead={ctx.level === 'max' ? 'Max changes more of the photo, so it takes longer' : 'Only the pixels inside each clue change'}
+        >
           <StepList steps={FIX_STEPS} active={ctx.progress} />
         </PanelShell>
       )

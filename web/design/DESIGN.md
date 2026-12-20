@@ -17,6 +17,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 - Verdicts are tinted chips, never traffic lights. Far off: `#E8EEFF` with `#2A3F9E` text. Your town: `#FBF1DD` with `#8A5A00`. Your block: `#FBE7E4` with `#A3261A`. Couldn't check: a plain card with ink text. No green in the interface.
 - Clue marks: on light surfaces (screenshots, empty slots) ink badges with a white halo; on photos white boxes and badges with a navy halo, and their name tags are white with ink text. Changed areas are dashed: deep blue `#2A3F9E` on light, pale blue `#C9D4FF` on photos.
 - Landing panels use the neutral ramp (card, raised) plus one tint, pale blue, each with a 1px hairline. Neighbouring panels never repeat a fill.
+- The level pill's track is `--pill-track` (`#E6EBF2`, `#0A1A2F` in dark) with a card-white knob; unpicked names are muted ink, 4.57:1 on the track.
 - Navy is a contrast band further down the landing (the privacy section), never the whole hero. Its edges are cut at the same 6 degrees as the hero band.
 - No glows, coloured shadows or blobs. One glass element, the floating nav bar (the owner's ask): a mostly opaque milky tint (`--glass`: 88% white, 86% navy in dark mode, the owner's ask) over a strong blur, a hairline (`--glass-edge`) and a soft shadow (`--shadow-glass`). Nothing else is see-through.
 
@@ -47,9 +48,12 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 - Container 1344, 48 side padding (24 on phones). The landing alternates text in a third with a rounded panel in two thirds; each panel shows only its own step.
 - The hero shows one real photo card at real size with the product's loop playing on it: clues found and named, the fix wiping in, far off. The gradient band sits behind the card and runs up behind the nav: its left edge is cut like a slash and its lower edge rises 6 degrees, and it never reaches the text column. The owner chose this over a framed panel (Dec 20). No floating extra cards.
 - At 1440 by 900 the next section's heading shows above the fold, so the page reads as more than one screen.
+- The page leads with the fix (the owner, Dec 20): hero, the curved row, Believable stand-ins, Swapped not blurred, Every clue found first, Checked again after the fix, Privacy, Limits, Closing. The attack is the proof, not the pitch. Every call to action says "Fix a photo". The page never says "safe"; a photo that passes is "ready to post".
+- Under the hero, "A photo can say where you live" and one line sit above the curved row: ten photos stream round the inside of a cylinder, each with a clue an AI can read (a street sign, a plate, a house number, a landmark). The owner picked the row on 21st.dev and sent the photos. The words sit above the band, never over it, so the swelling ends can't reach them on a phone.
 - The app: on desktop the photo fills the left column and the words and actions sit centred beside it; on phones they stack, with the actions in a bar at the bottom.
 - "Checked again after the fix" shows the fixed boarding pass with the two answers beside it, before the fix and after, as verdict chips set straight on the panel. No card inside the panel, and no abstract dial.
 - One primary action per view, at most one secondary beside it. The hero's secondary is a text link.
+- The privacy level is a sliding pill, Normal, Strong, Max, names only, like a model's effort picker (the owner's pick, after chatcn's reasoning-effort control). It never lists what a level changes or hides. Normal is the default. In the app it sits above "Fix quietly" on desktop and under the clues on phones, so the action bar stays short. Picking Max shows one line, "Max changes more of the photo. It may look edited.", and the button reads "Fix with Max". On the landing it sits beside the closing band's button, set like a prompt box, and the choice rides on the link (`#/check?level=max`).
 - Photos fit under a height cap at their own ratio. The compare slider's "Original" and "Fixed" are plain captions under the photo, lined up with their sides.
 
 ## Shape and space
@@ -62,13 +66,14 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 
 ## Components
 
-Buttons (`primary`, `onBlock`, `secondary`, `ghost`, `link`; sizes `sm`, `md`, `lg` for the landing, `tall` for app actions), HoverArrow (the hero's text link only), Reveal, Checkbox, Switch, RadioGroup (theme switch, screenshot toggle), Accordion, ResponsiveSheet (dialog on desktop, drawer on phones), Toaster, Logo, VerdictChip, BandMark, PhotoSlot, ClueOutline, ScanSweep (signature or ink), CompareSlider and CompareCaptions, RideScreen and ScreenShot, Findings, StepList, PhoneFrame. See `components.md` for where each comes from.
+Buttons (`primary`, `onBlock`, `secondary`, `ghost`, `link`; sizes `sm`, `md`, `lg` for the landing, `tall` for app actions), HoverArrow (the hero's text link only), Reveal, Checkbox, Switch, RadioGroup (theme switch, screenshot toggle), Accordion, ResponsiveSheet (dialog on desktop, drawer on phones), Toaster, Logo, VerdictChip, BandMark, PhotoSlot, ClueOutline, ScanSweep (signature or ink), CompareSlider and CompareCaptions, RideScreen and ScreenShot, Findings, StepList, PhoneFrame, PrivacyLevel (the sliding pill), TiltedGridHero (the curved row, from 21st.dev). See `components.md` for where each comes from.
 
 ## Motion
 
 - The scan and the verdict: the sweep while a scan runs, clue outlines appearing, the chip's letter roll when the band changes.
 - The hero loop: found, the fix wipes across, far off, then a fresh scan, about 11 seconds, only while on screen. The gradient inside the hero band drifts slowly (22s a pass); the band's edges never move.
 - Scroll reveals: a 16px rise and fade, 700ms, once, only for what starts below the fold, so nothing in the first view blinks.
+- The curved row streams right to left, one tile every 4 seconds, transform only. Under reduced motion it pauses as a finished still. The level pill's knob slides 340ms on the one curve, and jumps under reduced motion.
 - Hover: colour on links and buttons, a 0.98 press. One chevron on the page, on the hero's text link.
 - One curve, `cubic-bezier(0.22, 1, 0.36, 1)`, plus an in-out curve for the sweep, the wipe and the drift. Animate transform, opacity, colour and clip-path only. Under reduced motion the hero holds its far-off frame, the gradient holds still, nothing is hidden for a reveal and the sweep isn't drawn. Details in `motion-spec.md`.
 

@@ -8,6 +8,7 @@ import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
+import { isLevel, type Level } from '@/components/product/privacy-level'
 
 const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
@@ -23,6 +24,10 @@ export default function Check() {
   const [progress, setProgress] = React.useState(initialStep === 'scan' || initialStep === 'fixing' ? 0 : 2)
   const [adult, setAdult] = React.useState(false)
   const [showChanges, setShowChanges] = React.useState(false)
+  const [level, setLevel] = React.useState<Level>(() => {
+    const asked = params.get('level')
+    return isLevel(asked) ? asked : 'normal'
+  })
   const [hovered, setHovered] = React.useState<number | null>(null)
   const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
@@ -56,6 +61,8 @@ export default function Check() {
     setAdult,
     showChanges,
     setShowChanges,
+    level,
+    setLevel,
     hovered,
     setHovered,
     go,

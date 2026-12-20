@@ -13,6 +13,8 @@ import { PhotoSlot } from '@/components/product/photo-slot'
 import { ScanSweep } from '@/components/product/scan-sweep'
 import { Button } from '@/components/ui/button'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
+import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
+import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { getSample } from '@/lib/samples'
 import { useMedia, useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
@@ -20,6 +22,16 @@ import signBefore from '@/assets/photos/sign-before.webp'
 import signAfter from '@/assets/photos/sign-after.webp'
 import numberBefore from '@/assets/photos/number-before.webp'
 import numberAfter from '@/assets/photos/number-after.webp'
+import rowStreetSign from '@/assets/photos/row/street-sign.webp'
+import rowBoardingPass from '@/assets/photos/row/boarding-pass.webp'
+import rowFountain from '@/assets/photos/row/fountain.webp'
+import rowCarPlate from '@/assets/photos/row/car-plate.webp'
+import rowCitySelfie from '@/assets/photos/row/city-selfie.webp'
+import rowHouseNumber from '@/assets/photos/row/house-number.webp'
+import rowSubway from '@/assets/photos/row/subway.webp'
+import rowFerryTickets from '@/assets/photos/row/ferry-tickets.webp'
+import rowStreetCorner from '@/assets/photos/row/street-corner.webp'
+import rowWindowSkyline from '@/assets/photos/row/window-skyline.webp'
 
 export default function Landing() {
   return (
@@ -28,43 +40,15 @@ export default function Landing() {
       <main>
         <Hero />
 
-        {/* intro, like "Why use Signal?": one line under a short heading */}
-        <section className="mx-auto max-w-[1344px] px-6 pb-12 pt-12 md:px-12 md:pt-16">
-          <Reveal className="mx-auto max-w-[44rem] text-center">
-            <h2 className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-              Why check before you post?
-            </h2>
-            <p className="mt-4 text-lead text-ink-2">
-              A free AI can place a photo from a house number, a street sign or the skyline. Turning off location on your phone
-              doesn’t stop it.
-            </p>
-          </Reveal>
-        </section>
+        <WhyRow />
 
         <Split
           id="how"
-          title="See it the way an AI does"
-          body="We run the kind of attack a stalker could, then outline every clue it used. You get one plain answer: your block, your town, or far off."
-          panel="surface"
-        >
-          <ScanLoop className="w-full px-6 py-10 md:px-12 md:py-14" />
-        </Split>
-
-        <Split
           title="Believable stand-ins"
-          body="Each clue is filled in or swapped, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
+          body="Each clue is swapped for a believable stand-in, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
           panel="raised"
-          flip
         >
           <FixCrops />
-        </Split>
-
-        <Split
-          title="Checked again after the fix"
-          body="After the fix, the same AI attacks the photo again. It passes only when the guess lands far off. If we can’t get there quietly, we tell you."
-          panel="tint"
-        >
-          <SecondCheck />
         </Split>
 
         <Split
@@ -77,12 +61,67 @@ export default function Landing() {
           <ShotDemo />
         </Split>
 
+        <Split
+          title="Every clue, found first"
+          body="Before the fix, an AI reads your photo and marks every clue it could use to place you. You get one plain answer: your block, your town, or far off."
+          panel="raised"
+        >
+          <ScanLoop className="w-full px-6 py-10 md:px-12 md:py-14" />
+        </Split>
+
+        <Split
+          title="Checked again after the fix"
+          body="After the fix, the same AI tries again. The photo is ready only when its guess lands far off. If we can’t get there quietly, we tell you."
+          panel="tint"
+          flip
+        >
+          <SecondCheck />
+        </Split>
+
         <Privacy />
         <Limits />
         <Closing />
       </main>
       <SiteFooter />
     </div>
+  )
+}
+
+/*
+  Why it matters, over a curved row of everyday photos streaming past (the owner's pick from
+  21st.dev). Each photo carries a clue an AI can read: a street sign, a house number, a plate, a
+  landmark. They are the owner's picks from Unsplash, credited in the footer; the names on the
+  boarding pass and the ferry tickets (and the tickets' QR codes) are swapped for stand-ins. The row
+  is decoration (aria-hidden); the heading and the line carry the meaning.
+*/
+const ROW = [
+  { src: rowStreetSign, alt: 'Two green street signs on a pole at dusk' },
+  { src: rowBoardingPass, alt: 'A boarding pass tucked into a passport' },
+  { src: rowFountain, alt: 'A tourist photographing a fountain in front of old towers' },
+  { src: rowCarPlate, alt: 'The front of a car with its number plate showing' },
+  { src: rowCitySelfie, alt: 'Someone photographing a mirrored sculpture and the skyline at dusk' },
+  { src: rowHouseNumber, alt: 'A front door with the house number beside it' },
+  { src: rowSubway, alt: 'A subway entrance and its sign' },
+  { src: rowFerryTickets, alt: 'Two ferry tickets held up at a pier' },
+  { src: rowStreetCorner, alt: 'A street name sign on a brick corner' },
+  { src: rowWindowSkyline, alt: 'A city skyline through a window' },
+]
+
+function WhyRow() {
+  return (
+    <section aria-labelledby="why-title" className="pt-10 md:pt-14">
+      {/* The words sit above the band, not over it, so the swelling ends never reach them on a phone. */}
+      <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center">
+        <h2 id="why-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
+          A photo can say where you live
+        </h2>
+        <p className="text-lead text-ink-2">
+          A free AI can place a photo from a house number, a street sign or the skyline. Turning off location on your phone
+          doesn’t stop it.
+        </p>
+      </Reveal>
+      <TiltedGridHero images={ROW} tileHeight={40} axis={50} curve={70} fade={10} className="mt-2 h-[300px] w-full md:mt-4 md:h-[420px]" />
+    </section>
   )
 }
 
@@ -368,16 +407,24 @@ function Limits() {
   )
 }
 
+/*
+  The last ask, set like a prompt box: pick how hard the fix works, then go. The level rides along
+  on the link, so the app opens on it.
+*/
 function Closing() {
+  const [level, setLevel] = React.useState<Level>('normal')
   return (
     <section className="mx-auto max-w-[1344px] px-6 pb-24 md:px-12">
-      <Reveal className="flex flex-col items-start justify-between gap-8 rounded-2xl bg-raised px-8 py-12 ring-1 ring-hairline md:flex-row md:items-center md:px-12 md:py-14">
+      <Reveal className="flex flex-col items-start justify-between gap-8 rounded-2xl bg-raised px-8 py-12 ring-1 ring-hairline lg:flex-row lg:items-center lg:px-12 lg:py-14">
         <h2 className="max-w-[36rem] text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          Check your next photo before it goes out
+          Fix your next photo before it goes out
         </h2>
-        <Button asChild size="lg">
-          <Link href="/check">Check a photo</Link>
-        </Button>
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <PrivacyLevel value={level} onChange={setLevel} className="w-full sm:w-[264px]" />
+          <Button asChild size="lg">
+            <Link href={level === 'normal' ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
+          </Button>
+        </div>
       </Reveal>
     </section>
   )

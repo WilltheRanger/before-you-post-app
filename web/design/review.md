@@ -195,3 +195,14 @@ Checked:
 ## Round 4 · the owner's comment on the verdict badge
 
 On the preview, the owner commented on the scan loop's chip: "this verdict badge after checking is a bit ai looking. I think its the wording and that icon after". The chip now reads as a plain status: a dot in the band's colour and the answer itself, "Your block", "Your town" or "Far off" (it said "Found your block" with a three-rings icon, and a check for far off). The same dot and words are in the app's before and after rows. "Checking" keeps its typing dots. The owner also asked to keep light as the default and not do system, so the footer switch is Light or Dark only.
+
+## Round 4 · the owner's row, the fix-first page and the privacy level
+
+The owner asked for three things after the badge change, all built in one pass:
+
+- **The curved row.** The owner's pick from 21st.dev (TiltedGridHero), "in one of the parts when you scroll down". It sits under the hero with "A photo can say where you live" above it, and it now shows the ten Unsplash photos the owner sent, each with a clue an AI can read. The boarding pass and the ferry tickets showed real people's names, so those names (and the tickets' QR codes) were redrawn as stand-ins, only in those pixels. The photographers are credited in the footer. The words moved out of the band and above it, because on a phone the band's swelling ends reached the last line.
+- **Lead with the fix.** "Aim it more towards ... fix the photo so its safe to post". The page now opens on the fix (stand-ins, then screenshots), and the attack comes after as the proof (clues found first, checked again). Every call to action is "Fix a photo". The page still never says "safe".
+- **The privacy level.** The owner remembered a min, normal and max slider. The plan has Normal, Strong and Max. The owner asked for it to read like a model's effort picker, naming the level and never what it hides, and picked the "Sliding pill" from the animation board. It is in the app's found step and beside the closing band's button. Max shows one warning line before it runs, as the plan asks.
+
+Checks: no sideways scroll at 375, 768, 1024, 1200, 1280 and 1440 on the landing, the result and the screens board; contrast 0 failures out of 60 on the new words, the pill (lowest 4.57:1, unpicked names on the light track) and the footer credits.
+

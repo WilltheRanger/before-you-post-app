@@ -45,7 +45,7 @@ export function SiteNav() {
             </a>
           ))}
           <Button asChild size="sm">
-            <Link href="/check">Check a photo</Link>
+            <Link href="/check">Fix a photo</Link>
           </Button>
         </nav>
         <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -82,7 +82,7 @@ export function SiteNav() {
                 ))}
               </ul>
               <Button asChild size="lg" className="mt-6 w-full">
-                <Link href="/check">Check a photo</Link>
+                <Link href="/check">Fix a photo</Link>
               </Button>
             </Dialog.Content>
           </Dialog.Portal>
@@ -103,6 +103,10 @@ export function SiteFooter() {
           <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
           <p className="text-small">Map data © OpenStreetMap contributors</p>
           <p className="max-w-[26rem] text-small">Sample photos are AI-made. The places, names and people in them are made up.</p>
+          <p className="max-w-[26rem] text-small">
+            Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum,
+            Megan Lee and Raychan. We swapped the names on the pass and the tickets.
+          </p>
           <ThemeSwitch />
         </div>
         <FooterCol
@@ -117,7 +121,7 @@ export function SiteFooter() {
         <FooterCol
           title="Try it"
           links={[
-            ['Check a photo', '#/check'],
+            ['Fix a photo', '#/check'],
             ['All app screens', '#/screens'],
           ]}
         />

@@ -49,6 +49,13 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 | Screenshot toggle | Original or Fixed picked | the two drawn screenshots | opacity | crossfade | 420ms (`--dur-enter`), `--ease` |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
 
+Round 4, the owner's picks (Dec 20):
+
+| Moment | Trigger | Element | Property | From → to | Duration, easing |
+|---|---|---|---|---|---|
+| Curved row | always, on the landing | ten photo tiles round a cylinder, each cut into 16 strips | transform (one rotateY per tile) | right → left round the arc | one tile per 4s, linear, infinite; a tile takes its next photo while off screen. Under reduced motion every tile pauses where it stands, so the band is a finished still |
+| Level pill | a level is picked | the white knob; the label colours | transform; colour | translateX(index × 100%) | 340ms, `--ease`; colour 200ms. Under reduced motion the knob jumps |
+
 Interaction feedback, not decoration, so it stays:
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |

@@ -41,12 +41,12 @@ export function Hero() {
             Post the photo, not your address
           </h1>
           <p className="max-w-[31rem] text-lead text-ink-2">
-            Before You Post checks your photo the way a stalker’s AI would, quietly fixes what gives your place away, then
-            checks again
+            Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
+            ready to post
           </p>
           <div className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
             <Button asChild size="lg">
-              <Link href="/check">Check a photo</Link>
+              <Link href="/check">Fix a photo</Link>
             </Button>
             <Link
               href="/check?sample=porch"

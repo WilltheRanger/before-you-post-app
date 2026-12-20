@@ -36,6 +36,8 @@ export function staticCtx(partial: Partial<FlowCtx> & Pick<FlowCtx, 'sample' | '
     setAdult: noop,
     showChanges: false,
     setShowChanges: noop,
+    level: 'normal',
+    setLevel: noop,
     hovered: null,
     setHovered: noop,
     go: noop,

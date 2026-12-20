@@ -19,6 +19,7 @@
   --card-surface: #ffffff;
   --raised: #edf1f7;
   --sunken: #e2e8f0;
+  --pill-track: #e6ebf2; /* the privacy level's track: ink-3 on it is 4.57:1 */
   --slot: #cbd5e1;
   --hairline: rgb(10 37 64 / 0.1);
   --hairline-strong: rgb(10 37 64 / 0.18);
@@ -129,6 +130,7 @@
   --card-surface: #0f2d4f;
   --raised: #12345a;
   --sunken: #081e35;
+  --pill-track: #0a1a2f;
   --slot: #24466f;
   --hairline: rgb(246 249 252 / 0.1);
   --hairline-strong: rgb(246 249 252 / 0.2);
@@ -205,6 +207,7 @@
   --color-surface: var(--card-surface);
   --color-raised: var(--raised);
   --color-sunken: var(--sunken);
+  --color-pill-track: var(--pill-track);
   --color-slot: var(--slot);
   --color-hairline: var(--hairline);
   --color-hairline-strong: var(--hairline-strong);
