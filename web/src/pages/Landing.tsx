@@ -220,7 +220,8 @@ const pass = getSample('pass')
 function SecondCheck() {
   const reduced = useReducedMotion()
   const ref = React.useRef<HTMLDivElement>(null)
-  const [phase, setPhase] = React.useState<'wait' | 'checking' | 'done'>('wait')
+  // once, when half in view: the fix wipes in (1400ms), then one ink sweep (1900ms, its own length), then the answer
+  const [phase, setPhase] = React.useState<'wait' | 'fixing' | 'checking' | 'done'>('wait')
   React.useEffect(() => {
     const el = ref.current
     if (!el || reduced) return
@@ -229,9 +230,10 @@ function SecondCheck() {
       ([e]) => {
         if (!e.isIntersecting) return
         io.disconnect()
-        // wait for the panel's reveal, then one sweep (1900ms, the sweep's own length)
-        timers.push(window.setTimeout(() => setPhase('checking'), 500))
-        timers.push(window.setTimeout(() => setPhase('done'), 2400))
+        // wait for the panel's reveal first
+        timers.push(window.setTimeout(() => setPhase('fixing'), 500))
+        timers.push(window.setTimeout(() => setPhase('checking'), 2200))
+        timers.push(window.setTimeout(() => setPhase('done'), 4100))
       },
       { threshold: 0.5 },
     )
@@ -242,6 +244,7 @@ function SecondCheck() {
     }
   }, [reduced])
   const done = reduced || phase === 'done'
+  const wiped = reduced || phase !== 'wait'
   return (
     <div
       ref={ref}
@@ -249,12 +252,33 @@ function SecondCheck() {
     >
       <PhotoSlot
         aspect="928 / 1152"
-        slot="The same boarding pass after the fix, with a stand-in name, route, booking code and barcode"
+        slot="The boarding pass, then the same pass after the fix, with a stand-in name, route, booking code and barcode"
         photo={pass.photo}
-        tone="fixed"
+        tone="original"
         radius="rounded-2xl"
         className="w-[min(100%,380px)] shrink-0 shadow-[var(--shadow-card)] ring-1 ring-hairline sm:w-[min(52%,380px)]"
       >
+        {/* the fix wipes in from the left, as in the hero, and only the clues' pixels change under it */}
+        <div
+          className="absolute inset-0"
+          style={{
+            clipPath: `inset(0 ${wiped ? 0 : 100}% 0 0)`,
+            transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : 'none',
+          }}
+        >
+          <img src={pass.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
+        </div>
+        <div
+          aria-hidden
+          className="absolute inset-0"
+          style={{
+            transform: `translateX(${wiped ? 100 : 0}%)`,
+            opacity: phase === 'fixing' ? 1 : 0,
+            transition: phase === 'fixing' ? 'transform 1400ms var(--ease-sweep), opacity 160ms var(--ease)' : 'opacity 240ms var(--ease)',
+          }}
+        >
+          <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
+        </div>
         {phase === 'checking' ? <ScanSweep tone="ink" /> : null}
       </PhotoSlot>
       <div className="flex flex-col items-center gap-7 sm:items-start">
@@ -268,7 +292,7 @@ function SecondCheck() {
           <div className="flex flex-col items-center gap-2.5 sm:items-start">
             <dt className="text-small text-ink-2">After the fix, same AI</dt>
             <dd>
-              <VerdictChip state={done ? pass.after : 'checking'} size="lg" />
+              <VerdictChip state={done ? pass.after : phase === 'checking' ? 'checking' : 'fixing'} size="lg" />
             </dd>
           </div>
         </dl>

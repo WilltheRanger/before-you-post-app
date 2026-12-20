@@ -45,7 +45,7 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 | Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
 | Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out; dots, "Checking" | 600ms, `--ease` |
 | Scan loop (pass photo) | in view (35%) | numbered boxes, findings rows, chip | opacity | one clue every 650ms × 5, hold 3000 on "Your town", fade 600 | about 8s a loop |
-| Second check | 500ms after the block is half in view, once | one ink sweep over the fixed pass, then the "After the fix" chip | transform; letters | checking → far off | sweep 1900ms, then the chip's letter roll |
+| Second check | 500ms after the block is half in view, once | the fixed pass wipes in over the original with a white edge, then one ink sweep, then the "After the fix" chip | clip-path, x; transform; letters | fixing → checking → far off | wipe 1400ms `--ease-sweep`, hold 300, sweep 1900ms, then the chip's letter roll. Under reduced motion it shows the fixed pass and "Far off" |
 | Screenshot toggle | Original or Fixed picked | the two drawn screenshots | opacity | crossfade | 420ms (`--dur-enter`), `--ease` |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
 

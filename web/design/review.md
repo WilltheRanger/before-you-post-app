@@ -206,3 +206,8 @@ The owner asked for three things after the badge change, all built in one pass:
 
 Checks: no sideways scroll at 375, 768, 1024, 1200, 1280 and 1440 on the landing, the result and the screens board; contrast 0 failures out of 60 on the new words, the pill (lowest 4.57:1, unpicked names on the light track) and the footer credits.
 
+The reviewer's two fixes from the b2e2ff6 pass are in the same round:
+
+- `pass-fixed.webp` was a whole new render (8.9% of pixels changed, across the whole frame). It is now the original pass with only the four clue areas laid in, lined up and colour-matched: outside the clue boxes, 0.3% of pixels differ by more than 8/255, and that is compression.
+- "Checked again" now shows the fix: the fixed pass wipes in over the original with the hero's white edge ("Fixing quietly"), then one ink sweep ("Checking"), then "Far off". No "Swapped" tags, so the clue boxes still aren't repeated per section.
+
