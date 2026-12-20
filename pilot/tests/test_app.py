@@ -147,3 +147,14 @@ def _all_files(root: Path):
         return [p for p in root.rglob("*") if p.is_file()]
     except (PermissionError, OSError):
         return []
+
+
+def test_deep_check_is_off_by_default_and_refused_when_not_enabled():
+    from byp.config import Settings
+
+    assert Settings().search_attack is False
+    s = Settings(providers="fake")
+    c = TestClient(create_app(s))
+    form = {"lat": "10.0", "lon": "-140.3", "consent": "true", "age_18_plus": "true", "deep": "true"}
+    r = c.post("/v1/check", files={"image": ("p.jpg", make_jpeg(seed=31), "image/jpeg")}, data=form)
+    assert r.status_code == 400 and "deep" in r.json()["detail"]

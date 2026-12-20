@@ -57,7 +57,7 @@ class Settings:
     # Final check on photos the single-shot pre-screen passed: Gemini with
     # Google Search/Maps grounding and OSM lookup tools. This models the real
     # threat (a tool-using agent), bounded so it fits on the check path.
-    search_attack: bool = field(default_factory=lambda: _bool("BYP_SEARCH_ATTACK", True))
+    search_attack: bool = field(default_factory=lambda: _bool("BYP_SEARCH_ATTACK", False))
     search_model: str = field(
         default_factory=lambda: _env("BYP_SEARCH_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
     )

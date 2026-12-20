@@ -21,10 +21,13 @@ So a check runs in two stages:
    name that checks out on the map nearby, or a strong checklist "yes" for
    searchable signage (yard and campaign signs too). Text the phone's OCR read
    counts as well.
-2. **Searching attacker (only if the pre-screen passed):** Gemini with Google
+2. **Deep check (opt-in, off by default):** a searching attacker, Gemini with Google
    Search grounding, Google Maps lookups and OpenStreetMap tools, on a
    2,048 px copy, bounded by steps, time and cost. If it can't finish, the
-   result is unknown, never a pass.
+   result is unknown, never a pass. It runs only when the server sets
+   `BYP_SEARCH_ATTACK=1` and the request sends `deep=true`, and only on photos
+   the pre-screen passed. It's off by default because it takes 30 to 170 s and
+   didn't beat the pre-screen rules in live tests (numbers below).
 
 The response says which stage a pass survived (`tested_against`: `prescreen`
 or `search`), and the app never calls a photo "safe". The headline number in
@@ -77,6 +80,7 @@ same command. Deploy with `modal deploy modal_app.py` (see its docstring).
 | `ocr_texts` | optional JSON array of strings from on-device OCR; sent to models only as quoted, untrusted evidence |
 | `consent`, `age_18_plus` | must both be `true` |
 | `turnstile_token` | required once `TURNSTILE_SECRET` is set |
+| `deep` | optional, default `false`; `true` asks for the deep check (400 unless the server sets `BYP_SEARCH_ATTACK=1`) |
 
 Response:
 

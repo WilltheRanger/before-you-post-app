@@ -168,6 +168,7 @@ class CheckPipeline:
         lon: float,
         mode: str = "photo",
         ocr_texts: list[str] | None = None,
+        deep: bool = False,
     ) -> CheckOutcome:
         s = self.settings
         ocr = ocr_texts or []
@@ -195,10 +196,10 @@ class CheckPipeline:
         verdict = self._decide(attack, score, clues, lat, lon)
         cost = attack.cost_usd + (score.cost_usd if score else 0.0)
 
-        # Final check: only photos the pre-screen passed meet the searching attacker.
+        # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
         search: AttackResult | None = None
         tested = "prescreen"
-        if verdict.passed and self.searcher is not None:
+        if deep and verdict.passed and self.searcher is not None:
             t3 = time.perf_counter()
             token = fake_location.set((lat, lon))
             try:

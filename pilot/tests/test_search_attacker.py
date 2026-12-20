@@ -113,7 +113,12 @@ def test_pipeline_runs_search_only_after_prescreen_passes_and_it_can_fail_the_ph
     )
     pipe = CheckPipeline(settings=s, attacker=pre, scorer=FakeScorer(0.0), osm=FakeOsm(), searcher=search)
     c = TestClient(create_app(s, pipe))
-    form = {"lat": str(lat), "lon": str(lon), "consent": "true", "age_18_plus": "true"}
+    base = {"lat": str(lat), "lon": str(lon), "consent": "true", "age_18_plus": "true"}
+    # Without deep=true the deep check never runs, even on a pass.
+    plain = c.post("/v1/check", files={"image": ("p.jpg", make_jpeg(seed=20), "image/jpeg")}, data=base).json()
+    assert plain["tested_against"] == "prescreen" and plain["passed"] is True and search.calls == 0
+
+    form = {**base, "deep": "true"}
     body = c.post("/v1/check", files={"image": ("p.jpg", make_jpeg(seed=21), "image/jpeg")}, data=form).json()
     assert body["tested_against"] == "search" and body["band"] == "block" and body["passed"] is False
     assert search.calls == 1

@@ -142,11 +142,11 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
             raise HTTPException(400, "ocr_texts must be a JSON array of strings")
         return texts
 
-    async def gate(request: Request, image_bytes: bytes, turnstile_token: str | None) -> None:
+    async def gate(request: Request, image_bytes: bytes, turnstile_token: str | None, deep: bool = False) -> None:
         await verify_turnstile(turnstile_token, request)
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(0.02 + (settings.search_max_cost_usd if settings.search_attack else 0)):
+        if not spend.can_spend(0.02 + (settings.search_max_cost_usd if deep else 0)):
             raise HTTPException(503, "daily check budget reached; try again tomorrow")
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
@@ -173,12 +173,15 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
         consent: bool = Form(False),
         age_18_plus: bool = Form(False),
         turnstile_token: str | None = Form(None),
+        deep: bool = Form(False),
     ):
         rid = uuid.uuid4().hex[:12]
         texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
+        if deep and pipeline.searcher is None:
+            raise HTTPException(400, "deep check is not enabled on this server")
         data = await image.read(settings.max_upload_bytes + 1)
-        await gate(request, data, turnstile_token)
-        outcome = await pipeline.run(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
+        await gate(request, data, turnstile_token, deep=deep)
+        outcome = await pipeline.run(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts, deep=deep)
         del data
         spend.record(outcome.cost_usd)
         v = outcome.verdict
