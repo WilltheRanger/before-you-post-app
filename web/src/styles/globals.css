@@ -4,7 +4,7 @@
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
   Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
-  buttons and links. The signature gradient appears once per screen: as the rounded panel that holds
+  buttons and links. The signature gradient appears once per screen: as one crisp diagonal band behind
   the landing's hero photo, and as the scan sweep in the app. The nav is the one frosted-glass element
   (the owner asked for it). Verdicts are tinted chips, never traffic-light green. The page opens light;
   a navy dark mode is one switch away in the footer, and the same navy is the contrast band further down.
@@ -63,12 +63,12 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app, and the panel around the landing's hero photo */
+  /* the signature gradient: the scan sweep in the app, and the band behind the landing's hero photo */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
   --band-gradient: linear-gradient(118deg, #3a5bff 8%, #7a5cff 46%, #00c2ff 92%);
 
   /* the frosted nav: a milky tint over a strong blur, a hairline and a soft shadow */
-  --glass: rgb(255 255 255 / 0.72);
+  --glass: rgb(255 255 255 / 0.88);
   --glass-edge: rgb(10 37 64 / 0.08);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(10 37 64 / 0.05), 0 10px 30px -12px rgb(10 37 64 / 0.22);
 
@@ -162,7 +162,7 @@
     --shadow-3: rgb(0 0 0 / 0.5);
     --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
     --chip-highlight: rgb(255 255 255 / 0.06);
-    --glass: rgb(15 45 79 / 0.62);
+    --glass: rgb(15 45 79 / 0.86);
     --glass-edge: rgb(246 249 252 / 0.1);
     --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
   }
@@ -207,7 +207,7 @@
   --shadow-3: rgb(0 0 0 / 0.5);
   --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
   --chip-highlight: rgb(255 255 255 / 0.06);
-  --glass: rgb(15 45 79 / 0.62);
+  --glass: rgb(15 45 79 / 0.86);
   --glass-edge: rgb(246 249 252 / 0.1);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
 }
@@ -415,7 +415,7 @@
   }
 }
 
-/* the hero panel: the gradient slides a little inside its fixed, rounded shape */
+/* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
 @keyframes band-drift {
   from {
     transform: translate3d(-6%, 2%, 0);

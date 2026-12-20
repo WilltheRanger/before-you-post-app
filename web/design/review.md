@@ -175,3 +175,19 @@ Checked:
 
 Still open:
 - The deep fix's screens.
+
+## Round 4 · the owner's notes on the polish
+
+The owner looked at the polish build and asked for three changes:
+
+1. **The hero gradient:** "I like this spike more than that framing around the image." The diagonal band is back: a slash-cut left edge, a lower edge rising 6 degrees, and the band running up behind the nav, as in `e51f815`. The photo goes back to 472 wide with 16 corners. The tighter spacing under the hero stays, so "Why check" still shows at 1440 by 900 (its top at 806).
+2. **The nav glass:** "the frosted glass should be more opaque." `--glass` goes from 72% to 88% white (62% to 86% navy in dark mode), with a stronger blur (`backdrop-blur-2xl`). The band now only tints the bar.
+3. **"Checked again after the fix":** the owner flagged the rings dial in its white card on the tinted panel. It is now the fixed boarding pass with its two answers beside it, "Before the fix" (found your town) and "After the fix, same AI" (far off), as verdict chips set straight on the panel. Once the block is on screen, one ink sweep crosses the photo and the second chip rolls from checking to far off. The dial and the unused `BandDial` are gone.
+
+The reviewer's optional note on the gradient frame no longer applies, because the frame is gone.
+
+Checked:
+- `tsc` and `npm run build` pass.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
+- Contrast from pixels with the text hidden, at five widths, light and dark, across the band's drift: 52 text items on the nav, hero and app result, none failing; lowest 5.1:1, the "Check a photo" button. The labels on the tint panel use `--ink-2` (6.2:1 light, 6.7:1 dark), since `--ink-3` comes to only 4.3:1 there.
+- By eye: the hero at 1440, 1360, 1024 and on a phone, in light and dark; the second check at 1440 (mid-sweep and landed), 1024, 768 and on a phone.

@@ -9,9 +9,11 @@ import { ScanLoop } from '@/components/site/scan-loop'
 import { RideScreen } from '@/components/product/ride-screen'
 import { PhoneFrame } from '@/components/product/phone'
 import { VerdictChip } from '@/components/product/verdict-chip'
+import { PhotoSlot } from '@/components/product/photo-slot'
+import { ScanSweep } from '@/components/product/scan-sweep'
 import { Button } from '@/components/ui/button'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import type { Band } from '@/components/brand/band'
+import { getSample } from '@/lib/samples'
 import { useMedia, useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import signBefore from '@/assets/photos/sign-before.webp'
@@ -62,7 +64,7 @@ export default function Landing() {
           body="After the fix, the same AI attacks the photo again. It passes only when the guess lands far off. If we can’t get there quietly, we tell you."
           panel="tint"
         >
-          <ProofDial />
+          <SecondCheck />
         </Split>
 
         <Split
@@ -169,74 +171,71 @@ function FixCrops() {
 }
 
 /*
-  The second check, as one dial: it opens on the first attack's band and, once on screen, the
-  fill moves out to the second attack's band while the chip rolls to the new answer.
+  The second check, on the boarding pass from "See it the way an AI does", now fixed. Once it is on
+  screen the same AI reads the fixed photo again (one ink sweep) and its answer lands under the
+  first one: the two answers sit side by side on the panel, with no card around them. Under reduced
+  motion it shows the outcome at once.
 */
-const RING: Record<Band, number> = { block: 22, town: 46, far: 70 }
+const pass = getSample('pass')
 
-function ProofDial() {
+function SecondCheck() {
   const reduced = useReducedMotion()
-  const ref = React.useRef<HTMLElement>(null)
-  const [seen, setSeen] = React.useState(false)
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [phase, setPhase] = React.useState<'wait' | 'checking' | 'done'>('wait')
   React.useEffect(() => {
     const el = ref.current
-    if (!el) return
-    let t = 0
+    if (!el || reduced) return
+    const timers: number[] = []
     const io = new IntersectionObserver(
       ([e]) => {
-        if (e.isIntersecting) {
-          t = window.setTimeout(() => setSeen(true), 700)
-          io.disconnect()
-        }
+        if (!e.isIntersecting) return
+        io.disconnect()
+        // wait for the panel's reveal, then one sweep (1900ms, the sweep's own length)
+        timers.push(window.setTimeout(() => setPhase('checking'), 500))
+        timers.push(window.setTimeout(() => setPhase('done'), 2400))
       },
-      { threshold: 0.6 },
+      { threshold: 0.5 },
     )
     io.observe(el)
     return () => {
       io.disconnect()
-      window.clearTimeout(t)
+      timers.forEach((t) => window.clearTimeout(t))
     }
-  }, [])
-  const band: Band = seen || reduced ? 'far' : 'block'
-  const fade = 'transition-[opacity,stroke] duration-[700ms] ease-[var(--ease)]'
+  }, [reduced])
+  const done = reduced || phase === 'done'
   return (
-    <figure
+    <div
       ref={ref}
-      className="flex w-[min(100%-48px,460px)] flex-col items-center gap-8 rounded-2xl bg-surface px-8 pb-10 pt-12 shadow-[var(--shadow-card)] ring-1 ring-hairline"
+      className="flex w-full flex-col items-center gap-8 px-6 py-10 sm:flex-row sm:justify-center sm:gap-12 md:px-12 md:py-14 xl:gap-16"
     >
-      <svg viewBox="0 0 160 160" className="size-56 sm:size-72" role="img" aria-label={`Second check: ${band === 'far' ? 'far off' : 'your block'}`}>
-        <circle cx="80" cy="80" r={RING.block} fill="var(--band-block-tint)" className={fade} style={{ opacity: band === 'block' ? 1 : 0 }} />
-        <path
-          d="M10 80a70 70 0 1 0 140 0a70 70 0 1 0-140 0ZM34 80a46 46 0 1 0 92 0a46 46 0 1 0-92 0Z"
-          fill="var(--band-far-tint)"
-          fillRule="evenodd"
-          className={fade}
-          style={{ opacity: band === 'far' ? 1 : 0 }}
-        />
-        {(['far', 'town', 'block'] as Band[]).map((b) => (
-          <circle
-            key={b}
-            cx="80"
-            cy="80"
-            r={RING[b]}
-            fill="none"
-            className={fade}
-            style={{
-              stroke: b === band ? `var(--band-${b})` : 'var(--ink-1)',
-              strokeOpacity: b === band ? 1 : 0.22,
-              strokeWidth: b === band ? 2.5 : 1.5,
-            }}
-          />
-        ))}
-      </svg>
-      <figcaption className="flex flex-col items-center gap-3 text-center">
-        <VerdictChip state={band} size="lg" />
-        <span className="flex flex-col text-small text-ink-3">
-          <span>Second attack, same AI</span>
-          <span>Tested against Gemini 3.8 Flash</span>
-        </span>
-      </figcaption>
-    </figure>
+      <PhotoSlot
+        aspect="928 / 1152"
+        slot="The same boarding pass after the fix, with a stand-in name, route, booking code and barcode"
+        photo={pass.photo}
+        tone="fixed"
+        radius="rounded-2xl"
+        className="w-[min(100%,380px)] shrink-0 shadow-[var(--shadow-card)] ring-1 ring-hairline sm:w-[min(52%,380px)]"
+      >
+        {phase === 'checking' ? <ScanSweep tone="ink" /> : null}
+      </PhotoSlot>
+      <div className="flex flex-col items-center gap-7 sm:items-start">
+        <dl className="flex flex-col items-center gap-6 sm:items-start">
+          <div className="flex flex-col items-center gap-2.5 sm:items-start">
+            <dt className="text-small text-ink-2">Before the fix</dt>
+            <dd>
+              <VerdictChip state={pass.before} size="lg" />
+            </dd>
+          </div>
+          <div className="flex flex-col items-center gap-2.5 sm:items-start">
+            <dt className="text-small text-ink-2">After the fix, same AI</dt>
+            <dd>
+              <VerdictChip state={done ? pass.after : 'checking'} size="lg" />
+            </dd>
+          </div>
+        </dl>
+        <p className="text-small text-ink-2">Tested against Gemini 3.8 Flash</p>
+      </div>
+    </div>
   )
 }
 
