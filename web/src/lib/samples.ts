@@ -7,7 +7,7 @@ import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
 // percent of the photo; r turns the box (degrees) around its centre, for text on a tilted page
 // r: turn in degrees; b: where the number badge sits (default top left), to keep badges off the text and apart
 // b: where the number badge sits. 'out' is just past the right edge, clear of the text a thin box holds.
-export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' | 'out' }
+export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' | 'out' | 'out-top' }
 
 export type Clue = {
   n: number
@@ -74,11 +74,12 @@ export const SAMPLES: Sample[] = [
     before: 'block',
     after: 'far',
     clues: [
-      // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844)
+      // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844); the address box also fits
+      // the fixed version's longer address, and the badges sit past the ends of the card's lines
       { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 47 }, fix: 'Replaced with a map of a decoy town' },
-      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 39.5, h: 3.4 }, fix: 'Swapped for an address in the decoy town' },
-      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4 }, fix: 'Swapped for a stand-in name' },
-      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1 }, fix: 'Swapped for a stand-in plate' },
+      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 42, h: 3.4, b: 'out' }, fix: 'Swapped for an address in the decoy town' },
+      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'Swapped for a stand-in name' },
+      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1, b: 'out' }, fix: 'Swapped for a stand-in plate' },
       { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 79.6, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
     ],
   },

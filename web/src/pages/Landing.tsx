@@ -327,13 +327,13 @@ function SecondCheck() {
           <div className="flex flex-col items-center gap-2.5 sm:items-start">
             <dt className="text-small text-ink-2">Before the fix</dt>
             <dd>
-              <VerdictChip state={pass.before} size="lg" />
+              <VerdictChip state={pass.before} size="hero" />
             </dd>
           </div>
           <div className="flex flex-col items-center gap-2.5 sm:items-start">
             <dt className="text-small text-ink-2">After the fix, same AI</dt>
             <dd>
-              <VerdictChip state={done ? pass.after : phase === 'checking' ? 'checking' : 'fixing'} size="lg" />
+              <VerdictChip state={done ? pass.after : phase === 'checking' ? 'checking' : 'fixing'} size="hero" />
             </dd>
           </div>
         </dl>

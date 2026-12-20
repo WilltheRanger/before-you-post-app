@@ -32,7 +32,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 ## Type
 
 - Inter Variable, weights 400, 500 and 600 (600 for headings only). Sentence case. No italics, no uppercase labels, no eyebrow labels over headings.
-- Landing, from 1280: 72 (hero), 40 (sections), 20 (lead), 16 (body), 14 (small). 768 to 1279: the hero is 60. Phones: 40, 32, 18, 16, 14. Five sizes per screen width; the only extra is the 11px digit in a clue badge. Text inside a drawn screenshot is the screenshot's own, at its own scale.
+- Landing, from 1280: 72 (hero), 40 (sections), 20 (lead), 16 (body), 14 (small). 768 to 1279: the hero is 60. Phones: 40, 32, 18, 16, 14. Five sizes per screen width; the only extras are the digit in a clue badge (11px) and the verdict label's two sizes (15px on the landing's photos, 13px in the app). Text inside a drawn screenshot is the screenshot's own, at its own scale.
 - The hero headline is tight: -0.04em at 72, -0.035em at 60.
 - App: 24 headlines on phones, 40 on desktop; 16 body; 14 small.
 - One-sentence subheads and captions have no full stop. Two sentences keep both.
@@ -82,6 +82,6 @@ Buttons (`primary`, `onBlock`, `secondary`, `ghost`, `link`; sizes `sm`, `md`, `
 ## Photos and slots
 
 - Sample photos are AI-made, with made-up places, names and people (`assets.md`). Each has an original and a fixed version with the same framing, so only the pixels inside each clue change. Text in a sample reads sharp and without glare, because the close-up crops show it large.
-- A clue's badge sits on its box's top-left corner. Where boxes crowd, as on the boarding pass, the clue's `b` in `samples.ts` moves the badge to another corner, to the middle of the box's left or right side, or just outside its right edge (`out`), so no two badges touch and none covers the words it marks.
+- A clue's badge sits on its box's top-left corner. Where boxes crowd, as on the boarding pass and the ride screenshot, the clue's `b` in `samples.ts` moves the badge to another corner, to the middle of the box's left or right side, or just past the end of its line (`out`, or `out-top`, level with the top corners, for a line with another one close under it), so no two badges touch and none covers the words it marks. A box near the photo's edge never pushes its badge past it: the badge stops 2px inside. A phone-size screenshot uses a smaller badge (16px), on every step and in the result's before and after pair.
 - The ride sample is a screenshot drawn in code (`RideScreen`), scaled into any slot by `ScreenShot`, so its clue boxes line up at every size.
 - A slot with no picture is one flat fill (`--slot`) at the photo's ratio with no text inside. What goes there is in `data-slot`.

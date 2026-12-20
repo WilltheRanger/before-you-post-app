@@ -69,7 +69,8 @@ export function PhotoSlot({
   )
 }
 
-// Where a clue's number badge sits on its box: a corner, or centred on the left or right edge.
+// Where a clue's number badge sits on its box: a corner, centred on the left or right edge, or just
+// past the right edge (centred, or level with the top corners) when the box sits in a run of text.
 const BADGE_AT = {
   tl: 'left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
   tr: 'right-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
@@ -78,6 +79,26 @@ const BADGE_AT = {
   l: 'left-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
   r: 'right-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
   out: 'left-[calc(100%+4px)] top-1/2 -translate-y-1/2',
+  'out-top': 'left-[calc(100%+4px)] top-[calc(var(--badge,20px)/-2.5)]',
+}
+
+/*
+  A box close to the photo's edge would push its badge past it, where the photo cuts it off. So the
+  side the badge hangs over stops 2px inside the photo: a box's own % of its width (or height) gives
+  how far away the photo's edge is. Turned boxes sit well inside, so their badges never reach it.
+*/
+function keepInside(rect: Rect): React.CSSProperties {
+  const at = rect.b ?? 'tl'
+  const hang = at === 'l' || at === 'r' ? 'calc(var(--badge,20px)/-2)' : 'calc(var(--badge,20px)/-2.5)'
+  const upTo = (gap: number, size: number) => `max(${hang}, calc(${((-gap / size) * 100).toFixed(2)}% + 2px))`
+  const right = 100 - rect.x - rect.w
+  const bottom = 100 - rect.y - rect.h
+  return {
+    left: at === 'tl' || at === 'bl' || at === 'l' ? upTo(rect.x, rect.w) : undefined,
+    right: at === 'tr' || at === 'br' || at === 'r' ? upTo(right, rect.w) : undefined,
+    top: at === 'tl' || at === 'tr' || at === 'out-top' ? upTo(rect.y, rect.h) : undefined,
+    bottom: at === 'bl' || at === 'br' ? upTo(bottom, rect.h) : undefined,
+  }
 }
 
 // Marks never use a verdict colour. Clues are solid, changes dashed, each with a halo for contrast.
@@ -157,6 +178,7 @@ export function ClueOutline({
             BADGE_AT[rect.b ?? 'tl'],
             t.badge,
           )}
+          style={keepInside(rect)}
         >
           {/* digits stay upright when the box is turned */}
           <span style={{ rotate: rect.r ? `${-rect.r}deg` : undefined }}>{n}</span>

@@ -3,7 +3,7 @@ import { PhotoSlot } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
 import { ScanSweep } from '@/components/product/scan-sweep'
 import { getSample } from '@/lib/samples'
-import { useMedia, useReducedMotion } from '@/lib/use-media'
+import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 
 /*
@@ -58,7 +58,6 @@ function useInView<T extends Element>() {
 export function ScanLoop({ className }: { className?: string }) {
   const reduced = useReducedMotion()
   const [ref, inView] = useInView<HTMLDivElement>()
-  const wide = useMedia('(min-width: 640px)')
   const [beat, setBeat] = React.useState(reduced ? FOUND : 0)
 
   React.useEffect(() => {
@@ -94,7 +93,7 @@ export function ScanLoop({ className }: { className?: string }) {
         {/* Flush in the top left corner, over the dark backdrop above the pass: at the bottom the cream
             "Your town" label sat under the barcode's yellow block and read as part of the highlighting
             (reviewer, Dec 20). */}
-        <VerdictChip state={chip} size={wide ? 'lg' : 'md'} corner="tl" className="pointer-events-none absolute left-0 top-0" />
+        <VerdictChip state={chip} size="hero" corner="tl" className="pointer-events-none absolute left-0 top-0" />
       </div>
       {/* The list holds every row from the start, so nothing below it shifts as clues are found. */}
       <div aria-hidden className="hidden w-[220px] shrink-0 flex-col gap-3 xl:flex">

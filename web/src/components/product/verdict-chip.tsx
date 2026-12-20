@@ -21,10 +21,11 @@ const TEXT: Record<ChipState, string> = {
   fixing: 'Fixing quietly',
   unknown: 'Couldn’t check',
 }
+// Exactly two sizes: 'hero' for the landing page's photos (the hero, "Every clue, found", "Checked
+// again"), 'app' everywhere in the app, on a phone and on a desktop alike.
 const SIZE = {
-  sm: 'gap-1.5 px-3 py-1.5 text-[13px] leading-[18px]',
-  md: 'gap-2 px-4 py-2.5 text-[15px] leading-5',
-  lg: 'gap-2.5 px-5 py-3 text-body',
+  hero: 'gap-2 px-4 py-2.5 text-[15px] leading-5',
+  app: 'gap-1.5 px-3 py-1.5 text-[13px] leading-[18px]',
 } as const
 /*
   Where the label sits. In a photo's corner it is flush with both edges: its outer corner follows
@@ -49,13 +50,13 @@ const SHAPE: Record<Corner, Record<'xl' | '2xl', string>> = {
 */
 export function VerdictChip({
   state,
-  size = 'md',
+  size = 'app',
   corner,
   radius = '2xl',
   className,
 }: {
   state: ChipState
-  size?: 'sm' | 'md' | 'lg'
+  size?: keyof typeof SIZE
   corner?: Corner
   radius?: 'xl' | '2xl'
   className?: string

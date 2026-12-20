@@ -250,7 +250,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
           >
             <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
           </div>
-          <VerdictChip state={CHIP[phase]} size="md" corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
+          <VerdictChip state={CHIP[phase]} size="hero" corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
         </div>
       </div>
     </div>

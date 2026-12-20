@@ -65,11 +65,12 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const ctx = { ...given, compact: given.compact || compactPage }
   const { sample, step } = ctx
   // on desktop the photo takes the column's full height (header 64 + 32 above and below)
-  // on a phone the found list needs room for every clue above the actions, so its photo is a bit shorter
+  // on a phone the found list needs room for every clue above the actions, so a photo is a bit shorter
+  // there; a screenshot is too narrow for that (its list scrolls anyway), so it keeps its size
   const maxH = ctx.compact
     ? sample.mode === 'screenshot' && step === 'result'
       ? '360px'
-      : step === 'found'
+      : step === 'found' && sample.mode !== 'screenshot'
         ? '240px'
         : '320px'
     : step === 'result'
@@ -90,7 +91,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
       return (
         <div className={className}>
           <Fit aspect={sample.aspect} maxH={maxH} count={2}>
-            <ScreenshotPair sample={sample} showChanges={ctx.showChanges} />
+            <ScreenshotPair sample={sample} showChanges={ctx.showChanges} className={ctx.compact ? '[--badge:16px]' : undefined} />
           </Fit>
         </div>
       )
@@ -100,7 +101,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           <div className="relative">
             <CompareSlider sample={sample} showChanges={ctx.showChanges} initial={ctx.compact ? 46 : 50} />
             {/* over the fixed half, which is the photo the answer is about */}
-            <VerdictChip state="far" corner="br" radius="xl" className="pointer-events-none absolute bottom-0 right-0" size={ctx.compact ? 'sm' : 'lg'} />
+            <VerdictChip state="far" corner="br" radius="xl" className="pointer-events-none absolute bottom-0 right-0" />
           </div>
           <CompareCaptions />
         </Fit>
@@ -120,6 +121,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           screen={sample.screen}
           tone={step === 'fixing' ? 'fixed' : 'original'}
           // a phone-size screenshot packs its clues close together, so its badges are a size smaller
+          // (the result pair does the same)
           className={ctx.compact && sample.mode === 'screenshot' ? '[--badge:16px]' : undefined}
         >
           {step === 'scan' ? <ScanSweep /> : null}
@@ -152,7 +154,6 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
               'pointer-events-none absolute bottom-0',
               ctx.compact && sample.mode === 'screenshot' ? 'left-1/2 -translate-x-1/2' : 'left-0',
             )}
-            size={ctx.compact ? 'sm' : 'lg'}
           />
         ) : null}
       </Fit>
