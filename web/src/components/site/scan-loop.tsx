@@ -61,7 +61,7 @@ export function ScanLoop({ className }: { className?: string }) {
 
   return (
     <div ref={ref} className={cn('flex items-center justify-center gap-6', className)}>
-      <div className="relative w-[min(100%,400px)]">
+      <div className="relative w-[min(100%,400px)] min-w-0">
         <div className={cn('transition-opacity duration-[var(--dur-enter)] ease-[var(--ease)]', beat === RESET && 'opacity-0')}>
           <PhotoSlot
             aspect={porch.aspect}
@@ -82,7 +82,7 @@ export function ScanLoop({ className }: { className?: string }) {
         </div>
         <VerdictChip state={chip} size="lg" className="pointer-events-none absolute bottom-4 left-4" />
       </div>
-      <div aria-hidden className="hidden w-[288px] shrink-0 flex-col gap-4 rounded-2xl bg-surface p-6 lg:flex">
+      <div aria-hidden className="hidden w-[288px] shrink-0 flex-col gap-4 rounded-2xl bg-surface p-6 xl:flex">
         <p className="text-body font-medium text-ink-1">{fixed ? 'What changed' : 'What gives you away'}</p>
         {groups.map((g) => {
           const rows = shown.filter((c) => c.group === g)

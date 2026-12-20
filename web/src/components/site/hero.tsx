@@ -69,14 +69,16 @@ export function Hero({ direction = 'B' }: { direction?: Direction }) {
 }
 
 function HeroVisual({ direction }: { direction: Direction }) {
-  // the phones hang past the bottom edge of the block, like signal.org. On phones one device
-  // rises from the bottom edge instead, cropped by it, so nothing runs into the next section.
+  // The phones hang past the bottom edge of the block, like signal.org. The pair needs about
+  // 640px beside the headline, so the column is a size container: narrower columns (small
+  // laptops, the directions board) get one device instead of two that collide. On phones one
+  // device rises from the bottom edge, cropped by it, so nothing runs into the next section.
   return (
-    <div className="relative -mx-6 h-[440px] overflow-hidden sm:mx-0 sm:h-[480px] lg:h-[640px] lg:overflow-visible">
-      <div className="absolute left-1/2 top-0 -translate-x-1/2 lg:hidden">
-        <HeroPhone kind="after" scale={0.72} />
+    <div className="@container relative -mx-6 h-[440px] overflow-hidden sm:mx-0 sm:h-[480px] lg:h-[640px] lg:overflow-visible">
+      <div className="absolute left-1/2 top-0 -translate-x-1/2 lg:top-[96px] lg:@min-[40rem]:hidden">
+        <HeroPhone kind="after" scale={0.72} className={cn(direction === 'A' && 'lg:rotate-[6deg]')} />
       </div>
-      <div className="absolute inset-0 hidden lg:block">
+      <div className="absolute inset-0 hidden lg:@min-[40rem]:block">
         <HeroPhone
           kind="before"
           scale={0.72}

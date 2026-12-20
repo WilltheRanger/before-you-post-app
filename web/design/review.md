@@ -42,6 +42,11 @@ Fixed this round, in unslop's order:
 - **Visuals:** the hero phones' empty space is filled with real rows ("Location in the file", "Show changes").
 - **Motion:** the scan loop told only half the story. It now goes checking, then clues one by one, then found your block, then fixing quietly, then far off, about 11 seconds, paused off screen, and still under reduced motion.
 
+Laptop widths, after checking the preview in the artifact viewer (about 1200 wide):
+- The hero pair collided below about 1300 wide and pushed the page sideways at 1024. The hero column is now a size container: the pair shows when it has 640px, otherwise one device. The directions board follows the same rule inside its frames.
+- The scan loop's findings card shows from 1280; below that the photo and the verdict chip carry the loop on their own.
+- The screens board shrinks its phones on phone-width screens, so no page scrolls sideways. Checked every route at 375, 768, 1024, 1200, 1280 and 1440 with clipping turned off.
+
 Not taken, with reasons:
 - *"Make every section a full-bleed band":* signal.org's information sections are inset rounded panels (measured: two thirds wide, radius 16). The reviewer thread's checklist asks for the same.
 - *"About seven hues":* there is one accent. Red, amber and green are the three verdict bands and appear only on verdicts. The pastels are panel fills, as on signal.org.

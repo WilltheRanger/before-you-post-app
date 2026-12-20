@@ -18,7 +18,7 @@ const shot = getSample('screenshot')
 
 export default function Landing() {
   return (
-    <div className="min-h-dvh bg-page">
+    <div className="min-h-dvh overflow-x-clip bg-page">
       <SiteNav />
       <main>
         <Hero direction="B" />

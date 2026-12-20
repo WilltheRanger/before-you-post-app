@@ -5,6 +5,7 @@ import { PhoneFrame, StatusBar, AppBar } from '@/components/product/phone'
 import { CompactContext, Panel, Stage } from '@/components/product/flow'
 import { Button } from '@/components/ui/button'
 import { getSample } from '@/lib/samples'
+import { useMedia } from '@/lib/use-media'
 
 const porch = getSample('porch')
 const pass = getSample('pass')
@@ -22,8 +23,12 @@ const BOARD = [
   { n: 10, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result', showChanges: true }) },
 ]
 
-/* Every app screen in journey order, rendered from the same components as the live flow. */
+/* Every app screen in journey order, rendered from the same components as the live flow.
+   Phones are drawn at real size; on a phone-width screen they shrink so the board never scrolls sideways. */
+const useBoardScale = () => (useMedia('(width < 30rem)') ? 0.74 : 1)
+
 export default function Screens() {
+  const scale = useBoardScale()
   return (
     <div className="min-h-dvh bg-raised">
       <header className="mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-6 px-6 pb-8 pt-10 md:px-12">
@@ -43,7 +48,7 @@ export default function Screens() {
       <main className="mx-auto grid max-w-[1600px] grid-cols-[repeat(auto-fill,minmax(min(414px,100%),1fr))] gap-x-8 gap-y-14 px-6 pb-24 md:px-12">
         {BOARD.slice(0, 6).map((b) => (
           <Board key={b.n} n={b.n} title={b.title}>
-            <PhoneScreen ctx={b.ctx} scale={1} label={b.title} />
+            <PhoneScreen ctx={b.ctx} scale={scale} label={b.title} />
           </Board>
         ))}
         <Board n={7} title="Share prompt">
@@ -51,7 +56,7 @@ export default function Screens() {
         </Board>
         {BOARD.slice(6).map((b) => (
           <Board key={b.n} n={b.n} title={b.title}>
-            <PhoneScreen ctx={b.ctx} scale={1} label={b.title} />
+            <PhoneScreen ctx={b.ctx} scale={scale} label={b.title} />
           </Board>
         ))}
       </main>
@@ -74,8 +79,9 @@ function Board({ n, title, children }: { n: number; title: string; children: Rea
 /* The share prompt drawn in place (the live one is a Vaul drawer), over the result screen. */
 function SharePromptPhone() {
   const ctx = staticCtx({ sample: porch, step: 'result' })
+  const scale = useBoardScale()
   return (
-    <PhoneFrame scale={1} label="Share prompt">
+    <PhoneFrame scale={scale} label="Share prompt">
       <CompactContext.Provider value={true}>
         <StatusBar />
         <AppBar title="Ready to post" />
