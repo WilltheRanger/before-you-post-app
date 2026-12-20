@@ -17,7 +17,9 @@ that let an AI locate where it was taken, then re-attacks the fixed photo. Built
 2. Check which branch you are on. Never work on `main` directly.
 3. Set the git identity for this clone (see section 2).
 4. If the task touches UI, read [SKILLS.md](SKILLS.md) and load the skill it names.
-5. If you don't know which role owns the area you're changing, look it up in the README's
+5. Skim [docs/decisions.md](docs/decisions.md) so you don't reopen a settled question, and
+   [docs/environment.md](docs/environment.md) if you run anything in a cloud session.
+6. If you don't know which role owns the area you're changing, look it up in the README's
    **Team roles** table and mention that owner in the PR.
 
 ---
@@ -230,6 +232,8 @@ and confirm nothing new leaks (section 1).
 - Showing the distance or a map pin of the AI's guess in a nice-looking UI. Bands only.
 - Using a blur as a placeholder fix "for now".
 - Copying a model ID or API shape from an old note. Several are marked unverified; check the docs.
+- Writing a real street name, address or photo location into code, docs, commits or PRs. Describe
+  findings generically ("a small street sign"); the repo goes public for judging.
 - Committing a sample photo that is someone's real home, or a fixture with real coordinates. Use
   synthetic images (solid colours work with the fake providers) and made-up coordinates.
 - Letting your tool add its default co-author trailer or branch prefix.

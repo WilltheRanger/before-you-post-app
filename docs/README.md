@@ -1,0 +1,22 @@
+# docs/
+
+Deeper notes for teammates and their coding agents. Start with the root
+[README.md](../README.md), [AGENTS.md](../AGENTS.md) and [SKILLS.md](../SKILLS.md); come here for
+what has already been decided, what we have measured, and how the environment behaves.
+
+| File | Read it when |
+|---|---|
+| [decisions.md](decisions.md) | before proposing a change to scope, models, rules or the UI; settled questions and open ones |
+| [live-testing.md](live-testing.md) | before touching the attacker, rules or thresholds; what real API runs showed |
+| [environment.md](environment.md) | before running anything in a Claude Code cloud session or against live APIs |
+| [status.md](status.md) | at the start of a work session; what's in progress and who owns it |
+
+## Keeping these current
+
+- Add a line to `decisions.md` when the product lead settles something. Date it and say who decided.
+- Add measured results to `live-testing.md` with the date, model, setting and outcome. Distances
+  and bands only: **no street names, addresses, coordinates or photos** (the repo goes public for
+  judging).
+- Update `status.md` when a workstream starts, finishes or gets blocked.
+- Agents: if you learn something a teammate would otherwise have to rediscover (a quirk, a failed
+  approach, a confirmed model ID), add it here in the same PR.

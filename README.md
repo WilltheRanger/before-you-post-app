@@ -11,8 +11,9 @@ We are building it for **ForgeHacks, AI + Cybersecurity track**, during build we
 is **9:00 AM Pacific on Sun Dec 27**, and nobody should be fixing an upload that morning.
 
 > **New here?** Read this file top to bottom once (about 15 minutes), then
-> [AGENTS.md](AGENTS.md) if you or your coding agent will touch code, and
-> [SKILLS.md](SKILLS.md) before any UI work. The source of truth for scope and schedule is the
+> [AGENTS.md](AGENTS.md) if you or your coding agent will touch code,
+> [SKILLS.md](SKILLS.md) before any UI work, and [docs/](docs/README.md) for decisions so far,
+> live-test findings, environment quirks and what's in progress. The source of truth for scope and schedule is the
 > build plan (link in [Where things live](#where-things-live)). If this README and the plan
 > disagree, the plan wins and someone should fix this file.
 
@@ -148,7 +149,7 @@ threat-model bugs, not crashes.
 
 The attacker is a **tool-using agent**: a strong model with web search, maps and Street View that
 reads every sign in the photo and looks it up. On Dec 19, an AI agent with a browser read a small
-"Example Street" sign in a photo our first checker had passed and found the curb within about
+street sign in a photo our first checker had passed and found the curb within about
 10 m. Single-shot models with no tools are **not** the benchmark; they are only our fast pre-screen.
 
 Consequences:
@@ -605,6 +606,7 @@ UI work follows the ui-forge-kit skills; see [SKILLS.md](SKILLS.md).
 | Wireframe review checklist | project files, `wireframe-review/checklist.md` |
 | Agent instructions | [AGENTS.md](AGENTS.md) |
 | Skills guide | [SKILLS.md](SKILLS.md) |
+| Decisions, findings, environment, status | [docs/](docs/README.md) |
 
 The plan docs are private to the team; ask the product lead for access.
 
