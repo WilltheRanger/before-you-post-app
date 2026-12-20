@@ -1,0 +1,320 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/*
+  Before You Post · design tokens (direction B, "Street sign")
+  World: the street outside your door seen through a phone camera, and the paper map around it.
+  Neutrals lean warm like paper; the pastel panels are map tones (water, park, land);
+  one accent, street-sign green, marks the way forward (primary actions and the "Far off" band).
+  Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
+*/
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* neutral ramp, warm paper */
+  --page: #fdfcf9;
+  --card-surface: #ffffff;
+  --raised: #f6f5f0;
+  --sunken: #ecebe4;
+  --slot: #e4e2d9;
+  --slot-fixed: #dfe3dc;
+  --hairline: rgb(26 27 23 / 0.1);
+  --hairline-strong: rgb(26 27 23 / 0.16);
+  --ink-1: #1a1b17;
+  --ink-2: #4a4c44;
+  --ink-3: #6b6d64;
+
+  /* accent: street-sign green */
+  --brand: #0b6b4c;
+  --brand-hover: #08573f;
+  --brand-tint: #dceee4;
+
+  /* map-tone panels */
+  --panel-sky: #bfd4f2;
+  --panel-sage: #c5dfcb;
+  --panel-sand: #eddfc6;
+  --panel-dusk: #d9d3e8;
+
+  /* the three bands: semantic only */
+  --band-block: #b3361f;
+  --band-block-tint: #f7dcd3;
+  --band-town: #8c5300;
+  --band-town-tint: #f5e6c8;
+  --band-far: #0b6b4c;
+  --band-far-tint: #d6ecdf;
+
+  /* footer */
+  --night: #18241f;
+  --night-ink-1: #e9eeea;
+  --night-ink-2: #a7b2ac;
+
+  /* device frame */
+  --bezel: #1d1e1b;
+
+  /* shadcn variables, all overridden */
+  --background: var(--page);
+  --foreground: var(--ink-1);
+  --card: var(--card-surface);
+  --card-foreground: var(--ink-1);
+  --popover: var(--card-surface);
+  --popover-foreground: var(--ink-1);
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: var(--raised);
+  --secondary-foreground: var(--ink-1);
+  --muted: var(--raised);
+  --muted-foreground: var(--ink-3);
+  --accent: var(--brand-tint);
+  --accent-foreground: var(--brand-hover);
+  --destructive: var(--band-block);
+  --destructive-foreground: #ffffff;
+  --border: var(--hairline);
+  --input: var(--hairline-strong);
+  --ring: var(--brand);
+  --chart-1: var(--brand);
+  --chart-2: var(--band-town);
+  --chart-3: var(--band-block);
+  --chart-4: #5d7fb8;
+  --chart-5: var(--ink-3);
+  --sidebar: var(--raised);
+  --sidebar-foreground: var(--ink-1);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--brand-tint);
+  --sidebar-accent-foreground: var(--brand-hover);
+  --sidebar-border: var(--hairline);
+  --sidebar-ring: var(--brand);
+  --radius: 0.5rem;
+
+  /* motion: one curve, a few durations */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-press: 140ms;
+  --dur-menu: 200ms;
+  --dur-enter: 420ms;
+}
+
+/* Dark values are set for later; the wireframe ships light only, like signal.org */
+.dark {
+  --page: #11140f;
+  --card-surface: #171a15;
+  --raised: #1d211b;
+  --sunken: #0c0e0b;
+  --slot: #262a23;
+  --slot-fixed: #232a25;
+  --hairline: rgb(233 238 234 / 0.09);
+  --hairline-strong: rgb(233 238 234 / 0.16);
+  --ink-1: #e9eeea;
+  --ink-2: #b0b8b2;
+  --ink-3: #8d958f;
+  --brand: #4cc38a;
+  --brand-hover: #6fd3a2;
+  --brand-tint: #16352a;
+  --band-block: #f08b74;
+  --band-block-tint: #3a1d16;
+  --band-town: #e2b25c;
+  --band-town-tint: #33260f;
+  --band-far: #4cc38a;
+  --band-far-tint: #16352a;
+  --primary-foreground: #0c0e0b;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-page: var(--page);
+  --color-surface: var(--card-surface);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-slot: var(--slot);
+  --color-slot-fixed: var(--slot-fixed);
+  --color-hairline: var(--hairline);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-tint: var(--brand-tint);
+  --color-sky: var(--panel-sky);
+  --color-sage: var(--panel-sage);
+  --color-sand: var(--panel-sand);
+  --color-dusk: var(--panel-dusk);
+  --color-block: var(--band-block);
+  --color-block-tint: var(--band-block-tint);
+  --color-town: var(--band-town);
+  --color-town-tint: var(--band-town-tint);
+  --color-far: var(--band-far);
+  --color-far-tint: var(--band-far-tint);
+  --color-night: var(--night);
+  --color-night-ink-1: var(--night-ink-1);
+  --color-night-ink-2: var(--night-ink-2);
+  --color-bezel: var(--bezel);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+
+  --ease-out-soft: var(--ease);
+
+}
+
+/*
+  Type scale, kept out of the inline theme so the utilities read the variables and the lead step
+  can drop on phones. Desktop: 14 / 16 / 20 / 40 / 60. Phones: 14 / 16 / 18 / 32 / 40.
+*/
+@theme {
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-lead: 20px;
+  --text-lead--line-height: 28px;
+  --text-section: 40px;
+  --text-section--line-height: 44px;
+  --text-section--letter-spacing: -0.02em;
+  --text-display: 60px;
+  --text-display--line-height: 64px;
+  --text-display--letter-spacing: -0.03em;
+}
+
+@layer base {
+  * {
+    border-color: var(--hairline);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--page);
+    color: var(--ink-1);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 24px;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  @media (width < 48rem) {
+    :root {
+      --text-lead: 18px;
+      --text-lead--line-height: 26px;
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--brand-tint);
+    color: var(--ink-1);
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Letter roll, borrowed from Signal's ciphertext-to-text reveal: each new letter rises in */
+@keyframes roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.roll-char {
+  display: inline-block;
+  white-space: pre;
+  animation: roll-in 260ms var(--ease) both;
+}
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes outline-in {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dot-step {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

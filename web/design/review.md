@@ -1,0 +1,56 @@
+# Review log
+
+Stage 4. Screenshots of each round are in the project files at `/mnt/project-files/wireframe/rounds/`, at 375, 768 and 1440, light only (the wireframe has no dark mode).
+
+## Round 0 · builder's own pass (before any judge)
+
+Fixed:
+- Hero phones: a dead band between the text and the button, and text that rendered under 11px at the 0.72 scale. They now carry real rows (clues by type; before and after bands; show changes), and every size inside is 16px or more (11.5px on screen).
+- Phones at 375: the hero phone ran into the next heading. It now rises from the block's bottom edge, cropped by it.
+- Tablet at 768: nav links wrapped into three lines. Links now show from 1024 up, with the menu button below.
+- The hero button's green text rendered near-black: `tailwind-merge` read `text-lead` as a colour and dropped `text-brand`. Fixed in `cn()` by teaching it the named type sizes.
+- Type sizes cut to five per breakpoint (desktop 14 / 16 / 20 / 40 / 60, phones 14 / 16 / 18 / 32 / 40).
+- Clue badges were cut by photo edges or overlapped each other; boxes moved.
+- Shared links like `#/check?sample=porch` did not route (wouter's hash hook expects the query before the hash). Replaced with a small hash router that keeps the query inside the hash, and the flow restarts when the query changes.
+- Desktop app: actions were pushed to the bottom of the panel, far from their content. They now follow the content.
+- Tall photos (the 9:19.5 screenshot) pushed the words off screen. The photo now fits under a height cap at its own ratio.
+
+## Round 1 · Judge B
+
+A fresh general-purpose agent on a different model (Sonnet), given only the screenshots, the hierarchy map, the manifest and the kit's rubric, without the builder's opinion.
+
+```
+Round 1: Hierarchy 3 · Fit 3 · Slop 3 · Craft 3 · UX 3 · Technical 3 · Motion 3 (provisional, stills only)
+Overall 6/10 · Signal fidelity about 60%
+```
+
+Fixed this round, in unslop's order:
+- **Spacing:** the desktop app's photo panel touched the header rule; it now sits 24px below it, and the words column is centred against it.
+- **Colour:** the disabled "Agree and check" was a washed green; it is now a plain surface step with muted text.
+- **Copy:** three headings used the "X, not Y" pattern. "Proved, not promised" became "Checked again after the fix", and "Nothing looks edited" (a promise not yet tested) became "Believable stand-ins". "Post the photo, not your address" and "Swapped, not blurred" stay: they are the product's own lines from the plan. The found screen no longer promises "nothing looks edited".
+- **Type:** two-line section headings had a 0.95 line height (a 38px mobile leading leaked into the 40px size). Fixed to 44px. App headlines on desktop now use the 40px step, so the verdict is the screen's L1.
+- **Layout:**
+  - Phone consent showed one fact and hid the 18+ box under the action bar. The photo now steps aside on that screen, all four facts show, and the 18+ box sits right above the button it unlocks.
+  - The intro under the hero is centred, like Signal's "Why use Signal?".
+  - The privacy band was three equal icon columns (a template). It is now a heading in a third beside three rows.
+  - Panel objects were small in their panels: the band dials, the compare slider and the screenshot pair are larger.
+  - "Front porch" looked pre-selected on the start screen; nothing is selected until you pick.
+- **Details:**
+  - Soft drop shadows were removed from cards and slots. The phone frame keeps a lighter one, because it is a physical object.
+  - The proof dial's centre dot read like a map point; it is gone.
+  - Band cells use short words on phones so they never wrap.
+- **Visuals:** the hero phones' empty space is filled with real rows ("Location in the file", "Show changes").
+- **Motion:** the scan loop told only half the story. It now goes checking, then clues one by one, then found your block, then fixing quietly, then far off, about 11 seconds, paused off screen, and still under reduced motion.
+
+Not taken, with reasons:
+- *"Make every section a full-bleed band":* signal.org's information sections are inset rounded panels (measured: two thirds wide, radius 16). The reviewer thread's checklist asks for the same.
+- *"About seven hues":* there is one accent. Red, amber and green are the three verdict bands and appear only on verdicts. The pastels are panel fills, as on signal.org.
+- *"Labels around 3.5:1":* measured, not estimated from JPEG: muted text `#6b6d64` is 5.1:1 on the page and 4.8:1 on the raised band. Disabled controls are exempt, and were restyled anyway.
+- *"Enlarge the hero phones about 140% and tilt them":* direction A is the tilted, overlapping version. The owner chooses between A, B and C. At 1.0 scale the pair would not fit the 640px block.
+
+Still open:
+- Builder's fidelity estimate, harsh: about 70% against the 95% target. Composition and rhythm are close to signal.org. Colour departs on purpose in B, and empty photo slots can't match Signal's rich product shots.
+- Judge A: the reviewer thread, which checks against the kit's rules. Its verdict replaces impeccable's, which is not installed here.
+- Dark mode, real photos, the deep fix's screens.
+
+Stop reason: hand-off for review (one judged round in this session's budget).
