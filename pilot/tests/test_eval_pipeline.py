@@ -57,5 +57,6 @@ def test_eval_pipeline_end_to_end(tmp_path, capsys):
     text = report.build_report(report.load_results(str(results)), str(vdir / "versions.csv"), "fix", ["fake"])
     print(text)
     assert "## Accuracy by distance" in text
+    assert "## Attack success on photos the attacker could place" in text and "PSNR dB" in text
     assert "4/6" in text  # 4 red originals placed within the block band
     assert "NO-GO" in text  # fix changes far more than 5% of pixels in this synthetic set

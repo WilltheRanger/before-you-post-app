@@ -11,7 +11,7 @@ Versions written to OUT/<version>/<photo_id>.jpg:
 Boxes JSON: {"<photo_id>": [{"kind": "street_sign", "box": [x0, y0, x1, y1]}]}
 with coordinates normalised 0..1.
 
-Also writes OUT/versions.csv with pixels changed (>8/255) and SSIM against
+Also writes OUT/versions.csv with pixels changed (>8/255), SSIM and PSNR against
 the original, which the report uses for the "<5% of pixels" go/no-go rule.
 
 Usage:
@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
-from .metrics import pixels_changed, ssim
+from .metrics import pixels_changed, psnr, ssim
 
 
 def load_rgb(path: str) -> Image.Image:
@@ -127,11 +127,12 @@ def main(argv: list[str] | None = None) -> int:
                     "path": str(dest),
                     "pixels_changed": f"{pixels_changed(a, b):.5f}",
                     "ssim": f"{ssim(a, b):.4f}",
+                    "psnr": f"{psnr(a, b):.2f}",
                 }
             )
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "versions.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["photo_id", "version", "path", "pixels_changed", "ssim"])
+        w = csv.DictWriter(f, fieldnames=["photo_id", "version", "path", "pixels_changed", "ssim", "psnr"])
         w.writeheader()
         w.writerows(records)
     print(f"wrote {len(records)} images for {len(rows)} photos to {out}")

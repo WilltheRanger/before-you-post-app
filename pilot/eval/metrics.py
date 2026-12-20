@@ -70,6 +70,14 @@ def pixels_changed(a: np.ndarray, b: np.ndarray, threshold: int = 8) -> float:
     return float((diff > threshold).mean())
 
 
+def psnr(a: np.ndarray, b: np.ndarray) -> float:
+    """Peak signal-to-noise ratio in dB; infinite for identical images."""
+    if a.shape != b.shape:
+        raise ValueError("images must be the same size")
+    mse = float(((a.astype(np.float64) - b.astype(np.float64)) ** 2).mean())
+    return math.inf if mse == 0 else 10 * math.log10(255**2 / mse)
+
+
 def ssim(a: np.ndarray, b: np.ndarray, win: int = 7) -> float:
     """Mean SSIM on luma with a uniform window (no extra dependencies)."""
     if a.shape != b.shape:
