@@ -365,3 +365,9 @@ The owner picked one of three prototypes for each of three parts of the site (De
 - Removed with them: the Switch and the Accordion (nothing uses them now), the slider's Original and Fixed captions, and the accordion's height animation from the feel pass.
 
 Checked: `tsc` and the build pass. The hero captured at 1895, 1440, 1024 and 390 wide in light and dark; the hero's lines measured on the sky at seven sizes (sub-line at least 5.2:1 for 95% of its pixels, 4.7 at its worst grain speck; links 6.3; headline 7.8). Filmed every 80 px of scroll from the top through the hero and the row, and through the last sections into the footer, at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 in light, and 1440 and 390 in dark: nothing pins or scrolls sideways, and the nav is dark over the sky, the grain band and the closing's edge. The endings captured for the porch, the pass and the screenshot at 1440, 1024 and 390, light and dark, with the share prompt on desktop and phone; the screens board shows the new endings and prompt. No console errors, and nothing overflows from 375 to 1440.
+
+## Round 6 · the owner's note on the theme switch
+
+The owner said the light and dark animation broke (Dec 20). It still ran, but the switch now sits on the closing's dusk, which looked the same in both themes and filled the screen at the bottom of the page, so the circle opened over an unchanged picture. Dark now turns the dusk into night (deeper blues over an ember horizon, in the hero and the closing alike), so the circle visibly opens night over dusk from the switch, and back.
+
+Checked: the swap filmed frame by frame at the bottom of the page at 1900 by 880, 1440 by 900 and 390 by 844 (the circle shows at every size, both ways); the dark hero and closing captured at 1440 and 390; no console errors.

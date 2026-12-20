@@ -25,6 +25,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 ## Dark mode
 
 - Navy based: page `#0A2540`, cards `#0F2D4F`, text `#F6F9FC`. The verdict tints turn deep and their text turns light, so each band keeps its hue. The nav's glass turns navy.
+- Dark turns the dusk into night: the hero's sky and the closing's keep their shape but go deep, `#030C18` at the top through `#0E2352`, `#1F2D6B` and plum `#4E2F5E` to an ember horizon (`#9A4A3A`, `#C4683E`, `#E08A4E`). The tokens change on the page's dark theme only, never inside a `.scheme-night` island. The theme switch sits on the closing's sky, so the night is what its circle opens over; with one sky for both themes the switch looked broken (the owner, Dec 20).
 - The page opens light, whatever the device says. The footer has a Light and Dark switch, with no System option (the owner's ask); the choice is saved on the device (`byp-theme`) and set as `data-theme` on `<html>`.
 - The footer ends on the name, set as wide as the page in Inter 600 at -0.045em, white at 20% fading to nothing into the navy. It is a picture of the name, not a lockup (no Comma), so the logo's lockup rules don't apply to it. The footer no longer repeats the name in small type above its credits.
 - The hero's words, the grain bands and the closing use the same dark tokens inside a light page (`.scheme-night`).

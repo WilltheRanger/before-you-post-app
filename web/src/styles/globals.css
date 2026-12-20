@@ -188,6 +188,20 @@
   color: var(--ink-1);
 }
 
+/* Dark turns the dusk into night: the same sky after the sun has gone, deeper blues over an ember
+   horizon. Set on the page's dark theme only, never in a .scheme-night island, so the light page's
+   hero and closing keep their dusk. It also gives the theme switch something to open its circle
+   over: the switch sits on the closing's sky, which otherwise looks the same in both themes. */
+:root[data-theme='dark'] {
+  --dusk-navy: #030c18;
+  --dusk-blue: #0e2352;
+  --dusk-indigo: #1f2d6b;
+  --dusk-rose: #4e2f5e;
+  --dusk-orange: #9a4a3a;
+  --dusk-amber: #c4683e;
+  --dusk-glow: #e08a4e;
+}
+
 /* marks on a real photo, in either theme: white with a navy halo reads on any picture */
 .on-photo {
   --marker: #ffffff;
