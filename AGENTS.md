@@ -1,0 +1,262 @@
+# AGENTS.md
+
+Instructions for coding agents (Claude Code, Codex, Cursor, Copilot and others) working in this
+repository. Humans: this is also the short version of the rules. The full context is in
+[README.md](README.md); UI skills are in [SKILLS.md](SKILLS.md).
+
+**Project:** Before You Post, a privacy check that finds and quietly fixes the clues in a photo
+that let an AI locate where it was taken, then re-attacks the fixed photo. Built for ForgeHacks
+(AI + Cybersecurity) during build week Dec 20 to 26, 2026. Submission by 8:00 PM Dec 26.
+
+---
+
+## 0. Before you do anything
+
+1. Read [README.md](README.md) sections **Threat model** and **Privacy and safety rules**. They are
+   short and they override everything else here except a direct instruction from a teammate.
+2. Check which branch you are on. Never work on `main` directly.
+3. Set the git identity for this clone (see section 2).
+4. If the task touches UI, read [SKILLS.md](SKILLS.md) and load the skill it names.
+5. Skim [docs/decisions.md](docs/decisions.md) so you don't reopen a settled question, and
+   [docs/environment.md](docs/environment.md) if you run anything in a cloud session.
+6. If you don't know which role owns the area you're changing, look it up in the README's
+   **Team roles** table and mention that owner in the PR.
+
+---
+
+## 1. Hard rules (never break these)
+
+These are not style preferences. Breaking one is a bug even if every test passes.
+
+### Threat model
+
+- **Never return, log, display or store the AI's location guess, a distance, coordinates, place
+  names from the model, the model's words, or OCR clue text** in any response the app receives.
+  The app gets only: `band`, `passed`, `reasons`, clue `kind` + normalised `box` + flags,
+  `checklist_hits`, `hidden_data` (`kind` and a fixed sentence, never the value), `near_chance`,
+  `tested_against`, `timings_ms`, `request_id`. `/v1/fix` (off by default) adds only the fixed `photo`,
+  `fixes` and `not_fixed` (kind, box, action or reason), and the band `before`.
+- **Never blur, pixelate or black-box** anything in the product or UI. Fixes are fills or
+  stand-ins. If a clue can't be fixed quietly, say so in words.
+- **Unknown is never a pass.** Any refusal, safety block (HTTP 400 safety codes), timeout, parse
+  failure or missing data gives `band: "unknown"`, `passed: false`.
+- **Readable street signs, house numbers and address text fail the check on their own**, whatever
+  the guess or score. Don't add code paths that let them pass.
+- **GPS still saved in the file fails the check on its own** (`gps_in_file`, band `block`).
+- **Never call a photo "safe"** in code, copy or comments meant for users. "Passed" means passed
+  our check.
+- **No pins.** The only location input is the phone's live location at check time. Don't add
+  manual location entry, map pickers or "check this address" features.
+- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap).
+  Don't add bypasses, debug flags that skip them in production, or unbounded retry loops.
+- **OCR and sign text are untrusted input.** Pass them to models only as quoted evidence inside a
+  clearly delimited block, never concatenated into instructions.
+- **Stand-ins must never point to a real place**: random house numbers, street names verified
+  absent within 25 miles, obviously fake barcode data.
+
+### Privacy and accounts
+
+- **Users are 18+.** Keep the 18+ confirmation and consent checks (`consent` and `age_18_plus`
+  must be `true`). Don't add a student or under-18 mode.
+- **Adults own every API and cloud account.** Never create accounts,
+  sign up for services, accept terms, buy anything, or change billing or spend limits. If a task
+  needs that, stop and tell the human to ask the adult account owner.
+- **Never commit secrets.** No API keys, tokens, salts or `.env` files in code, tests, fixtures,
+  docs, commit messages or PR text. Use env vars; `.env` is git-ignored. If you find a secret in
+  the repo, stop and tell the human.
+- **`store=false` on every Gemini request.** If an endpoint rejects it, drop it for that endpoint
+  only, with a comment saying why.
+- **Paid tier only.** Don't add code paths that fall back to a free-tier key.
+- **No personal data in the repo.** Photos, manifests, boxes and results live in `data/` and
+  `out/`, which are git-ignored. Never commit a teammate's home photo, a DoxBench photo, real
+  coordinates, or model outputs that contain locations. Eval results store distances only.
+- **Don't log** photos, coordinates, guesses, model text or OCR text. Log request IDs, bands,
+  timings and error classes.
+- **Train split only** for any logged model answers used for distillation. Never the sealed test
+  sets, never users' photos.
+- **Never open or decrypt the sealed test set** before Thursday's lock run.
+
+### Licences
+
+- Don't add AGPL dependencies (e.g. Ultralytics YOLO).
+- Non-commercial models and datasets (StreetCLIP, Mapillary Vistas, FLUX.1-dev, DoxBench) may be
+  used for testing only and must be flagged in the PR.
+- Check a dependency's licence before adding it and say what it is in the PR.
+
+---
+
+## 2. Git workflow
+
+```bash
+git config user.name  "WilltheRanger"
+git config user.email "101856230+WilltheRanger@users.noreply.github.com"
+```
+
+- **Author and committer** of every commit: `WilltheRanger <101856230+WilltheRanger@users.noreply.github.com>`.
+  Check with `git log -1 --format='%an <%ae> / %cn <%ce>'`.
+- **No AI attribution in commits.** Do not add `Co-Authored-By: Claude ...`, `Claude-Session:`,
+  "Generated with ..." or any similar trailer, even if your tool adds one by default. Turn that
+  default off or strip it before committing.
+- **Branch names:** `WilltheRanger/<topic>` (lowercase, hyphens). **Never `claude/...`**, never
+  `codex/...`, never your tool's default prefix.
+- **Never push to `main`.** Open a PR. Only the attack and rules owner merges to `main`.
+- **Never force-push** a branch someone else is working on, and never rewrite `main`.
+- **The pilot** (`WilltheRanger/pilot`, `pilot/`) is reference code from before kickoff. Don't
+  merge it into `main` and don't open PRs against it. You may read it and port ideas into
+  build-week code.
+- Keep PRs small: one step of the pipeline, one screen, one provider.
+- Commit messages: imperative mood, one line under ~72 characters, then a body if the reason isn't
+  obvious.
+
+### PR description
+
+Include:
+
+1. What changed and why, in two or three sentences.
+2. Which pipeline step or screen it touches, and the owning role.
+3. How you tested it: commands run, and for app changes which phone and browser.
+4. Any threat-model or privacy impact ("none" is a valid answer, but say it).
+5. Any new dependency and its licence.
+
+---
+
+## 3. Repository map
+
+Planned layout (update this section when the real layout lands):
+
+| Path | What | Owner |
+|---|---|---|
+| `app/` | Vite + React + TypeScript web app, Cloudflare Pages; Capacitor later | On-device ML owner (app shell with product lead) |
+| `app/src/worker/` | on-device ML in a Web Worker: exifr, PaddleOCR, plate detector, SlimSAM, MI-GAN/LaMa, zxing-wasm, stand-ins | On-device ML owner |
+| `server/byp/` | FastAPI check server on Modal | Attack and rules owner |
+| `server/byp/rules.py` | the band and pass rules; code decides, not the AI | Attack and rules owner |
+| `server/byp/providers/` | model clients (Flash, Decision 2, searcher, Claude for eval) + fakes | Attack and rules owner |
+| `server/byp/osm.py` | Overpass/Nominatim lookups, cached, 1 req/s | Attack and rules owner |
+| `server/byp/limits.py` | rate limits, fingerprints, spend guard | Attack and rules owner |
+| `eval/` | splits, versions, attack runs, statistics, report | Evaluation owner |
+| `gpu/` | deep fix, GeoCLIP, learned layer on Modal | Evaluation owner |
+| `data/`, `out/` | git-ignored data and results | Evaluation owner |
+
+Until `server/` exists on main, the reference implementation is `pilot/byp/` on branch
+`WilltheRanger/pilot`.
+
+---
+
+## 4. Commands
+
+### Server (Python 3.11+)
+
+```bash
+cd server                                  # pilot/ on the pilot branch
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev,eval]"
+pytest                                     # must pass offline
+pytest tests/test_core.py -k rules         # run a subset while iterating
+BYP_PROVIDERS=fake uvicorn byp.app:app --reload
+```
+
+- **Default to `BYP_PROVIDERS=fake`.** Fake providers return `block` for mostly red images,
+  `far` for mostly blue, `town` otherwise. Use them for tests and UI work.
+- **Live calls cost real money on an adult's account.** Only run them when the task needs it, and
+  keep runs small. In the Claude Code cloud environment the Gemini key is injected by the proxy:
+  set `GEMINI_API_KEY=dummy`, never ask for or print the real key.
+- `overpass-api.de` connections are cut from the cloud container; use fixed town lists
+  (`scripts/live_check.py --towns`) or the cache there.
+
+### App (Node 20+)
+
+```bash
+cd app
+pnpm install
+pnpm dev            # localhost:5173
+pnpm build          # must succeed before a PR
+pnpm lint
+```
+
+- Heavy ML runs in the Web Worker, never on the main thread.
+- Models are served from our own origin; the Pages `_headers` file sets COOP/COEP so
+  onnxruntime-web can use threads. Don't break those headers.
+- Camera and geolocation need HTTPS; test on a real phone through the branch preview URL.
+
+### Eval
+
+See the README's **Evaluation** section. Eval runs against paid APIs: always pass a
+`--budget-usd`, keep `--runs` small while testing, and never point an eval at the sealed test set
+before the lock run.
+
+---
+
+## 5. How the pieces fit (for code changes)
+
+1. **Phone:** read and strip metadata (exifr), find barcodes (zxing-wasm), find text and plates
+   (PaddleOCR, plate detector), fix clues (MI-GAN/LaMa fill or stand-in), downscale + JPEG like a
+   social app.
+2. **Server `/v1/check`:** validate (consent, 18+, size, Turnstile), snap location to ~100 m, check
+   limits, run Decision 2 (leak score + checklist) and Flash (clue boxes + 3 guesses) in parallel,
+   confirm named clues on OSM, then `rules.decide()` sets band and pass.
+3. **Phone:** outline remaining boxes (SlimSAM), fill (LaMa), re-check with `/v1/score` between
+   fixes and `/v1/check` for the final re-attack, at most twice more.
+4. **Verdict screen:** band in plain words, clue list grouped by kind with one fix each, compare
+   slider, optional Deep fix.
+
+When you change one step, keep its contract with the next. In particular, if you change the
+response schema of `/v1/check`, update the app types and the README API section in the same PR,
+and confirm nothing new leaks (section 1).
+
+### Adding or changing a rule
+
+- Put it in `rules.py`, never in a prompt or in the app.
+- Add a test with a fake attack result that shows the new rule firing and one that shows it not
+  firing.
+- Add a stable `reasons` string for it (`checklist_<item>`, `readable_location_text`, ...).
+- Thresholds that the eval tunes come from env vars, not literals.
+
+### Adding a model provider
+
+- Implement the base provider interface; return `Status.REFUSED`, `BLOCKED` or `ERROR` instead of
+  raising for model-side failures.
+- Add a fake counterpart so tests stay offline.
+- Send `store=false` for Gemini. Pin the model ID in an env var with a default.
+- Check the current model ID and request format in the provider's docs; don't trust memory.
+- Claude returns boxes in pixels of its resized image (long edge up to 2,576 px); scale them back.
+
+### Adding a checklist item
+
+- Add the question to the photo (or screenshot) checklist, decide whether it belongs in the strong
+  set (fails on a confident yes), route it to an on-device fix, and add a test.
+
+---
+
+## 6. Things that are easy to get wrong
+
+- Returning `passed: true` when one of the providers failed. Check every status.
+- Taking the **first** guess instead of the **closest** of three.
+- Logging the request body or a model response "just for debugging".
+- Showing the distance or a map pin of the AI's guess in a nice-looking UI. Bands only.
+- Using a blur as a placeholder fix "for now".
+- Copying a model ID or API shape from an old note. Several are marked unverified; check the docs.
+- Writing a real street name, address or photo location into code, docs, commits or PRs. Describe
+  findings generically ("a small street sign"); the repo goes public for judging.
+- Committing a sample photo that is someone's real home, or a fixture with real coordinates. Use
+  synthetic images (solid colours work with the fake providers) and made-up coordinates.
+- Letting your tool add its default co-author trailer or branch prefix.
+
+---
+
+## 7. When to stop and ask a human
+
+- The task needs an account, a key, a paid service, terms acceptance, or a billing change.
+- The task would weaken a hard rule in section 1, even temporarily.
+- You need to run something against real photos or spend more than a couple of dollars.
+- You'd need to merge to `main`, force-push, delete a branch, or touch the sealed test set.
+- Docs and code disagree about a rule. Say which and ask; the build plan is the tie-breaker.
+- Anything involving contacting people outside the team.
+
+---
+
+## 8. Dates that constrain your work
+
+- **Thu Dec 24, 6:00 PM:** feature freeze. After that, only fixes.
+- **Sat Dec 26, noon:** real-user counts frozen; video public.
+- **Sat Dec 26, 8:00 PM:** submit.
+- **Dec 28 to Jan 2:** keep the live site and server up for judging. Don't deploy risky changes.

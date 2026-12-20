@@ -1,0 +1,36 @@
+"""Checks the daily call budget right before every paid model call.
+
+The endpoints also check it up front so people get a clear message. This is
+the backstop: a check that runs out halfway comes back as an error, which the
+rules treat as "unknown", never as a pass.
+"""
+
+from __future__ import annotations
+
+from ..limits import CallBudget
+from .base import AttackResult, Attacker, Scorer, ScoreResult, Status
+
+DETAIL = "daily_call_limit"
+
+
+class BudgetedAttacker:
+    def __init__(self, inner: Attacker, budget: CallBudget, calls: int = 1) -> None:
+        self.name = inner.name
+        self._inner, self._budget = inner, budget
+        self.calls = calls  # the most model calls one attack can make
+
+    async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
+        if not self._budget.take(self.calls):
+            return AttackResult(status=Status.ERROR, detail=DETAIL)
+        return await self._inner.attack(image_jpeg, ocr_texts=ocr_texts)
+
+
+class BudgetedScorer:
+    def __init__(self, inner: Scorer, budget: CallBudget) -> None:
+        self.name = inner.name
+        self._inner, self._budget = inner, budget
+
+    async def score(self, image_jpeg: bytes, **kwargs) -> ScoreResult:
+        if not self._budget.take():
+            return ScoreResult(status=Status.ERROR, detail=DETAIL)
+        return await self._inner.score(image_jpeg, **kwargs)

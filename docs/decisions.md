@@ -1,0 +1,89 @@
+# Decisions
+
+What is settled, so nobody (human or agent) reopens it by accident. The build plan is the full
+record; this is the short list. Newest first within each section.
+
+## Settled
+
+### Scope and schedule
+
+- **Nothing is cut for time** (owner, Dec 19). Days run long instead. Don't propose scope tiers or
+  cut lines.
+- **Feature freeze Thu Dec 24, 6:00 PM.** Submit by 8:00 PM Sat Dec 26 (real deadline 9:00 AM PT
+  Sun Dec 27).
+- **Product code is written from the Dec 20 kickoff.** Pre-kickoff pilot code stays on branch
+  `WilltheRanger/pilot` and is reference only.
+- **Adults-only users** (owner, Dec 15). Every user confirms 18+; no student build.
+
+### Models
+
+- **Gemini 4 models are OK for the hackathon** (owner, Dec 20). Still send `store=false`, and turn
+  request-level caching off for users' photos where an API offers it.
+- **Gemini Decision 2 is the main scorer** (owner, Dec 15), GLiDE v1.3 second, OpenAI Decisions an
+  optional third check.
+- **Gemini 3.8 Flash stays the in-app attacker by default.** `gemini-helium` is used as the
+  attacker **for tests only**, through `BYP_ATTACK_MODEL` (owner, Dec 20).
+- **Offline judges** (Opus 5.5, Gemini 3.1 Pro, Gemini 4 Carbon) never run in the app.
+- Decision 2's cutoffs come from its own outputs on pilot photos, never carried over from
+  Decision 1.
+
+### Threat model and rules
+
+- **The benchmark attacker is a tool-using agent** (web search, maps, Street View), not a
+  single-shot model. See [live-testing.md](live-testing.md) for why.
+- **Sign rules are hard blocks.** A readable street sign, house number or address text fails the
+  check on its own, whatever the guess distance or town score. A strong checklist "yes" (>= 0.8)
+  on searchable signage (yard, campaign, community, business signs and similar) also fails.
+- **The deep check is opt-in.** The tool-using Gemini searcher is too slow and too weak for the
+  interactive path (see live-testing). It runs only when the user asks, or in the eval. The fast
+  path relies on the hard text rules.
+- **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
+- **The app never shows the guess or a distance**, only a band in words, and never calls a photo
+  "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft
+  from you", "Safe to post").
+- **It never blurs.** Fills and stand-ins only; if nothing passes quietly, say so.
+- **No pins.** Live location only.
+
+### Design
+
+- **Frontend direction: Signal-inspired** (owner, Dec 20): white page, flat pastel colour blocks,
+  one blue accent, asymmetric hero, alternating text and panel sections, almost no motion.
+- **Headings: Inter, weight 600, sentence case** at Signal's sizes (resolves Signal's 800 Title
+  Case against the ui-forge-kit rules).
+- No AI-slop look, few words, image slots left blank where a real visual can't be made yet. It must
+  look striking to judges.
+- Built with the ui-forge-kit skills; see [SKILLS.md](../SKILLS.md).
+
+### Repo
+
+- Branches `WilltheRanger/<topic>`, never `claude/`. Commits authored and committed as
+  `WilltheRanger <101856230+WilltheRanger@users.noreply.github.com>`, no AI trailers.
+- Only the attack and rules owner merges to `main`.
+
+## Open (waiting on the owner)
+
+Don't decide these in code. If your work depends on one, ask.
+
+- **Location rounding:** round the phone's location to ~100 m before sending (current default,
+  `BYP_ROUND_LOCATION_M=100`), or keep exact GPS in server memory.
+- **GPS left in the file:** on branch `h1matthew` it fails the check (`gps_in_file`, band `block`), and
+  the response lists hidden data by kind (`hidden_data`). Needs the attack and rules owner's OK
+  before it reaches `main`.
+- **Fixing on the server:** branch `h1matthew` has `/v1/fix`, off by default, because it needs the
+  unfixed photo and the plan says that never leaves the phone. Keep it for development only, or ship it
+  with its own consent?
+- **Stand-ins against the sign rule:** a swapped house number or street name is still readable, so the
+  hard block on readable signs fails it. On `h1matthew` clues are left blank by default. Keep blanks,
+  or let the check accept text we wrote ourselves?
+- **Privacy levels:** the frontend has Normal, Strong and Max, but no doc says what each one changes
+  on the server, so `/v1/fix` ignores them for now.
+- **Yard and campaign signs:** the pilot passed a photo near chance that showed a readable street
+  sign and a campaign yard sign. The strict rules now block on readable signs; whether yard/campaign
+  signs need their own fix route on the phone is open.
+- **OpenAI key:** without it, OpenAI Decisions drops out and Claude Sonnet 5.5 is the second
+  attacker family.
+- **Fastino (GLiDE) terms:** an adult reads them before real photos go to it.
+- **Thresholds:** pass margin (3 miles), near-chance multiple (2x) and checklist cutoffs are
+  placeholders until the pilot and set B tune them.
+- **Logo, pitch strategy, holiday hours (Dec 24 and 25), kickoff tag vs fresh repo,** and the
+  other items in the build plan's "Open owner decisions".

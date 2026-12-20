@@ -1,0 +1,183 @@
+"""Image handling: safe decode, metadata stripping, social-app re-encode.
+
+Everything here works on bytes in memory. Nothing is written to disk.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import io
+from dataclasses import dataclass
+
+from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
+
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+# iPhone photos. The phone normally converts these; with the "heic" extra
+# installed the server reads them too. Decode only.
+try:
+    import pi_heif
+except ImportError:
+    pass
+else:
+    pi_heif.register_heif_opener()
+    ALLOWED_FORMATS.add("HEIF")
+
+
+class ImageRejected(ValueError):
+    """The upload is not an image we accept. Message is safe to show."""
+
+
+@dataclass(frozen=True)
+class Box:
+    """Normalised box, 0..1, as (x0, y0, x1, y1)."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+    def clamp(self) -> "Box":
+        def c(v: float) -> float:
+            return min(1.0, max(0.0, v))
+
+        x0, x1 = sorted((c(self.x0), c(self.x1)))
+        y0, y1 = sorted((c(self.y0), c(self.y1)))
+        return Box(x0, y0, x1, y1)
+
+    def to_pixels(self, width: int, height: int) -> tuple[int, int, int, int]:
+        b = self.clamp()
+        return (
+            int(round(b.x0 * width)),
+            int(round(b.y0 * height)),
+            int(round(b.x1 * width)),
+            int(round(b.y1 * height)),
+        )
+
+    def as_list(self) -> list[float]:
+        return [round(self.x0, 4), round(self.y0, 4), round(self.x1, 4), round(self.y1, 4)]
+
+
+def box_from_gemini(box_2d: list[float]) -> Box | None:
+    """Gemini returns [ymin, xmin, ymax, xmax] scaled to 0..1000."""
+    if not isinstance(box_2d, (list, tuple)) or len(box_2d) != 4:
+        return None
+    try:
+        ymin, xmin, ymax, xmax = (float(v) / 1000.0 for v in box_2d)
+    except (TypeError, ValueError):
+        return None
+    return Box(xmin, ymin, xmax, ymax).clamp()
+
+
+def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Image:
+    """Decode an untrusted upload with size and pixel limits.
+
+    Returns an RGB image with orientation applied and no metadata attached.
+    """
+    if not data:
+        raise ImageRejected("empty upload")
+    if len(data) > max_bytes:
+        raise ImageRejected("file too large")
+    # Guard against decompression bombs before any pixel is decoded.
+    old_limit = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = max_pixels
+    try:
+        try:
+            with Image.open(io.BytesIO(data)) as probe:
+                fmt = probe.format
+                w, h = probe.size
+                probe.verify()
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as exc:
+            raise ImageRejected("not a readable image") from exc
+        if fmt not in ALLOWED_FORMATS:
+            raise ImageRejected(f"unsupported format {fmt}")
+        if w * h > max_pixels or w < 16 or h < 16:
+            raise ImageRejected("image dimensions out of range")
+        try:
+            with Image.open(io.BytesIO(data)) as img:
+                img.load()
+                img = ImageOps.exif_transpose(img)
+                rgb = _to_srgb(img)
+        except (Image.DecompressionBombError, OSError, ValueError) as exc:
+            raise ImageRejected("not a readable image") from exc
+    finally:
+        Image.MAX_IMAGE_PIXELS = old_limit
+    # Re-create from raw pixels so no info dict (EXIF, XMP, ICC, thumbnails,
+    # gain maps, depth maps) survives.
+    return Image.frombytes("RGB", rgb.size, rgb.tobytes())
+
+
+def _to_srgb(img: Image.Image) -> Image.Image:
+    """Plain RGB that looks the same. Phones save wide-gamut colours with a
+    profile; dropping the profile without converting would dull the photo."""
+    icc = img.info.get("icc_profile")
+    if icc and img.mode in ("RGB", "RGBA"):
+        try:
+            return ImageCms.profileToProfile(
+                img.convert("RGB"), ImageCms.ImageCmsProfile(io.BytesIO(icc)), ImageCms.createProfile("sRGB")
+            )
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass
+    return img.convert("RGB")
+
+
+def social_compress(img: Image.Image, *, long_edge: int, quality: int) -> bytes:
+    """Shrink and re-encode like a social app, with no metadata."""
+    w, h = img.size
+    scale = min(1.0, long_edge / max(w, h))
+    if scale < 1.0:
+        img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=quality, optimize=False, progressive=False)
+    return out.getvalue()
+
+
+def encode_jpeg(img: Image.Image, quality: int = 92) -> bytes:
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=quality)
+    return out.getvalue()
+
+
+def dhash(img: Image.Image, size: int = 8) -> bytes:
+    """Difference hash: usually survives a light re-encode, unlike a byte hash.
+
+    Best effort: it catches the same photo uploaded again, not a determined
+    attacker who edits pixels between checks (the per-device and spend limits
+    cover that)."""
+    small = img.convert("L").resize((size + 1, size), Image.LANCZOS)
+    px = small.tobytes()
+    bits = 0
+    for row in range(size):
+        base = row * (size + 1)
+        for col in range(size):
+            bits = (bits << 1) | (px[base + col] > px[base + col + 1])
+    return bits.to_bytes(size * size // 8, "big")
+
+
+def salted_fingerprint(img: Image.Image, salt: str) -> str:
+    """Keyed fingerprint so the stored value can't be matched to a photo
+    without the server's salt."""
+    return hmac.new(salt.encode(), dhash(img), hashlib.sha256).hexdigest()
+
+
+def read_exif_gps(data: bytes) -> tuple[float, float] | None:
+    """Read capture GPS from a file (eval tooling: labels pilot photos)."""
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            exif = img.getexif()
+    except (UnidentifiedImageError, OSError):
+        return None
+    gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
+    if not gps:
+        return None
+
+    def to_deg(vals: tuple) -> float:
+        d, m, s = (float(v) for v in vals)
+        return d + m / 60 + s / 3600
+
+    try:
+        lat = to_deg(gps[2]) * (-1 if gps.get(1) in ("S", b"S") else 1)
+        lon = to_deg(gps[4]) * (-1 if gps.get(3) in ("W", b"W") else 1)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+    return lat, lon

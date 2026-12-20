@@ -1,0 +1,48 @@
+# Environment notes
+
+How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
+
+## Claude Code cloud sessions
+
+- **The Gemini key comes in through the network proxy.** Outbound requests to
+  `generativelanguage.googleapis.com` get the key injected by the environment's proxy. Set
+  `GEMINI_API_KEY=dummy` (any placeholder) so the client starts; never paste, print or commit the
+  real key. If calls start failing with auth errors, tell the adult account owner; they re-save the
+  secret or top up prepaid credit.
+- **Overpass is blocked from the cloud.** Connections to `overpass-api.de` get cut, and Nominatim
+  isn't on the allowlist. In cloud sessions:
+  - run the pilot's live check with fixed town lists: `python scripts/live_check.py --towns ...`;
+  - set `BYP_SEARCH_OSM_TOOLS=0` for the searcher;
+  - rely on cached OSM results, or run OSM-dependent tests on a laptop.
+  The deployed Modal server is not behind this proxy and can reach OSM normally (respect 1 req/s
+  and a real User-Agent).
+- `signal.org` is on the allowed hosts list (for design reference captures).
+- Chromium and Playwright are preinstalled in cloud containers; don't reinstall Playwright.
+- Cloud containers are temporary. Commit and push anything worth keeping.
+
+## Git in cloud sessions
+
+- Set the identity in every new clone:
+  `git config user.name WilltheRanger` and
+  `git config user.email 101856230+WilltheRanger@users.noreply.github.com`.
+- Some agent tools default to `claude/...` branches and add co-author trailers. Override both (see
+  [AGENTS.md](../AGENTS.md)).
+- GitHub won't take a review request from the PR's own author, and PRs are opened as
+  WilltheRanger, so skip requesting review from WilltheRanger.
+
+## API accounts (adults own all of them)
+
+| Service | Used for | Notes |
+|---|---|---|
+| Google AI Studio (paid tier) | Flash, Decision 2, searcher, Gemini Pro/4 eval rungs | logging off in AI Studio settings; `store=false` in code |
+| Anthropic Console | Opus 5.5 / Sonnet 5.5 eval attackers | eval only, never in the app |
+| Modal | server, deep fix, GeoCLIP, learned layer | Starter plan has no budget cap: server is capped at one container |
+| Supabase | counts table | free tier |
+| Cloudflare Pages | the app | COOP/COEP via `_headers` |
+| 21st.dev | UI components | `API_KEY_21ST` as an environment secret |
+
+## Cost guards
+
+- Server: `BYP_DAILY_SPEND_LIMIT_USD` (default $5) kill switch; per-device and per-photo limits.
+- Eval: always pass `--budget-usd`; keep `--runs` small while testing.
+- GPU: one L4 container at most (two on Wednesday); keep warm only for filming and judging.

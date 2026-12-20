@@ -1,0 +1,143 @@
+"""Make the versions of each photo that the benchmark attacks.
+
+Versions written to OUT/<version>/<photo_id>.jpg:
+    original   metadata stripped, pixels unchanged
+    blur       clue boxes blurred (the usual approach; a baseline we never ship)
+    erase      clue boxes filled with OpenCV inpainting (a stand-in until the
+               on-device LaMa/MI-GAN fill exists); needs opencv-python-headless
+    <name>     any folder passed with --extra name=DIR, e.g. hand-made pilot
+               fixes (--extra fix=pilot/fixed) or deep-fix output
+
+Boxes JSON: {"<photo_id>": [{"kind": "street_sign", "box": [x0, y0, x1, y1]}]}
+with coordinates normalised 0..1.
+
+Also writes OUT/versions.csv with pixels changed (>8/255), SSIM and PSNR against
+the original, which the report uses for the "<5% of pixels" go/no-go rule.
+
+Usage:
+    python -m eval.make_versions splits.csv --boxes boxes.json -o out/versions \
+        [--extra fix=pilot/fixed]
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter, ImageOps
+
+from .metrics import pixels_changed, psnr, ssim
+
+
+def load_rgb(path: str) -> Image.Image:
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img)
+        return img.convert("RGB")
+
+
+def strip(img: Image.Image) -> Image.Image:
+    return Image.frombytes("RGB", img.size, img.tobytes())
+
+
+def _px(box: list[float], w: int, h: int, pad: float = 0.01) -> tuple[int, int, int, int]:
+    x0, y0, x1, y1 = box
+    x0, y0 = max(0.0, x0 - pad), max(0.0, y0 - pad)
+    x1, y1 = min(1.0, x1 + pad), min(1.0, y1 + pad)
+    return int(x0 * w), int(y0 * h), max(int(x0 * w) + 1, int(x1 * w)), max(int(y0 * h) + 1, int(y1 * h))
+
+
+def blur_boxes(img: Image.Image, boxes: list[list[float]]) -> Image.Image:
+    out = img.copy()
+    w, h = img.size
+    for b in boxes:
+        x0, y0, x1, y1 = _px(b, w, h)
+        region = out.crop((x0, y0, x1, y1))
+        radius = max(6, (x1 - x0 + y1 - y0) // 12)
+        out.paste(region.filter(ImageFilter.GaussianBlur(radius)), (x0, y0))
+    return out
+
+
+def erase_boxes(img: Image.Image, boxes: list[list[float]]) -> Image.Image | None:
+    try:
+        import cv2
+    except ImportError:
+        return None
+    arr = np.asarray(img)[:, :, ::-1].copy()
+    mask = np.zeros(arr.shape[:2], np.uint8)
+    h, w = mask.shape
+    for b in boxes:
+        x0, y0, x1, y1 = _px(b, w, h)
+        mask[y0:y1, x0:x1] = 255
+    filled = cv2.inpaint(arr, mask, 7, cv2.INPAINT_TELEA)
+    return Image.fromarray(filled[:, :, ::-1].copy())
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("manifest")
+    ap.add_argument("--boxes", help="clue boxes JSON")
+    ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--extra", action="append", default=[], help="name=DIR of ready-made versions")
+    ap.add_argument("--split", help="only photos in this split")
+    args = ap.parse_args(argv)
+
+    out = Path(args.out)
+    boxes_by_id = json.loads(Path(args.boxes).read_text()) if args.boxes else {}
+    extras = dict(e.split("=", 1) for e in args.extra)
+    with open(args.manifest, newline="") as f:
+        rows = [r for r in csv.DictReader(f) if not args.split or r.get("split") == args.split]
+
+    records = []
+    warned = False
+    for row in rows:
+        pid = row["photo_id"]
+        orig = strip(load_rgb(row["path"]))
+        boxes = [c["box"] for c in boxes_by_id.get(pid, [])]
+        versions: dict[str, Image.Image] = {"original": orig}
+        if boxes:
+            versions["blur"] = blur_boxes(orig, boxes)
+            erased = erase_boxes(orig, boxes)
+            if erased is not None:
+                versions["erase"] = erased
+            elif not warned:
+                print("opencv not installed: skipping the erase version")
+                warned = True
+        for name, folder in extras.items():
+            for ext in (".jpg", ".jpeg", ".png"):
+                p = Path(folder) / f"{pid}{ext}"
+                if p.exists():
+                    v = strip(load_rgb(str(p)))
+                    if v.size != orig.size:
+                        v = v.resize(orig.size, Image.LANCZOS)
+                    versions[name] = v
+                    break
+        a = np.asarray(orig)
+        for name, img in versions.items():
+            dest = out / name / f"{pid}.jpg"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            img.save(dest, format="JPEG", quality=95)
+            b = np.asarray(img)
+            records.append(
+                {
+                    "photo_id": pid,
+                    "version": name,
+                    "path": str(dest),
+                    "pixels_changed": f"{pixels_changed(a, b):.5f}",
+                    "ssim": f"{ssim(a, b):.4f}",
+                    "psnr": f"{psnr(a, b):.2f}",
+                }
+            )
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / "versions.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["photo_id", "version", "path", "pixels_changed", "ssim", "psnr"])
+        w.writeheader()
+        w.writerows(records)
+    print(f"wrote {len(records)} images for {len(rows)} photos to {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

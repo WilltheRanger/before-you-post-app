@@ -1,0 +1,304 @@
+"""One check, end to end, on the server.
+
+The phone has already scanned and quietly fixed the photo. The server gets
+the fixed photo and the phone's (rounded) live location, then:
+
+1. decodes it safely and re-encodes it like a social app (no metadata);
+2. starts the Flash attack (clues with boxes, 3 guesses);
+3. meanwhile pulls ~50 nearby towns and streets from OpenStreetMap and asks
+   Decision 2 the town and street choice questions plus the clue checklist;
+4. checks each named clue against OpenStreetMap near the user;
+5. lets the rules decide the band and pass;
+6. if that fast pre-screen passed, runs the searching attacker (search, maps
+   and OSM tools) as the final check, and decides again.
+
+Nothing here logs or stores the image, the location, the guesses or any model
+text.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from dataclasses import dataclass, field
+
+from .config import Settings
+from .geo import round_location
+from .images import decode_safely, social_compress
+from .metadata import HiddenData, scan_hidden_data
+from .prompts import checklist_for
+from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
+from .providers.fake import fake_location
+from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide
+
+MAX_CLUES_TO_CHECK = 8
+MAX_OCR_TO_CHECK = 8
+
+STREET_WORDS = re.compile(
+    r"\b(st|street|rd|road|ave|avenue|blvd|boulevard|dr|drive|ln|lane|ct|court|pl|place|"
+    r"pkwy|parkway|way|cir|circle|ter|terrace|hwy|highway|trl|trail)\b\.?$",
+    re.IGNORECASE,
+)
+HOUSE_NUMBER = re.compile(r"^\s*\d{1,6}[A-Za-z]?\s*$")
+
+
+def classify_ocr(text: str) -> str:
+    """Guess what kind of clue an on-device OCR string is."""
+    t = text.strip()
+    if HOUSE_NUMBER.match(t):
+        return "house_number"
+    if STREET_WORDS.search(t):
+        return "street_sign"
+    return "business_name"
+
+
+@dataclass
+class CheckOutcome:
+    verdict: Verdict
+    cost_usd: float
+    timings_ms: dict[str, int] = field(default_factory=dict)
+    attack_status: Status = Status.OK
+    score_status: Status | None = None
+    # Internal only, for the live test script; the app never serialises these.
+    attack: AttackResult | None = None
+    score: ScoreResult | None = None
+    search: AttackResult | None = None
+    tested_against: str = "prescreen"
+    # Kinds of hidden data found in the upload. Never the values.
+    hidden_data: list[HiddenData] = field(default_factory=list)
+
+
+class CheckPipeline:
+    def __init__(
+        self,
+        *,
+        settings: Settings,
+        attacker: Attacker,
+        scorer: Scorer | None,
+        osm,
+        searcher: Attacker | None = None,
+        local: Attacker | None = None,
+    ) -> None:
+        self.settings = settings
+        self.local = local
+        self.attacker = attacker
+        self.searcher = searcher
+        self.scorer = scorer
+        self.osm = osm
+
+    def prepare(self, image_bytes: bytes, long_edge: int | None = None) -> bytes:
+        s = self.settings
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
+        return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
+
+    async def _options(self, lat: float, lon: float) -> tuple[list[Option], str | None, list[Option], str | None]:
+        s = self.settings
+        (towns, true_town), (streets, true_street) = await asyncio.gather(
+            self.osm.nearby_towns(lat, lon, s.town_options, s.town_search_radius_m),
+            self.osm.nearby_streets(lat, lon, s.street_options, s.street_search_radius_m),
+        )
+        return towns, true_town, streets, true_street
+
+    async def _score(self, jpeg: bytes, lat: float, lon: float, mode: str, ocr: list[str]) -> ScoreResult | None:
+        if self.scorer is None:
+            return None
+        towns, true_town, streets, true_street = await self._options(lat, lon)
+        if not towns:
+            return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
+        return await self.scorer.score(
+            jpeg,
+            towns=towns,
+            true_town=true_town,
+            streets=streets if mode == "photo" else [],
+            true_street=true_street if mode == "photo" else None,
+            checklist=checklist_for(mode),
+            ocr_texts=ocr,
+        )
+
+    async def _check_clues(
+        self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float
+    ) -> list[CheckedClue]:
+        """Check the attacker's clues and the phone's OCR text against the map.
+
+        OCR text counts too: whatever the phone could read, a tool-using
+        attacker can read and search.
+        """
+        s = self.settings
+        out: list[CheckedClue] = []
+        seen: set[tuple[str, str]] = set()
+        checked = 0
+
+        async def confirm(kind: str, text: str | None) -> bool | None:
+            nonlocal checked
+            if not text or checked >= MAX_CLUES_TO_CHECK:
+                return None
+            checked += 1
+            return await self.osm.confirm_clue(kind, text, lat, lon, s.town_radius_m, s.block_radius_m)
+
+        for clue in attack.clues:
+            key = (clue.kind, (clue.text or "").lower())
+            confirmed = None
+            if key not in seen:
+                seen.add(key)
+                confirmed = await confirm(clue.kind, clue.text)
+            out.append(
+                CheckedClue(
+                    kind=clue.kind,
+                    box=clue.box,
+                    has_text=bool(clue.text),
+                    confirmed=confirmed,
+                    warning_only=clue_is_warning(clue.kind),
+                )
+            )
+        for text in ocr_texts[:MAX_OCR_TO_CHECK]:
+            kind = classify_ocr(text)
+            key = (kind, text.strip().lower())
+            if key in seen or len(text.strip()) < 2:
+                continue
+            seen.add(key)
+            confirmed = await confirm(kind, text)
+            if kind == "business_name" and not confirmed:
+                continue  # free text only counts when it names something nearby
+            out.append(
+                CheckedClue(kind=kind, box=None, has_text=True, confirmed=confirmed, warning_only=False)
+            )
+        return out
+
+    async def run(
+        self,
+        image_bytes: bytes,
+        *,
+        lat: float,
+        lon: float,
+        mode: str = "photo",
+        ocr_texts: list[str] | None = None,
+        deep: bool = False,
+        need_clues: bool = False,
+    ) -> CheckOutcome:
+        """``need_clues`` skips the free local model, which can't say what gave the place away."""
+        s = self.settings
+        ocr = ocr_texts or []
+        lat, lon = round_location(lat, lon, s.round_location_m)
+        timings: dict[str, int] = {}
+
+        t0 = time.perf_counter()
+        jpeg = self.prepare(image_bytes)
+        hidden = scan_hidden_data(image_bytes)  # models only ever get the clean copy
+        timings["prepare"] = _ms(t0)
+
+        if self.local is not None and not need_clues:
+            t1 = time.perf_counter()
+            local = await self.local.attack(jpeg, ocr_texts=ocr)
+            timings["local"] = _ms(t1)
+            dist = closest_guess_m(local, lat, lon)
+            # Only ever used to fail a photo. A miss or an error says nothing.
+            if dist is not None and dist <= s.pass_margin_m:
+                clues = await self._check_clues(local, ocr, lat, lon)
+                gps = any(h.kind == "gps" for h in hidden)
+                verdict = self._decide(local, None, clues, lat, lon, gps, require_score=False)
+                timings["total"] = _ms(t0)
+                return CheckOutcome(
+                    verdict=verdict,
+                    cost_usd=0.0,
+                    timings_ms=timings,
+                    attack_status=local.status,
+                    attack=local,
+                    tested_against="local",
+                    hidden_data=hidden,
+                )
+
+        token = fake_location.set((lat, lon))
+        try:
+            t1 = time.perf_counter()
+            attack_task = asyncio.create_task(self.attacker.attack(jpeg, ocr_texts=ocr))
+            score_task = asyncio.create_task(self._score(jpeg, lat, lon, mode, ocr))
+            attack, score = await asyncio.gather(attack_task, score_task)
+            timings["attack_and_score"] = _ms(t1)
+
+            t2 = time.perf_counter()
+            clues = await self._check_clues(attack, ocr, lat, lon)
+            timings["osm_checks"] = _ms(t2)
+        finally:
+            fake_location.reset(token)
+
+        gps = any(h.kind == "gps" for h in hidden)
+        verdict = self._decide(attack, score, clues, lat, lon, gps)
+        cost = attack.cost_usd + (score.cost_usd if score else 0.0)
+
+        # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
+        search: AttackResult | None = None
+        tested = "prescreen"
+        if deep and verdict.passed and self.searcher is not None:
+            t3 = time.perf_counter()
+            token = fake_location.set((lat, lon))
+            try:
+                big = self.prepare(image_bytes, long_edge=self.settings.search_long_edge)
+                search = await self.searcher.attack(big, ocr_texts=ocr)
+            finally:
+                fake_location.reset(token)
+            timings["search"] = _ms(t3)
+            cost += search.cost_usd
+            tested = "search"
+            merged = AttackResult(
+                status=search.status,
+                guesses=attack.guesses + search.guesses,
+                clues=search.clues,
+                detail=search.detail,
+            )
+            clues = clues + await self._check_clues(merged, [], lat, lon)
+            verdict = self._decide(merged, score, clues, lat, lon, gps)
+
+        timings["total"] = _ms(t0)
+        return CheckOutcome(
+            verdict=verdict,
+            cost_usd=cost,
+            timings_ms=timings,
+            attack_status=attack.status,
+            score_status=score.status if score else None,
+            attack=attack,
+            score=score,
+            search=search,
+            tested_against=tested,
+            hidden_data=hidden,
+        )
+
+    def _decide(
+        self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float, gps_in_file: bool = False,
+        require_score: bool = True,
+    ) -> Verdict:
+        s = self.settings
+        return decide(
+            attack=attack,
+            score=score,
+            clues=clues,
+            lat=lat,
+            lon=lon,
+            block_radius_m=s.block_radius_m,
+            town_radius_m=s.town_radius_m,
+            pass_margin_m=s.pass_margin_m,
+            near_chance_multiple=s.near_chance_multiple,
+            checklist_yes_cutoff=s.checklist_yes_cutoff,
+            checklist_block_cutoff=s.checklist_block_cutoff,
+            require_score=require_score and self.scorer is not None,
+            gps_in_file=gps_in_file,
+        )
+
+    async def score_only(
+        self,
+        image_bytes: bytes,
+        *,
+        lat: float,
+        lon: float,
+        mode: str = "photo",
+        ocr_texts: list[str] | None = None,
+    ) -> tuple[ScoreResult | None, float]:
+        """A cheap loop round: Decision 2 only (about 0.03 cents, ~0.25 s)."""
+        lat, lon = round_location(lat, lon, self.settings.round_location_m)
+        jpeg = self.prepare(image_bytes)
+        score = await self._score(jpeg, lat, lon, mode, ocr_texts or [])
+        return score, (score.cost_usd if score else 0.0)
+
+
+def _ms(t: float) -> int:
+    return int((time.perf_counter() - t) * 1000)
