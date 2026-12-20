@@ -74,10 +74,10 @@ export function ClueOutline({
         style={{
           boxShadow: t.dash
             ? '0 0 0 1px var(--marker-halo)'
-            : `inset 0 0 0 ${highlight ? 2.5 : 1.75}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
-          outline: t.dash ? `1.75px dashed ${t.stroke}` : undefined,
-          outlineOffset: t.dash ? '-1.75px' : undefined,
-          background: highlight ? 'var(--marker-halo)' : undefined,
+            : `inset 0 0 0 ${highlight ? 2.5 : 1.5}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
+          outline: t.dash ? `1.5px dashed ${t.stroke}` : undefined,
+          outlineOffset: t.dash ? '-1.5px' : undefined,
+          background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 6%, transparent)`,
         }}
       />
       {n ? (

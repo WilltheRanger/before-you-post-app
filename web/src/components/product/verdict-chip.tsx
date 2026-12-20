@@ -38,7 +38,10 @@ export function VerdictChip({
     <span
       role="status"
       className={cn(
-        'inline-flex items-center gap-2 rounded-full font-medium ring-1 ring-inset shadow-[0_1px_2px_var(--shadow-2)]',
+        'inline-flex items-center gap-2 rounded-full font-medium ring-1 ring-inset',
+        busy
+          ? 'shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_var(--shadow-1),0_4px_10px_-4px_var(--shadow-2)]'
+          : 'shadow-[inset_0_1px_0_var(--chip-highlight),0_1px_2px_var(--shadow-1),0_4px_10px_-4px_var(--shadow-2)]',
         'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
         size === 'sm' && 'h-7 pl-2 pr-3 text-small',
         size === 'md' && 'h-9 pl-2.5 pr-4 text-body',

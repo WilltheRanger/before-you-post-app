@@ -62,7 +62,7 @@ export function ScanLoop({ className }: { className?: string }) {
 
   return (
     <div ref={ref} className={cn('flex items-center justify-center gap-6', className)}>
-      <div className="relative w-[min(100%,400px)] min-w-0">
+      <div className="relative w-[min(100%,400px)] min-w-0 rounded-2xl bg-surface p-2 shadow-[var(--shadow-deep)] ring-1 ring-hairline">
         <div className={cn('transition-opacity duration-[var(--dur-enter)] ease-[var(--ease)]', beat === RESET && 'opacity-0')}>
           <PhotoSlot
             aspect={porch.aspect}
@@ -70,7 +70,7 @@ export function ScanLoop({ className }: { className?: string }) {
             tone={fixed ? 'fixed' : 'original'}
             className="transition-colors duration-[var(--dur-enter)] ease-[var(--ease)]"
           >
-            {beat < FOUND ? <ScanSweep /> : null}
+            {beat < FOUND ? <ScanSweep tone="ink" /> : null}
             {shown.map((c) =>
               !c.rect ? null : fixed ? (
                 edited(c.fix) ? (
@@ -82,9 +82,9 @@ export function ScanLoop({ className }: { className?: string }) {
             )}
           </PhotoSlot>
         </div>
-        <VerdictChip state={chip} size="lg" className="pointer-events-none absolute bottom-4 left-4" />
+        <VerdictChip state={chip} size="lg" className="pointer-events-none absolute bottom-6 left-6" />
       </div>
-      <div aria-hidden className="hidden w-[288px] shrink-0 flex-col gap-4 rounded-2xl bg-surface p-6 xl:flex">
+      <div aria-hidden className="hidden w-[288px] shrink-0 flex-col gap-4 rounded-2xl bg-surface p-6 shadow-[var(--shadow-deep)] ring-1 ring-hairline xl:flex">
         <p className="text-body font-medium text-ink-1">{fixed ? 'What changed' : 'What gives you away'}</p>
         {groups.map((g) => {
           const rows = shown.filter((c) => c.group === g)

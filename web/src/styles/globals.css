@@ -3,10 +3,11 @@
 
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
-  Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
-  buttons and links. The hero block and panels are flat tints of the signature gradient's three hues;
-  the gradient itself appears once, as the scan sweep. Verdicts are tinted chips, never traffic-light
-  green. Dark mode is built on the same navy.
+  Navy ink on cool paper, white cards with hairline borders and layered soft shadows, one blue accent
+  for buttons and links. The signature gradient appears once per screen: as the slow mesh behind the
+  landing's hero, and as the scan sweep in the app. Panels are flat tints of its three hues. Verdicts
+  are tinted chips, never traffic-light green. The page opens light; a navy dark mode is one switch
+  away in the footer, and the same navy is the contrast band further down the landing.
   Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
 */
 
@@ -65,11 +66,22 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient, used once: the scan sweep over a photo */
+  /* the signature gradient: the scan sweep in the app (the landing uses it as the hero mesh) */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
 
   --shadow-card: 0 1px 2px var(--shadow-1), 0 6px 20px -8px var(--shadow-2);
   --shadow-float: 0 1px 2px var(--shadow-1), 0 12px 32px -12px var(--shadow-3);
+  /* product cards that float over the hero: two long, soft layers, navy tinted */
+  --shadow-deep: 0 50px 100px -20px rgb(10 37 64 / 0.22), 0 30px 60px -30px rgb(10 37 64 / 0.28);
+  --chip-highlight: rgb(255 255 255 / 0.7);
+
+  /* the hero mesh: a pale base, the three hues drifting over it */
+  --mesh-base-1: #eef2ff;
+  --mesh-base-2: #dde5ff;
+  --mesh-blue: rgb(58 91 255 / 0.85);
+  --mesh-violet: rgb(122 92 255 / 0.8);
+  --mesh-cyan: rgb(0 194 255 / 0.85);
+  --mesh-soft: rgb(0 194 255 / 0.28);
 
   /* shadcn variables, all overridden */
   --background: var(--page);
@@ -114,9 +126,9 @@
   --dur-enter: 420ms;
 }
 
-/* Dark: follows the system unless the footer switch picked a theme */
+/* Dark: opens light; the footer switch picks Dark, or System to follow the device */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root[data-theme='system'] {
     color-scheme: dark;
     --page: #0a2540;
     --card-surface: #0f2d4f;
@@ -156,9 +168,18 @@
     --shadow-1: rgb(0 0 0 / 0.2);
     --shadow-2: rgb(0 0 0 / 0.3);
     --shadow-3: rgb(0 0 0 / 0.5);
+    --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
+    --chip-highlight: rgb(255 255 255 / 0.06);
+    --mesh-base-1: #0c2a50;
+    --mesh-base-2: #12325f;
+    --mesh-blue: rgb(58 91 255 / 0.7);
+    --mesh-violet: rgb(122 92 255 / 0.6);
+    --mesh-cyan: rgb(0 194 255 / 0.5);
+    --mesh-soft: rgb(0 194 255 / 0.12);
   }
 }
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+.scheme-night {
   color-scheme: dark;
   --page: #0a2540;
   --card-surface: #0f2d4f;
@@ -198,6 +219,18 @@
   --shadow-1: rgb(0 0 0 / 0.2);
   --shadow-2: rgb(0 0 0 / 0.3);
   --shadow-3: rgb(0 0 0 / 0.5);
+  --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
+  --chip-highlight: rgb(255 255 255 / 0.06);
+  --mesh-base-1: #0c2a50;
+  --mesh-base-2: #12325f;
+  --mesh-blue: rgb(58 91 255 / 0.7);
+  --mesh-violet: rgb(122 92 255 / 0.6);
+  --mesh-cyan: rgb(0 194 255 / 0.5);
+  --mesh-soft: rgb(0 194 255 / 0.12);
+}
+/* the navy band inside a light page: dark tokens, and text that follows them */
+.scheme-night {
+  color: var(--ink-1);
 }
 
 @theme inline {
@@ -393,6 +426,44 @@
   to {
     transform: translateY(360%);
   }
+}
+
+/* the hero mesh: the three hues drift behind the product cards, 22 to 34 seconds a pass */
+@keyframes mesh-a {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  to {
+    transform: translate3d(-12%, 10%, 0) rotate(18deg) scale(1.15);
+  }
+}
+@keyframes mesh-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(14%, -12%, 0) scale(1.2);
+  }
+}
+@keyframes mesh-c {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate3d(-10%, -14%, 0) rotate(-16deg);
+  }
+}
+
+/* scroll reveal: a short rise, once, only for what starts below the fold */
+[data-reveal] {
+  transition:
+    opacity 700ms var(--ease),
+    transform 700ms var(--ease);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+[data-reveal='hidden'] {
+  opacity: 0;
+  transform: translateY(16px);
 }
 
 @keyframes dot-step {

@@ -4,6 +4,8 @@ import { Menu, X } from 'lucide-react'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
+import { HoverArrow } from '@/components/ui/hover-arrow'
+import { cn } from '@/lib/utils'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 
 const LINKS = [
@@ -20,10 +22,11 @@ function scrollToId(e: React.MouseEvent, hash: string) {
   document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
 }
 
-export function SiteNav() {
+/* On the landing the nav is see-through, so the hero's gradient band runs up behind it. */
+export function SiteNav({ overHero = false }: { overHero?: boolean }) {
   const [open, setOpen] = React.useState(false)
   return (
-    <header className="relative z-20 bg-page">
+    <header className={cn('relative z-20', overHero ? 'bg-transparent' : 'bg-page')}>
       <div className="mx-auto flex h-20 max-w-[1344px] items-center justify-between px-6 md:px-12 lg:px-12">
         <Link href="/" aria-label="Before You Post, home" className="rounded-md">
           <Wordmark />
@@ -39,8 +42,11 @@ export function SiteNav() {
               {label}
             </a>
           ))}
-          <Button asChild size="sm">
-            <Link href="/check">Check a photo</Link>
+          <Button asChild size="sm" className="group gap-2">
+            <Link href="/check">
+              Check a photo
+              <HoverArrow />
+            </Link>
           </Button>
         </nav>
         <Dialog.Root open={open} onOpenChange={setOpen}>

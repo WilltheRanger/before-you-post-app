@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { Link } from 'wouter'
 import { Cpu, EyeOff, Send } from 'lucide-react'
+import { HoverArrow } from '@/components/ui/hover-arrow'
+import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
 import { ScanLoop } from '@/components/site/scan-loop'
@@ -19,13 +21,13 @@ const shot = getSample('screenshot')
 export default function Landing() {
   return (
     <div className="min-h-dvh overflow-x-clip bg-page">
-      <SiteNav />
+      <SiteNav overHero />
       <main>
         <Hero />
 
         {/* intro, like "Why use Signal?": one line under a short heading */}
-        <section className="mx-auto max-w-[1344px] px-6 pb-12 pt-24 md:px-12 md:pt-44">
-          <div className="mx-auto max-w-[44rem] text-center">
+        <section className="mx-auto max-w-[1344px] px-6 pb-12 pt-12 md:px-12 md:pt-16">
+          <Reveal className="mx-auto max-w-[44rem] text-center">
             <h2 className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
               Why check before you post?
             </h2>
@@ -33,11 +35,12 @@ export default function Landing() {
               A free AI can place a photo from a house number, a street sign or the skyline. Turning off location on your phone
               doesn’t stop it.
             </p>
-          </div>
+          </Reveal>
         </section>
 
         <Split
           id="how"
+          eyebrow="How it works"
           title="See it the way an AI does"
           body="We run the kind of attack a stalker could, then outline every clue it used. You get one plain answer: your block, your town, or far off."
           panel="violet"
@@ -46,6 +49,7 @@ export default function Landing() {
         </Split>
 
         <Split
+          eyebrow="The fix"
           title="Believable stand-ins"
           body="Each clue is filled in or swapped, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
           panel="cyan"
@@ -55,6 +59,7 @@ export default function Landing() {
         </Split>
 
         <Split
+          eyebrow="The proof"
           title="Checked again after the fix"
           body="After the fix, the same AI attacks the photo again. It passes only when the guess lands far off. If we can’t get there quietly, we tell you."
           panel="blue"
@@ -64,6 +69,7 @@ export default function Landing() {
 
         <Split
           id="screenshots"
+          eyebrow="Screenshots"
           title="Swapped, not blurred"
           body="In screenshots, maps, addresses, names and QR codes are replaced with ones from a single decoy town, so everything still lines up and nothing is blacked out"
           panel="violet"
@@ -84,6 +90,7 @@ export default function Landing() {
 /* Signal's information section: text in a third, a rounded flat panel in two thirds, sides alternate. */
 function Split({
   id,
+  eyebrow,
   title,
   body,
   panel,
@@ -91,6 +98,7 @@ function Split({
   children,
 }: {
   id?: string
+  eyebrow: string
   title: string
   body: string
   panel: 'blue' | 'violet' | 'cyan'
@@ -101,23 +109,32 @@ function Split({
   return (
     <section id={id} aria-label={title} className="mx-auto max-w-[1344px] scroll-mt-6 px-6 py-12 md:px-12 md:py-16">
       <div className="grid items-center gap-8 lg:grid-cols-3 lg:gap-12">
-        <div className={cn('flex flex-col gap-4 lg:col-span-1', flip && 'lg:order-2')}>
+        <Reveal className={cn('flex flex-col gap-4 lg:col-span-1', flip && 'lg:order-2')}>
+          <Eyebrow>{eyebrow}</Eyebrow>
           <h2 className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">{title}</h2>
           <p className="max-w-[28rem] text-lead text-ink-2">{body}</p>
-        </div>
-        <div className={cn('flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl lg:col-span-2 lg:min-h-[600px]', panelBg, flip && 'lg:order-1')}>
+        </Reveal>
+        <Reveal
+          delay={80}
+          className={cn('flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl ring-1 ring-hairline lg:col-span-2 lg:min-h-[600px]', panelBg, flip && 'lg:order-1')}
+        >
           {children}
-        </div>
+        </Reveal>
       </div>
     </section>
   )
+}
+
+/* A short label over a section heading, in sentence case. */
+function Eyebrow({ children }: { children: React.ReactNode }) {
+  return <p className="text-small font-semibold text-ink-2">{children}</p>
 }
 
 function FixDemo() {
   const [show, setShow] = React.useState(true)
   return (
     <div className="flex w-full flex-col items-center gap-5 px-6 py-10 md:py-14">
-      <div className="relative w-[min(100%,440px)]">
+      <div className="relative w-[min(100%,440px)] rounded-2xl bg-surface p-2 shadow-[var(--shadow-deep)] ring-1 ring-hairline">
         <CompareSlider sample={porch} showChanges={show} initial={48} />
       </div>
       <label className="inline-flex h-12 cursor-pointer items-center gap-4 rounded-full bg-surface pl-5 pr-3 shadow-[var(--shadow-card)] ring-1 ring-hairline">
@@ -139,7 +156,7 @@ function ProofDials() {
       ).map(([k, b]) => (
         <figure
           key={k}
-          className="flex flex-col items-center gap-4 rounded-2xl bg-surface px-3 pb-5 pt-6 shadow-[var(--shadow-card)] ring-1 ring-hairline sm:gap-6 sm:px-6 sm:pb-8 sm:pt-10"
+          className="flex flex-col items-center gap-4 rounded-2xl bg-surface px-3 pb-5 pt-6 shadow-[var(--shadow-deep)] ring-1 ring-hairline sm:gap-6 sm:px-6 sm:pb-8 sm:pt-10"
         >
           <BandDial band={b} className="size-28 sm:size-44 lg:size-56" label={`${k}: ${BAND_LABEL[b]}`} />
           <figcaption className="flex flex-col items-center gap-1 text-center">
@@ -165,7 +182,7 @@ function ShotPair() {
             slot={`${side}. ${shot.slot}`}
             tone={side === 'Fixed' ? 'fixed' : 'original'}
             radius="rounded-2xl"
-            className="bg-[color-mix(in_oklab,var(--slot)_80%,var(--panel-violet))]"
+            className="bg-[color-mix(in_oklab,var(--slot)_80%,var(--panel-violet))] shadow-[var(--shadow-deep)] ring-1 ring-hairline"
           >
             {shot.clues.map((c) =>
               c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone={side === 'Original' ? 'clue' : 'change'} /> : null,
@@ -197,18 +214,33 @@ function Privacy() {
     },
   ]
   return (
-    <section id="privacy" aria-labelledby="privacy-title" className="scroll-mt-6 bg-raised">
-      <div className="mx-auto grid max-w-[1344px] gap-10 px-6 py-20 md:px-12 md:py-24 lg:grid-cols-3 lg:gap-12">
-        <h2 id="privacy-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          Checked on your phone, never stored
-        </h2>
+    <section id="privacy" aria-labelledby="privacy-title" className="scheme-night relative isolate my-8 scroll-mt-6">
+      {/* navy band; its edges rise 10.5vw across the page, the same 6 degree cut as the hero */}
+      <div
+        aria-hidden
+        className="absolute inset-0 -z-10 bg-page [clip-path:polygon(0_10.5vw,100%_0,100%_calc(100%_-_10.5vw),0_100%)]"
+      />
+      <div className="mx-auto grid max-w-[1344px] gap-10 px-6 pb-[calc(10.5vw+72px)] pt-[calc(10.5vw+72px)] md:px-12 lg:grid-cols-3 lg:gap-12 lg:pb-[calc(10.5vw+72px)] lg:pt-[calc(10.5vw+64px)]">
+        <Reveal className="flex flex-col gap-4">
+          <Eyebrow>Privacy</Eyebrow>
+          <h2 id="privacy-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
+            Checked on your phone, never stored
+          </h2>
+        </Reveal>
         <ul className="border-t border-hairline lg:col-span-2">
-          {facts.map((f) => (
-            <li key={f.title} className="grid grid-cols-[22px_1fr] gap-x-4 gap-y-1 border-b border-hairline py-6 md:grid-cols-[22px_minmax(0,18rem)_1fr] md:gap-x-6">
-              <f.icon className="mt-[3px] size-[22px] text-ink-2" strokeWidth={1.5} aria-hidden />
-              <h3 className="text-lead font-medium text-ink-1">{f.title}</h3>
-              <p className="col-start-2 text-body text-ink-2 md:col-start-3 md:pt-0.5">{f.body}</p>
-            </li>
+          {facts.map((f, i) => (
+            <Reveal
+              as="li"
+              key={f.title}
+              delay={i * 80}
+              className="grid grid-cols-[40px_1fr] gap-x-4 gap-y-1 border-b border-hairline py-6 md:grid-cols-[40px_minmax(0,18rem)_1fr] md:gap-x-6"
+            >
+                <span className="row-span-2 grid size-10 place-items-center rounded-xl bg-surface text-ink-1 ring-1 ring-hairline md:row-span-1">
+                  <f.icon className="size-5" strokeWidth={1.5} aria-hidden />
+                </span>
+                <h3 className="self-center text-lead font-medium text-ink-1">{f.title}</h3>
+                <p className="col-start-2 text-body text-ink-2 md:col-start-3 md:self-center">{f.body}</p>
+            </Reveal>
           ))}
         </ul>
       </div>
@@ -235,12 +267,13 @@ function Limits() {
   return (
     <section id="limits" aria-labelledby="limits-title" className="mx-auto max-w-[1344px] scroll-mt-6 px-6 py-20 md:px-12 md:py-28">
       <div className="grid gap-10 lg:grid-cols-3 lg:gap-12">
-        <div className="flex flex-col gap-4">
+        <Reveal className="flex flex-col gap-4">
+          <Eyebrow>Limits</Eyebrow>
           <h2 id="limits-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
             What it can’t do
           </h2>
           <p className="max-w-[24rem] text-lead text-ink-2">Said plainly, before you rely on it</p>
-        </div>
+        </Reveal>
         <Accordion type="single" collapsible defaultValue="0" className="border-t border-hairline lg:col-span-2">
           {items.map(([q, a], i) => (
             <AccordionItem key={q} value={String(i)}>
@@ -257,14 +290,17 @@ function Limits() {
 function Closing() {
   return (
     <section className="mx-auto max-w-[1344px] px-6 pb-24 md:px-12">
-      <div className="flex flex-col items-start justify-between gap-8 rounded-2xl bg-panel-cyan px-8 py-12 md:flex-row md:items-center md:px-12 md:py-14">
+      <Reveal className="flex flex-col items-start justify-between gap-8 rounded-2xl bg-panel-cyan px-8 py-12 ring-1 ring-hairline md:flex-row md:items-center md:px-12 md:py-14">
         <h2 className="max-w-[36rem] text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
           Check your next photo before it goes out
         </h2>
-        <Button asChild size="lg">
-          <Link href="/check">Check a photo</Link>
+        <Button asChild size="lg" className="group gap-2.5 pr-5">
+          <Link href="/check">
+            Check a photo
+            <HoverArrow />
+          </Link>
         </Button>
-      </div>
+      </Reveal>
     </section>
   )
 }

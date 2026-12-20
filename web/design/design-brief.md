@@ -31,15 +31,30 @@ The first round offered three hero directions (A colour block, B street sign, C 
 | Raised, sunken | `#EDF1F7`, `#E2E8F0` |
 | Text: primary, secondary, muted | `#0A2540`, `#425466`, `#5A6B7E` |
 | Accent, hover, tint | `#3A5BFF` (buttons and links only), `#2A47E0`, `#E8EEFF` |
-| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, used once: the scan sweep |
+| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, once per screen: the hero mesh on the landing, the scan sweep in the app |
 | Hero and panels | blue `#DCE4FF`, violet `#E6E0FF`, cyan `#D8F0FA` |
 | Verdict chips | far off `#E8EEFF` / `#2A3F9E`, your town `#FBF1DD` / `#8A5A00`, your block `#FBE7E4` / `#A3261A`. No traffic-light green, never "safe" |
 | Footer | navy `#0A2540` |
-| Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; follows the system, with a switch in the footer |
+| Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; the page opens light, with a Light, Dark, System switch in the footer. Navy also forms the privacy band in light mode |
 | Type | Inter Variable. Desktop 14 / 16 / 20 / 40 / 60; phones 14 / 16 / 18 / 32 / 40. App titles 24 on phones, 40 on desktop. Weight 600 for headings, sentence case |
 | Radius | 12 to 16 for cards, panels and photos; 8 for controls |
 | Borders and shadows | 1px hairlines; soft navy shadows on raised cards and dialogs |
 | Spacing | 4px scale; landing sections 96 to 128 apart |
-| Motion | only the scan and the verdict. One curve `cubic-bezier(0.22, 1, 0.36, 1)`; the sweep uses an in-out curve |
+| Motion | the scan and the verdict, plus (round 3) the hero mesh drift, scroll reveals and hover arrows. One curve `cubic-bezier(0.22, 1, 0.36, 1)`; the sweep and drift use in-out |
 
-Why the gradient sits on the scan sweep and not the hero: a gradient hero is the most common look of AI-made landing pages, which the brief rules out. On the scan it means something: it is the AI looking at your photo, and it is gone once the verdict lands.
+## Round 3: the Stripe feel (Dec 20)
+
+The owner saw the round 2 preview in their app's dark mode, a flat navy block with one phone, and said it didn't have the Stripe feel. stripe.com is blocked in this build's network, so this round works from Stripe's well-known patterns rather than fresh captures:
+
+| Stripe pattern | Here |
+|---|---|
+| Animated gradient behind the hero, cut by an angled edge | The signature gradient as a slow mesh in a band behind the nav and hero, bottom edge at 6 degrees (Stripe cuts steeper; 6 keeps Signal's calm) |
+| Product UI as layered cards with long soft shadows | Found card, fixed card and a hidden-data card at real size, `--shadow-deep`, overlapping only empty areas |
+| Tight display type, clear scale | 72 at -0.04em from 1280; five sizes per width |
+| Small eyebrow labels | A pill over the hero headline; short labels over each section |
+| Dark navy section further down | The privacy section as a navy band, both edges at the hero's angle |
+| Hover arrows, crisp 1px borders | Chevron with a tail on primary links; hairlines on cards, panels, chips and slider tags |
+
+What stays from Signal: the alternating third and two-thirds sections, pale flat panels, plain words, and a light page.
+
+Why the gradient left the landing's scan loop: the brief allows it once, and the hero now holds it. In the app, which has no hero, the scan sweep keeps it.

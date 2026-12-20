@@ -97,7 +97,27 @@ Checked after the changes:
 - Text sizes measured per width, as in fix 4.
 - The gradient appears only in the sweep; weights in use are 400, 500 and 600; no "safe" in the copy.
 
+## Round 3 · the Stripe feel
+
+The owner looked at the round 2 preview and said it didn't have the Stripe feel. Their app was in dark mode, so the preview opened as a flat navy block with one phone. Changed:
+- The page opens light whatever the device says; dark is a saved choice in the footer (Light, Dark, System).
+- Hero: the signature gradient as a slow mesh in a band that runs up behind the see-through nav, its bottom edge cut at 6 degrees; a pill eyebrow; the headline at 72 with -0.04em tracking from 1280.
+- Hero product: three layered cards at real size instead of one phone. The found card sits at the back with its verdict chip in its header; the fixed card covers only the lower half of the photo behind it, where no clue sits; a hidden-data card overlaps from the left when there is room.
+- Navy is a contrast band further down: the privacy section, both edges at the hero's angle, using the dark tokens inside the light page.
+- Micro-UI: slider tags are white pills with hairlines; the divider and handle have layered shadows; clue boxes are 1.5px with a faint fill; verdict chips have a 1px top highlight and a two-step shadow; panels and cards have hairlines; product cards in the panels float with `--shadow-deep`.
+- Motion: the mesh drifts (22 to 34s a pass); blocks below the fold rise in once; primary links and buttons have a hover arrow. Under reduced motion none of it runs. The landing's scan loop sweeps in ink, so the gradient appears once per screen.
+- Section eyebrows (How it works, The fix, The proof, Screenshots, Privacy, Limits).
+
+Checked:
+- `npm run build` passes.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440, with clipping turned off.
+- Text over the moving mesh, measured from pixels with the text hidden, at five points of the drift, five widths, light and dark: lowest 5.1:1 (the nav button), the lead 5.7:1, nothing below its threshold.
+- Navy band text, measured from pixels: lowest 8.1:1. The CSS-based audit can't see the band (it is a clipped sibling layer), so it reports false failures there; everything else passes in light and dark.
+- Text sizes per width: 72 or 60, 40, 20, 16, 14 on desktop; 40, 32, 18, 16, 14 on phones; plus the 11px badge digit.
+- Reveals: 15 blocks start hidden below the fold; none is still hidden after scrolling the page.
+- Capture tip: take full-page screenshots with reduced motion, or blocks below the fold will still be waiting to rise in.
+
 Still open:
 - Real photos and the deep fix's screens.
-- Judge A's round 2.
+- Judge A's review of rounds 2 and 3 together.
 

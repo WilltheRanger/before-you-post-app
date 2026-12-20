@@ -15,7 +15,7 @@ npm run build      # typecheck, then a static build in dist/
 | `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=consent\|found\|result\|miss\|unknown` jump to a state |
 | `#/screens` | every app screen in phone frames |
 
-Dark mode follows the system setting. The footer has a System, Light, Dark switch, saved on the device.
+The page opens light. The footer has a Light, Dark, System switch, saved on the device. Take full-page screenshots with reduced motion on, or sections below the fold will still be waiting to rise in.
 
 Design notes (ui-forge files) are in `design/`: start with `DESIGN.md`, then `review.md`.
 
