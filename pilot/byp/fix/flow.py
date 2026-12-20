@@ -68,6 +68,8 @@ class FixOutcome:
     rounds: int
     cost_usd: float
     timings_ms: dict[str, int] = field(default_factory=dict)
+    # Why editing stopped early, as an error class ("editor_blocked"); never model text.
+    stopped: str = ""
 
 
 class FixPipeline:

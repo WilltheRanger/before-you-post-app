@@ -30,15 +30,18 @@ from fastapi.responses import JSONResponse
 from .config import Settings, get_settings
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
+from .fix.edit_loop import EditLoop
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, salted_fingerprint
 from .limits import CallBudget, SpendGuard, client_limiter, photo_limiter
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
-from .providers.budget import BudgetedAttacker, BudgetedScorer
+from .providers.budget import BudgetedAttacker, BudgetedEditor, BudgetedPlanner, BudgetedScorer
 from .providers.decisions import DecisionScorer
+from .providers.editor import EST_COST_PER_EDIT_USD, FakeEditor, NanoBananaEditor
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
+from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.gemini_flash import GeminiAttacker
 
 log = logging.getLogger("byp")
@@ -119,8 +122,36 @@ def build_pipeline(settings: Settings, calls: CallBudget | None = None) -> Check
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
 
-def build_fixer(settings: Settings, pipeline: CheckPipeline) -> FixPipeline:
+def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None) -> FixPipeline | EditLoop:
     fake = settings.providers == "fake"
+    if settings.fix_engine == "edit":
+        calls = calls or CallBudget(settings.gemini_daily_max)
+        if fake:
+            planner, editor = FakePlanner(), FakeEditor()
+        else:
+            planner = DecisionPlanner(
+                api_key=settings.gemini_api_key,
+                model=settings.plan_model,
+                base_url=settings.gemini_base_url,
+                send_store_false=settings.decisions_send_store_false,
+                cutoff=settings.edit_leak_cutoff,
+                grid_cutoff=settings.edit_grid_cutoff,
+            )
+            editor = NanoBananaEditor(
+                api_key=settings.gemini_api_key,
+                model=settings.edit_model,
+                base_url=settings.gemini_base_url,
+                long_edge=settings.edit_long_edge,
+            )
+        return EditLoop(
+            settings=settings,
+            check=pipeline,
+            planner=BudgetedPlanner(planner, calls),
+            editor=BudgetedEditor(editor, calls),
+            finders=make_finders(settings.finders) if settings.finders else [],
+        )
+    if settings.fix_engine != "fill":
+        raise ValueError(f"unknown BYP_FIX_ENGINE={settings.fix_engine!r}")
     return FixPipeline(
         settings=settings,
         check=pipeline,
@@ -163,7 +194,7 @@ def create_app(
     calls = CallBudget(settings.gemini_daily_max)
     pipeline = pipeline or build_pipeline(settings, calls)
     if fixer is None and settings.server_fix:
-        fixer = build_fixer(settings, pipeline)
+        fixer = build_fixer(settings, pipeline, calls)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
 
     origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
@@ -218,16 +249,24 @@ def create_app(
         return texts
 
     async def gate(
-        request: Request, image_bytes: bytes, turnstile_token: str | None, *, checks: int = 1, scored: int = 1, deep: bool = False
+        request: Request,
+        image_bytes: bytes,
+        turnstile_token: str | None,
+        *,
+        checks: int = 1,
+        scored: int = 1,
+        deep: bool = False,
+        extra_calls: int = 0,
+        extra_usd: float = 0.0,
     ) -> None:
         """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
         await verify_turnstile(turnstile_token, request)
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(0.02 * checks + (settings.search_max_cost_usd if deep else 0)):
+        if not spend.can_spend(0.02 * checks + extra_usd + (settings.search_max_cost_usd if deep else 0)):
             raise HTTPException(503, TRY_LATER)
         # Two model calls a check; a deep check can add two per step.
-        if calls.left() < 2 * checks + (2 * settings.search_max_steps if deep else 0):
+        if calls.left() < 2 * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
             raise HTTPException(503, TRY_LATER)
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
@@ -302,14 +341,27 @@ def create_app(
         data = await image.read(settings.max_upload_bytes + 1)
         # Comparing shows two results for one photo, so it uses both weekly checks.
         shown = 2 if compare else 1
-        await gate(
-            request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
-        )
+        if isinstance(fixer, EditLoop):
+            # First check, then up to 1 + extra rounds of plan + edit + re-check.
+            edit_rounds = 1 + settings.fix_extra_rounds
+            await gate(
+                request,
+                data,
+                turnstile_token,
+                checks=1 + edit_rounds,
+                scored=shown,
+                extra_calls=2 * edit_rounds,
+                extra_usd=edit_rounds * EST_COST_PER_EDIT_USD,
+            )
+        else:
+            await gate(
+                request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
+            )
         out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
         spend.record(out.cost_usd)
         log.info(
-            "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s ms=%s",
+            "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
             rid,
             mode,
             out.after.verdict.band.value,
@@ -317,6 +369,7 @@ def create_app(
             out.rounds,
             len(out.fixes),
             out.after.attack_status.value,
+            out.stopped or "-",
             out.timings_ms.get("total"),
         )
         return {
@@ -325,7 +378,8 @@ def create_app(
             "hidden_data": [{"kind": h.kind, "message": h.message} for h in out.hidden_data],
             "fixes": [{"kind": f.kind, "box": f.box.as_list(), "action": f.action} for f in out.fixes],
             "not_fixed": [{"kind": n.kind, "box": n.box.as_list(), "reason": n.reason} for n in out.not_fixed],
-            "before": {"band": out.before.verdict.band.value} if out.before else None,
+            # The band before the fix counts as a second shown result, so only with compare.
+            "before": {"band": out.before.verdict.band.value} if out.before and compare else None,
             "after": check_body(out.after),
             "timings_ms": out.timings_ms,
         }

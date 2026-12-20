@@ -34,3 +34,29 @@ class BudgetedScorer:
         if not self._budget.take():
             return ScoreResult(status=Status.ERROR, detail=DETAIL)
         return await self._inner.score(image_jpeg, **kwargs)
+
+
+class BudgetedPlanner:
+    def __init__(self, inner, budget: CallBudget) -> None:
+        self.name = inner.name
+        self._inner, self._budget = inner, budget
+
+    async def plan(self, rgb, candidates, decoys):
+        from .planner import Plan
+
+        if not self._budget.take():
+            return Plan(status=Status.ERROR, detail=DETAIL)
+        return await self._inner.plan(rgb, candidates, decoys)
+
+
+class BudgetedEditor:
+    def __init__(self, inner, budget: CallBudget) -> None:
+        self.name = inner.name
+        self._inner, self._budget = inner, budget
+
+    async def edit(self, rgb, edits, decoy):
+        from .editor import EditResult
+
+        if not self._budget.take():
+            return EditResult(status=Status.ERROR, detail=DETAIL)
+        return await self._inner.edit(rgb, edits, decoy)

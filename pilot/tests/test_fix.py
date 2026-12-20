@@ -35,7 +35,7 @@ SIGN, NUMBER = Box(0.1, 0.1, 0.4, 0.2), Box(0.6, 0.5, 0.7, 0.6)
 
 
 def client(**overrides) -> TestClient:
-    return TestClient(create_app(Settings(providers="fake", server_fix=True, **overrides)))
+    return TestClient(create_app(Settings(providers="fake", server_fix=True, fix_engine="fill", **overrides)))
 
 
 def post(c, img: bytes, **form):
@@ -127,9 +127,10 @@ def test_response_never_contains_guess_location_or_clue_text():
         assert needle not in blob
 
 
-def test_off_by_default():
-    assert Settings().server_fix is False
-    assert post(TestClient(create_app(Settings(providers="fake"))), make_jpeg()).status_code == 404
+def test_can_be_turned_off():
+    assert Settings().server_fix is True  # the owner chose server-side fixing (Dec 20)
+    off = Settings(providers="fake", server_fix=False)
+    assert post(TestClient(create_app(off)), make_jpeg()).status_code == 404
 
 
 @pytest.mark.parametrize(

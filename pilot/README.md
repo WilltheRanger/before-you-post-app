@@ -203,7 +203,7 @@ and clues over 15% of the photo are reported, not edited.
 ```bash
 pip install -e ".[dev,fix]"
 python scripts/fetch_models.py lama       # optional; prints the two settings to use
-BYP_PROVIDERS=fake BYP_SERVER_FIX=1 BYP_FINDERS=text,barcodes,plates BYP_FILLER=opencv \
+BYP_PROVIDERS=fake BYP_FIX_ENGINE=fill BYP_FINDERS=text,barcodes,plates BYP_FILLER=opencv \
     uvicorn byp.app:app --reload
 ```
 
