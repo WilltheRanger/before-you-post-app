@@ -40,7 +40,7 @@ export default function Screens() {
             </Link>
           </Button>
           <h1 className="text-section font-semibold tracking-[-0.02em] text-ink-1">App screens</h1>
-          <p className="text-body text-ink-2">Journey order. Photo slots are left empty on purpose in this wireframe.</p>
+          <p className="text-body text-ink-2">Every screen in the app, in journey order.</p>
         </div>
         <Button asChild>
           <Link href="/check">Try the flow</Link>

@@ -1,32 +1,39 @@
+import * as React from 'react'
 import { Link } from 'wouter'
-import { ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { HoverArrow } from '@/components/ui/hover-arrow'
-import { ClueOutline, PhotoSlot } from '@/components/product/photo-slot'
-import { CompareSlider } from '@/components/product/compare-slider'
-import { VerdictChip } from '@/components/product/verdict-chip'
+import { ClueOutline } from '@/components/product/photo-slot'
+import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
 import { getSample } from '@/lib/samples'
-import { cn } from '@/lib/utils'
+import { useReducedMotion } from '@/lib/use-media'
 
 const porch = getSample('porch')
-const shown = porch.clues.filter((c) => c.rect)
-const card = 'rounded-2xl bg-surface p-3 shadow-[var(--shadow-deep)] ring-1 ring-hairline'
+const ORDER = ['Street sign', 'House number', 'Skyline']
+const marked = porch.clues.filter((c) => c.rect).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
+const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
 
 /*
-  Hero: the copy on a pale wash, the product as layered cards on the right. Behind both, the signature
-  gradient drifts slowly inside a band whose bottom edge is cut at 6 degrees; the cards straddle that
-  edge. The band runs up behind the nav. The gradient appears nowhere else on the landing.
+  Hero: the copy on paper, and one real photo on the right that shows the whole idea in a few
+  seconds. The clues get outlined, then a wipe swaps in the fixed photo and the chip lands on
+  "Far off". Behind the photo, the signature gradient sits in one hard-edged diagonal band: its
+  left edge leans like a slash and its bottom edge rises 6 degrees, the angle of the navy band
+  further down. The band never reaches the copy, and it runs up behind the frosted nav.
 */
 export function Hero() {
+  const heroRef = React.useRef<HTMLElement>(null)
+  const cardRef = React.useRef<HTMLDivElement>(null)
+  const bandRef = React.useRef<HTMLDivElement>(null)
+  useBandShape(heroRef, cardRef, bandRef)
   return (
-    <section aria-labelledby="hero-title" className="relative isolate">
-      <HeroMesh />
-      <div className="mx-auto grid max-w-[1344px] items-center gap-14 px-6 pb-20 pt-8 md:px-12 md:pt-14 lg:min-h-[700px] lg:grid-cols-[minmax(0,540px)_1fr] lg:gap-10 lg:pb-28 lg:pt-6 xl:grid-cols-[minmax(0,620px)_1fr]">
+    <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
+      <div ref={bandRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0">
+        <div
+          className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
+          style={{ backgroundImage: 'var(--band-gradient)' }}
+        />
+      </div>
+      <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-20 pt-8 md:px-12 md:pb-24 md:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-28 lg:pt-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
         <div className="flex flex-col items-start gap-6">
-          <span className="inline-flex h-8 items-center gap-2 rounded-full bg-surface pl-2.5 pr-3.5 text-small font-medium text-ink-1 shadow-[var(--shadow-card)] ring-1 ring-hairline">
-            <ShieldCheck className="size-4 text-ink-2" strokeWidth={1.75} aria-hidden />
-            Privacy check for photos
-          </span>
           <h1
             id="hero-title"
             className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-ink-1 md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
@@ -38,146 +45,192 @@ export function Hero() {
             checks again
           </p>
           <div className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
-            <Button asChild size="lg" className="group gap-2.5 pr-5">
-              <Link href="/check">
-                Check a photo
-                <HoverArrow />
-              </Link>
+            <Button asChild size="lg">
+              <Link href="/check">Check a photo</Link>
             </Button>
             <Link
               href="/check?sample=porch"
               className="group inline-flex items-center gap-2 rounded-sm text-lead font-medium text-ink-1 transition-colors duration-[var(--dur-press)] hover:text-ink-2"
             >
-              Try a sample photo
+              Try this photo
               <HoverArrow />
             </Link>
           </div>
         </div>
-        <HeroStack />
+        <HeroPhoto ref={cardRef} />
       </div>
     </section>
   )
 }
 
 /*
-  The signature gradient as a slow mesh: three hues drift over a pale base, 22 to 34 seconds a pass,
-  only transform animates. The band's bottom edge rises 10.5vw across the page, a 6 degree cut, the
-  same angle as the navy band further down. Still under reduced motion. The vivid hues sit low and
-  right, behind the cards, so the copy always reads on the pale part.
+  The band's shape follows the photo, so it is drawn from measurements: a slash-edged band behind
+  the photo when the photo sits beside the copy, a full-width band under the copy when they stack.
+  It starts at the top of the page, so the nav's frosted glass has colour behind it.
 */
-function HeroMesh() {
-  const blob = 'absolute rounded-full motion-reduce:animate-none'
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-x-0 -top-20 -z-10 h-[calc(100%+80px-96px)] overflow-hidden [clip-path:polygon(0_0,100%_0,100%_calc(100%-10.5vw),0_100%)] lg:h-[calc(100%+80px-40px)]"
-    >
-      <div className="absolute inset-0 bg-[linear-gradient(170deg,var(--mesh-base-1)_20%,var(--mesh-base-2))]" />
-      <div
-        className={cn(
-          blob,
-          'right-[-25%] top-[38%] h-[70%] w-[110%] bg-[radial-gradient(closest-side,var(--mesh-cyan),transparent)] animate-[mesh-a_26s_ease-in-out_infinite_alternate]',
-          'lg:right-[-20%] lg:top-[-6%] lg:h-[100%] lg:w-[54%] xl:right-[-12%] xl:top-[-8%] xl:h-[105%] xl:w-[58%]',
-        )}
-      />
-      <div
-        className={cn(
-          blob,
-          'right-[5%] top-[58%] h-[60%] w-[90%] bg-[radial-gradient(closest-side,var(--mesh-violet),transparent)] animate-[mesh-b_30s_ease-in-out_infinite_alternate]',
-          'lg:right-[4%] lg:top-[46%] lg:h-[80%] lg:w-[40%] xl:right-[16%] xl:top-[34%] xl:h-[90%] xl:w-[44%]',
-        )}
-      />
-      <div
-        className={cn(
-          blob,
-          'right-[-30%] top-[70%] h-[55%] w-[100%] bg-[radial-gradient(closest-side,var(--mesh-blue),transparent)] animate-[mesh-c_22s_ease-in-out_infinite_alternate]',
-          'lg:right-[-22%] lg:top-[52%] lg:h-[80%] lg:w-[48%] xl:right-[-14%] xl:top-[48%] xl:h-[85%] xl:w-[50%]',
-        )}
-      />
-      <div
-        className={cn(
-          blob,
-          'left-[-20%] top-[-10%] h-[70%] w-[90%] bg-[radial-gradient(closest-side,var(--mesh-soft),transparent)] animate-[mesh-b_34s_ease-in-out_infinite_alternate]',
-          'lg:left-[-8%] lg:top-[4%] lg:h-[90%] lg:w-[52%]',
-        )}
-      />
-    </div>
-  )
+function useBandShape(
+  heroRef: React.RefObject<HTMLElement | null>,
+  cardRef: React.RefObject<HTMLDivElement | null>,
+  bandRef: React.RefObject<HTMLDivElement | null>,
+) {
+  React.useLayoutEffect(() => {
+    const hero = heroRef.current
+    const card = cardRef.current
+    const band = bandRef.current
+    if (!hero || !card || !band) return
+    const k = Math.tan((6 * Math.PI) / 180)
+    const place = () => {
+      const h = hero.getBoundingClientRect()
+      const c = card.getBoundingClientRect()
+      const top = h.top + window.scrollY // the hero's distance from the top of the page
+      const w = h.width
+      const x0 = c.left - h.left
+      const y0 = c.top - h.top + top
+      const beside = x0 > w * 0.4
+      let pts: [number, number][]
+      if (beside) {
+        const bottom = (x: number) => y0 + c.height * 0.8 - (x - x0) * k
+        const xa = x0 + c.width * 0.3
+        const xd = x0 - 56
+        pts = [
+          [xa, 0],
+          [w, 0],
+          [w, bottom(w)],
+          [xd, bottom(xd)],
+        ]
+      } else {
+        const upper = (x: number) => y0 + c.height * 0.34 - x * k
+        const lower = (x: number) => y0 + c.height + 44 - x * k
+        pts = [
+          [0, upper(0)],
+          [w, upper(w)],
+          [w, lower(w)],
+          [0, lower(0)],
+        ]
+      }
+      band.style.top = `${-top}px`
+      band.style.clipPath = `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(', ')})`
+      band.style.opacity = '1'
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(hero)
+    ro.observe(card)
+    return () => ro.disconnect()
+  }, [heroRef, cardRef, bandRef])
 }
 
 /*
-  The product as layered cards, each at real size so the type stays on the page's scale: the found
-  screen at the back, the fixed result in front of it, offset down and right over the empty lower half
-  of the photo (every clue sits in its upper half), and, where there is room, a small card for the
-  hidden data. Positions come from the column's width (a size container).
+  One loop, about 11 seconds, only while on screen. Beats in ms: found 2600 · the fix wipes in
+  1500 · far off, hold 3400 · back to the original 700 · checking 700 · the three clues 550, 550, 650.
+  It opens on "found" so the first look already shows the clues. Under reduced motion it holds the
+  outcome: the fixed photo, the swapped clues outlined, "Far off".
 */
-function HeroStack() {
-  return (
-    <div className="@container relative">
-      <div className="relative mx-auto h-[calc(102cqw+128px)] max-w-[480px] @min-[36rem]:h-[580px] @min-[36rem]:w-[588px] @min-[36rem]:max-w-none">
-        <FoundCard className="absolute left-0 top-0 w-[80cqw] @min-[36rem]:w-[340px]" />
-        <FixedCard className="absolute left-[20cqw] top-[42cqw] w-[80cqw] @min-[36rem]:left-[228px] @min-[36rem]:top-[172px] @min-[36rem]:w-[360px]" />
-        <HiddenDataCard className="absolute left-[-28px] top-[272px] hidden @min-[36rem]:flex" />
-      </div>
-    </div>
-  )
+type Phase = 'found' | 'fixing' | 'far' | 'reset' | 'checking' | 'scan1' | 'scan2' | 'scan3'
+const BEATS: [Phase, number][] = [
+  ['found', 2600],
+  ['fixing', 1500],
+  ['far', 3400],
+  ['reset', 700],
+  ['checking', 700],
+  ['scan1', 550],
+  ['scan2', 550],
+  ['scan3', 650],
+]
+const SHOWN: Record<Phase, number> = { found: 3, fixing: 3, far: 3, reset: 0, checking: 0, scan1: 1, scan2: 2, scan3: 3 }
+const CHIP: Record<Phase, ChipState> = {
+  found: porch.before,
+  fixing: 'fixing',
+  far: porch.after,
+  reset: 'checking',
+  checking: 'checking',
+  scan1: 'checking',
+  scan2: 'checking',
+  scan3: 'checking',
 }
 
-function FoundCard({ className }: { className?: string }) {
+const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
+  const reduced = useReducedMotion()
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  const [beat, setBeat] = React.useState(0)
+  const [inView, setInView] = React.useState(false)
+
+  React.useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.3 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  React.useEffect(() => {
+    if (reduced || !inView) return
+    const t = window.setTimeout(() => setBeat((b) => (b + 1) % BEATS.length), BEATS[beat][1])
+    return () => window.clearTimeout(t)
+  }, [beat, inView, reduced])
+
+  const phase: Phase = reduced ? 'far' : BEATS[beat][0]
+  const wiped = phase === 'fixing' || phase === 'far'
+  const shown = SHOWN[phase]
+
   return (
-    <div className={cn(card, className)} aria-hidden>
-      <div className="flex items-center justify-between pl-1 pr-2">
-        <VerdictChip state="block" size="sm" />
-        <span className="text-small text-ink-3">3 clues</span>
-      </div>
-      <div className="mt-2.5">
-        <PhotoSlot aspect="4 / 3" slot={porch.slot}>
-          {shown.map((c) => (
-            <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone="clue" />
+    <div ref={ref} className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
+      <div
+        ref={boxRef}
+        role="img"
+        aria-label="A sample photo of a front porch. The street sign, the house number and the skyline are outlined, then the sign and the number are swapped for stand-ins, and the check lands far off."
+        className="on-photo relative overflow-hidden rounded-2xl bg-slot shadow-[var(--shadow-deep)] ring-1 ring-[rgb(10_37_64/0.08)]"
+        style={{ aspectRatio: '928 / 1152' }}
+      >
+        <div aria-hidden className="absolute inset-0">
+          <img
+            src={porch.photo!.original}
+            alt=""
+            draggable={false}
+            fetchPriority="high"
+            className="absolute inset-0 size-full select-none object-cover"
+          />
+          {marked.slice(0, shown).map((c) => (
+            <ClueOutline
+              key={c.n}
+              rect={c.rect!}
+              label={c.type}
+              labelBelow={c.type === 'Skyline'}
+              tone="clue"
+              animate={phase.startsWith('scan')}
+            />
           ))}
-        </PhotoSlot>
-      </div>
-    </div>
-  )
-}
-
-function FixedCard({ className }: { className?: string }) {
-  return (
-    <div className={cn(card, className)}>
-      <div className="relative">
-        <CompareSlider sample={{ ...porch, aspect: '4 / 3' }} showChanges initial={54} />
-        <VerdictChip state="far" size="md" className="pointer-events-none absolute bottom-3 left-3" />
-      </div>
-      <div className="px-2 pb-1 pt-4" aria-hidden>
-        <p className="text-body font-medium text-ink-1">After the fix</p>
-        <dl className="mt-3 grid grid-cols-2 overflow-hidden rounded-xl ring-1 ring-hairline">
-          <div className="flex flex-col gap-0.5 px-3 py-2.5">
-            <dt className="text-small text-ink-3">Before</dt>
-            <dd className="text-small font-medium text-block">Your block</dd>
+          {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
+          <div
+            className="absolute inset-0"
+            style={{
+              clipPath: `inset(0 ${wiped ? 0 : 100}% 0 0)`,
+              opacity: phase === 'reset' ? 0 : 1,
+              transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none',
+            }}
+          >
+            <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
+            {swapped.map((c) => (
+              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" tone="change" />
+            ))}
           </div>
-          <div className="flex flex-col gap-0.5 border-l border-hairline px-3 py-2.5">
-            <dt className="text-small text-ink-3">After</dt>
-            <dd className="text-small font-medium text-far">Far off</dd>
+          {/* the wipe's edge */}
+          <div
+            className="absolute inset-0"
+            style={{
+              transform: `translateX(${wiped ? 100 : 0}%)`,
+              opacity: phase === 'fixing' ? 1 : 0,
+              transition:
+                phase === 'fixing'
+                  ? 'transform 1400ms var(--ease-sweep), opacity 160ms var(--ease)'
+                  : 'opacity 240ms var(--ease)',
+            }}
+          >
+            <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18),0_0_18px_rgb(255_255_255/0.7)]" />
           </div>
-        </dl>
+          <VerdictChip state={CHIP[phase]} size="md" className="pointer-events-none absolute bottom-4 left-4" />
+        </div>
       </div>
     </div>
   )
-}
-
-function HiddenDataCard({ className }: { className?: string }) {
-  return (
-    <div
-      aria-hidden
-      className={cn('flex items-center gap-3 rounded-xl bg-surface py-2.5 pl-2.5 pr-4 shadow-[var(--shadow-deep)] ring-1 ring-hairline', className)}
-    >
-      <span className="grid size-9 place-items-center rounded-lg bg-raised text-ink-1">
-        <ShieldCheck className="size-[18px]" strokeWidth={1.75} />
-      </span>
-      <span className="flex flex-col">
-        <span className="text-small text-ink-3">Location in the file</span>
-        <span className="text-small font-medium text-ink-1">Removed before the check</span>
-      </span>
-    </div>
-  )
-}
+})

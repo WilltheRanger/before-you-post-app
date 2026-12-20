@@ -121,3 +121,37 @@ Still open:
 - Real photos and the deep fix's screens.
 - Judge A's review of rounds 2 and 3 together.
 
+
+## Round 4 · real visuals, frosted nav, slop sweep
+
+The reviewer failed round 3 (`fc96b65`) on slop, with notes in the project's wireframe-review folder. The owner flagged the same hero pill, disliked the floating card stack, asked for real visuals that catch a judge's eye and for a rounded frosted-glass top bar, and picked the Comma logo.
+
+The reviewer's eleven items:
+1. **Hero pill:** gone.
+2. **Section eyebrows:** all gone; headings stand alone.
+3. **Chevrons on buttons:** none on buttons. One chevron left on the page, on the hero's "Try this photo" text link.
+4. **The same before and after in every section:** each block now shows only its own step, on different material. Hero: the porch photo's whole loop (clues named, the fix wipes in, far off). "See it the way an AI does": the find step only, on a boarding pass, with numbered boxes and a list. "Believable stand-ins": 2× crops of the street sign and house number, original to fixed. "Checked again after the fix": the proof dial. "Swapped, not blurred": a ride app screenshot drawn in code with an Original/Fixed toggle.
+5. **Crowded hero cards:** one photo card; the shield card and the stack are gone.
+6. **Glow-blob mesh:** replaced by one crisp-edged band of the gradient with a hard 6 degree lower edge, clipped away from the text column. Only the gradient inside it drifts.
+7. **Labels:** plain "Original" and "Fixed" (captions under the app's slider; a plain header row over the crops). No pill around "Show changes". Pills only for verdict chips.
+8. **Shadows:** the long `--shadow-deep` on the hero photo only; small neutral `--shadow-card` elsewhere.
+9. **Panels:** card, raised, pale blue, card. No two neighbours share a fill; violet and cyan are retired.
+10. **Privacy band icons:** plain 20px line icons, no tiles.
+11. **Slot fills:** one flat `--slot` fill for anything without a picture. The product no longer shows grey boxes: the start tiles and the ride sample show pictures too.
+
+Also this round:
+- Real visuals: AI-made sample photos with made-up places, names and people (`assets.md`), a fixed version of each, and a ride screenshot drawn in code whose clue boxes are measured from the drawing.
+- Nav: a floating rounded bar of frosted glass, inset from the edges, sticky; the page's one glass element (`DESIGN.md` updated).
+- Logo: the Comma logo set (favicons, app icons, `Logo`); the three rings stay as the band icon on chips, result rows and the proof dial.
+- The consent screen's shield icon became a paper plane, matching the privacy band.
+
+Checked:
+- `npm run build` passes.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board), with clipping turned off.
+- Contrast from pixels with the text hidden, at five widths, light and dark, at three points of the band's drift: nav and hero text lowest 5.1:1 (the "Check a photo" button), verdict chip letters 6.2:1. White "Original" and "Fixed" labels on the photo fell to 1.9:1 over a bright sky at 375, so they moved under the photo as captions.
+- Text sizes per width: 72 or 60, 40, 20, 16, 14 on desktop; 40, 32, 18, 16, 14 on phones; plus the 11px badge digit. Text inside the drawn screenshot is the screenshot's own.
+- Reduced motion: no animation runs, the hero rests on its far-off frame, and nothing on the landing stays hidden except the unselected screenshot of the toggle.
+
+Still open:
+- The reviewer's slop check of this round.
+- The deep fix's screens.

@@ -1,40 +1,62 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
-import type { Rect } from '@/lib/samples'
+import type { Rect, Sample } from '@/lib/samples'
+import { ScreenShot } from './ride-screen'
 
 /*
-  Empty image slot: a plain surface step at the photo's exact ratio, no text inside.
-  What belongs here is kept in data-slot (and in assets.md), never on the page.
+  A photo at its exact ratio. Sample photos show the real picture, the ride sample its drawn
+  screenshot; anything without either keeps a single flat fill, so an empty slot reads as a frame
+  waiting for a picture, not a loading skeleton. On a photo, marks switch to white with a navy halo
+  (the .on-photo tokens), which reads on any picture; on the light screenshot they stay ink.
 */
 export function PhotoSlot({
   aspect = '4 / 5',
   slot,
+  photo,
+  screen,
   tone = 'original',
   className,
   children,
   radius = 'rounded-xl',
+  eager = false,
 }: {
   aspect?: string
   slot: string
+  photo?: Sample['photo']
+  screen?: Sample['screen']
   tone?: 'original' | 'fixed'
   className?: string
   children?: React.ReactNode
   radius?: string
+  eager?: boolean
 }) {
+  const src = photo ? (tone === 'fixed' ? photo.fixed : photo.original) : undefined
   return (
     <div
       data-slot={slot}
       role="img"
       aria-label={slot}
-      className={cn('relative w-full overflow-hidden', radius, tone === 'fixed' ? 'bg-slot-fixed' : 'bg-slot', className)}
+      className={cn('relative w-full overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
       style={{ aspectRatio: aspect }}
     >
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          decoding="async"
+          loading={eager ? 'eager' : 'lazy'}
+          className="absolute inset-0 size-full select-none object-cover"
+        />
+      ) : screen === 'ride' ? (
+        <ScreenShot version={tone} />
+      ) : null}
       {children}
     </div>
   )
 }
 
-// Marks are drawn in ink, never in a verdict colour; a thin halo keeps them visible on any photo.
+// Marks never use a verdict colour. Clues are solid, changes dashed, each with a halo for contrast.
 const TONE = {
   clue: { stroke: 'var(--marker)', badge: 'bg-marker text-marker-ink', dash: false },
   change: { stroke: 'var(--change)', badge: 'bg-change text-change-ink', dash: true },
@@ -44,6 +66,8 @@ const TONE = {
 export function ClueOutline({
   rect,
   n,
+  label,
+  labelBelow = false,
   tone = 'clue',
   delay = 0,
   animate = false,
@@ -51,12 +75,16 @@ export function ClueOutline({
 }: {
   rect: Rect
   n?: number
+  label?: string
+  labelBelow?: boolean
   tone?: keyof typeof TONE
   delay?: number
   animate?: boolean
   highlight?: boolean
 }) {
   const t = TONE[tone]
+  // a label sits above the box, flush with whichever side keeps it inside the photo
+  const flushRight = rect.x + rect.w / 2 > 58
   return (
     <div
       aria-hidden
@@ -66,6 +94,7 @@ export function ClueOutline({
         top: `${rect.y}%`,
         width: `${rect.w}%`,
         height: `${rect.h}%`,
+        rotate: rect.r ? `${rect.r}deg` : undefined,
         animation: animate ? `outline-in 360ms var(--ease) ${delay}ms both` : undefined,
       }}
     >
@@ -77,9 +106,21 @@ export function ClueOutline({
             : `inset 0 0 0 ${highlight ? 2.5 : 1.5}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
           outline: t.dash ? `1.5px dashed ${t.stroke}` : undefined,
           outlineOffset: t.dash ? '-1.5px' : undefined,
-          background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 6%, transparent)`,
+          background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
         }}
       />
+      {label ? (
+        <span
+          className={cn(
+            'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
+            labelBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
+            flushRight ? 'right-0' : 'left-0',
+            tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
+          )}
+        >
+          {label}
+        </span>
+      ) : null}
       {n ? (
         <span
           className={cn(
@@ -88,7 +129,8 @@ export function ClueOutline({
             t.badge,
           )}
         >
-          {n}
+          {/* digits stay upright when the box is turned */}
+          <span style={{ rotate: rect.r ? `${-rect.r}deg` : undefined }}>{n}</span>
         </span>
       ) : null}
     </div>

@@ -1,6 +1,6 @@
 # Before You Post · web wireframe
 
-The phone web app's wireframe: a landing page and the check flow, inspired by signal.org and built with ui-forge-kit. Photos are empty slots on purpose.
+The phone web app's wireframe: a landing page and the check flow, inspired by signal.org and built with ui-forge-kit. The sample photos are AI-made and every place, name and person in them is made up; the ride screenshot is drawn in code. See `design/assets.md`.
 
 ```sh
 cd web

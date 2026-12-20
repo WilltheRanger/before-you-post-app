@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Camera, ImagePlus, EyeOff, Locate, ShieldCheck, Smartphone } from 'lucide-react'
+import { Camera, ImagePlus, EyeOff, Locate, Send, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
@@ -12,7 +12,8 @@ import { VerdictChip } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
 import { StepList } from './step-list'
 import { Findings } from './findings'
-import { CompareSlider } from './compare-slider'
+import { CompareCaptions, CompareSlider } from './compare-slider'
+import { ScreenShot } from './ride-screen'
 
 export const CompactContext = React.createContext(false)
 
@@ -68,8 +69,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
       : step === 'found'
         ? '240px'
         : '320px'
-    : sample.mode === 'screenshot' && step === 'result'
-      ? 'calc(100dvh - 160px)' // room for the Original and Fixed captions under the pair
+    : step === 'result'
+      ? 'calc(100dvh - 160px)' // room for the Original and Fixed captions under the photo
       : 'calc(100dvh - 128px)'
   if (step === 'start')
     return ctx.compact ? null : (
@@ -93,8 +94,11 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     return (
       <div className={className}>
         <Fit aspect={sample.aspect} maxH={maxH}>
-          <CompareSlider sample={sample} showChanges={ctx.showChanges} initial={ctx.compact ? 46 : 50} />
-          <VerdictChip state="far" className="pointer-events-none absolute bottom-3 left-3" size={ctx.compact ? 'sm' : 'lg'} />
+          <div className="relative">
+            <CompareSlider sample={sample} showChanges={ctx.showChanges} initial={ctx.compact ? 46 : 50} />
+            <VerdictChip state="far" className="pointer-events-none absolute bottom-3 left-3" size={ctx.compact ? 'sm' : 'lg'} />
+          </div>
+          <CompareCaptions />
         </Fit>
       </div>
     )
@@ -105,7 +109,15 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   return (
     <div className={className}>
       <Fit aspect={sample.aspect} maxH={maxH}>
-        <PhotoSlot aspect={sample.aspect} slot={sample.slot} tone={step === 'fixing' ? 'fixed' : 'original'}>
+        <PhotoSlot
+          aspect={sample.aspect}
+          slot={sample.slot}
+          photo={sample.photo}
+          screen={sample.screen}
+          tone={step === 'fixing' ? 'fixed' : 'original'}
+          // a phone-size screenshot packs its clues close together, so its badges are a size smaller
+          className={ctx.compact && sample.mode === 'screenshot' ? '[--badge:16px]' : undefined}
+        >
           {step === 'scan' ? <ScanSweep /> : null}
           {step === 'scan'
             ? rectClues.slice(0, Math.max(0, ctx.progress)).map((c, i) => (
@@ -126,7 +138,15 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           {step === 'miss' ? <ClueOutline rect={{ x: 4, y: 6, w: 92, h: 58 }} tone="clue" /> : null}
         </PhotoSlot>
         {chip ? (
-          <VerdictChip state={chip} className="pointer-events-none absolute bottom-3 left-3" size={ctx.compact ? 'sm' : 'lg'} />
+          <VerdictChip
+            state={chip}
+            // a phone-size screenshot is narrower than the chip, so the chip centres on its bottom edge
+            className={cn(
+              'pointer-events-none absolute bottom-3',
+              ctx.compact && sample.mode === 'screenshot' ? 'left-1/2 -translate-x-1/2' : 'left-3',
+            )}
+            size={ctx.compact ? 'sm' : 'lg'}
+          />
         ) : null}
       </Fit>
     </div>
@@ -156,7 +176,7 @@ function ScreenshotPair({ sample, showChanges, className }: { sample: Sample; sh
     <div className={cn('grid grid-cols-2 gap-3', className)}>
       {(['original', 'fixed'] as const).map((side) => (
         <figure key={side} className="flex flex-col gap-2">
-          <PhotoSlot aspect={sample.aspect} slot={`${side === 'original' ? 'Original' : 'Fixed'}. ${sample.slot}`} tone={side}>
+          <PhotoSlot aspect={sample.aspect} slot={`${side === 'original' ? 'Original' : 'Fixed'}. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone={side}>
             {sample.clues.map((c) =>
               c.rect ? (
                 side === 'original' ? (
@@ -208,10 +228,24 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                     <span
                       data-slot={s.slot}
                       className={cn(
-                        'block aspect-square w-full rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+                        'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+                        s.screen && 'ring-1 ring-[var(--hairline-strong)]',
                         'group-hover:shadow-[0_0_0_2px_var(--brand)]',
                       )}
-                    />
+                    >
+                      {s.photo ? (
+                        <img
+                          src={s.photo.original}
+                          alt=""
+                          draggable={false}
+                          decoding="async"
+                          loading="lazy"
+                          className="absolute inset-0 size-full object-cover"
+                        />
+                      ) : s.screen === 'ride' ? (
+                        <ScreenShot version="original" />
+                      ) : null}
+                    </span>
                     <span className="text-small text-ink-2">{s.name}</span>
                   </button>
                 </li>
@@ -241,7 +275,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         >
           <ul className="flex flex-col gap-4">
             <Fact icon={Smartphone}>The scan runs on your phone. Hidden data is removed here first.</Fact>
-            <Fact icon={ShieldCheck}>An AI then tests a shrunk copy of the fixed photo. It isn’t stored.</Fact>
+            <Fact icon={Send}>An AI then tests a shrunk copy of the fixed photo. It isn’t stored.</Fact>
             <Fact icon={Locate}>We read your location once, to know what counts as near you. We never keep it.</Fact>
             <Fact icon={EyeOff}>We keep counts only. Never your photo, your place or the AI’s guess.</Fact>
           </ul>

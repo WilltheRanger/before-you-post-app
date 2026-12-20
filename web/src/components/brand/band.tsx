@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { Logo } from './logo'
 
 export type Band = 'block' | 'town' | 'far'
 
@@ -15,8 +16,8 @@ export const BAND_SHORT: Record<Band, string> = {
 }
 
 /*
-  The signature: three rings around you. Inner = your block, middle = your town, outer = far off.
-  It names the band the AI landed in and nothing else: no guess, no distance.
+  The band glyph: three rings around you. Inner = your block, middle = your town, outer = far off.
+  It names the band the AI landed in and nothing else: no guess, no distance. (No longer the logo.)
 */
 const RINGS: Record<Band, number> = { block: 3.6, town: 6.8, far: 10 }
 
@@ -51,15 +52,9 @@ export function BandMark({
   )
 }
 
+/* The wordmark is the logo set's Logo (logo.tsx): the comma mark and the name, sized in em. */
 export function Wordmark({ className }: { className?: string }) {
-  return (
-    <span className={cn('inline-flex items-center gap-2.5 text-lead font-semibold leading-none text-ink-1', className)}>
-      <span className="grid size-8 place-items-center rounded-lg bg-ink-1 text-page">
-        <BandMark tone="current" className="size-[22px]" />
-      </span>
-      Before You Post
-    </span>
-  )
+  return <Logo className={className} />
 }
 
 const DIAL_R: Record<Band, number> = { block: 22, town: 46, far: 70 }

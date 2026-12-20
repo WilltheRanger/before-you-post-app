@@ -8,7 +8,8 @@ import { PhotoSlot, ClueOutline } from './photo-slot'
 /*
   Before and after on one photo. The handle is a Radix Slider thumb, so arrows, Home/End and
   screen readers work. The fixed photo should look the same as the original, so "Show changes"
-  outlines what was edited, or a judge may think nothing happened (design doc).
+  outlines what was edited, or a judge may think nothing happened (design doc). The Original and
+  Fixed labels sit under the photo (CompareCaptions), where they read on any picture.
 */
 export function CompareSlider({
   sample,
@@ -16,37 +17,37 @@ export function CompareSlider({
   initial = 50,
   className,
   radius = 'rounded-xl',
+  originalMarks = true,
+  numbered = true,
+  eager = false,
 }: {
   sample: Sample
   showChanges: boolean
   initial?: number
   className?: string
   radius?: string
+  originalMarks?: boolean
+  numbered?: boolean
+  eager?: boolean
 }) {
   const [pos, setPos] = React.useState(initial)
   const edited = sample.clues.filter((c) => c.rect && !c.fix.startsWith('Kept'))
   return (
     <div className={cn('relative select-none', className)}>
-      {/* original, full */}
-      <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} radius={radius}>
-        {sample.clues.map((c) =>
-          c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null,
-        )}
+      {/* original, full; its clues were shown on the find step, so here it stays clean */}
+      <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} photo={sample.photo} screen={sample.screen} radius={radius} eager={eager}>
+        {originalMarks
+          ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
+          : null}
       </PhotoSlot>
       {/* fixed, revealed from the handle to the right edge */}
       <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${pos}%)` }}>
-        <PhotoSlot aspect={sample.aspect} slot={`Fixed. ${sample.slot}`} tone="fixed" radius={radius}>
+        <PhotoSlot aspect={sample.aspect} slot={`Fixed. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone="fixed" radius={radius} eager={eager}>
           {showChanges
-            ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="change" /> : null))
+            ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
             : null}
         </PhotoSlot>
       </div>
-      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-surface px-2.5 py-1 text-[length:var(--tag-text,14px)] font-medium leading-[1.4] text-ink-1 shadow-[0_1px_2px_var(--shadow-1)] ring-1 ring-hairline">
-        Original
-      </span>
-      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-surface px-2.5 py-1 text-[length:var(--tag-text,14px)] font-medium leading-[1.4] text-ink-1 shadow-[0_1px_2px_var(--shadow-1)] ring-1 ring-hairline">
-        Fixed
-      </span>
       <span
         aria-hidden
         className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.12),0_0_12px_rgb(10_37_64/0.18)]"
@@ -75,6 +76,16 @@ export function CompareSlider({
           <ChevronsLeftRight aria-hidden className="size-[18px]" strokeWidth={1.75} />
         </Slider.Thumb>
       </Slider.Root>
+    </div>
+  )
+}
+
+/* plain words under the slider, lined up with the side each one names */
+export function CompareCaptions({ className }: { className?: string }) {
+  return (
+    <div aria-hidden className={cn('mt-2 flex justify-between text-small text-ink-3', className)}>
+      <span>Original</span>
+      <span>Fixed</span>
     </div>
   )
 }

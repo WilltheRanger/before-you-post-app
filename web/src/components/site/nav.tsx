@@ -4,8 +4,6 @@ import { Menu, X } from 'lucide-react'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
-import { HoverArrow } from '@/components/ui/hover-arrow'
-import { cn } from '@/lib/utils'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 
 const LINKS = [
@@ -22,12 +20,16 @@ function scrollToId(e: React.MouseEvent, hash: string) {
   document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
 }
 
-/* On the landing the nav is see-through, so the hero's gradient band runs up behind it. */
-export function SiteNav({ overHero = false }: { overHero?: boolean }) {
+/*
+  A floating bar of frosted glass, the page's one glass element (the owner asked for it): inset
+  from the edges, a milky tint over a strong blur, a hairline and a soft shadow. It stays at the
+  top while the page scrolls under it. The wordmark lines up with the page's content edge.
+*/
+export function SiteNav() {
   const [open, setOpen] = React.useState(false)
   return (
-    <header className={cn('relative z-20', overHero ? 'bg-transparent' : 'bg-page')}>
-      <div className="mx-auto flex h-20 max-w-[1344px] items-center justify-between px-6 md:px-12 lg:px-12">
+    <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
+      <div className="pointer-events-auto mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--glass)] pl-3 pr-2 shadow-[var(--shadow-glass)] ring-1 ring-[var(--glass-edge)] backdrop-blur-xl backdrop-saturate-150 md:pl-4 lg:pr-3">
         <Link href="/" aria-label="Before You Post, home" className="rounded-md">
           <Wordmark />
         </Link>
@@ -42,11 +44,8 @@ export function SiteNav({ overHero = false }: { overHero?: boolean }) {
               {label}
             </a>
           ))}
-          <Button asChild size="sm" className="group gap-2">
-            <Link href="/check">
-              Check a photo
-              <HoverArrow />
-            </Link>
+          <Button asChild size="sm">
+            <Link href="/check">Check a photo</Link>
           </Button>
         </nav>
         <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -103,6 +102,7 @@ export function SiteFooter() {
           </span>
           <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
           <p className="text-small">Map data © OpenStreetMap contributors</p>
+          <p className="max-w-[26rem] text-small">Sample photos are AI-made. The places, names and people in them are made up.</p>
           <ThemeSwitch />
         </div>
         <FooterCol

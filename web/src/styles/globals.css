@@ -3,11 +3,11 @@
 
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
-  Navy ink on cool paper, white cards with hairline borders and layered soft shadows, one blue accent
-  for buttons and links. The signature gradient appears once per screen: as the slow mesh behind the
-  landing's hero, and as the scan sweep in the app. Panels are flat tints of its three hues. Verdicts
-  are tinted chips, never traffic-light green. The page opens light; a navy dark mode is one switch
-  away in the footer, and the same navy is the contrast band further down the landing.
+  Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
+  buttons and links. The signature gradient appears once per screen: as one crisp diagonal band behind
+  the landing's hero photo, and as the scan sweep in the app. The nav is the one frosted-glass element
+  (the owner asked for it). Verdicts are tinted chips, never traffic-light green. The page opens light;
+  a navy dark mode is one switch away in the footer, and the same navy is the contrast band further down.
   Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
 */
 
@@ -19,8 +19,7 @@
   --card-surface: #ffffff;
   --raised: #edf1f7;
   --sunken: #e2e8f0;
-  --slot: #dbe2eb;
-  --slot-fixed: #d7e0f1;
+  --slot: #cbd5e1;
   --hairline: rgb(10 37 64 / 0.1);
   --hairline-strong: rgb(10 37 64 / 0.18);
   --ink-1: #0a2540;
@@ -32,12 +31,10 @@
   --brand-hover: #2a47e0;
   --brand-ink: #3a5bff;
   --brand-tint: #e8eeff;
+  --logo: #3a5bff;
 
-  /* hero block and panels: flat tints of the signature gradient's three hues */
-  --hero: #dce4ff;
+  /* the one tinted panel; the others use the neutral ramp */
   --panel-blue: #dce4ff;
-  --panel-violet: #e6e0ff;
-  --panel-cyan: #d8f0fa;
 
   /* the verdicts: tinted chips, never traffic-light green */
   --band-block: #a3261a;
@@ -66,22 +63,20 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app (the landing uses it as the hero mesh) */
+  /* the signature gradient: the scan sweep in the app, and the band behind the landing's hero photo */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
+  --band-gradient: linear-gradient(118deg, #3a5bff 8%, #7a5cff 46%, #00c2ff 92%);
+
+  /* the frosted nav: a milky tint over a strong blur, a hairline and a soft shadow */
+  --glass: rgb(255 255 255 / 0.72);
+  --glass-edge: rgb(10 37 64 / 0.08);
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(10 37 64 / 0.05), 0 10px 30px -12px rgb(10 37 64 / 0.22);
 
   --shadow-card: 0 1px 2px var(--shadow-1), 0 6px 20px -8px var(--shadow-2);
   --shadow-float: 0 1px 2px var(--shadow-1), 0 12px 32px -12px var(--shadow-3);
-  /* product cards that float over the hero: two long, soft layers, navy tinted */
+  /* the hero photo only: two long, soft layers. Everything else uses --shadow-card */
   --shadow-deep: 0 50px 100px -20px rgb(10 37 64 / 0.22), 0 30px 60px -30px rgb(10 37 64 / 0.28);
   --chip-highlight: rgb(255 255 255 / 0.7);
-
-  /* the hero mesh: a pale base, the three hues drifting over it */
-  --mesh-base-1: #eef2ff;
-  --mesh-base-2: #dde5ff;
-  --mesh-blue: rgb(58 91 255 / 0.85);
-  --mesh-violet: rgb(122 92 255 / 0.8);
-  --mesh-cyan: rgb(0 194 255 / 0.85);
-  --mesh-soft: rgb(0 194 255 / 0.28);
 
   /* shadcn variables, all overridden */
   --background: var(--page);
@@ -134,8 +129,7 @@
     --card-surface: #0f2d4f;
     --raised: #12345a;
     --sunken: #081e35;
-    --slot: #1b3c62;
-    --slot-fixed: #1c4370;
+    --slot: #24466f;
     --hairline: rgb(246 249 252 / 0.1);
     --hairline-strong: rgb(246 249 252 / 0.2);
     --ink-1: #f6f9fc;
@@ -145,10 +139,8 @@
     --brand-hover: #2a47e0;
     --brand-ink: #9db0ff;
     --brand-tint: #1d2d6b;
-    --hero: #14305c;
+    --logo: #7d93ff;
     --panel-blue: #16315f;
-    --panel-violet: #241f52;
-    --panel-cyan: #0d3550;
     --band-block: #ffb3a8;
     --band-block-tint: #46181a;
     --band-town: #f4c063;
@@ -170,12 +162,9 @@
     --shadow-3: rgb(0 0 0 / 0.5);
     --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
     --chip-highlight: rgb(255 255 255 / 0.06);
-    --mesh-base-1: #0c2a50;
-    --mesh-base-2: #12325f;
-    --mesh-blue: rgb(58 91 255 / 0.7);
-    --mesh-violet: rgb(122 92 255 / 0.6);
-    --mesh-cyan: rgb(0 194 255 / 0.5);
-    --mesh-soft: rgb(0 194 255 / 0.12);
+    --glass: rgb(15 45 79 / 0.62);
+    --glass-edge: rgb(246 249 252 / 0.1);
+    --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
   }
 }
 :root[data-theme='dark'],
@@ -185,8 +174,7 @@
   --card-surface: #0f2d4f;
   --raised: #12345a;
   --sunken: #081e35;
-  --slot: #1b3c62;
-  --slot-fixed: #1c4370;
+  --slot: #24466f;
   --hairline: rgb(246 249 252 / 0.1);
   --hairline-strong: rgb(246 249 252 / 0.2);
   --ink-1: #f6f9fc;
@@ -196,10 +184,8 @@
   --brand-hover: #2a47e0;
   --brand-ink: #9db0ff;
   --brand-tint: #1d2d6b;
-  --hero: #14305c;
+  --logo: #7d93ff;
   --panel-blue: #16315f;
-  --panel-violet: #241f52;
-  --panel-cyan: #0d3550;
   --band-block: #ffb3a8;
   --band-block-tint: #46181a;
   --band-town: #f4c063;
@@ -221,18 +207,23 @@
   --shadow-3: rgb(0 0 0 / 0.5);
   --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
   --chip-highlight: rgb(255 255 255 / 0.06);
-  --mesh-base-1: #0c2a50;
-  --mesh-base-2: #12325f;
-  --mesh-blue: rgb(58 91 255 / 0.7);
-  --mesh-violet: rgb(122 92 255 / 0.6);
-  --mesh-cyan: rgb(0 194 255 / 0.5);
-  --mesh-soft: rgb(0 194 255 / 0.12);
+  --glass: rgb(15 45 79 / 0.62);
+  --glass-edge: rgb(246 249 252 / 0.1);
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
 }
 /* the navy band inside a light page: dark tokens, and text that follows them */
 .scheme-night {
   color: var(--ink-1);
 }
 
+/* marks on a real photo, in either theme: white with a navy halo reads on any picture */
+.on-photo {
+  --marker: #ffffff;
+  --marker-ink: #0a2540;
+  --marker-halo: rgb(10 37 64 / 0.55);
+  --change: #c9d4ff;
+  --change-ink: #0a2540;
+}
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
@@ -260,7 +251,6 @@
   --color-raised: var(--raised);
   --color-sunken: var(--sunken);
   --color-slot: var(--slot);
-  --color-slot-fixed: var(--slot-fixed);
   --color-hairline: var(--hairline);
   --color-hairline-strong: var(--hairline-strong);
   --color-ink-1: var(--ink-1);
@@ -270,10 +260,7 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-ink: var(--brand-ink);
   --color-brand-tint: var(--brand-tint);
-  --color-hero: var(--hero);
   --color-panel-blue: var(--panel-blue);
-  --color-panel-violet: var(--panel-violet);
-  --color-panel-cyan: var(--panel-cyan);
   --color-block: var(--band-block);
   --color-block-tint: var(--band-block-tint);
   --color-town: var(--band-town);
@@ -428,29 +415,13 @@
   }
 }
 
-/* the hero mesh: the three hues drift behind the product cards, 22 to 34 seconds a pass */
-@keyframes mesh-a {
+/* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
+@keyframes band-drift {
   from {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    transform: translate3d(-6%, 2%, 0);
   }
   to {
-    transform: translate3d(-12%, 10%, 0) rotate(18deg) scale(1.15);
-  }
-}
-@keyframes mesh-b {
-  from {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    transform: translate3d(14%, -12%, 0) scale(1.2);
-  }
-}
-@keyframes mesh-c {
-  from {
-    transform: translate3d(0, 0, 0) rotate(0deg);
-  }
-  to {
-    transform: translate3d(-10%, -14%, 0) rotate(-16deg);
+    transform: translate3d(6%, -2%, 0);
   }
 }
 

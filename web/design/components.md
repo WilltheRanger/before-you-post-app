@@ -47,11 +47,12 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `ResponsiveSheet` | L2 | Radix Dialog (≥768px) / Vaul Drawer (phones) | "Share the original?" prompt · modal · Operate · no · needed (safety prompt) | none |
 | `Toaster` | L4 | Sonner | Share confirmation · quiet · Operate · no · needed | none |
 | Mobile menu | L4 | Radix Dialog | Nav links on phones · quiet · Persuade · no · needed | none |
-| `SiteNav`, `SiteFooter` | L4 | Hand-built (Signal layout) | Navigation · quiet · Persuade · no · needed | Wordmark (code) |
-| `Hero` + `HeroPhone` | L1/L2 | Hand-built composition; `PhoneFrame` draws the device in code | The promise + the product · L1 copy, L2 phones · Persuade · phones sit right, text left · needed | Device drawn in code, photo slot empty |
-| `PhotoSlot`, `ClueOutline` | L2 | Hand-built | The photo and what gives it away · Operate · no · core | Empty slot, see `assets.md` |
-| `ScanLoop` | L2 (spectacle 1/1) | Hand-built, modelled on Signal's encryption panel | Shows the attack in one look · Persuade · in its own section · strongest "how it works" | Empty slot |
-| `CompareSlider` | L1 on Result | Radix Slider for the handle (keyboard, screen reader) + hand layout | Proof nothing looks edited · Operate/Persuade · no · core | Two empty slots |
+| `SiteNav`, `SiteFooter` | L4 | Hand-built; round 4 nav is a floating frosted-glass bar | Navigation · quiet · Persuade · no · needed | Comma logo (`brand/logo.tsx`, from the logo set) |
+| `Hero` + `HeroPhoto` | L1/L2 | Hand-built (round 4): one photo card with the product loop on it, a clip-path gradient band behind | The promise + the product · L1 copy, L2 photo · Persuade · photo right, text left · needed | `porch.webp`, `porch-fixed.webp` |
+| `PhotoSlot`, `ClueOutline` | L2 | Hand-built | The photo and what gives it away · Operate · no · core | Sample photos or the drawn screenshot, see `assets.md` |
+| `ScanLoop` | L2 | Hand-built, modelled on Signal's encryption panel | Shows the attack in one look · Persuade · in its own section · strongest "how it works" | `pass.webp` |
+| `CompareSlider`, `CompareCaptions` | L1 on Result | Radix Slider for the handle (keyboard, screen reader) + hand layout; captions under the photo | Proof nothing looks edited · Operate/Persuade · no · core | Original and fixed photos |
+| `RideScreen`, `ScreenShot` | L2 | Hand-built: a ride app screen drawn at 390 × 844, scaled into slots | The screenshot sample · both · no · needed | Drawn in code |
 | `VerdictChip` + `RollText` | L1 detail | Hand-built (signature) | Names the band · solid pill · both · no · core | none |
 | `BandMark`, `BandDial` | L2 | Hand-built SVG (signature) | Three rings: block, town, far off; no guess, no distance · both · no · core | none |
 | `Findings`, `StepList` | L3 | Hand-built lists | Clue types grouped; named steps · Operate · no · core | none |

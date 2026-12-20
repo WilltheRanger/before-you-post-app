@@ -8,7 +8,7 @@ Stage 2, uxui-workflow phases 2 and 3.
 - **Character:** calm, plain-spoken, on your side. A privacy tool, not an alarm.
 - **World:** the street outside your door seen through a phone camera, and the paper map around it: house numbers, street signs, porches.
 - **Moments:** the scan that turns into a verdict chip, after Signal's typing bubble that turns into a locked chip; the compare slider where the fix is hard to spot.
-- **Signature:** three rings around you (your block, your town, far off). It is the logo mark, the icon in the verdict chip and the proof dial, and nowhere else. It names a band, never a point.
+- **Signature:** three rings around you (your block, your town, far off), the icon in the verdict chip and the proof dial, and nowhere else. It names a band, never a point. Since round 4 the logo is the Comma, a map pin bent into a comma (the owner's pick).
 
 ## Signal's system, translated
 
@@ -31,8 +31,8 @@ The first round offered three hero directions (A colour block, B street sign, C 
 | Raised, sunken | `#EDF1F7`, `#E2E8F0` |
 | Text: primary, secondary, muted | `#0A2540`, `#425466`, `#5A6B7E` |
 | Accent, hover, tint | `#3A5BFF` (buttons and links only), `#2A47E0`, `#E8EEFF` |
-| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, once per screen: the hero mesh on the landing, the scan sweep in the app |
-| Hero and panels | blue `#DCE4FF`, violet `#E6E0FF`, cyan `#D8F0FA` |
+| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, once per screen: a crisp diagonal band behind the hero photo on the landing (round 4; a soft mesh in round 3), the scan sweep in the app |
+| Panels | round 4: card, raised and pale blue `#DCE4FF`, each with a hairline (violet and cyan retired) |
 | Verdict chips | far off `#E8EEFF` / `#2A3F9E`, your town `#FBF1DD` / `#8A5A00`, your block `#FBE7E4` / `#A3261A`. No traffic-light green, never "safe" |
 | Footer | navy `#0A2540` |
 | Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; the page opens light, with a Light, Dark, System switch in the footer. Navy also forms the privacy band in light mode |
@@ -58,3 +58,21 @@ The owner saw the round 2 preview in their app's dark mode, a flat navy block wi
 What stays from Signal: the alternating third and two-thirds sections, pale flat panels, plain words, and a light page.
 
 Why the gradient left the landing's scan loop: the brief allows it once, and the hero now holds it. In the app, which has no hero, the scan sweep keeps it.
+
+## Round 4: real visuals, less slop (Dec 20)
+
+The owner flagged the hero's "Privacy check for photos" pill as AI slop, didn't like the floating card stack beside the headline, and asked for real visuals that would catch a judge's eye, plus a rounded frosted-glass top bar. The reviewer's round 2 notes asked for the same cuts.
+
+| Round 3 | Round 4 |
+|---|---|
+| Pill over the hero headline, eyebrow over every section | Gone. Headings stand alone |
+| Three floating product cards with grey photo slots | One real photo card at real size, the product's loop playing on it |
+| Soft gradient mesh with feathered blobs | One crisp-edged diagonal band behind the photo, 6 degree lower edge, the gradient drifting inside it |
+| See-through nav strip | A floating frosted-glass bar, rounded, inset from the edges: the page's one glass element |
+| Chevrons on buttons | One, on the hero's text link |
+| Every section repeating the before and after | Each panel shows only its own step: the scan, the stand-ins (detail crops), the proof dial, the swapped screenshot |
+| Panels in blue, violet and cyan | Card, raised and one pale blue tint |
+| Grey photo slots | AI-made sample photos with made-up places and people, and a ride screenshot drawn in code |
+| Target-rings logo | The Comma logo set; the rings stay as the band icon |
+
+Unsplash was tried for photos, but its site turns away automated visitors, so the samples are made for this project instead: every clue in them (house number, street sign, boarding pass text) is fictional, and the fixed versions keep the framing so only the clue pixels change.

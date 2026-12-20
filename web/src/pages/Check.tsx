@@ -72,7 +72,7 @@ export default function Check() {
       <header className="sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]">
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
           <Link href="/" className="rounded-md" aria-label="Before You Post, home">
-            <Wordmark className="text-body [&>span]:size-7" />
+            <Wordmark />
           </Link>
           <Button asChild variant="ghost" size="sm" className="px-3">
             <Link href="/">

@@ -1,6 +1,6 @@
 # Motion spec
 
-Stage 3b. Signal's page moves very little: colour transitions of about 0.3s, no scroll reveals, no parallax, and one animated panel. This build keeps that restraint. Round 2 limited motion to the scan and the verdict; round 3, asked to feel more like Stripe, adds three quiet things: the hero mesh's drift, scroll reveals and hover arrows.
+Stage 3b. Signal's page moves very little: colour transitions of about 0.3s, no scroll reveals, no parallax, and one animated panel. This build keeps that restraint. Round 2 limited motion to the scan and the verdict; round 3, asked to feel more like Stripe, added the hero's gradient drift, scroll reveals and hover arrows. Round 4 puts the product loop on the hero photo, keeps the drift inside a crisp-edged band and keeps one hover arrow.
 
 ## Read from signal.org
 
@@ -33,9 +33,21 @@ Round 3 additions:
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Hero mesh | always, on the landing | three hue layers and a soft cyan wash | transform | each drifts 10 to 14%, turns up to 18deg, scales up to 1.2 | 22s, 26s, 30s, 34s, ease-in-out, alternate |
 | Scroll reveal | first time a block enters the view | section text, panels, privacy rows, closing | opacity, y | 0, 16px → 1, 0 | 700ms, `--ease`; panels 80ms after their text, privacy rows 80ms apart |
-| Hover arrow | hover or focus on primary links and buttons | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
+
+Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
+
+| Moment | Trigger | Element | Property | From → to | Duration, easing |
+|---|---|---|---|---|---|
+| Hero band drift | always, on the landing | the gradient inside the band; the band's clip-path edges stay put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
+| Hero loop | in view (30%) | the porch photo, its marks and chip | see beats | | found 2600 · fixing 1500 · far off 3400 · reset 700 · checking 700 · three clues 550, 550, 650: about 11s, paused off screen |
+| Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Found your block" |
+| Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
+| Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out; dots, "Checking" | 600ms, `--ease` |
+| Scan loop (pass photo) | in view (35%) | numbered boxes, findings rows, chip | opacity | one clue every 650ms × 5, hold 3000 on "Found your town", fade 600 | about 8s a loop |
+| Proof dial | 700ms after the dial is 60% in view, once | the dial's fill and rings | opacity, stroke | your block → far off | 700ms, `--ease` |
+| Screenshot toggle | Original or Fixed picked | the two drawn screenshots | opacity | crossfade | 420ms (`--dur-enter`), `--ease` |
+| Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
 
 Interaction feedback, not decoration, so it stays:
 
@@ -50,8 +62,8 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 ## Rules kept
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
-- The signature gradient moves in one place per screen: the hero mesh on the landing, the sweep in the app.
-- Only transform, opacity, colour and background animate; no layout properties.
+- The signature gradient moves in one place per screen: inside the hero band on the landing, the sweep in the app.
+- Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties.
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the mesh holds still, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, and the scan loop rests on its "found your block" frame.
+- `prefers-reduced-motion`: every animation stops, the band holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame and the proof dial shows far off.
