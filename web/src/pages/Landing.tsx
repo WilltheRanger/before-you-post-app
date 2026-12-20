@@ -82,7 +82,7 @@ export default function Landing() {
         </Split>
 
         <Split
-          title="Every clue, found first"
+          title="Every clue, found"
           body="Before the fix, an AI reads your photo and marks every clue it could use to place you. You get one plain answer: your block, your town, or far off."
           panel="raised"
         >

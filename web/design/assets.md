@@ -12,7 +12,7 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 |---|---|---|---|
 | `porch.webp` | 928 × 1152 | hero loop, app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
 | `porch-fixed.webp` | 928 × 1152 | hero wipe, compare slider | The same photo after the quiet fix: another house number and street name, skyline kept |
-| `pass.webp` | 928 × 1152 | "Every clue, found first" scan loop, app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
+| `pass.webp` | 928 × 1152 | "Every clue, found" scan loop, app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
 | `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, booking code and barcode. Rebuilt after review as the original with only those four areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before |
 | `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Believable stand-ins" | 2× crops of the street sign, original and fixed, glare painted out |
 | `number-before.webp`, `number-after.webp` | 504 × 300 | "Believable stand-ins" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |

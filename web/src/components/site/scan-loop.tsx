@@ -3,11 +3,11 @@ import { PhotoSlot } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
 import { ScanSweep } from '@/components/product/scan-sweep'
 import { getSample } from '@/lib/samples'
-import { useReducedMotion } from '@/lib/use-media'
+import { useMedia, useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 
 /*
-  "Every clue, found first" shows only the find step, on its own photo: a boarding pass on a café
+  "Every clue, found" shows only the find step, on its own photo: a boarding pass on a café
   table. The AI reads the pass the way a person would, with a highlighter: each clue is swiped in
   yellow, top to bottom, and its name joins the list beside the photo. Then the chip lands on the
   band. No boxes and no numbers on the photo (the owner found the boxed version sloppy, Dec 20); the
@@ -58,6 +58,7 @@ function useInView<T extends Element>() {
 export function ScanLoop({ className }: { className?: string }) {
   const reduced = useReducedMotion()
   const [ref, inView] = useInView<HTMLDivElement>()
+  const wide = useMedia('(min-width: 640px)')
   const [beat, setBeat] = React.useState(reduced ? FOUND : 0)
 
   React.useEffect(() => {
@@ -90,7 +91,10 @@ export function ScanLoop({ className }: { className?: string }) {
             {beat < FOUND ? <ScanSweep tone="ink" /> : null}
           </PhotoSlot>
         </div>
-        <VerdictChip state={chip} size="lg" className="pointer-events-none absolute bottom-5 left-5" />
+        {/* Top left, on the dark backdrop above the pass: at the bottom the cream "Your town" chip sat
+            under the barcode's yellow block and read as part of the highlighting (reviewer, Dec 20). On phones the photo is narrower and the pass's
+            top corner comes near, so the chip is a size smaller and closer to the edge. */}
+        <VerdictChip state={chip} size={wide ? 'lg' : 'md'} className="pointer-events-none absolute left-3 top-3 sm:left-5 sm:top-5" />
       </div>
       {/* The list holds every row from the start, so nothing below it shifts as clues are found. */}
       <div aria-hidden className="hidden w-[220px] shrink-0 flex-col gap-3 xl:flex">

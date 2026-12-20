@@ -231,3 +231,9 @@ Checked:
 - The hand-off, frame by frame at 1360, 1024, 1440 in dark mode and on a phone: the card clears the neighbouring tiles, the landing swap is seamless, and the top of the page shows the hero on "Far off" again.
 - Reduced motion: no flight, a still row with the porch photo in its tile, and a knob that jumps.
 - By eye: the glass over the band, the row and the navy band, light and dark; the highlighter at 1360, 1360 in dark mode and on a phone; the app's pass found step.
+
+The reviewer passed this build and gave three small notes, done in the same round:
+
+- The title said "found first" though the section now comes after the two fix sections, so it is "Every clue, found". The order stays, since leading with the fix is the owner's call.
+- The cream "Your town" chip sat right under the barcode's yellow block and read as part of the highlighting. It now sits top left, on the dark backdrop above the pass, a size smaller on phones so it clears the pass's corner (it only touches the blank corner on a 320-wide screen).
+- The row photos' credits were already in `assets.md`, with each photographer and photo ID.

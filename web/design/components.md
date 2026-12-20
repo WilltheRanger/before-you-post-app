@@ -13,7 +13,7 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | The curved row | | "A photo can say where you live" + one line, below the band | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration; the hero's photo lands in its empty centre tile on scroll (the hand-off) | **the row** |
 | Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed | none |
 | Swapped, not blurred (white panel) | | Heading + 1 sentence | Phone with the drawn ride screenshot, Original/Fixed toggle | none |
-| Every clue, found first (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass: yellow highlighter strokes, one ink sweep, the chip; a plain list beside it (xl) | **the scan loop** |
+| Every clue, found (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass: yellow highlighter strokes, one ink sweep, the chip; a plain list beside it (xl) | **the scan loop** |
 | Checked again after the fix (blue tint) | | Heading + 1 sentence | The fixed pass + before/after chips, one ink sweep | none |
 | Privacy (navy band) | | Heading | Three facts, icon + title + one sentence | none |
 | Limits | | Heading | Accordion, 4 plain limits | none |
