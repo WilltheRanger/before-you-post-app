@@ -5,7 +5,8 @@ import passPhoto from '@/assets/photos/pass.webp'
 import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
 
 // percent of the photo; r turns the box (degrees) around its centre, for text on a tilted page
-export type Rect = { x: number; y: number; w: number; h: number; r?: number }
+// r: turn in degrees; b: where the number badge sits (default top left), to keep badges off the text and apart
+export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' }
 
 export type Clue = {
   n: number
@@ -55,10 +56,10 @@ export const SAMPLES: Sample[] = [
     before: 'town',
     after: 'far',
     clues: [
-      { n: 1, type: 'Barcode', group: 'Codes', rect: { x: 9.2, y: 63.9, w: 36, h: 11, r: 17 }, fix: 'Redrawn with fake data' },
-      { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34.4, y: 43.6, w: 16.6, h: 4, r: 16 }, fix: 'Swapped for a stand-in name' },
-      { n: 3, type: 'Flight route', group: 'Text', rect: { x: 31.6, y: 48.4, w: 25.4, h: 7.2, r: 16 }, fix: 'Swapped for a route far from you' },
-      { n: 4, type: 'Booking code', group: 'Text', rect: { x: 32.2, y: 62.3, w: 11.6, h: 3.6, r: 16 }, fix: 'Swapped for a stand-in code' },
+      { n: 1, type: 'Barcode', group: 'Codes', rect: { x: 9.2, y: 63.9, w: 36, h: 11, r: 17, b: 'l' }, fix: 'Redrawn with fake data' },
+      { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34.4, y: 43.6, w: 16.6, h: 4, r: 16, b: 'r' }, fix: 'Swapped for a stand-in name' },
+      { n: 3, type: 'Flight route', group: 'Text', rect: { x: 31.6, y: 48.4, w: 25.4, h: 7.2, r: 16, b: 'r' }, fix: 'Swapped for a route far from you' },
+      { n: 4, type: 'Booking code', group: 'Text', rect: { x: 32.2, y: 62.3, w: 11.6, h: 3.6, r: 16, b: 'r' }, fix: 'Swapped for a stand-in code' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
   },

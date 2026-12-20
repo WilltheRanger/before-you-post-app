@@ -56,6 +56,16 @@ export function PhotoSlot({
   )
 }
 
+// Where a clue's number badge sits on its box: a corner, or centred on the left or right edge.
+const BADGE_AT = {
+  tl: 'left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
+  tr: 'right-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
+  bl: 'left-[calc(var(--badge,20px)/-2.5)] bottom-[calc(var(--badge,20px)/-2.5)]',
+  br: 'right-[calc(var(--badge,20px)/-2.5)] bottom-[calc(var(--badge,20px)/-2.5)]',
+  l: 'left-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
+  r: 'right-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
+}
+
 // Marks never use a verdict colour. Clues are solid, changes dashed, each with a halo for contrast.
 const TONE = {
   clue: { stroke: 'var(--marker)', badge: 'bg-marker text-marker-ink', dash: false },
@@ -125,7 +135,8 @@ export function ClueOutline({
         <span
           className={cn(
             // size comes from --badge / --badge-text so scaled previews can keep the numbers readable
-            'tabular absolute left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)] grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none shadow-[0_0_0_1.5px_var(--marker-halo)]',
+            'tabular absolute grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none shadow-[0_0_0_1.5px_var(--marker-halo)]',
+            BADGE_AT[rect.b ?? 'tl'],
             t.badge,
           )}
         >

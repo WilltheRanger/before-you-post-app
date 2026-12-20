@@ -13,11 +13,11 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 
 - Ink `#0A2540` for text and dark surfaces, paper `#F6F9FC` for the page, white cards. A cool neutral ramp between them: page, card, raised, sunken; text in three roles (primary, secondary, muted).
 - One accent, blue `#3A5BFF`, for buttons and links only. It covers a few percent of a screen.
-- One signature gradient, `#3A5BFF` to `#7A5CFF` to `#00C2FF`, once per screen: on the landing it fills a crisp-edged diagonal band behind the hero photo, never behind the text; in the app it is the scan sweep over the photo. The landing's scan loop sweeps in ink. No gradient text, buttons or panels.
+- One signature gradient, `#3A5BFF` to `#7A5CFF` to `#00C2FF`, once per screen: on the landing it fills the rounded panel that holds the hero photo, never behind the text or the nav; in the app it is the scan sweep over the photo. The landing's scan loop sweeps in ink. No gradient text or buttons, and no other gradient panel.
 - Verdicts are tinted chips, never traffic lights. Far off: `#E8EEFF` with `#2A3F9E` text. Your town: `#FBF1DD` with `#8A5A00`. Your block: `#FBE7E4` with `#A3261A`. Couldn't check: a plain card with ink text. No green in the interface.
 - Clue marks: on light surfaces (screenshots, empty slots) ink badges with a white halo; on photos white boxes and badges with a navy halo, and their name tags are white with ink text. Changed areas are dashed: deep blue `#2A3F9E` on light, pale blue `#C9D4FF` on photos.
 - Landing panels use the neutral ramp (card, raised) plus one tint, pale blue, each with a 1px hairline. Neighbouring panels never repeat a fill.
-- Navy is a contrast band further down the landing (the privacy section), never the whole hero. Its edges are cut at the same 6 degrees as the hero band.
+- Navy is a contrast band further down the landing (the privacy section), never the whole hero. Its top and bottom edges are cut at 6 degrees.
 - No glows, coloured shadows or blobs. One glass element, the floating nav bar (the owner's ask): a milky white tint (`--glass`) over a strong blur, a hairline (`--glass-edge`) and a soft shadow (`--shadow-glass`). Nothing else is see-through.
 
 ## Dark mode
@@ -45,7 +45,8 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 ## Layout
 
 - Container 1344, 48 side padding (24 on phones). The landing alternates text in a third with a rounded panel in two thirds; each panel shows only its own step.
-- The hero shows one real photo card at real size with the product's loop playing on it: clues found and named, the fix wiping in, far off. The gradient band sits behind the card and the nav, cut on a 6 degree edge, clear of the text column. No floating extra cards.
+- The hero shows one real photo card at real size with the product's loop playing on it: clues found and named, the fix wiping in, far off. The card sits in a gradient panel with an even margin all round (16 on phones, 20, then 28 from 1280) and concentric corners, so the gradient never reaches the nav or the text column. No floating extra cards.
+- At 1440 by 900 the next section's heading shows above the fold, so the page reads as more than one screen.
 - The app: on desktop the photo fills the left column and the words and actions sit centred beside it; on phones they stack, with the actions in a bar at the bottom.
 - One primary action per view, at most one secondary beside it. The hero's secondary is a text link.
 - Photos fit under a height cap at their own ratio. The compare slider's "Original" and "Fixed" are plain captions under the photo, lined up with their sides.
@@ -53,10 +54,10 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 ## Shape and space
 
 - 4px spacing scale. Generous white space between sections (96 to 128 on the landing).
-- Radius 12 to 16 for cards, panels and photos; 8 for controls; full for chips. Pills are for verdict chips only. The phone frame is a physical object and keeps its own corners.
+- Radius 12 to 16 for cards, panels and photos; 8 for controls; full for chips. The hero's gradient panel is the one larger shape, 28 to 40, each step its margin plus the photo's 12. Pills are for verdict chips only. The phone frame is a physical object and keeps its own corners.
 - 1px hairline borders (`--hairline`) mark cards on cards.
 - Shadows: `--shadow-deep` (two long layers) on the hero photo only; `--shadow-card`, small and neutral, on product cards in the panels and on raised buttons; chips and the slider handle keep their own small two-step shadows; `--shadow-glass` on the nav; `--shadow-float` on dialogs and menus. Panels stay flat.
-- Angled edges: the hero band's lower edge and the navy band's top and bottom run at 6 degrees, drawn with `clip-path` so nothing inside is skewed.
+- Angled edges: only the navy band, top and bottom, at 6 degrees, drawn with `clip-path` so nothing inside is skewed.
 
 ## Components
 
@@ -65,13 +66,14 @@ Buttons (`primary`, `onBlock`, `secondary`, `ghost`, `link`; sizes `sm`, `md`, `
 ## Motion
 
 - The scan and the verdict: the sweep while a scan runs, clue outlines appearing, the chip's letter roll when the band changes.
-- The hero loop: found, the fix wipes across, far off, then a fresh scan, about 11 seconds, only while on screen. The gradient inside the hero band drifts slowly (22s a pass); the band's edges never move.
+- The hero loop: found, the fix wipes across, far off, then a fresh scan, about 11 seconds, only while on screen. The gradient inside the hero panel drifts slowly (22s a pass); the panel's edges never move.
 - Scroll reveals: a 16px rise and fade, 700ms, once, only for what starts below the fold, so nothing in the first view blinks.
 - Hover: colour on links and buttons, a 0.98 press. One chevron on the page, on the hero's text link.
-- One curve, `cubic-bezier(0.22, 1, 0.36, 1)`, plus an in-out curve for the sweep, the wipe and the drift. Animate transform, opacity, colour and clip-path only. Under reduced motion the hero holds its far-off frame, the band holds still, nothing is hidden for a reveal and the sweep isn't drawn. Details in `motion-spec.md`.
+- One curve, `cubic-bezier(0.22, 1, 0.36, 1)`, plus an in-out curve for the sweep, the wipe and the drift. Animate transform, opacity, colour and clip-path only. Under reduced motion the hero holds its far-off frame, the gradient holds still, nothing is hidden for a reveal and the sweep isn't drawn. Details in `motion-spec.md`.
 
 ## Photos and slots
 
-- Sample photos are AI-made, with made-up places, names and people (`assets.md`). Each has an original and a fixed version with the same framing, so only the pixels inside each clue change.
+- Sample photos are AI-made, with made-up places, names and people (`assets.md`). Each has an original and a fixed version with the same framing, so only the pixels inside each clue change. Text in a sample reads sharp and without glare, because the close-up crops show it large.
+- A clue's badge sits on its box's top-left corner. Where boxes crowd, as on the boarding pass, the clue's `b` in `samples.ts` moves the badge to another corner or to the middle of the box's left or right side, so no two badges touch.
 - The ride sample is a screenshot drawn in code (`RideScreen`), scaled into any slot by `ScreenShot`, so its clue boxes line up at every size.
 - A slot with no picture is one flat fill (`--slot`) at the photo's ratio with no text inside. What goes there is in `data-slot`.

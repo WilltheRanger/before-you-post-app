@@ -1,6 +1,6 @@
 # Motion spec
 
-Stage 3b. Signal's page moves very little: colour transitions of about 0.3s, no scroll reveals, no parallax, and one animated panel. This build keeps that restraint. Round 2 limited motion to the scan and the verdict; round 3, asked to feel more like Stripe, added the hero's gradient drift, scroll reveals and hover arrows. Round 4 puts the product loop on the hero photo, keeps the drift inside a crisp-edged band and keeps one hover arrow.
+Stage 3b. Signal's page moves very little: colour transitions of about 0.3s, no scroll reveals, no parallax, and one animated panel. This build keeps that restraint. Round 2 limited motion to the scan and the verdict; round 3, asked to feel more like Stripe, added the hero's gradient drift, scroll reveals and hover arrows. Round 4 puts the product loop on the hero photo, keeps the drift inside the rounded gradient panel that holds the photo and keeps one hover arrow.
 
 ## Read from signal.org
 
@@ -39,7 +39,7 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Hero band drift | always, on the landing | the gradient inside the band; the band's clip-path edges stay put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
+| Hero panel drift | always, on the landing | the gradient inside the photo's panel; the panel's rounded edges stay put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
 | Hero loop | in view (30%) | the porch photo, its marks and chip | see beats | | found 2600 · fixing 1500 · far off 3400 · reset 700 · checking 700 · three clues 550, 550, 650: about 11s, paused off screen |
 | Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Found your block" |
 | Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
@@ -62,8 +62,8 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 ## Rules kept
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
-- The signature gradient moves in one place per screen: inside the hero band on the landing, the sweep in the app.
+- The signature gradient moves in one place per screen: inside the hero's photo panel on the landing, the sweep in the app.
 - Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties.
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the band holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame and the proof dial shows far off.
+- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame and the proof dial shows far off.

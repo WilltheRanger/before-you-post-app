@@ -153,5 +153,25 @@ Checked:
 - Reduced motion: no animation runs, the hero rests on its far-off frame, and nothing on the landing stays hidden except the unselected screenshot of the toggle.
 
 Still open:
-- The reviewer's slop check of this round.
+- The deep fix's screens.
+
+The reviewer then passed this round on slop; its polish notes follow.
+
+## Round 4 polish · the reviewer's five fixes
+
+The reviewer passed round 4 (`e51f815`) on slop and listed five polish fixes, with notes in the project's wireframe-review folder.
+
+1. **Sign glare and a soft house number:** the image model redrew the sign face without its glare and the plaque sharp; only those pixels went back into the photos and crops, lined up to the original. The house number crops are now 3× (504 × 300), cut from a 4× redraw, so the digits read as they should.
+2. **The hero gradient:** the diagonal band showed as a triangle left of the photo and a slab behind the nav. The gradient now fills the rounded panel the photo sits in, with an even margin all round (16, 20, then 28 from 1280) and concentric corners (28, 32, then 40 around the photo's 12). None of it reaches the nav or the text, on phones too, and the drift stays inside the panel.
+3. **The "checked again" panel:** the dial card grows to 460 wide with a 288 dial (224 on phones), so it holds the panel instead of floating in it.
+4. **Boarding pass markers:** a clue can now place its badge (`b` in `samples.ts`). The barcode's badge sits mid-left and the name, route and booking code badges mid-right, so no two badges touch, on the landing at 1440 or in the app.
+5. **The gap under the hero:** tighter bottom padding, so at 1440 by 900 the "Why check" heading is in view (its top at 826).
+
+Checked:
+- `tsc` and `npm run build` pass.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
+- Contrast from pixels with the text hidden, at five widths, light and dark: 52 text items, none failing; lowest 5.1:1, the "Check a photo" button.
+- By eye: the hero in light, dark and on a phone; the pass scan at 1440; the dial; the app's porch and pass find steps and the porch result with the retouched photos.
+
+Still open:
 - The deep fix's screens.

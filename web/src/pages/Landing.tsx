@@ -129,7 +129,7 @@ function Split({
 /* The fix, up close: each swapped clue cropped from the same photo, original beside fixed. */
 const CROPS = [
   { label: 'Street sign', before: signBefore, after: signAfter, w: 704, h: 216 },
-  { label: 'House number', before: numberBefore, after: numberAfter, w: 336, h: 200 },
+  { label: 'House number', before: numberBefore, after: numberAfter, w: 504, h: 300 },
 ]
 
 function FixCrops() {
@@ -202,9 +202,9 @@ function ProofDial() {
   return (
     <figure
       ref={ref}
-      className="flex w-[min(100%-48px,360px)] flex-col items-center gap-6 rounded-2xl bg-surface px-6 pb-8 pt-10 shadow-[var(--shadow-card)] ring-1 ring-hairline"
+      className="flex w-[min(100%-48px,460px)] flex-col items-center gap-8 rounded-2xl bg-surface px-8 pb-10 pt-12 shadow-[var(--shadow-card)] ring-1 ring-hairline"
     >
-      <svg viewBox="0 0 160 160" className="size-48 sm:size-56" role="img" aria-label={`Second check: ${band === 'far' ? 'far off' : 'your block'}`}>
+      <svg viewBox="0 0 160 160" className="size-56 sm:size-72" role="img" aria-label={`Second check: ${band === 'far' ? 'far off' : 'your block'}`}>
         <circle cx="80" cy="80" r={RING.block} fill="var(--band-block-tint)" className={fade} style={{ opacity: band === 'block' ? 1 : 0 }} />
         <path
           d="M10 80a70 70 0 1 0 140 0a70 70 0 1 0-140 0ZM34 80a46 46 0 1 0 92 0a46 46 0 1 0-92 0Z"

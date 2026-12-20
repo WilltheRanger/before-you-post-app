@@ -31,13 +31,13 @@ The first round offered three hero directions (A colour block, B street sign, C 
 | Raised, sunken | `#EDF1F7`, `#E2E8F0` |
 | Text: primary, secondary, muted | `#0A2540`, `#425466`, `#5A6B7E` |
 | Accent, hover, tint | `#3A5BFF` (buttons and links only), `#2A47E0`, `#E8EEFF` |
-| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, once per screen: a crisp diagonal band behind the hero photo on the landing (round 4; a soft mesh in round 3), the scan sweep in the app |
+| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, once per screen: the rounded panel that holds the hero photo on the landing (round 4 polish; a diagonal band before that, a soft mesh in round 3), the scan sweep in the app |
 | Panels | round 4: card, raised and pale blue `#DCE4FF`, each with a hairline (violet and cyan retired) |
 | Verdict chips | far off `#E8EEFF` / `#2A3F9E`, your town `#FBF1DD` / `#8A5A00`, your block `#FBE7E4` / `#A3261A`. No traffic-light green, never "safe" |
 | Footer | navy `#0A2540` |
 | Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; the page opens light, with a Light, Dark, System switch in the footer. Navy also forms the privacy band in light mode |
 | Type | Inter Variable. Desktop 14 / 16 / 20 / 40 / 60; phones 14 / 16 / 18 / 32 / 40. App titles 24 on phones, 40 on desktop. Weight 600 for headings, sentence case |
-| Radius | 12 to 16 for cards, panels and photos; 8 for controls |
+| Radius | 12 to 16 for cards, panels and photos; 8 for controls; 28 to 40 for the hero's gradient panel, concentric with the photo inside |
 | Borders and shadows | 1px hairlines; soft navy shadows on raised cards and dialogs |
 | Spacing | 4px scale; landing sections 96 to 128 apart |
 | Motion | the scan and the verdict, plus (round 3) the hero mesh drift, scroll reveals and hover arrows. One curve `cubic-bezier(0.22, 1, 0.36, 1)`; the sweep and drift use in-out |
@@ -67,7 +67,7 @@ The owner flagged the hero's "Privacy check for photos" pill as AI slop, didn't 
 |---|---|
 | Pill over the hero headline, eyebrow over every section | Gone. Headings stand alone |
 | Three floating product cards with grey photo slots | One real photo card at real size, the product's loop playing on it |
-| Soft gradient mesh with feathered blobs | One crisp-edged diagonal band behind the photo, 6 degree lower edge, the gradient drifting inside it |
+| Soft gradient mesh with feathered blobs | One clean gradient shape: the rounded panel the photo sits in, with an even margin all round and the gradient drifting inside it |
 | See-through nav strip | A floating frosted-glass bar, rounded, inset from the edges: the page's one glass element |
 | Chevrons on buttons | One, on the hero's text link |
 | Every section repeating the before and after | Each panel shows only its own step: the scan, the stand-ins (detail crops), the proof dial, the swapped screenshot |
@@ -76,3 +76,5 @@ The owner flagged the hero's "Privacy check for photos" pill as AI slop, didn't 
 | Target-rings logo | The Comma logo set; the rings stay as the band icon |
 
 Unsplash was tried for photos, but its site turns away automated visitors, so the samples are made for this project instead: every clue in them (house number, street sign, boarding pass text) is fictional, and the fixed versions keep the framing so only the clue pixels change.
+
+Polish after the reviewer passed round 4: the first take on the gradient was a diagonal band behind the photo, but it showed as a stray triangle beside the photo and a slab behind the nav links. It is now the panel the photo sits in, so the gradient is one clean shape that never touches the nav or the text.

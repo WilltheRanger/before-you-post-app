@@ -15,24 +15,14 @@ const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
 /*
   Hero: the copy on paper, and one real photo on the right that shows the whole idea in a few
   seconds. The clues get outlined, then a wipe swaps in the fixed photo and the chip lands on
-  "Far off". Behind the photo, the signature gradient sits in one hard-edged diagonal band: its
-  left edge leans like a slash and its bottom edge rises 6 degrees, the angle of the navy band
-  further down. The band never reaches the copy, and it runs up behind the frosted nav.
+  "Far off". The photo sits on the page's one gradient shape: a crisp panel with an even margin
+  all round, like the panels further down but in the signature gradient. Only the colour inside
+  it drifts; its edges never move, and it stays clear of the copy and the nav.
 */
 export function Hero() {
-  const heroRef = React.useRef<HTMLElement>(null)
-  const cardRef = React.useRef<HTMLDivElement>(null)
-  const bandRef = React.useRef<HTMLDivElement>(null)
-  useBandShape(heroRef, cardRef, bandRef)
   return (
-    <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
-      <div ref={bandRef} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 overflow-hidden opacity-0">
-        <div
-          className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
-          style={{ backgroundImage: 'var(--band-gradient)' }}
-        />
-      </div>
-      <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-20 pt-8 md:px-12 md:pb-24 md:pt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-28 lg:pt-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
+    <section aria-labelledby="hero-title" className="relative">
+      <div className="mx-auto grid max-w-[1344px] items-center gap-10 px-6 pb-12 pt-6 md:px-12 md:pb-14 md:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,452px)] lg:gap-14 lg:pb-10 lg:pt-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,512px)] xl:gap-20">
         <div className="flex flex-col items-start gap-6">
           <h1
             id="hero-title"
@@ -57,67 +47,18 @@ export function Hero() {
             </Link>
           </div>
         </div>
-        <HeroPhoto ref={cardRef} />
+        {/* the gradient panel: the photo's 12px corners plus the margin make its corners concentric */}
+        <div className="relative isolate mx-auto w-full max-w-[512px] overflow-hidden rounded-[28px] p-4 sm:rounded-[32px] sm:p-5 lg:mx-0 lg:ml-auto xl:rounded-[40px] xl:p-7">
+          <div
+            aria-hidden
+            className="absolute -inset-x-[12%] -inset-y-[6%] -z-10 animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none"
+            style={{ backgroundImage: 'var(--band-gradient)' }}
+          />
+          <HeroPhoto />
+        </div>
       </div>
     </section>
   )
-}
-
-/*
-  The band's shape follows the photo, so it is drawn from measurements: a slash-edged band behind
-  the photo when the photo sits beside the copy, a full-width band under the copy when they stack.
-  It starts at the top of the page, so the nav's frosted glass has colour behind it.
-*/
-function useBandShape(
-  heroRef: React.RefObject<HTMLElement | null>,
-  cardRef: React.RefObject<HTMLDivElement | null>,
-  bandRef: React.RefObject<HTMLDivElement | null>,
-) {
-  React.useLayoutEffect(() => {
-    const hero = heroRef.current
-    const card = cardRef.current
-    const band = bandRef.current
-    if (!hero || !card || !band) return
-    const k = Math.tan((6 * Math.PI) / 180)
-    const place = () => {
-      const h = hero.getBoundingClientRect()
-      const c = card.getBoundingClientRect()
-      const top = h.top + window.scrollY // the hero's distance from the top of the page
-      const w = h.width
-      const x0 = c.left - h.left
-      const y0 = c.top - h.top + top
-      const beside = x0 > w * 0.4
-      let pts: [number, number][]
-      if (beside) {
-        const bottom = (x: number) => y0 + c.height * 0.8 - (x - x0) * k
-        const xa = x0 + c.width * 0.3
-        const xd = x0 - 56
-        pts = [
-          [xa, 0],
-          [w, 0],
-          [w, bottom(w)],
-          [xd, bottom(xd)],
-        ]
-      } else {
-        const upper = (x: number) => y0 + c.height * 0.34 - x * k
-        const lower = (x: number) => y0 + c.height + 44 - x * k
-        pts = [
-          [0, upper(0)],
-          [w, upper(w)],
-          [w, lower(w)],
-          [0, lower(0)],
-        ]
-      }
-      band.style.top = `${-top}px`
-      band.style.clipPath = `polygon(${pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(', ')})`
-      band.style.opacity = '1'
-    }
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(hero)
-    ro.observe(card)
-    return () => ro.disconnect()
-  }, [heroRef, cardRef, bandRef])
 }
 
 /*
@@ -149,7 +90,7 @@ const CHIP: Record<Phase, ChipState> = {
   scan3: 'checking',
 }
 
-const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
+function HeroPhoto() {
   const reduced = useReducedMotion()
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [beat, setBeat] = React.useState(0)
@@ -174,12 +115,12 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const shown = SHOWN[phase]
 
   return (
-    <div ref={ref} className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
+    <div className="relative w-full">
       <div
         ref={boxRef}
         role="img"
         aria-label="A sample photo of a front porch. The street sign, the house number and the skyline are outlined, then the sign and the number are swapped for stand-ins, and the check lands far off."
-        className="on-photo relative overflow-hidden rounded-2xl bg-slot shadow-[var(--shadow-deep)] ring-1 ring-[rgb(10_37_64/0.08)]"
+        className="on-photo relative overflow-hidden rounded-xl bg-slot shadow-[var(--shadow-deep)]"
         style={{ aspectRatio: '928 / 1152' }}
       >
         <div aria-hidden className="absolute inset-0">
@@ -226,11 +167,11 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
                   : 'opacity 240ms var(--ease)',
             }}
           >
-            <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18),0_0_18px_rgb(255_255_255/0.7)]" />
+            <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
           </div>
           <VerdictChip state={CHIP[phase]} size="md" className="pointer-events-none absolute bottom-4 left-4" />
         </div>
       </div>
     </div>
   )
-})
+}

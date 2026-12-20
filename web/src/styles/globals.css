@@ -4,7 +4,7 @@
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
   Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
-  buttons and links. The signature gradient appears once per screen: as one crisp diagonal band behind
+  buttons and links. The signature gradient appears once per screen: as the rounded panel that holds
   the landing's hero photo, and as the scan sweep in the app. The nav is the one frosted-glass element
   (the owner asked for it). Verdicts are tinted chips, never traffic-light green. The page opens light;
   a navy dark mode is one switch away in the footer, and the same navy is the contrast band further down.
@@ -63,7 +63,7 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app, and the band behind the landing's hero photo */
+  /* the signature gradient: the scan sweep in the app, and the panel around the landing's hero photo */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
   --band-gradient: linear-gradient(118deg, #3a5bff 8%, #7a5cff 46%, #00c2ff 92%);
 
@@ -415,7 +415,7 @@
   }
 }
 
-/* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
+/* the hero panel: the gradient slides a little inside its fixed, rounded shape */
 @keyframes band-drift {
   from {
     transform: translate3d(-6%, 2%, 0);
