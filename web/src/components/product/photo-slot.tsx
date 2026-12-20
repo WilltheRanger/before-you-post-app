@@ -34,10 +34,11 @@ export function PhotoSlot({
   )
 }
 
+// Marks are drawn in ink, never in a verdict colour; a thin halo keeps them visible on any photo.
 const TONE = {
-  clue: { stroke: 'var(--band-block)', badge: 'bg-block text-white', dash: false },
-  change: { stroke: 'var(--brand)', badge: 'bg-brand text-white', dash: true },
-  scan: { stroke: 'var(--ink-1)', badge: 'bg-ink-1 text-white', dash: false },
+  clue: { stroke: 'var(--marker)', badge: 'bg-marker text-marker-ink', dash: false },
+  change: { stroke: 'var(--change)', badge: 'bg-change text-change-ink', dash: true },
+  scan: { stroke: 'var(--marker)', badge: 'bg-marker text-marker-ink', dash: false },
 }
 
 export function ClueOutline({
@@ -71,17 +72,19 @@ export function ClueOutline({
       <div
         className="absolute inset-0 rounded-[6px] transition-[box-shadow] duration-[var(--dur-press)]"
         style={{
-          boxShadow: t.dash ? undefined : `inset 0 0 0 ${highlight ? 2.5 : 1.75}px ${t.stroke}`,
+          boxShadow: t.dash
+            ? '0 0 0 1px var(--marker-halo)'
+            : `inset 0 0 0 ${highlight ? 2.5 : 1.75}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
           outline: t.dash ? `1.75px dashed ${t.stroke}` : undefined,
           outlineOffset: t.dash ? '-1.75px' : undefined,
-          background: highlight ? 'rgb(255 255 255 / 0.18)' : undefined,
+          background: highlight ? 'var(--marker-halo)' : undefined,
         }}
       />
       {n ? (
         <span
           className={cn(
             // size comes from --badge / --badge-text so scaled previews can keep the numbers readable
-            'tabular absolute left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)] grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none',
+            'tabular absolute left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)] grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none shadow-[0_0_0_1.5px_var(--marker-halo)]',
             t.badge,
           )}
         >

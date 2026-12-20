@@ -7,17 +7,19 @@ export function Findings({
   mode,
   hovered,
   onHover,
+  dense = false,
   className,
 }: {
   clues: Clue[]
   mode: 'found' | 'fixed'
   hovered?: number | null
   onHover?: (n: number | null) => void
+  dense?: boolean
   className?: string
 }) {
   const groups = [...new Set(clues.map((c) => c.group))]
   return (
-    <div className={cn('flex flex-col gap-5', className)}>
+    <div className={cn('flex flex-col', dense ? 'gap-4' : 'gap-5', className)}>
       {groups.map((g) => (
         <section key={g} aria-label={g}>
           <h3 className="mb-1 text-small text-ink-3">{g}</h3>
@@ -30,7 +32,9 @@ export function Findings({
                   onMouseEnter={() => onHover?.(c.n)}
                   onMouseLeave={() => onHover?.(null)}
                   className={cn(
-                    '-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-2 transition-colors duration-[var(--dur-press)]',
+                    '-mx-2 flex items-center gap-3 rounded-lg px-2 transition-colors duration-[var(--dur-press)]',
+                    // on phones the rows only show what was found, so they can sit closer than a tap target
+                    dense ? 'min-h-9 py-1' : 'min-h-11 py-2',
                     hovered === c.n && 'bg-raised',
                   )}
                 >
@@ -39,8 +43,8 @@ export function Findings({
                       'tabular grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none',
                       c.rect
                         ? mode === 'found'
-                          ? 'bg-block text-white'
-                          : 'bg-brand text-white'
+                          ? 'bg-marker text-marker-ink'
+                          : 'bg-change text-change-ink'
                         : 'text-ink-3 shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
                     )}
                   >

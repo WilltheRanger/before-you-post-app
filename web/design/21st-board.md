@@ -1,6 +1,6 @@
 # 21st.dev board
 
-The kit puts 21st.dev first for every slot. In this session it could not be reached: the 21st.dev MCP is not connected, `API_KEY_21ST` is not set, and the network policy blocks 21st.dev, ui.shadcn.com and magicui.design. So no candidates were fetched and nothing here was picked from 21st.dev.
+The kit puts 21st.dev first for every slot. During the build it could not be reached: the 21st.dev MCP was not connected, `API_KEY_21ST` was not set, and the network policy blocked 21st.dev, ui.shadcn.com and magicui.design. So no candidates were fetched and nothing here was picked from 21st.dev. The owner opened the three hosts on Dec 20, after the build; the sweep below has not been run yet.
 
 This file keeps the sweep plan so the next session with access can run it and compare.
 

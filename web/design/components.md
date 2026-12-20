@@ -9,16 +9,16 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | Section | L1 | L2 | L3 / L4 | Spectacle |
 |---|---|---|---|---|
 | Nav | | "Check a photo" (filled, accent) | Wordmark, 4 text links (L4) | none |
-| Hero (sky block) | "Post the photo, not your address" + white "Check a photo" button | Subhead; "or try a sample photo" link; two phones: before (found your block) and after (far off) | Phone chrome | none: phones are static |
+| Hero (pale blue block) | "Post the photo, not your address" + white "Check a photo" button | Subhead; "or try a sample photo" link; two phones: before (found your block) and after (far off) | Phone chrome | none: phones are static |
 | Intro | | "Why check before you post?" | One sentence | none |
-| How it works (sand panel) | | Heading + 1 sentence | Scan panel: photo, clue outlines, findings card | **Slot 1 of 1: scan to verdict loop** |
-| Nothing looks edited (sage) | | Heading + 1 sentence | Compare slider + "Show changes" switch (interactive, not a showpiece) | none |
-| Proved, not promised (sky) | | Heading + 1 sentence | Two band dials (before, after) + one caption | none |
-| Swapped, not blurred (dusk) | | Heading + 1 sentence | Original/fixed screenshot pair | none |
+| See it the way an AI does (violet panel) | | Heading + 1 sentence | Scan panel: photo, clue outlines, findings card | **Slot 1 of 1: scan to verdict loop** |
+| Believable stand-ins (cyan) | | Heading + 1 sentence | Compare slider + "Show changes" switch (interactive, not a showpiece) | none |
+| Checked again after the fix (blue) | | Heading + 1 sentence | Two band dials (before, after) + one caption | none |
+| Swapped, not blurred (violet) | | Heading + 1 sentence | Original/fixed screenshot pair | none |
 | Privacy (raised band) | | Heading | Three facts, icon + title + one sentence | none |
 | Limits | | Heading | Accordion, 4 plain limits | none |
-| Closing (sage block) | | Heading + white "Check a photo" | | none |
-| Footer (night) | | | Name, one line, OSM credit, links (L4) | none |
+| Closing (cyan block) | | Heading + white "Check a photo" | | none |
+| Footer (navy) | | | Name, one line, OSM credit, links, theme switch (L4) | none |
 
 ### Check (`#/check`) · mode: Operate · spectacle budget 0
 
@@ -36,7 +36,7 @@ Micro-interactions only on Check: press scale 0.98, focus rings, the chip's lett
 
 ## Component manifest
 
-Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. In this cloud session the 21st.dev MCP is not connected, `API_KEY_21ST` is not set, and 21st.dev, ui.shadcn.com and magicui.design are blocked by the network policy (see `21st-board.md`). So primitives come straight from the npm packages shadcn itself wraps (Radix, Vaul, Sonner) with thin token-styled wrappers, and product-specific parts are hand-built because they are the product itself.
+Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was built, the 21st.dev MCP was not connected, `API_KEY_21ST` was not set, and 21st.dev, ui.shadcn.com and magicui.design were blocked by the network policy (see `21st-board.md`). The owner opened those three hosts on Dec 20, after the build. So primitives come straight from the npm packages shadcn itself wraps (Radix, Vaul, Sonner) with thin token-styled wrappers, and product-specific parts are hand-built because they are the product itself.
 
 | Component | Level | Source | Fit test (job · level · mode · competition · removal) | Asset |
 |---|---|---|---|---|

@@ -2,55 +2,74 @@
 @import "@fontsource-variable/inter";
 
 /*
-  Before You Post · design tokens (direction B, "Street sign")
-  World: the street outside your door seen through a phone camera, and the paper map around it.
-  Neutrals lean warm like paper; the pastel panels are map tones (water, park, land);
-  one accent, street-sign green, marks the way forward (primary actions and the "Far off" band).
+  Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
+  Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
+  buttons and links. The hero block and panels are flat tints of the signature gradient's three hues;
+  the gradient itself appears once, as the scan sweep. Verdicts are tinted chips, never traffic-light
+  green. Dark mode is built on the same navy.
   Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
 */
 
-@custom-variant dark (&:is(.dark *));
-
 :root {
-  /* neutral ramp, warm paper */
-  --page: #fdfcf9;
+  color-scheme: light;
+
+  /* neutrals: cool paper, navy ink */
+  --page: #f6f9fc;
   --card-surface: #ffffff;
-  --raised: #f6f5f0;
-  --sunken: #ecebe4;
-  --slot: #e4e2d9;
-  --slot-fixed: #dfe3dc;
-  --hairline: rgb(26 27 23 / 0.1);
-  --hairline-strong: rgb(26 27 23 / 0.16);
-  --ink-1: #1a1b17;
-  --ink-2: #4a4c44;
-  --ink-3: #6b6d64;
+  --raised: #edf1f7;
+  --sunken: #e2e8f0;
+  --slot: #dbe2eb;
+  --slot-fixed: #d7e0f1;
+  --hairline: rgb(10 37 64 / 0.1);
+  --hairline-strong: rgb(10 37 64 / 0.18);
+  --ink-1: #0a2540;
+  --ink-2: #425466;
+  --ink-3: #5a6b7e;
 
-  /* accent: street-sign green */
-  --brand: #0b6b4c;
-  --brand-hover: #08573f;
-  --brand-tint: #dceee4;
+  /* one accent, for buttons and links only */
+  --brand: #3a5bff;
+  --brand-hover: #2a47e0;
+  --brand-ink: #3a5bff;
+  --brand-tint: #e8eeff;
 
-  /* map-tone panels */
-  --panel-sky: #bfd4f2;
-  --panel-sage: #c5dfcb;
-  --panel-sand: #eddfc6;
-  --panel-dusk: #d9d3e8;
+  /* hero block and panels: flat tints of the signature gradient's three hues */
+  --hero: #dce4ff;
+  --panel-blue: #dce4ff;
+  --panel-violet: #e6e0ff;
+  --panel-cyan: #d8f0fa;
 
-  /* the three bands: semantic only */
-  --band-block: #b3361f;
-  --band-block-tint: #f7dcd3;
-  --band-town: #8c5300;
-  --band-town-tint: #f5e6c8;
-  --band-far: #0b6b4c;
-  --band-far-tint: #d6ecdf;
+  /* the verdicts: tinted chips, never traffic-light green */
+  --band-block: #a3261a;
+  --band-block-tint: #fbe7e4;
+  --band-town: #8a5a00;
+  --band-town-tint: #fbf1dd;
+  --band-far: #2a3f9e;
+  --band-far-tint: #e8eeff;
+
+  /* marks drawn on photos: clues in ink, changes in the pass hue, each with a halo */
+  --marker: #0a2540;
+  --marker-ink: #ffffff;
+  --marker-halo: rgb(255 255 255 / 0.85);
+  --change: #2a3f9e;
+  --change-ink: #ffffff;
 
   /* footer */
-  --night: #18241f;
-  --night-ink-1: #e9eeea;
-  --night-ink-2: #a7b2ac;
+  --night: #0a2540;
+  --night-ink-1: #f6f9fc;
+  --night-ink-2: #adbdcc;
 
-  /* device frame */
-  --bezel: #1d1e1b;
+  /* device frame, overlays, soft shadows */
+  --bezel: #0b1a2b;
+  --overlay: rgb(10 37 64 / 0.4);
+  --shadow-1: rgb(10 37 64 / 0.06);
+  --shadow-2: rgb(10 37 64 / 0.14);
+  --shadow-3: rgb(10 37 64 / 0.26);
+
+  /* the signature gradient, used once: the scan sweep over a photo */
+  --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
+
+  --shadow-card: 0 1px 2px var(--shadow-1), 0 6px 20px -8px var(--shadow-2);
+  --shadow-float: 0 1px 2px var(--shadow-1), 0 12px 32px -12px var(--shadow-3);
 
   /* shadcn variables, all overridden */
   --background: var(--page);
@@ -66,7 +85,7 @@
   --muted: var(--raised);
   --muted-foreground: var(--ink-3);
   --accent: var(--brand-tint);
-  --accent-foreground: var(--brand-hover);
+  --accent-foreground: var(--ink-1);
   --destructive: var(--band-block);
   --destructive-foreground: #ffffff;
   --border: var(--hairline);
@@ -75,48 +94,110 @@
   --chart-1: var(--brand);
   --chart-2: var(--band-town);
   --chart-3: var(--band-block);
-  --chart-4: #5d7fb8;
+  --chart-4: var(--band-far);
   --chart-5: var(--ink-3);
   --sidebar: var(--raised);
   --sidebar-foreground: var(--ink-1);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: var(--brand-tint);
-  --sidebar-accent-foreground: var(--brand-hover);
+  --sidebar-accent-foreground: var(--ink-1);
   --sidebar-border: var(--hairline);
   --sidebar-ring: var(--brand);
-  --radius: 0.5rem;
+  --radius: 0.75rem;
 
   /* motion: one curve, a few durations */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sweep: cubic-bezier(0.45, 0, 0.55, 1);
   --dur-press: 140ms;
   --dur-menu: 200ms;
   --dur-enter: 420ms;
 }
 
-/* Dark values are set for later; the wireframe ships light only, like signal.org */
-.dark {
-  --page: #11140f;
-  --card-surface: #171a15;
-  --raised: #1d211b;
-  --sunken: #0c0e0b;
-  --slot: #262a23;
-  --slot-fixed: #232a25;
-  --hairline: rgb(233 238 234 / 0.09);
-  --hairline-strong: rgb(233 238 234 / 0.16);
-  --ink-1: #e9eeea;
-  --ink-2: #b0b8b2;
-  --ink-3: #8d958f;
-  --brand: #4cc38a;
-  --brand-hover: #6fd3a2;
-  --brand-tint: #16352a;
-  --band-block: #f08b74;
-  --band-block-tint: #3a1d16;
-  --band-town: #e2b25c;
-  --band-town-tint: #33260f;
-  --band-far: #4cc38a;
-  --band-far-tint: #16352a;
-  --primary-foreground: #0c0e0b;
+/* Dark: follows the system unless the footer switch picked a theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --page: #0a2540;
+    --card-surface: #0f2d4f;
+    --raised: #12345a;
+    --sunken: #081e35;
+    --slot: #1b3c62;
+    --slot-fixed: #1c4370;
+    --hairline: rgb(246 249 252 / 0.1);
+    --hairline-strong: rgb(246 249 252 / 0.2);
+    --ink-1: #f6f9fc;
+    --ink-2: #adbdcc;
+    --ink-3: #8fa3b8;
+    --brand: #3a5bff;
+    --brand-hover: #2a47e0;
+    --brand-ink: #9db0ff;
+    --brand-tint: #1d2d6b;
+    --hero: #14305c;
+    --panel-blue: #16315f;
+    --panel-violet: #241f52;
+    --panel-cyan: #0d3550;
+    --band-block: #ffb3a8;
+    --band-block-tint: #46181a;
+    --band-town: #f4c063;
+    --band-town-tint: #3b2a0b;
+    --band-far: #c9d4ff;
+    --band-far-tint: #1d2d6b;
+    --marker: #f6f9fc;
+    --marker-ink: #0a2540;
+    --marker-halo: rgb(10 37 64 / 0.85);
+    --change: #9db0ff;
+    --change-ink: #0a2540;
+    --night: #061a2e;
+    --night-ink-1: #f6f9fc;
+    --night-ink-2: #adbdcc;
+    --bezel: #050f1a;
+    --overlay: rgb(2 8 16 / 0.6);
+    --shadow-1: rgb(0 0 0 / 0.2);
+    --shadow-2: rgb(0 0 0 / 0.3);
+    --shadow-3: rgb(0 0 0 / 0.5);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0a2540;
+  --card-surface: #0f2d4f;
+  --raised: #12345a;
+  --sunken: #081e35;
+  --slot: #1b3c62;
+  --slot-fixed: #1c4370;
+  --hairline: rgb(246 249 252 / 0.1);
+  --hairline-strong: rgb(246 249 252 / 0.2);
+  --ink-1: #f6f9fc;
+  --ink-2: #adbdcc;
+  --ink-3: #8fa3b8;
+  --brand: #3a5bff;
+  --brand-hover: #2a47e0;
+  --brand-ink: #9db0ff;
+  --brand-tint: #1d2d6b;
+  --hero: #14305c;
+  --panel-blue: #16315f;
+  --panel-violet: #241f52;
+  --panel-cyan: #0d3550;
+  --band-block: #ffb3a8;
+  --band-block-tint: #46181a;
+  --band-town: #f4c063;
+  --band-town-tint: #3b2a0b;
+  --band-far: #c9d4ff;
+  --band-far-tint: #1d2d6b;
+  --marker: #f6f9fc;
+  --marker-ink: #0a2540;
+  --marker-halo: rgb(10 37 64 / 0.85);
+  --change: #9db0ff;
+  --change-ink: #0a2540;
+  --night: #061a2e;
+  --night-ink-1: #f6f9fc;
+  --night-ink-2: #adbdcc;
+  --bezel: #050f1a;
+  --overlay: rgb(2 8 16 / 0.6);
+  --shadow-1: rgb(0 0 0 / 0.2);
+  --shadow-2: rgb(0 0 0 / 0.3);
+  --shadow-3: rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
@@ -154,17 +235,22 @@
   --color-ink-3: var(--ink-3);
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
+  --color-brand-ink: var(--brand-ink);
   --color-brand-tint: var(--brand-tint);
-  --color-sky: var(--panel-sky);
-  --color-sage: var(--panel-sage);
-  --color-sand: var(--panel-sand);
-  --color-dusk: var(--panel-dusk);
+  --color-hero: var(--hero);
+  --color-panel-blue: var(--panel-blue);
+  --color-panel-violet: var(--panel-violet);
+  --color-panel-cyan: var(--panel-cyan);
   --color-block: var(--band-block);
   --color-block-tint: var(--band-block-tint);
   --color-town: var(--band-town);
   --color-town-tint: var(--band-town-tint);
   --color-far: var(--band-far);
   --color-far-tint: var(--band-far-tint);
+  --color-marker: var(--marker);
+  --color-marker-ink: var(--marker-ink);
+  --color-change: var(--change);
+  --color-change-ink: var(--change-ink);
   --color-night: var(--night);
   --color-night-ink-1: var(--night-ink-1);
   --color-night-ink-2: var(--night-ink-2);
@@ -173,8 +259,8 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
 
   --ease-out-soft: var(--ease);
 
@@ -299,6 +385,16 @@
     opacity: 1;
   }
 }
+/* the scan sweep: the signature gradient crossing the photo, top to bottom */
+@keyframes scan-sweep {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(360%);
+  }
+}
+
 @keyframes dot-step {
   0%,
   100% {

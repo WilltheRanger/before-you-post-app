@@ -3,7 +3,6 @@ import { useHashPath } from '@/lib/hash-location'
 import Landing from '@/pages/Landing'
 import Check from '@/pages/Check'
 import Screens from '@/pages/Screens'
-import Directions from '@/pages/Directions'
 import { Toaster } from '@/components/ui/toaster'
 
 // Hash routing so the static build runs from any path (preview link, Cloudflare Pages).
@@ -13,7 +12,6 @@ export default function App() {
       <Switch>
         <Route path="/check" component={CheckRoute} />
         <Route path="/screens" component={Screens} />
-        <Route path="/directions" component={Directions} />
         <Route component={Landing} />
       </Switch>
       <Toaster />

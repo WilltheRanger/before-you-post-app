@@ -12,10 +12,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         // disabled reads as "not yet": a plain surface step, not a washed-out green
-        primary: 'bg-brand text-white hover:bg-brand-hover disabled:bg-sunken disabled:text-ink-3 disabled:opacity-100',
-        // Signal's hero button: white on the color block, accent text, a faint lift
+        primary:
+          'bg-brand text-white shadow-[0_1px_2px_var(--shadow-1)] hover:bg-brand-hover disabled:bg-sunken disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+        // white on a colour block, accent text, a faint lift
         onBlock:
-          'bg-surface text-brand shadow-[0_1px_2px_rgb(26_27_23/0.06),0_2px_6px_rgb(26_27_23/0.05)] hover:text-brand-hover hover:shadow-[0_1px_2px_rgb(26_27_23/0.08),0_4px_12px_rgb(26_27_23/0.08)]',
+          'bg-surface text-brand-ink shadow-[var(--shadow-card)] hover:text-ink-1',
         secondary: 'bg-surface text-ink-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)] hover:bg-raised',
         ghost: 'text-ink-2 hover:bg-raised hover:text-ink-1',
         link: 'h-auto rounded-sm px-0 text-ink-2 underline decoration-hairline-strong underline-offset-4 hover:text-ink-1 hover:decoration-ink-3 active:scale-100',

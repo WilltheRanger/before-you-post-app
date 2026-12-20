@@ -12,7 +12,7 @@ export function Toaster() {
           border: 'none',
           borderRadius: '12px',
           fontFamily: 'var(--font-sans)',
-          fontSize: '15px',
+          fontSize: '16px',
         },
       }}
     />

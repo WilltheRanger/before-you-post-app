@@ -24,7 +24,7 @@ export function PhoneFrame({
       aria-label={label}
     >
       <div
-        className="absolute left-0 top-0 origin-top-left rounded-[60px] bg-bezel p-3 shadow-[0_16px_40px_rgb(26_27_23/0.14)]"
+        className="absolute left-0 top-0 origin-top-left rounded-[60px] bg-bezel p-3 shadow-[0_24px_48px_-16px_var(--shadow-3)]"
         style={{ width: W, height: H, transform: `scale(${scale})` }}
       >
         <div className="relative flex h-[844px] w-[390px] flex-col overflow-hidden rounded-[48px] bg-page">

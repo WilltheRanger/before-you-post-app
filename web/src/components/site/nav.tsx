@@ -1,9 +1,10 @@
 import * as React from 'react'
-import { Dialog } from 'radix-ui'
+import { Dialog, RadioGroup } from 'radix-ui'
 import { Menu, X } from 'lucide-react'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
+import { THEMES, useTheme, type Theme } from '@/lib/theme'
 
 const LINKS = [
   ['How it works', '#how'],
@@ -33,7 +34,7 @@ export function SiteNav() {
               key={href}
               href={href}
               onClick={(e) => scrollToId(e, href)}
-              className="text-body text-ink-1 transition-colors duration-[var(--dur-press)] ease-[var(--ease)] hover:text-brand"
+              className="text-body text-ink-1 transition-colors duration-[var(--dur-press)] ease-[var(--ease)] hover:text-brand-ink"
             >
               {label}
             </a>
@@ -49,7 +50,7 @@ export function SiteNav() {
             </button>
           </Dialog.Trigger>
           <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-40 bg-[rgb(26_27_23/0.32)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
+            <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
             <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-4 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
               <div className="flex h-12 items-center justify-between">
                 <Wordmark />
@@ -91,13 +92,12 @@ export function SiteFooter() {
     <footer className="bg-night text-night-ink-2">
       <div className="mx-auto grid max-w-[1344px] gap-12 px-6 py-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12">
         <div className="flex flex-col gap-4">
-          <span className="inline-flex items-center gap-2.5 text-[18px] font-semibold leading-none text-night-ink-1">
+          <span className="inline-flex items-center gap-2.5 text-lead font-semibold leading-none text-night-ink-1">
             Before You Post
           </span>
-          <p className="max-w-[26rem] text-small">
-            Built in one week for ForgeHacks 2026, AI and Cybersecurity track.
-          </p>
+          <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
           <p className="text-small">Map data © OpenStreetMap contributors</p>
+          <ThemeSwitch />
         </div>
         <FooterCol
           title="Product"
@@ -138,5 +138,33 @@ function FooterCol({ title, links }: { title: string; links: [string, string][] 
         ))}
       </ul>
     </div>
+  )
+}
+
+const THEME_LABEL: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
+
+/* Light, dark or the phone's setting. Dark mode is the same navy as this footer. */
+function ThemeSwitch() {
+  const [theme, setTheme] = useTheme()
+  return (
+    <RadioGroup.Root
+      value={theme}
+      onValueChange={(v) => setTheme(v as Theme)}
+      aria-label="Theme"
+      className="mt-2 inline-flex self-start rounded-full p-1 shadow-[inset_0_0_0_1px_rgb(246_249_252/0.16)]"
+    >
+      {THEMES.map((t) => (
+        <RadioGroup.Item
+          key={t}
+          value={t}
+          className={
+            'h-8 rounded-full px-3.5 text-small text-night-ink-2 outline-none transition-colors duration-[var(--dur-press)] ease-[var(--ease)] ' +
+            'hover:text-night-ink-1 focus-visible:shadow-[0_0_0_2px_var(--brand)] data-[state=checked]:bg-[rgb(246_249_252/0.12)] data-[state=checked]:text-night-ink-1'
+          }
+        >
+          {THEME_LABEL[t]}
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
   )
 }

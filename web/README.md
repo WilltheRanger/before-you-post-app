@@ -14,7 +14,8 @@ npm run build      # typecheck, then a static build in dist/
 | `#/` | landing page |
 | `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=consent\|found\|result\|miss\|unknown` jump to a state |
 | `#/screens` | every app screen in phone frames |
-| `#/directions` | the three hero directions |
+
+Dark mode follows the system setting. The footer has a System, Light, Dark switch, saved on the device.
 
 Design notes (ui-forge files) are in `design/`: start with `DESIGN.md`, then `review.md`.
 

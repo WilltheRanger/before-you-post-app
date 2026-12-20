@@ -83,16 +83,12 @@ export default function Check() {
       </header>
 
       <CompactContext.Provider value={!desktop}>
-        <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-12 lg:pb-12 lg:pt-6">
-          <div className="lg:flex lg:min-h-[calc(100dvh-136px)] lg:items-center lg:justify-center lg:rounded-2xl lg:bg-raised lg:p-12">
-            {step === 'start' && !desktop ? null : (
-              <Stage
-                ctx={ctx}
-                className={sample.mode === 'screenshot' ? 'mx-auto w-full max-w-[520px]' : 'mx-auto w-full max-w-[480px]'}
-              />
-            )}
+        <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
+          {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
+          <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
+            {step === 'start' && !desktop ? null : <Stage ctx={ctx} className="mx-auto w-full" />}
           </div>
-          <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:py-6">
+          <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
             <Panel ctx={ctx} />
           </div>
         </main>

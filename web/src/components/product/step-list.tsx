@@ -13,8 +13,8 @@ export function StepList({ steps, active, className }: { steps: string[]; active
             <span
               className={cn(
                 'grid size-6 shrink-0 place-items-center rounded-full transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
-                state === 'done' && 'bg-brand text-white',
-                state === 'active' && 'bg-ink-1 text-white',
+                state === 'done' && 'bg-ink-1 text-page',
+                state === 'active' && 'text-ink-1 shadow-[inset_0_0_0_1.5px_var(--ink-1)]',
                 state === 'todo' && 'shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
               )}
             >

@@ -41,15 +41,15 @@ export function CompareSlider({
             : null}
         </PhotoSlot>
       </div>
-      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[rgb(26_27_23/0.72)] px-2.5 py-1 text-[length:var(--tag-text,14px)] font-medium leading-[1.4] text-white">
+      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-[rgb(10_37_64/0.72)] px-2.5 py-1 text-[length:var(--tag-text,14px)] font-medium leading-[1.4] text-white">
         Original
       </span>
-      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-[rgb(26_27_23/0.72)] px-2.5 py-1 text-[length:var(--tag-text,14px)] font-medium leading-[1.4] text-white">
+      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-[rgb(10_37_64/0.72)] px-2.5 py-1 text-[length:var(--tag-text,14px)] font-medium leading-[1.4] text-white">
         Fixed
       </span>
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(26_27_23/0.12)]"
+        className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.16)]"
         style={{ left: `${pos}%` }}
       />
       <Slider.Root
@@ -67,9 +67,9 @@ export function CompareSlider({
         <Slider.Thumb
           aria-label="Divider between original and fixed"
           className={cn(
-            'grid size-10 place-items-center rounded-full bg-white text-ink-1 outline-none',
-            'shadow-[0_1px_2px_rgb(26_27_23/0.16),0_4px_12px_rgb(26_27_23/0.12)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
-            'focus-visible:shadow-[0_0_0_3px_var(--brand),0_4px_12px_rgb(26_27_23/0.12)]',
+            'grid size-10 place-items-center rounded-full bg-white text-[#0a2540] outline-none',
+            'shadow-[0_1px_2px_rgb(10_37_64/0.16),0_4px_12px_rgb(10_37_64/0.14)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+            'focus-visible:shadow-[0_0_0_3px_var(--brand),0_4px_12px_rgb(10_37_64/0.14)]',
           )}
         >
           <ChevronsLeftRight aria-hidden className="size-[18px]" strokeWidth={1.75} />

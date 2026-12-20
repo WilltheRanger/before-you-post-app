@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Check } from 'lucide-react'
 import { ClueOutline, PhotoSlot } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
+import { ScanSweep } from '@/components/product/scan-sweep'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
@@ -69,6 +70,7 @@ export function ScanLoop({ className }: { className?: string }) {
             tone={fixed ? 'fixed' : 'original'}
             className="transition-colors duration-[var(--dur-enter)] ease-[var(--ease)]"
           >
+            {beat < FOUND ? <ScanSweep /> : null}
             {shown.map((c) =>
               !c.rect ? null : fixed ? (
                 edited(c.fix) ? (
@@ -99,10 +101,10 @@ export function ScanLoop({ className }: { className?: string }) {
                         'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
                         fixed
                           ? edited(c.fix)
-                            ? 'bg-brand text-white'
+                            ? 'bg-change text-change-ink'
                             : 'bg-sunken text-ink-2'
                           : c.rect
-                            ? 'bg-block text-white'
+                            ? 'bg-marker text-marker-ink'
                             : 'text-ink-3 shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
                       )}
                     >

@@ -24,11 +24,11 @@ export function ResponsiveSheet({
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgb(26_27_23/0.32)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
           <Dialog.Content
             className={cn(
               'fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-surface p-8',
-              'shadow-[0_8px_24px_rgb(26_27_23/0.08),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)]',
+              'shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)]',
             )}
           >
             <Dialog.Title className="pr-8 text-lead font-semibold text-ink-1">{title}</Dialog.Title>
@@ -50,7 +50,7 @@ export function ResponsiveSheet({
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-[rgb(26_27_23/0.32)]" />
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
         <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl bg-surface px-6 pb-8 pt-3 outline-none">
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
           <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>

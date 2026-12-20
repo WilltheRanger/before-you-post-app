@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
 import { VerdictChip } from './verdict-chip'
+import { ScanSweep } from './scan-sweep'
 import { StepList } from './step-list'
 import { Findings } from './findings'
 import { CompareSlider } from './compare-slider'
@@ -59,10 +60,27 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const compactPage = React.useContext(CompactContext)
   const ctx = { ...given, compact: given.compact || compactPage }
   const { sample, step } = ctx
-  if (step === 'start') return <StartStage ctx={ctx} className={className} />
+  // on desktop the photo takes the column's full height (header 64 + 32 above and below)
+  // on a phone the found list needs room for every clue above the actions, so its photo is a bit shorter
+  const maxH = ctx.compact
+    ? sample.mode === 'screenshot' && step === 'result'
+      ? '360px'
+      : step === 'found'
+        ? '240px'
+        : '320px'
+    : sample.mode === 'screenshot' && step === 'result'
+      ? 'calc(100dvh - 160px)' // room for the Original and Fixed captions under the pair
+      : 'calc(100dvh - 128px)'
+  if (step === 'start')
+    return ctx.compact ? null : (
+      <div className={className}>
+        <Fit aspect="4 / 5" maxH={maxH}>
+          <StartStage ctx={ctx} />
+        </Fit>
+      </div>
+    )
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
-  const maxH = ctx.compact ? (sample.mode === 'screenshot' && step === 'result' ? '360px' : '320px') : 'calc(100dvh - 220px)'
   if (step === 'result') {
     if (sample.mode === 'screenshot')
       return (
@@ -88,6 +106,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     <div className={className}>
       <Fit aspect={sample.aspect} maxH={maxH}>
         <PhotoSlot aspect={sample.aspect} slot={sample.slot} tone={step === 'fixing' ? 'fixed' : 'original'}>
+          {step === 'scan' ? <ScanSweep /> : null}
           {step === 'scan'
             ? rectClues.slice(0, Math.max(0, ctx.progress)).map((c, i) => (
                 <ClueOutline key={c.n} rect={c.rect!} tone="scan" animate delay={i * 60} />
@@ -164,7 +183,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title="Check a photo before you post it"
-          lead="Take it here, or pick one you took where you’re standing now."
+          lead="Take it here, or pick one you took where you’re standing now"
           actions={
             <>
               <Button size="tall" className="w-full" onClick={() => ctx.go('consent')}>
@@ -221,16 +240,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <ul className="flex flex-col gap-4">
-            <Fact icon={Smartphone}>The scan runs on your phone, and hidden data is removed here first.</Fact>
+            <Fact icon={Smartphone}>The scan runs on your phone. Hidden data is removed here first.</Fact>
             <Fact icon={ShieldCheck}>An AI then tests a shrunk copy of the fixed photo. It isn’t stored.</Fact>
-            <Fact icon={Locate}>We read your location once, to know what counts as near you, and never keep it.</Fact>
+            <Fact icon={Locate}>We read your location once, to know what counts as near you. We never keep it.</Fact>
             <Fact icon={EyeOff}>We keep counts only. Never your photo, your place or the AI’s guess.</Fact>
           </ul>
         </PanelShell>
       )
     case 'scan':
       return (
-        <PanelShell title="Checking your photo" lead="Each step lights up as it finishes.">
+        <PanelShell title="Checking your photo" lead="Each step lights up as it finishes">
           <StepList steps={SCAN_STEPS} active={ctx.progress} />
         </PanelShell>
       )
@@ -239,7 +258,11 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title={sample.before === 'block' ? 'This photo shows your block' : 'This photo shows your town'}
-          lead={`An AI placed it from ${n} clues. Each one can be swapped for a believable stand-in.`}
+          lead={
+            ctx.compact
+              ? `An AI placed it from these ${n} clues` // short on phones so every clue fits above the actions
+              : `An AI placed it from ${n} clues. Each one can be swapped for a believable stand-in.`
+          }
           actions={
             <>
               <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
@@ -251,13 +274,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} />
+          <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={ctx.compact} />
         </PanelShell>
       )
     }
     case 'fixing':
       return (
-        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change.">
+        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change">
           <StepList steps={FIX_STEPS} active={ctx.progress} />
         </PanelShell>
       )
@@ -267,8 +290,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           title={sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
           lead={
             sample.mode === 'screenshot'
-              ? 'Every leak now points to the same decoy town, so nothing looks covered up.'
-              : 'We fixed the photo, then the same AI tried again and landed far off.'
+              ? 'Every leak now points to the same decoy town, so nothing looks covered up'
+              : 'We fixed the photo, then the same AI tried again and landed far off'
           }
           actions={
             <>
@@ -352,7 +375,9 @@ function PanelShell({
 }) {
   const compact = React.useContext(CompactContext)
   return (
-    <div className="flex flex-1 flex-col">
+    // on phones the panel fills the screen so the actions sit at the bottom; on desktop it is only as
+    // tall as its content, so the column can centre it against the photo
+    <div className={cn('flex flex-col', compact && 'flex-1')}>
       <div className="flex flex-col gap-2">
         <h2
           className={cn(

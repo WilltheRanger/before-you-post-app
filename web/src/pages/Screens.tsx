@@ -90,7 +90,7 @@ function SharePromptPhone() {
           <Stage ctx={{ ...ctx, compact: true }} className="mb-6 mt-1" />
           <Panel ctx={{ ...ctx, compact: true }} />
         </div>
-        <div className="absolute inset-0 z-30 bg-[rgb(26_27_23/0.32)]" />
+        <div className="absolute inset-0 z-30 bg-[var(--overlay)]" />
         <div className="absolute inset-x-0 bottom-0 z-40 rounded-t-2xl bg-surface px-6 pb-10 pt-3">
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
           <p className="text-lead font-semibold text-ink-1">Share the original?</p>

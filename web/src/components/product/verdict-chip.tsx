@@ -6,13 +6,15 @@ import { cn } from '@/lib/utils'
 
 export type ChipState = Band | 'checking' | 'fixing' | 'unknown'
 
+// Quiet tinted chips: a soft fill with dark text in the same hue, so the photo stays the hero.
+// Shape and words carry the meaning; colour only backs it up.
 const FILL: Record<ChipState, string> = {
-  block: 'bg-block text-white',
-  town: 'bg-town text-white',
-  far: 'bg-far text-white',
-  checking: 'bg-ink-1 text-white',
-  fixing: 'bg-ink-1 text-white',
-  unknown: 'bg-surface text-ink-1 shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
+  block: 'bg-block-tint text-block ring-block/25',
+  town: 'bg-town-tint text-town ring-town/25',
+  far: 'bg-far-tint text-far ring-far/25',
+  checking: 'bg-ink-1 text-page ring-transparent',
+  fixing: 'bg-ink-1 text-page ring-transparent',
+  unknown: 'bg-surface text-ink-1 ring-hairline-strong',
 }
 const TEXT: Record<ChipState, string> = {
   ...BAND_LABEL,
@@ -36,7 +38,8 @@ export function VerdictChip({
     <span
       role="status"
       className={cn(
-        'inline-flex items-center gap-2 rounded-full font-medium transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
+        'inline-flex items-center gap-2 rounded-full font-medium ring-1 ring-inset shadow-[0_1px_2px_var(--shadow-2)]',
+        'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
         size === 'sm' && 'h-7 pl-2 pr-3 text-small',
         size === 'md' && 'h-9 pl-2.5 pr-4 text-body',
         size === 'lg' && 'h-11 pl-3 pr-5 text-lead',

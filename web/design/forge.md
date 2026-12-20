@@ -17,11 +17,11 @@ ui-forge kickoff, recorded Dec 20, 2026. The owner asked for the work while away
 | Stage | Status | Output |
 |---|---|---|
 | 1 · Inspire | done, narrowed to signal.org by the brief | `inspo.md` |
-| 2 · Direct | requirements taken from the plan and design docs; three directions built | `requirements.md`, `design-brief.md`, `#/directions` |
+| 2 · Direct | requirements taken from the plan and design docs; three directions built, then replaced by the owner's palette | `requirements.md`, `design-brief.md` |
 | 3 · Create | static and motion built in one pass (wireframe) | the code, `components.md`, `motion-spec.md`, `assets.md` |
-| 4 · Verify | round 1 judged and fixed; waiting on the reviewer thread | `review.md`, `DESIGN.md` |
+| 4 · Verify | judge B round 1 fixed; judge A (reviewer thread) passed round 1 with six fixes, now in; waiting on judge A's round 2 | `review.md`, `DESIGN.md` |
 
-Gates passed provisionally, because the owner was away: the direction (B recommended) and the static design. Both are open for the owner to change.
+The direction gate closed on Dec 20, when the owner approved a new palette and style (see `design-brief.md`). The static design gate is open until the reviewer's round 2.
 
 ## What this session could not reach, and what replaced it
 
@@ -32,4 +32,4 @@ Gates passed provisionally, because the owner was away: the direction (B recomme
 | Awwwards MCP (motion recording, audits) | not connected | Playwright captures of signal.org, frame-by-frame read of its SVG animation |
 | impeccable, design-taste-frontend, stop-slop, animate | not installed | the unslop and ui-director checklists applied by hand, plus one fresh judge on another model |
 | Figma | not connected | the screens board at `#/screens` |
-| Blocked hosts | 21st.dev, ui.shadcn.com, magicui.design, proton.me, mullvad.net, cdn.jsdelivr.net, rsms.me | Inter from npm (`@fontsource-variable/inter`) |
+| Blocked hosts | proton.me, mullvad.net, cdn.jsdelivr.net, rsms.me (21st.dev, ui.shadcn.com and magicui.design were opened on Dec 20, after the build) | Inter from npm (`@fontsource-variable/inter`) |

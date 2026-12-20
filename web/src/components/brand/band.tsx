@@ -53,8 +53,8 @@ export function BandMark({
 
 export function Wordmark({ className }: { className?: string }) {
   return (
-    <span className={cn('inline-flex items-center gap-2.5 text-[18px] font-semibold leading-none text-ink-1', className)}>
-      <span className="grid size-8 place-items-center rounded-lg bg-brand text-white">
+    <span className={cn('inline-flex items-center gap-2.5 text-lead font-semibold leading-none text-ink-1', className)}>
+      <span className="grid size-8 place-items-center rounded-lg bg-ink-1 text-page">
         <BandMark tone="current" className="size-[22px]" />
       </span>
       Before You Post

@@ -32,7 +32,7 @@ Captures live in the project files, not in the repo (they are Signal's pages): `
 ## Avoid
 
 - Signal's 800-weight Title Case headings. The kit caps weight at 600 and wants sentence case. Sizes and tight leading are kept.
-- Signal's blue. Our product is not Signal, so direction B takes a colour from its own world (see `design-brief.md`). Direction A keeps a Signal-like blue for comparison.
+- Signal's exact blue. The owner's palette uses its own blue, `#3A5BFF`, on an ink and paper base (see `design-brief.md`).
 - The donation banner and other Signal-only furniture.
 
 ## Other references from the team's design doc

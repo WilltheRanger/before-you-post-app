@@ -8,15 +8,16 @@ uxui-workflow phases and the decisions taken, newest last.
 | Dec 20 | Phase 1 · Requirements | Taken from the plan and design docs (`requirements.md`) | builder |
 | Dec 20 | Phase 2 · UX | Flow: start, consent, checking, found, fixing, result, miss, share prompt; three samples | builder, from the plan |
 | Dec 20 | Phase 3 · UI, round 1 | Three hero directions at `#/directions`: A colour block, B street sign, C night porch | builder |
-| Dec 20 | Pick | B recommended and built out; A and C kept one prop away | **open: owner to choose** |
+| Dec 20 | Pick | B recommended and built out; A and C kept one prop away | builder |
+| Dec 20 | Palette | The owner approved a new palette and style: ink, paper, one blue accent, tinted verdict chips, one gradient, navy dark mode. It replaces A, B and C; `#/directions` removed | owner |
 | Dec 20 | Variations | The rule of three for variations was folded into the directions, since the brief asked for one wireframe | builder |
 | Dec 20 | Stage 4, rounds 0 and 1 | See `review.md` | builder, judge B |
+| Dec 20 | Stage 4, round 2 | Judge A's six fixes and the owner's palette, together. See `review.md` | builder, judge A, owner |
 
 ## Where to look
 
 | Route | What |
 |---|---|
 | `#/` | the landing page |
-| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=start\|consent\|scan\|found\|fixing\|result\|miss` jump to any state |
+| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=start\|consent\|scan\|found\|fixing\|result\|miss\|unknown` jump to any state |
 | `#/screens` | every app screen in phone frames, in journey order |
-| `#/directions` | the three hero directions side by side |

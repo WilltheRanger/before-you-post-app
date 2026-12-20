@@ -6,7 +6,7 @@ Stage 2, uxui-workflow phases 2 and 3.
 
 - **Product:** a phone web app that checks a photo the way a stalker's AI would, fixes what gives your place away without blurring, then checks again.
 - **Character:** calm, plain-spoken, on your side. A privacy tool, not an alarm.
-- **World:** the street outside your door seen through a phone camera, and the paper map around it: house numbers, street signs, porches, map tones.
+- **World:** the street outside your door seen through a phone camera, and the paper map around it: house numbers, street signs, porches.
 - **Moments:** the scan that turns into a verdict chip, after Signal's typing bubble that turns into a locked chip; the compare slider where the fix is hard to spot.
 - **Signature:** three rings around you (your block, your town, far off). It is the logo mark, the icon in the verdict chip and the proof dial, and nowhere else. It names a band, never a point.
 
@@ -14,38 +14,32 @@ Stage 2, uxui-workflow phases 2 and 3.
 
 | signal.org | Before You Post |
 |---|---|
-| Periwinkle hero block, phones on the right hanging past the edge | Sky hero block, a before phone and an after phone hanging past the edge |
-| Text in a third, rounded pastel panel in two thirds, alternating | Same grid; panels in map tones: sand, sage, sky, dusk |
-| One blue accent | One street-sign green accent (direction B) |
+| Periwinkle hero block, phones on the right hanging past the edge | Pale blue hero block, a before phone and an after phone hanging past the edge |
+| Text in a third, rounded pastel panel in two thirds, alternating | Same grid; panels in pale blue, violet and cyan |
+| One blue accent | One blue accent, `#3A5BFF`, for buttons and links only |
 | Inter at 800, Title Case | Inter at 600, sentence case, same sizes and tight leading |
-| Encryption animation: dots, locked chip, letters decrypt | Scan loop: clues outlined one by one, the chip rolls into the band, the clues are swapped, the chip rolls to far off |
-| Dark footer | Dark green-black footer |
+| Encryption animation: dots, locked chip, letters decrypt | Scan loop: the signature gradient sweeps the photo, clues are outlined one by one, the chip rolls into the band, the clues are swapped, the chip rolls to far off |
+| Dark footer | Navy footer |
 
-## Rule of three: hero directions (`#/directions`)
+## Owner's palette (Dec 20)
 
-Same copy, content priority and action. They differ in colour, device pose and mood.
-
-| | A · Colour block | B · Street sign (recommended) | C · Night porch |
-|---|---|---|---|
-| Block | periwinkle `#a9c1f5` | sky `#bfd4f2` | ink `#172033` |
-| Accent | cobalt `#2c5bd8` | street-sign green `#0b6b4c` | porch-light amber `#9a5b00` |
-| Phones | tilted, overlapping, like Signal | upright, side by side, staggered | upright, staggered |
-| Reads as | closest to Signal | Signal's system in our own colours | most dramatic, least like Signal |
-
-Why B: it keeps everything that makes Signal's page work while looking like its own product, its green comes from the world (street signs) instead of from Signal, and the "far off" band can share the accent, so the good outcome and the primary action read as one path. The red, amber and green band colours are semantic, used only for verdicts. The owner picks; A and C stay one prop away (`<Hero direction="A" />`).
-
-## Tokens (B)
+The first round offered three hero directions (A colour block, B street sign, C night porch) at `#/directions`. The owner then approved a new palette and style, which replaces all three, so the directions page is gone and B's green is retired.
 
 | Role | Value |
 |---|---|
-| Page, card, raised, sunken | `#fdfcf9`, `#ffffff`, `#f6f5f0`, `#ecebe4` |
-| Empty photo slot, fixed slot | `#e4e2d9`, `#dfe3dc` |
-| Text: primary, secondary, muted | `#1a1b17`, `#4a4c44`, `#6b6d64` (5.1:1 on the page) |
-| Accent, hover, tint | `#0b6b4c` (6.5:1 with white), `#08573f`, `#dceee4` |
-| Panels | sky `#bfd4f2`, sage `#c5dfcb`, sand `#eddfc6`, dusk `#d9d3e8` |
-| Bands | block `#b3361f`, town `#8c5300`, far `#0b6b4c`, each with a tint |
-| Footer | `#18241f` |
-| Type | Inter Variable. Desktop 14 / 16 / 20 / 40 / 60; phones 14 / 16 / 18 / 32 / 40. App titles 24 on phones, 40 on desktop. Weights 400, 500, 600 |
-| Radius | controls 8, cards 12 to 16, panels 20, phone screen 48 |
+| Ink, paper, card | `#0A2540`, `#F6F9FC`, `#FFFFFF` |
+| Raised, sunken | `#EDF1F7`, `#E2E8F0` |
+| Text: primary, secondary, muted | `#0A2540`, `#425466`, `#5A6B7E` |
+| Accent, hover, tint | `#3A5BFF` (buttons and links only), `#2A47E0`, `#E8EEFF` |
+| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, used once: the scan sweep |
+| Hero and panels | blue `#DCE4FF`, violet `#E6E0FF`, cyan `#D8F0FA` |
+| Verdict chips | far off `#E8EEFF` / `#2A3F9E`, your town `#FBF1DD` / `#8A5A00`, your block `#FBE7E4` / `#A3261A`. No traffic-light green, never "safe" |
+| Footer | navy `#0A2540` |
+| Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; follows the system, with a switch in the footer |
+| Type | Inter Variable. Desktop 14 / 16 / 20 / 40 / 60; phones 14 / 16 / 18 / 32 / 40. App titles 24 on phones, 40 on desktop. Weight 600 for headings, sentence case |
+| Radius | 12 to 16 for cards, panels and photos; 8 for controls |
+| Borders and shadows | 1px hairlines; soft navy shadows on raised cards and dialogs |
 | Spacing | 4px scale; landing sections 96 to 128 apart |
-| Motion | one curve `cubic-bezier(0.22, 1, 0.36, 1)`; 140ms press, 200ms menus, 420ms entrances |
+| Motion | only the scan and the verdict. One curve `cubic-bezier(0.22, 1, 0.36, 1)`; the sweep uses an in-out curve |
+
+Why the gradient sits on the scan sweep and not the hero: a gradient hero is the most common look of AI-made landing pages, which the brief rules out. On the scan it means something: it is the AI looking at your photo, and it is gone once the verdict lands.

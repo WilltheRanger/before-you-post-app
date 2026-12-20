@@ -22,7 +22,7 @@ export const AccordionTrigger = React.forwardRef<
       ref={ref}
       className={cn(
         'group flex flex-1 items-center justify-between gap-6 py-5 text-left text-lead font-medium text-ink-1',
-        'transition-colors duration-[var(--dur-press)] hover:text-brand',
+        'transition-colors duration-[var(--dur-press)] hover:text-brand-ink',
         className,
       )}
       {...props}

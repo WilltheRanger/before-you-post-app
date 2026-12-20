@@ -1,6 +1,6 @@
 # Review log
 
-Stage 4. Screenshots of each round are in the project files at `/mnt/project-files/wireframe/rounds/`, at 375, 768 and 1440, light only (the wireframe has no dark mode).
+Stage 4. Screenshots of each round are in the project files at `/mnt/project-files/wireframe/rounds/`, at 375, 768 and 1440. Rounds 0 and 1 are light only; round 2 adds dark mode.
 
 ## Round 0 · builder's own pass (before any judge)
 
@@ -63,3 +63,41 @@ Still open:
 - Dark mode, real photos, the deep fix's screens.
 
 Stop reason: hand-off for review (one judged round in this session's budget).
+
+## Round 2 · reviewer thread (judge A) and the owner's palette
+
+The reviewer thread checked commit `1e27ff7` against the kit's rules and passed it with six fixes:
+
+```
+Round 1 (judge A): Hierarchy 4 · Fit 4 · Slop 5 · Craft 4 · UX 4 · Technical 4 · Motion 4 · PASS with 6 fixes
+Signal fidelity about 80%
+```
+
+The six fixes:
+1. **Desktop check flow, photo in a frame inside a grey panel:** the grey panel is gone. The photo fills the left column at its own ratio, capped at the window height, and the words and actions are centred against it. The start step uses the same 4:5 stage, so nothing jumps between steps.
+2. **Hero at 768, one phone centred under left-aligned text and cut mid-row:** the column is wide enough for the before and after pair at 768, so the pair shows, aligned to the text's left edge, and hangs past the block's bottom edge into the white space as on signal.org.
+3. **Hero at 375, phone cut mid-row:** the block now crops the phone exactly on the line under "After the fix", so a whole row ends at the edge.
+4. **Seven text sizes on the landing:** five per width, the hero phones included. Desktop 60, 40, 20, 16, 14; phones 40, 32, 18, 16, 14. The one exception is the 11px digit inside a clue badge, which is a marker, not text to read.
+5. **Trailing full stops:** dropped from every one-sentence subhead, lead and caption. Lines of two sentences keep both stops; a few were rewritten as two plain sentences.
+6. **Board 04, clues under the "Fix quietly" bar:** on phones the found step's lead is shorter, the photo's cap is 240px and the clue rows are denser, so all three clues end above the bar.
+
+The owner then approved a new palette and style (Dec 20), applied together with the fixes. Details are in `design-brief.md` and `DESIGN.md`:
+- Ink `#0A2540`, paper `#F6F9FC`, white cards; one blue accent `#3A5BFF` for buttons and links only.
+- Verdicts as tinted chips: far off blue, your town amber, your block red. No traffic-light green.
+- One signature gradient. It sits on the scan sweep, not the hero: a gradient hero is the most common AI-template look, and on the scan it means the AI is looking. It appears only while a scan runs.
+- 600 weight, sentence case, 12 to 16 radii, 1px hairlines, soft navy shadows on raised cards and dialogs.
+- A navy dark mode. It follows the system, with a System, Light, Dark switch in the footer.
+- Motion only for the scan and the verdict, so the hero's entrance fade was removed.
+- The three hero directions and `#/directions` were removed, since the new palette replaces all three.
+
+Checked after the changes:
+- `npm run build` passes.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440, with clipping turned off.
+- Contrast, measured from computed colours on the landing, the screens board and every check state, in light and dark: no text below 4.5:1, or 3:1 at 24px and up.
+- Text sizes measured per width, as in fix 4.
+- The gradient appears only in the sweep; weights in use are 400, 500 and 600; no "safe" in the copy.
+
+Still open:
+- Real photos and the deep fix's screens.
+- Judge A's round 2.
+

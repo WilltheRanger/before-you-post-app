@@ -17,7 +17,7 @@ export const Switch = React.forwardRef<
   >
     <SwitchPrimitive.Thumb
       className={cn(
-        'block size-5 translate-x-0.5 rounded-full bg-white shadow-[0_1px_2px_rgb(26_27_23/0.2)]',
+        'block size-5 translate-x-0.5 rounded-full bg-white shadow-[0_1px_2px_var(--shadow-3)]',
         'transition-transform duration-[var(--dur-press)] ease-[var(--ease)] data-[state=checked]:translate-x-[18px]',
       )}
     />
