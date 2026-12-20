@@ -24,7 +24,7 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | Step | L1 | L2 | L3 / L4 |
 |---|---|---|---|
 | Start | "Fix a photo before you post it". Desktop: one centred column on the grain band (heading and line in light words, the 760 px drop card straddling the band's 6 degree edge, 640 px samples on paper below), the drop area being also the button that opens the picker (PhotoDrop); no "Take a photo" and no separate "Choose" button (owner, Dec 20). Phones: "Take a photo" | Phones: "Choose from your photos" | Three sample tiles |
-| Consent | "Before anything leaves your phone" + "Agree and check" (disabled until 18+) | "Not now" | Four plain facts, 18+ checkbox |
+| Consent | "Your photo goes to our server" + "Agree and check" (disabled until 18+) | "Not now" | Four plain facts (Gemini fixes it on our server; we delete it, and what Google keeps; location read once; counts only), 18+ checkbox |
 | Checking | The photo with outlines appearing + verdict label ("Checking") | Named steps list | |
 | Found | Band headline ("This photo shows your block") + "Fix quietly" ("Fix with Max" at Max) | Photo with numbered outlines, chip; privacy level pill | Clues grouped by kind (type only); Max's one-line warning |
 | Fixing | Photo with change outlines + chip ("Fixing quietly", or "Fixing with Max") | Named steps | |

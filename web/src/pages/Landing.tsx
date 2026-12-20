@@ -326,8 +326,8 @@ function PhonePair() {
 /* Privacy as three plain sentences set large, the claim in ink and the detail in grey. No icons. */
 function Privacy() {
   const lines: [string, string][] = [
-    ['The scan runs on your phone.', ' Text, barcodes and hidden data are found and fixed before anything is sent.'],
-    ['Only a test copy goes out.', ' With your OK, a shrunk copy of the fixed photo goes to the AI, and it isn’t stored.'],
+    ['Nothing is sent until you agree.', ' Then your photo goes to our server, where Google’s Gemini finds what gives your place away and repaints it.'],
+    ['We delete it once the fix is ready.', ' Google doesn’t train on it, and keeps it only for a limited time to check for abuse.'],
     ['The guess stays hidden.', ' You see a band, never a spot on a map. We keep counts, not photos or places.'],
   ]
   return (
@@ -339,7 +339,7 @@ function Privacy() {
       <div className="grid gap-10 lg:grid-cols-3 lg:gap-12">
         <Reveal>
           <h2 id="privacy-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-            Checked on your phone, never stored
+            Fixed on our server, then deleted
           </h2>
         </Reveal>
         <div className="flex flex-col gap-8 lg:col-span-2">

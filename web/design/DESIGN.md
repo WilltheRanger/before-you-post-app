@@ -6,7 +6,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 
 - Show bands in words only, as a plain status: your block, your town, far off, or couldn't check. Never the AI's guess, a distance, a map pin or the AI's own words. Never call a photo "safe". A check that didn't finish never reads as a pass.
 - Fixes swap or fill; nothing is ever blurred or blacked out.
-- Consent before any photo leaves the phone, with 18+ confirmation.
+- Consent before any photo leaves the phone, saying plainly that it goes to our server, with 18+ confirmation.
 - Credit OpenStreetMap wherever map data is used.
 
 ## Colour

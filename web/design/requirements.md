@@ -10,7 +10,7 @@ A web app for phones that checks a photo the way a stalker's AI would, quietly f
 
 1. Never show where the AI thinks the photo was taken, never a distance, never a map pin, and never the AI's own words.
 2. Show only each clue's type and outline, and one of three bands, in words: found your block, found your town, far off.
-3. A consent screen comes before any photo leaves the phone. It says plainly that an AI does the checking, and asks for 18+ confirmation.
+3. A consent screen comes before any photo leaves the phone. It says plainly that the photo is sent to our server, where Google’s Gemini does the checking and the fixing, and asks for 18+ confirmation.
 4. Fixes never blur or black out. A clue is filled in or swapped for a believable stand-in; a screenshot's leaks all point to one decoy town.
 5. When a photo can't be fixed quietly (a famous view, a one-of-a-kind house), the app says so instead of blurring, and offers the deep fix.
 6. OpenStreetMap is credited on screen.
