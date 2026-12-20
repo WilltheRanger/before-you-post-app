@@ -44,7 +44,7 @@ The pass and the tickets showed real people's names, so the same image model red
 
 | Asset | Where |
 |---|---|
-| Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the "Swapped, not blurred" phone, the ride sample in the app, its start tile |
+| Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the two "Swapped, not blurred" phones, the ride sample in the app, its start tile |
 | Phone frame, status bar | `components/product/phone.tsx` |
 
 ## Logo set

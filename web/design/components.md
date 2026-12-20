@@ -12,7 +12,7 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | Hero | "Post the photo, not your address" + "Fix a photo" | Sub-line; "Try this photo" text link; the porch photo card with its loop (found, the fix wipes in, far off) | Dusk band with light grain behind the card | **the hero loop** |
 | The curved row | | "A photo can say where you live" + one line, above the photos | Ten Unsplash photos round a cylinder (TiltedGridHero), decoration, in a plain section under the hero | **the row** |
 | Believable stand-ins (raised panel) | | Heading + 1 sentence | Street sign and house number crops, original → fixed; a lens follows the mouse over each crop (MagnifierLens) | none |
-| Swapped, not blurred (white panel) | | Heading + 1 sentence | Phone with the drawn ride screenshot, Original/Fixed toggle | none |
+| Swapped, not blurred (grain band, full width) | | Heading + 1 sentence, in light words | Two phones in real CSS 3D (Phone3D) with the drawn ride screenshot, original behind and fixed in front, both turned toward the words, labelled under each | none |
 | Every clue, found (raised panel) | | Heading + 1 sentence | Scan loop on the boarding pass: yellow highlighter strokes, one ink sweep, the verdict label in the top left corner; a plain list beside it (xl) | **the scan loop** |
 | Checked again after the fix (blue tint) | | Heading + 1 sentence | The fixed pass + before/after chips, one ink sweep | none |
 | Privacy (navy band) | | Heading | Three facts, icon + title + one sentence | none |

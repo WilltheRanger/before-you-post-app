@@ -1,13 +1,12 @@
 import * as React from 'react'
 import { Link } from 'wouter'
-import { RadioGroup } from 'radix-ui'
 import { ArrowRight, EyeOff, Send, Smartphone } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
 import { ScanLoop } from '@/components/site/scan-loop'
 import { RideScreen } from '@/components/product/ride-screen'
-import { PhoneFrame } from '@/components/product/phone'
+import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/components/product/phone-3d'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { PhotoSlot } from '@/components/product/photo-slot'
 import { ScanSweep } from '@/components/product/scan-sweep'
@@ -17,7 +16,7 @@ import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
 import { MagnifierLens } from '@/components/ui/magnifier-lens'
 import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { getSample } from '@/lib/samples'
-import { useMedia, useReducedMotion } from '@/lib/use-media'
+import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import signBefore from '@/assets/photos/sign-before.webp'
 import signAfter from '@/assets/photos/sign-after.webp'
@@ -53,15 +52,7 @@ export default function Landing() {
           <FixCrops />
         </Split>
 
-        <Split
-          id="screenshots"
-          title="Swapped, not blurred"
-          body="In screenshots, the map, the address, names and photos are replaced with ones from a single decoy town, so everything still lines up and nothing is blacked out"
-          panel="surface"
-          flip
-        >
-          <ShotDemo />
-        </Split>
+        <SwapBand />
 
         <Split
           title="Every clue, found"
@@ -316,43 +307,84 @@ function SecondCheck() {
   )
 }
 
-/* Screenshots: one phone, flipped between the original and the fixed screenshot. */
-function ShotDemo() {
-  const [version, setVersion] = React.useState<'original' | 'fixed'>('fixed')
-  const wide = useMedia('(min-width: 64rem)')
+/*
+  Screenshots, on the grain band (the "Big stage" draft): the original and the fixed ride screenshot
+  as two phones in real 3D (phone-3d.tsx; the owner asked for phones that look 3D, Dec 20). Words
+  on the left, the phones on the right.
+*/
+function SwapBand() {
   return (
-    <div className="flex w-full flex-col items-center gap-6 px-6 py-10 md:py-14">
-      <RadioGroup.Root
-        value={version}
-        onValueChange={(v) => setVersion(v as 'original' | 'fixed')}
-        aria-label="Which screenshot"
-        className="inline-flex rounded-xl bg-raised p-1 ring-1 ring-hairline"
-      >
-        {(['original', 'fixed'] as const).map((v) => (
-          <RadioGroup.Item
-            key={v}
-            value={v}
-            className={cn(
-              'h-9 rounded-lg px-4 text-body text-ink-2 outline-none transition-[color,background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
-              'hover:text-ink-1 focus-visible:shadow-[0_0_0_2px_var(--brand)] data-[state=checked]:bg-surface data-[state=checked]:text-ink-1 data-[state=checked]:shadow-[var(--shadow-card)]',
-            )}
+    <section
+      id="screenshots"
+      aria-labelledby="screenshots-title"
+      data-nav-dark
+      className="grain relative isolate overflow-hidden py-20 [--grain:0.4] md:py-24"
+      style={{ backgroundImage: 'var(--start-gradient)' }}
+    >
+      <div className="relative z-[1] mx-auto grid max-w-[1344px] items-center gap-x-8 gap-y-8 px-6 md:px-12 lg:grid-cols-12">
+        <Reveal data-stagger className="flex flex-col gap-4 lg:col-span-4">
+          <h2
+            id="screenshots-title"
+            className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]"
           >
-            {v === 'original' ? 'Original' : 'Fixed'}
-          </RadioGroup.Item>
-        ))}
-      </RadioGroup.Root>
-      <PhoneFrame scale={wide ? 0.72 : 0.62} label={`Ride app screenshot, ${version}`}>
-        {(['original', 'fixed'] as const).map((v) => (
-          <div
-            key={v}
-            aria-hidden={v !== version}
-            className="absolute inset-0 transition-opacity duration-[var(--dur-enter)] ease-[var(--ease)]"
-            style={{ opacity: v === version ? 1 : 0 }}
-          >
-            <RideScreen version={v} marks={v === 'fixed'} />
-          </div>
-        ))}
-      </PhoneFrame>
+            Swapped, not blurred
+          </h2>
+          <p className="max-w-[28rem] text-lead text-[#c9d6ff]">
+            In screenshots, the map, the address, names and photos are replaced with ones from a single decoy town, so
+            everything still lines up and nothing is blacked out.
+          </p>
+        </Reveal>
+        <Reveal delay={80} data-settle className="lg:col-span-8">
+          <PhonePair />
+        </Reveal>
+      </div>
+    </section>
+  )
+}
+
+/*
+  The pair turns the same way, toward the words: the fixed phone nearer and a little higher, the
+  original further back with its edge tucked behind it. Sized from the stage's width; on a phone
+  they are a little larger for the width and overlap more.
+*/
+function PhonePair() {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [w, setW] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setW(el.clientWidth)
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const narrow = w < 600
+  const s = Math.min(0.76, Math.max(0.36, w / (narrow ? 780 : 1000)))
+  const ph = BODY_H * s
+  const h = Math.round(ph * 1.06 + 44)
+  const cy = (h - 36) / 2
+  const orig: Pose = { x: w * (narrow ? 0.3 : 0.31), y: cy + 8, z: -90 * s, rx: -6, ry: -31, rz: -3, s }
+  const fixed: Pose = { x: w * (narrow ? 0.67 : 0.65), y: cy, z: 40 * s, rx: -6, ry: -31, rz: 2, s }
+  const cam = { cx: w / 2, cy: h / 2, d: ph * 3.4 }
+  const under = (p: Pose) => project(p, cam, BODY_W / 2, BODY_H, 0)
+  return (
+    <div ref={ref} className="w-full">
+      {w ? (
+        <Stage3D width={w} height={h} depth={cam.d}>
+          <Phone3D pose={orig} label="Ride app screenshot, original">
+            <RideScreen version="original" />
+          </Phone3D>
+          <Phone3D pose={fixed} label="Ride app screenshot, fixed">
+            <RideScreen version="fixed" />
+          </Phone3D>
+          <p aria-hidden className="absolute -translate-x-1/2 text-small text-[#c9d6ff]" style={{ left: under(orig).x, top: under(orig).y + 20 }}>
+            Original
+          </p>
+          <p aria-hidden className="absolute -translate-x-1/2 text-small font-medium text-white" style={{ left: under(fixed).x, top: under(fixed).y + 20 }}>
+            Fixed
+          </p>
+        </Stage3D>
+      ) : null}
     </div>
   )
 }

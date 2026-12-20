@@ -339,3 +339,17 @@ From four flat, print-like gradients made to avoid the soft purple glow, the own
 
 Checked: `tsc` and the build pass; the hero and the start captured in light and dark at 1440 by 900, and light at 1895 by 880, 1366 by 768, 1280 by 720 and 1024 by 768; the phone hero at 390; the start fits without scrolling down to 768 tall (9 px of scroll at 720); nothing scrolls sideways at six widths.
 
+## Round 5 · the owner's 3D phones
+
+The owner sent a screenshot of the "Big stage" draft and asked for its phones to look 3D and good (Dec 20). The draft's "Swapped, not blurred" was not on the page yet, so it is now, with the phones rebuilt:
+
+- The section is a full-width grain band (navy to `#2A46D8` to `#3A5BFF` at 160 degrees, grain at 0.4). The heading is white and the line pale blue `#C9D6FF`; the two phones sit on the right. The Original/Fixed toggle is gone: both screenshots show at once, labelled under each phone.
+- The phones are built in CSS 3D (`components/product/phone-3d.tsx`). The front is the 390 by 844 screen in black glass inside a thin metal rim. Behind it a band 36 px deep runs round the sides: four flat sides and twelve thin facets per rounded corner, with the side buttons standing out of it and thin antenna breaks across it. The band's cross-section is flat with rounded edges. Every facet is lit once, in code, for one camera: dark blue-grey titanium reflecting a dim room, the blue backdrop, a soft key light from the upper left and a strip light from the right. The browser only draws it in perspective; nothing moves.
+- Both phones turn 31 degrees toward the words and tip back 6 degrees. The fixed one sits nearer and a little higher, and the original's edge tucks behind it. A soft shadow falls down and to the right, away from the key light. The pair is sized from its column, and on a phone the two are a little larger for the width and overlap more.
+- The nav takes the dark glass over the band, as over the privacy band and the footer.
+- In dark mode the screenshots follow the theme and show the dark ride app.
+- The privacy pill's knob uses the surface colour, so it turns navy inside a navy band instead of staying white over its label (found by the components board).
+- The animation thread's feel pass, which the owner approved, is merged (de0903d). The band's words rise in a stagger and the phones settle in, like the other sections.
+
+Checked: `tsc` and the build pass; the band captured at 1895, 1440, 1024, 768, 390 and 375 wide, light and dark; filmed every 80 px of scroll through the band at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 (the phones and words reveal, the nav turns dark over the band, nothing breaks); nothing scrolls sideways at six widths.
+

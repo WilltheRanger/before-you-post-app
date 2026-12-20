@@ -46,7 +46,6 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 | Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out (it stays uncovered while it fades); dots, "Checking" | 600ms, `--ease` |
 | Scan loop (pass photo) | in view (35%) | highlighter strokes (round 5, replacing numbered boxes), list rows, chip | stroke-dashoffset of a mask; opacity | one clue every 650ms × 5, each stroke drawn left to right in 420ms (`--ease`; the route's second line 180ms after its first), hold 3000 on "Your town", fade 600 | about 8s a loop |
 | Second check | 500ms after the block is half in view, once | the fixed pass wipes in over the original with a white edge, then one ink sweep, then the "After the fix" chip | clip-path, x; transform; letters | fixing → checking → far off | wipe 1400ms `--ease-sweep`, hold 300, sweep 1900ms, then the chip's letter roll. Under reduced motion it shows the fixed pass and "Far off" |
-| Screenshot toggle | Original or Fixed picked | the two drawn screenshots | opacity | crossfade | 420ms (`--dur-enter`), `--ease` |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
 
 Round 4, the owner's picks (Dec 20):
