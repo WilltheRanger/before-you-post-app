@@ -4,6 +4,33 @@ Prep-week pilot tooling, built Dec 19 to start testing. It stays on its
 branch and is **not merged to main before the Dec 20 kickoff**, since
 ForgeHacks projects must be built during the hackathon.
 
+## Threat model
+
+The attacker we defend against is a **tool-using agent**: a strong model with
+web search, maps and Street View that reads every sign in the photo and looks
+it up. On Dec 19, an AI agent with a browser read a small "Example Street"
+sign in a photo our first checker had passed and found the curb within about
+10 m. Single-shot models with no tools are not the
+benchmark.
+
+So a check runs in two stages:
+
+1. **Pre-screen (fast, ~2 cents):** Gemini Flash single-shot attack plus
+   Decision 2's leak score and checklist, then strict rules. Any readable
+   street sign, house number or address text fails on its own, and so does any
+   name that checks out on the map nearby, or a strong checklist "yes" for
+   searchable signage (yard and campaign signs too). Text the phone's OCR read
+   counts as well.
+2. **Searching attacker (only if the pre-screen passed):** Gemini with Google
+   Search grounding, Google Maps lookups and OpenStreetMap tools, on a
+   2,048 px copy, bounded by steps, time and cost. If it can't finish, the
+   result is unknown, never a pass.
+
+The response says which stage a pass survived (`tested_against`: `prescreen`
+or `search`), and the app never calls a photo "safe". The headline number in
+the writeup comes from the strongest agent (a model with tools), which the
+team runs and records with `eval/add_manual_result.py`.
+
 Two parts:
 
 - `byp/`: the server side of one check, as the plan describes it: Gemini
@@ -62,6 +89,7 @@ Response:
   "clues": [{"kind": "street_sign", "box": [0.1, 0.05, 0.3, 0.12], "confirmed": true, "warning_only": false}],
   "checklist_hits": ["street_sign"],
   "near_chance": {"town": false, "street": false},
+  "tested_against": "prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}
 }
 ```
@@ -78,11 +106,15 @@ Boxes are normalised `[x0, y0, x1, y1]`.
 
 - Band comes from the attacker's **closest** of 3 guesses: within 1,850 ft
   is `block`, within 3 miles `town`, else `far`.
+- **Readable street signs, house numbers and address text fail on their own**,
+  whatever the guess or town score (`readable_location_text`). Confirmed nearby
+  on the map, or unchecked because the map was down, they mean `block`.
+- Any other name that checks out on the map near the user means `block`.
+- A strong checklist "yes" (>= 0.8, `BYP_CHECKLIST_BLOCK_CUTOFF`) for searchable
+  signage fails the check (`checklist_<item>`) and means at least `town`.
 - A refusal, safety block or error from the attacker gives `unknown`, never a pass.
   The same goes for Decision 2 (HTTP 400 safety codes).
-- A clue counts only if OpenStreetMap confirms it near the user. A
-  confirmed house number raises the band to `block`; another confirmed name, to at least `town`.
-- Pass needs all of: attacker OK, no confirmed clue, closest guess beyond the
+- Pass needs all of the above to be clean, plus: attacker OK, closest guess beyond the
   margin (3 miles to start), and Decision 2's confidence on the true town
   (and street) at most 2x chance. Town and street choices are each asked
   twice with shuffled option order and averaged.
@@ -105,6 +137,10 @@ python -m eval.make_versions data/splits.csv --boxes data/boxes.json \
 # 3. attack (resumable; re-run to retry errors)
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
     --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
+#    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>
+# 3b. record runs of the strongest agent (a model with a browser), done by hand
+python -m eval.add_manual_result -o out/results.jsonl --manifest data/splits.csv \
+    --photo p07 --version fix --attacker opus-agent --lat 10.01 --lon -140.30
 # 4. tables, McNemar, go/no-go
 python -m eval.report out/results.jsonl --versions out/versions/versions.csv --fix fix -o out/report.md
 ```
@@ -115,6 +151,21 @@ Results hold distances only, never coordinates or model text.
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
+
+## Searching attacker: live numbers (Dec 20, one residential photo)
+
+| Setting | Steps | Tools used | Time | Cost |
+|---|---|---|---|---|
+| model default thinking | timed out after 2 steps | Maps | >110 s (~60 s a step) | ~0.4 c before timeout |
+| `low` thinking, 1,080 px | 1 | none | 30 s | 0.2 c |
+| `medium` thinking, 2,048 px | 4 | Maps x3 | 156 s | 4.6 c |
+
+Search grounding and Maps grounding can't share one request (HTTP 400), so
+Maps is offered as a `maps_lookup` function backed by a separate Maps-grounded
+call. Built-in Search plus functions needs `toolConfig.includeServerSideToolInvocations`.
+From this container, Overpass connections get cut and Nominatim isn't on the
+allowlist, so the OSM tools were off in these runs (`BYP_SEARCH_OSM_TOOLS=0`).
+Street View isn't wired in yet: it needs a Maps Platform key.
 
 ## Unverified, check on first live run
 

@@ -55,6 +55,7 @@ async def main() -> int:
     ap.add_argument("--lon", type=float)
     ap.add_argument("--mode", default="photo")
     ap.add_argument("--ocr", action="append", default=[])
+    ap.add_argument("--force-search", action="store_true", help="run the searching attacker even if the pre-screen fails")
     ap.add_argument(
         "--towns",
         help="comma-separated town names, true town first; skips OpenStreetMap "
@@ -77,6 +78,18 @@ async def main() -> int:
     if args.towns:
         pipe.osm = StaticTowns([t.strip() for t in args.towns.split(",") if t.strip()])
         print("using --towns instead of OpenStreetMap")
+    if args.force_search and pipe.searcher is not None:
+        from byp.providers.base import AttackResult, Status
+
+        class _PassPrescreen:
+            name = "skip-prescreen"
+
+            async def attack(self, image_jpeg, *, ocr_texts):
+                return AttackResult(status=Status.OK, guesses=[], clues=[])
+
+        # Guesses from the searcher alone decide; the pre-screen is skipped.
+        pipe.attacker = _PassPrescreen()
+        pipe.scorer = None
     out = await pipe.run(data, lat=lat, lon=lon, mode=args.mode, ocr_texts=args.ocr)
     v, a, s = out.verdict, out.attack, out.score
 
@@ -85,7 +98,22 @@ async def main() -> int:
     if v.closest_guess_m is not None:
         print(f"  closest guess: {v.closest_guess_m/1000:.2f} km from the (rounded) location")
     for c in v.clues:
-        print(f"  clue {c.kind:<20} confirmed={c.confirmed} box={c.box.as_list() if c.box else None}")
+        print(f"  clue {c.kind:<20} text={c.has_text} confirmed={c.confirmed} box={c.box.as_list() if c.box else None}")
+    for src in (a, out.search):
+        for f in (src.clues if src else []):
+            print(f"  read: {f.kind:<20} {f.text!r}")
+    if out.search is not None:
+        sr = out.search
+        trace = getattr(pipe.searcher, "last_trace", {})
+        print(
+            f"search: status={sr.status.value} detail={sr.detail!r} guesses={len(sr.guesses)} clues={len(sr.clues)} "
+            f"cost~${sr.cost_usd:.4f} steps={trace.get('steps')} tools={trace.get('tool_calls')} "
+            f"grounded={trace.get('grounded')} ms={trace.get('ms')} step_ms={trace.get('step_ms')}"
+        )
+        if trace.get("http_error"):
+            print("  http error:", trace["http_error"])
+    else:
+        print(f"search: not run (tested_against={out.tested_against})")
     if s is None:
         print("score: none")
     else:

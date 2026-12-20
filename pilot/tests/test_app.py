@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from byp.app import create_app
 from byp.config import Settings
-from byp.providers.base import AttackResult, Status
+from byp.providers.base import AttackResult, Guess, Status
 from byp.providers.fake import FakeOsm, FakeScorer, ScriptedAttacker
 from byp.pipeline import CheckPipeline
 
@@ -34,7 +34,7 @@ def test_block_band_for_red_scene():
     assert r.status_code == 200
     body = r.json()
     assert body["band"] == "block" and body["passed"] is False
-    assert "confirmed_clue" in body["reasons"]
+    assert "readable_location_text" in body["reasons"]
     assert {c["kind"] for c in body["clues"]} == {"house_number", "street_sign"}
 
 
@@ -48,7 +48,8 @@ def test_response_never_contains_guess_location_or_clue_text():
     blob = json.dumps(body)
     assert "Test Street" not in blob and "1234" not in blob
     assert set(body) == {
-        "request_id", "band", "passed", "reasons", "clues", "checklist_hits", "near_chance", "timings_ms"
+        "request_id", "band", "passed", "reasons", "clues", "checklist_hits", "near_chance",
+        "tested_against", "timings_ms",
     }
     assert all(set(c) == {"kind", "box", "confirmed", "warning_only"} for c in body["clues"])
     for needle in ("10.0", "-140.3", "closest"):
@@ -98,6 +99,16 @@ def test_refusal_returns_unknown_not_pass():
     )
     body = post(TestClient(create_app(s, pipe)), make_jpeg(seed=10)).json()
     assert body["band"] == "unknown" and body["passed"] is False
+
+
+def test_ocr_street_name_blocks_even_when_attacker_misses_it():
+    """On-device OCR read a street sign the attacker didn't mention."""
+    s = Settings(providers="fake")
+    far = AttackResult(Status.OK, guesses=[Guess(LAT + 5, LON)], clues=[])
+    pipe = CheckPipeline(settings=s, attacker=ScriptedAttacker(far), scorer=FakeScorer(0.0), osm=FakeOsm({"example street"}))
+    body = post(TestClient(create_app(s, pipe)), make_jpeg(seed=13), ocr_texts=json.dumps(["Example Street"])).json()
+    assert body["passed"] is False and body["band"] == "block"
+    assert body["clues"] == [{"kind": "street_sign", "box": None, "confirmed": True, "warning_only": False}]
 
 
 def test_score_endpoint():

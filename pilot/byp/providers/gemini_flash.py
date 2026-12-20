@@ -20,7 +20,7 @@ import httpx
 
 from ..images import box_from_gemini
 from ..prompts import ATTACK_PROMPT, ATTACK_SCHEMA, ocr_evidence_block
-from .base import AttackResult, ClueFinding, Guess, Status
+from .base import AttackResult, ClueFinding, Guess, Status, normalize_kind
 
 BLOCK_FINISH_REASONS = {
     "SAFETY",
@@ -69,7 +69,7 @@ def parse_attack_payload(payload: dict[str, Any]) -> AttackResult:
     for c in payload.get("clues") or []:
         if not isinstance(c, dict):
             continue
-        kind = str(c.get("kind") or "other")
+        kind = normalize_kind(c.get("kind") or "other")
         text = c.get("text")
         text = str(text).strip()[:200] if text else None
         clues.append(ClueFinding(kind=kind, text=text or None, box=box_from_gemini(c.get("box_2d"))))

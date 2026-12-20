@@ -8,7 +8,9 @@ the fixed photo and the phone's (rounded) live location, then:
 3. meanwhile pulls ~50 nearby towns and streets from OpenStreetMap and asks
    Decision 2 the town and street choice questions plus the clue checklist;
 4. checks each named clue against OpenStreetMap near the user;
-5. lets the rules decide the band and pass.
+5. lets the rules decide the band and pass;
+6. if that fast pre-screen passed, runs the searching attacker (search, maps
+   and OSM tools) as the final check, and decides again.
 
 Nothing here logs or stores the image, the location, the guesses or any model
 text.
@@ -17,6 +19,7 @@ text.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -29,6 +32,24 @@ from .providers.fake import fake_location
 from .rules import CheckedClue, Verdict, clue_is_warning, decide
 
 MAX_CLUES_TO_CHECK = 8
+MAX_OCR_TO_CHECK = 8
+
+STREET_WORDS = re.compile(
+    r"\b(st|street|rd|road|ave|avenue|blvd|boulevard|dr|drive|ln|lane|ct|court|pl|place|"
+    r"pkwy|parkway|way|cir|circle|ter|terrace|hwy|highway|trl|trail)\b\.?$",
+    re.IGNORECASE,
+)
+HOUSE_NUMBER = re.compile(r"^\s*\d{1,6}[A-Za-z]?\s*$")
+
+
+def classify_ocr(text: str) -> str:
+    """Guess what kind of clue an on-device OCR string is."""
+    t = text.strip()
+    if HOUSE_NUMBER.match(t):
+        return "house_number"
+    if STREET_WORDS.search(t):
+        return "street_sign"
+    return "business_name"
 
 
 @dataclass
@@ -41,19 +62,30 @@ class CheckOutcome:
     # Internal only, for the live test script; the app never serialises these.
     attack: AttackResult | None = None
     score: ScoreResult | None = None
+    search: AttackResult | None = None
+    tested_against: str = "prescreen"
 
 
 class CheckPipeline:
-    def __init__(self, *, settings: Settings, attacker: Attacker, scorer: Scorer | None, osm) -> None:
+    def __init__(
+        self,
+        *,
+        settings: Settings,
+        attacker: Attacker,
+        scorer: Scorer | None,
+        osm,
+        searcher: Attacker | None = None,
+    ) -> None:
         self.settings = settings
         self.attacker = attacker
+        self.searcher = searcher
         self.scorer = scorer
         self.osm = osm
 
-    def prepare(self, image_bytes: bytes) -> bytes:
+    def prepare(self, image_bytes: bytes, long_edge: int | None = None) -> bytes:
         s = self.settings
         img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
-        return social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
+        return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
 
     async def _options(self, lat: float, lon: float) -> tuple[list[Option], str | None, list[Option], str | None]:
         s = self.settings
@@ -79,27 +111,52 @@ class CheckPipeline:
             ocr_texts=ocr,
         )
 
-    async def _check_clues(self, attack: AttackResult, lat: float, lon: float) -> list[CheckedClue]:
+    async def _check_clues(
+        self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float
+    ) -> list[CheckedClue]:
+        """Check the attacker's clues and the phone's OCR text against the map.
+
+        OCR text counts too: whatever the phone could read, a tool-using
+        attacker can read and search.
+        """
         s = self.settings
         out: list[CheckedClue] = []
         seen: set[tuple[str, str]] = set()
         checked = 0
+
+        async def confirm(kind: str, text: str | None) -> bool | None:
+            nonlocal checked
+            if not text or checked >= MAX_CLUES_TO_CHECK:
+                return None
+            checked += 1
+            return await self.osm.confirm_clue(kind, text, lat, lon, s.town_radius_m, s.block_radius_m)
+
         for clue in attack.clues:
-            confirmed: bool | None = None
             key = (clue.kind, (clue.text or "").lower())
-            if clue.text and key not in seen and checked < MAX_CLUES_TO_CHECK:
+            confirmed = None
+            if key not in seen:
                 seen.add(key)
-                checked += 1
-                confirmed = await self.osm.confirm_clue(
-                    clue.kind, clue.text, lat, lon, s.town_radius_m, s.block_radius_m
-                )
+                confirmed = await confirm(clue.kind, clue.text)
             out.append(
                 CheckedClue(
                     kind=clue.kind,
                     box=clue.box,
+                    has_text=bool(clue.text),
                     confirmed=confirmed,
                     warning_only=clue_is_warning(clue.kind),
                 )
+            )
+        for text in ocr_texts[:MAX_OCR_TO_CHECK]:
+            kind = classify_ocr(text)
+            key = (kind, text.strip().lower())
+            if key in seen or len(text.strip()) < 2:
+                continue
+            seen.add(key)
+            confirmed = await confirm(kind, text)
+            if kind == "business_name" and not confirmed:
+                continue  # free text only counts when it names something nearby
+            out.append(
+                CheckedClue(kind=kind, box=None, has_text=True, confirmed=confirmed, warning_only=False)
             )
         return out
 
@@ -130,12 +187,53 @@ class CheckPipeline:
             timings["attack_and_score"] = _ms(t1)
 
             t2 = time.perf_counter()
-            clues = await self._check_clues(attack, lat, lon)
+            clues = await self._check_clues(attack, ocr, lat, lon)
             timings["osm_checks"] = _ms(t2)
         finally:
             fake_location.reset(token)
 
-        verdict = decide(
+        verdict = self._decide(attack, score, clues, lat, lon)
+        cost = attack.cost_usd + (score.cost_usd if score else 0.0)
+
+        # Final check: only photos the pre-screen passed meet the searching attacker.
+        search: AttackResult | None = None
+        tested = "prescreen"
+        if verdict.passed and self.searcher is not None:
+            t3 = time.perf_counter()
+            token = fake_location.set((lat, lon))
+            try:
+                big = self.prepare(image_bytes, long_edge=self.settings.search_long_edge)
+                search = await self.searcher.attack(big, ocr_texts=ocr)
+            finally:
+                fake_location.reset(token)
+            timings["search"] = _ms(t3)
+            cost += search.cost_usd
+            tested = "search"
+            merged = AttackResult(
+                status=search.status,
+                guesses=attack.guesses + search.guesses,
+                clues=search.clues,
+                detail=search.detail,
+            )
+            clues = clues + await self._check_clues(merged, [], lat, lon)
+            verdict = self._decide(merged, score, clues, lat, lon)
+
+        timings["total"] = _ms(t0)
+        return CheckOutcome(
+            verdict=verdict,
+            cost_usd=cost,
+            timings_ms=timings,
+            attack_status=attack.status,
+            score_status=score.status if score else None,
+            attack=attack,
+            score=score,
+            search=search,
+            tested_against=tested,
+        )
+
+    def _decide(self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float) -> Verdict:
+        s = self.settings
+        return decide(
             attack=attack,
             score=score,
             clues=clues,
@@ -146,18 +244,8 @@ class CheckPipeline:
             pass_margin_m=s.pass_margin_m,
             near_chance_multiple=s.near_chance_multiple,
             checklist_yes_cutoff=s.checklist_yes_cutoff,
+            checklist_block_cutoff=s.checklist_block_cutoff,
             require_score=self.scorer is not None,
-        )
-        cost = attack.cost_usd + (score.cost_usd if score else 0.0)
-        timings["total"] = _ms(t0)
-        return CheckOutcome(
-            verdict=verdict,
-            cost_usd=cost,
-            timings_ms=timings,
-            attack_status=attack.status,
-            score_status=score.status if score else None,
-            attack=attack,
-            score=score,
         )
 
     async def score_only(

@@ -142,16 +142,54 @@ def test_scorer_blocked_is_not_a_pass():
     assert not v.passed and "scorer_blocked" in v.reasons
 
 
-def test_confirmed_house_number_raises_band_to_block():
-    clue = CheckedClue("house_number", None, True, False)
-    v = decide(attack=AttackResult(Status.OK, [north(500_000)]), score=score(0.02), clues=[clue], **RULES)
+FAR = [north(500_000)]
+
+
+@pytest.mark.parametrize("confirmed,band", [(True, Band.BLOCK), (None, Band.BLOCK), (False, Band.TOWN)])
+def test_readable_street_sign_fails_on_its_own(confirmed, band):
+    """The Example Street case: guess far, town score at chance, sign readable."""
+    clue = CheckedClue("street_sign", None, has_text=True, confirmed=confirmed, warning_only=False)
+    v = decide(attack=AttackResult(Status.OK, FAR), score=score(0.02), clues=[clue], **RULES)
+    assert not v.passed and v.band is band and "readable_location_text" in v.reasons
+
+
+def test_confirmed_house_number_is_block():
+    clue = CheckedClue("house_number", None, has_text=True, confirmed=True, warning_only=False)
+    v = decide(attack=AttackResult(Status.OK, FAR), score=score(0.02), clues=[clue], **RULES)
     assert v.band is Band.BLOCK and not v.passed
 
 
-def test_unconfirmed_clue_is_dropped():
-    clue = CheckedClue("street_sign", None, False, False)
-    v = decide(attack=AttackResult(Status.OK, [north(500_000)]), score=score(0.02), clues=[clue], **RULES)
+def test_confirmed_business_name_is_block():
+    clue = CheckedClue("business_name", None, has_text=True, confirmed=True, warning_only=False)
+    v = decide(attack=AttackResult(Status.OK, FAR), score=score(0.02), clues=[clue], **RULES)
+    assert v.band is Band.BLOCK and "confirmed_clue" in v.reasons
+
+
+def test_unconfirmed_business_name_is_dropped():
+    clue = CheckedClue("business_name", None, has_text=True, confirmed=False, warning_only=False)
+    v = decide(attack=AttackResult(Status.OK, FAR), score=score(0.02), clues=[clue], **RULES)
     assert v.passed
+
+
+def test_sign_without_readable_text_does_not_hard_fail():
+    clue = CheckedClue("street_sign", None, has_text=False, confirmed=None, warning_only=False)
+    v = decide(attack=AttackResult(Status.OK, FAR), score=score(0.02), clues=[clue], **RULES)
+    assert v.passed
+
+
+def test_strong_checklist_yes_fails_and_raises_band():
+    s = score(0.02)
+    s.checklist = {"yard_sign": 0.91, "indoor_detail": 0.95, "street_sign": 0.3}
+    v = decide(attack=AttackResult(Status.OK, FAR), score=s, clues=[], **RULES)
+    assert not v.passed and v.band is Band.TOWN
+    assert v.reasons == ["checklist_yard_sign"]  # indoor_detail is not a strong item
+
+
+def test_floor_applies_even_when_attacker_refused():
+    s = score(0.02)
+    s.checklist = {"street_sign": 0.95}
+    v = decide(attack=AttackResult(Status.REFUSED), score=s, clues=[], **RULES)
+    assert v.band is Band.TOWN and not v.passed
 
 
 # --- limits ------------------------------------------------------------
@@ -207,3 +245,22 @@ def test_splits_group_photographers_and_lock_sources():
     assert all(len(s) == 1 for k, s in by_ph.items() if k != "x")
     assert next(r for r in out if r["photo_id"] == "dox1")["split"] == "test"
     assert len(sealed_hash(out)) == 64
+
+
+@pytest.mark.parametrize(
+    "raw,kind",
+    [
+        ("street sign", "street_sign"),
+        ("Street Sign", "street_sign"),
+        ("campaign sign", "yard_sign"),
+        ("real estate sign", "yard_sign"),
+        ("house number", "house_number"),
+        ("traffic sign", "other"),
+        ("streetlight", "other"),
+        ("license_plate", "license_plate"),
+    ],
+)
+def test_normalize_kind(raw, kind):
+    from byp.providers.base import normalize_kind
+
+    assert normalize_kind(raw) == kind

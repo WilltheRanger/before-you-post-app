@@ -3,6 +3,10 @@
 Run locally (no keys needed, fake providers):
     BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 
+Threat model: a tool-using agent (strong model + web search, maps, Street
+View). This server is a fast pre-screen of what that agent would find, so a
+"passed" result is reported as "passed the pre-screen", never "safe".
+
 Responses carry only a band, pass/fail, reason codes, clue types and boxes.
 Never the AI's guess, its words, the clue text or the location.
 """
@@ -34,8 +38,8 @@ from .providers.gemini_flash import GeminiAttacker
 log = logging.getLogger("byp")
 
 MODES = {"photo", "screenshot"}
-# Rough worst case for one check, used before spending.
-EST_CHECK_COST_USD = 0.02
+# Rough worst case for one check (pre-screen ~2 cents; the searching
+# attacker is capped separately by BYP_SEARCH_MAX_COST_USD).
 
 
 def build_pipeline(settings: Settings) -> CheckPipeline:
@@ -57,7 +61,25 @@ def build_pipeline(settings: Settings) -> CheckPipeline:
             min_interval_s=settings.osm_min_interval_s,
             cache_ttl_s=settings.osm_cache_ttl_s,
         )
-        return CheckPipeline(settings=settings, attacker=attacker, scorer=scorer, osm=osm)
+        searcher = None
+        if settings.search_attack:
+            from .providers.search_attacker import SearchingAttacker, osm_tools
+
+            searcher = SearchingAttacker(
+                api_key=settings.gemini_api_key,
+                model=settings.search_model,
+                base_url=settings.gemini_base_url,
+                google_search=settings.search_google,
+                google_maps=settings.search_maps,
+                tools=osm_tools(osm, settings.nominatim_url, settings.osm_user_agent)
+                if settings.search_osm_tools
+                else None,
+                max_steps=settings.search_max_steps,
+                timeout_s=settings.search_timeout_s,
+                max_cost_usd=settings.search_max_cost_usd,
+                thinking_level=settings.search_thinking or None,
+            )
+        return CheckPipeline(settings=settings, attacker=attacker, scorer=scorer, osm=osm, searcher=searcher)
     if settings.providers == "fake":
         return CheckPipeline(
             settings=settings, attacker=FakeAttacker(), scorer=FakeScorer(), osm=FakeOsm()
@@ -124,7 +146,7 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
         await verify_turnstile(turnstile_token, request)
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(EST_CHECK_COST_USD):
+        if not spend.can_spend(0.02 + (settings.search_max_cost_usd if settings.search_attack else 0)):
             raise HTTPException(503, "daily check budget reached; try again tomorrow")
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
@@ -161,11 +183,12 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
         spend.record(outcome.cost_usd)
         v = outcome.verdict
         log.info(
-            "check rid=%s mode=%s band=%s passed=%s attack=%s score=%s ms=%s",
+            "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s",
             rid,
             mode,
             v.band.value,
             v.passed,
+            outcome.tested_against,
             outcome.attack_status.value,
             outcome.score_status.value if outcome.score_status else "none",
             outcome.timings_ms.get("total"),
@@ -186,6 +209,9 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
             ],
             "checklist_hits": v.checklist_hits,
             "near_chance": {"town": v.town_near_chance, "street": v.street_near_chance},
+            # "prescreen" (single-shot only) or "search" (also survived the
+            # searching attacker). Never present a pass as "safe".
+            "tested_against": outcome.tested_against,
             "timings_ms": outcome.timings_ms,
         }
 

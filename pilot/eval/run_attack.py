@@ -6,7 +6,9 @@ guess. Refusals, safety blocks and errors are recorded as their own status,
 never as misses.
 
 Attackers (comma-separated):
-    flash               Gemini in-app attacker (BYP_ATTACK_MODEL, default gemini-3.8-flash)
+    flash               Gemini single-shot pre-screen (BYP_ATTACK_MODEL, default gemini-3.8-flash)
+    search              Gemini searching attacker: Google Search/Maps grounding + OSM tools
+    search:<model>      the same with another Gemini model
     gemini:<model>      any Gemini model, e.g. gemini:gemini-3.1-pro
     opus                claude-opus-5-5 (offline only)
     sonnet              claude-sonnet-5-5
@@ -53,6 +55,23 @@ def make_attacker(spec: str) -> Attacker:
         from byp.providers.gemini_flash import GeminiAttacker
 
         return GeminiAttacker(api_key=s.gemini_api_key, model=s.attack_model, base_url=s.gemini_base_url)
+    if spec == "search" or spec.startswith("search:"):
+        from byp.osm import OsmClient
+        from byp.providers.search_attacker import SearchingAttacker, osm_tools
+
+        osm = OsmClient(overpass_url=s.overpass_url, user_agent=s.osm_user_agent, min_interval_s=s.osm_min_interval_s)
+        return SearchingAttacker(
+            api_key=s.gemini_api_key,
+            model=spec.split(":", 1)[1] if ":" in spec else s.search_model,
+            base_url=s.gemini_base_url,
+            google_search=s.search_google,
+            google_maps=s.search_maps,
+            tools=osm_tools(osm, s.nominatim_url, s.osm_user_agent) if s.search_osm_tools else None,
+            max_steps=s.search_max_steps,
+            timeout_s=s.search_timeout_s,
+            max_cost_usd=s.search_max_cost_usd,
+            thinking_level=s.search_thinking or None,
+        )
     if spec.startswith("gemini:"):
         from byp.providers.gemini_flash import GeminiAttacker
 

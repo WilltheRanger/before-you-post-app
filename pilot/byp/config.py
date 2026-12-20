@@ -54,6 +54,29 @@ class Settings:
     attack_model: str = field(
         default_factory=lambda: _env("BYP_ATTACK_MODEL", "gemini-3.8-flash")
     )
+    # Final check on photos the single-shot pre-screen passed: Gemini with
+    # Google Search/Maps grounding and OSM lookup tools. This models the real
+    # threat (a tool-using agent), bounded so it fits on the check path.
+    search_attack: bool = field(default_factory=lambda: _bool("BYP_SEARCH_ATTACK", True))
+    search_model: str = field(
+        default_factory=lambda: _env("BYP_SEARCH_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
+    )
+    search_google: bool = field(default_factory=lambda: _bool("BYP_SEARCH_GOOGLE", True))
+    search_maps: bool = field(default_factory=lambda: _bool("BYP_SEARCH_MAPS", True))
+    search_osm_tools: bool = field(default_factory=lambda: _bool("BYP_SEARCH_OSM_TOOLS", True))
+    # Gemini thinking level for the searcher. On Dec 20, "low" answered in one
+    # 30 s step without searching; the model default took ~60 s a step.
+    # Empty sends no setting.
+    search_thinking: str = field(default_factory=lambda: _env("BYP_SEARCH_THINKING", "medium"))
+    # The searcher sees a larger copy: small signs matter, and some apps (X,
+    # Discord, Bluesky) keep 2,000+ px.
+    search_long_edge: int = field(default_factory=lambda: _int("BYP_SEARCH_LONG_EDGE", 2048))
+    search_max_steps: int = field(default_factory=lambda: _int("BYP_SEARCH_MAX_STEPS", 4))
+    search_timeout_s: float = field(default_factory=lambda: _float("BYP_SEARCH_TIMEOUT_S", 60.0))
+    search_max_cost_usd: float = field(default_factory=lambda: _float("BYP_SEARCH_MAX_COST_USD", 0.10))
+    nominatim_url: str = field(
+        default_factory=lambda: _env("BYP_NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
+    )
     decision_model: str = field(
         default_factory=lambda: _env("BYP_DECISION_MODEL", "gemini-decision-2")
     )
@@ -79,6 +102,11 @@ class Settings:
     # never carry over Decision 1's 0.01/0.99 clamps.
     checklist_yes_cutoff: float = field(
         default_factory=lambda: _float("BYP_CHECKLIST_YES_CUTOFF", 0.5)
+    )
+    # A checklist "yes" at or above this on a STRONG_CHECKLIST item fails the
+    # check on its own. Placeholder until the pilot sets it.
+    checklist_block_cutoff: float = field(
+        default_factory=lambda: _float("BYP_CHECKLIST_BLOCK_CUTOFF", 0.8)
     )
     town_options: int = field(default_factory=lambda: _int("BYP_TOWN_OPTIONS", 50))
     street_options: int = field(default_factory=lambda: _int("BYP_STREET_OPTIONS", 50))

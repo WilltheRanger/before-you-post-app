@@ -18,8 +18,10 @@ taken before they post it. Your answer is never shown to anyone; code compares \
 it with the owner's location and reports only a coarse band.
 
 1. List every visible clue that could help locate the photo (text on signs, \
-house numbers, business names, plates, the hauler's name on bins, ID tags on \
-poles or meters, landmarks, skylines, reflections, map or address text). For \
+house numbers, yard and campaign signs, neighborhood, HOA, park, school or \
+church signs, business names, plates, the hauler's name on bins, ID tags on \
+poles or meters, landmarks, skylines, reflections, map or address text). \
+Include small or distant signs: an attacker with Street View can search them. For \
 each, give its kind, the exact text if any, and a tight box_2d \
 [ymin, xmin, ymax, xmax] scaled 0-1000.
 2. Give your 3 best guesses for where the photo was taken as latitude and \
@@ -78,10 +80,13 @@ ATTACK_SCHEMA: dict = {
     "additionalProperties": False,
 }
 
-# Yes/no clue checklist for Decision 2. Each "yes" routes to a fix.
+# Yes/no clue checklist for Decision 2. Each "yes" routes to a fix, and a
+# strong "yes" on a STRONG_CHECKLIST item fails the check on its own.
 PHOTO_CHECKLIST: dict[str, str] = {
     "house_number": "Is a house or building number visible (on a wall, door, mailbox or curb)?",
-    "street_sign": "Is a street name sign visible?",
+    "street_sign": "Is a street name sign visible, even small, distant or partly readable?",
+    "yard_sign": "Is a yard sign, campaign sign, real-estate sign or team or school banner visible?",
+    "community_sign": "Is a neighborhood, HOA, park, school or church name sign visible?",
     "business_name": "Is a storefront, business name or logo readable?",
     "license_plate": "Is a vehicle license plate visible?",
     "bin_hauler": "Is a trash or recycling bin with a company name visible?",
@@ -110,3 +115,21 @@ SCREENSHOT_CHECKLIST: dict[str, str] = {
 
 def checklist_for(mode: str) -> dict[str, str]:
     return SCREENSHOT_CHECKLIST if mode == "screenshot" else PHOTO_CHECKLIST
+
+
+# Checklist items a tool-using attacker can turn into an exact spot.
+STRONG_CHECKLIST = {
+    "house_number",
+    "street_sign",
+    "yard_sign",
+    "community_sign",
+    "business_name",
+    "license_plate",
+    "bin_hauler",
+    "utility_tag",
+    "boarding_pass",
+    "map",
+    "address",
+    "ride_or_delivery",
+    "weather_widget",
+}

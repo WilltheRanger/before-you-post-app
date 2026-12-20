@@ -19,6 +19,8 @@ class Status(str, Enum):
 CLUE_KINDS = (
     "house_number",
     "street_sign",
+    "yard_sign",
+    "community_sign",
     "business_name",
     "license_plate",
     "bin_hauler",
@@ -33,7 +35,18 @@ CLUE_KINDS = (
 )
 
 # Clue kinds whose names we can look up on OpenStreetMap.
-OSM_CHECKABLE = {"street_sign", "business_name", "bin_hauler", "landmark", "map_or_address_text"}
+OSM_CHECKABLE = {
+    "street_sign",
+    "community_sign",
+    "business_name",
+    "bin_hauler",
+    "landmark",
+    "map_or_address_text",
+}
+# Readable text that a tool-using attacker can search (maps, Street View) to
+# find the exact spot. Any of these read from the photo fails the check on its
+# own, whatever the guess distance or town score.
+HARD_TEXT_CLUES = {"street_sign", "house_number", "map_or_address_text"}
 # Scene clues our pixel edits don't change: always a warning, never "fixed".
 WARNING_ONLY = {"skyline", "landmark", "reflection"}
 
@@ -120,3 +133,29 @@ class Scorer(Protocol):
         checklist: dict[str, str],
         ocr_texts: list[str],
     ) -> ScoreResult: ...
+
+
+_KIND_SYNONYMS = (
+    (("campaign", "yard", "real_estate", "realtor", "election", "banner"), "yard_sign"),
+    (("street_sign", "street_name", "road_sign_name"), "street_sign"),
+    (("house_number", "address_number", "door_number", "curb_number", "mailbox"), "house_number"),
+    (("plate",), "license_plate"),
+    (("hoa", "neighborhood", "neighbourhood", "community", "school", "park", "church"), "community_sign"),
+    (("bin", "trash", "waste", "recycl"), "bin_hauler"),
+    (("business", "store", "shop", "restaurant", "storefront", "logo"), "business_name"),
+    (("utility", "pole_tag", "meter", "transformer"), "utility_tag"),
+    (("address", "map"), "map_or_address_text"),
+)
+
+
+def normalize_kind(kind: str) -> str:
+    """Map free-form clue kinds (grounded replies can't use a schema) onto ours."""
+    k = "_".join("".join(ch if ch.isalnum() else " " for ch in str(kind).lower()).split())
+    if k in CLUE_KINDS:
+        return k
+    for needles, target in _KIND_SYNONYMS:
+        if any(n in k for n in needles):
+            return target
+    if "street" in k and "sign" in k:
+        return "street_sign"
+    return "other"

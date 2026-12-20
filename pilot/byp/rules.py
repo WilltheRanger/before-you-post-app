@@ -1,8 +1,20 @@
 """The rules: code, not the AI, decides the band and whether a photo passed.
 
-The AI proposes clues and guesses. Code checks clues against OpenStreetMap,
-measures the closest guess, compares the scorer's confidence with chance, and
-decides. Refusals, safety blocks and errors are "unknown", never a pass.
+Threat model: the attacker we defend against is a tool-using agent (a strong
+model with web search, maps and Street View) that reads every sign in the
+photo and searches it. The in-app models are a fast pre-screen of what such an
+agent would find, so these rules are strict:
+
+- Readable street signs, house numbers and address text fail the check on
+  their own, whatever the guess distance or town score. Confirmed on the map
+  near the user (or not checkable because the map is down), they mean the
+  agent can find your block.
+- Any other named clue that checks out on the map near the user also means
+  "block".
+- A strong checklist "yes" for signage an agent can search fails the check.
+- Refusals, safety blocks and errors are "unknown", never a pass.
+
+"Passed" means passed this pre-screen, never "safe".
 """
 
 from __future__ import annotations
@@ -11,13 +23,15 @@ from dataclasses import dataclass, field
 
 from .geo import Band, band_for_distance, haversine_m
 from .images import Box
-from .providers.base import WARNING_ONLY, AttackResult, ScoreResult, Status
+from .prompts import STRONG_CHECKLIST
+from .providers.base import HARD_TEXT_CLUES, WARNING_ONLY, AttackResult, ScoreResult, Status
 
 
 @dataclass(frozen=True)
 class CheckedClue:
     kind: str
     box: Box | None
+    has_text: bool
     confirmed: bool | None  # None: could not check (OSM down or not checkable)
     warning_only: bool  # scene clue our edits don't change
 
@@ -54,6 +68,7 @@ def decide(
     pass_margin_m: float,
     near_chance_multiple: float,
     checklist_yes_cutoff: float,
+    checklist_block_cutoff: float = 0.8,
     require_score: bool = True,
 ) -> Verdict:
     reasons: list[str] = []
@@ -65,14 +80,22 @@ def decide(
     else:
         band = band_for_distance(dist, block_radius_m, town_radius_m)
 
-    confirmed = [c for c in clues if c.confirmed]
+    floor: Band | None = None
+
+    # 1. Readable street signs, house numbers and address text: hard fail.
+    hard = [c for c in clues if c.kind in HARD_TEXT_CLUES and c.has_text]
+    if hard:
+        reasons.append("readable_location_text")
+        if any(c.confirmed is not False for c in hard):
+            floor = Band.BLOCK  # confirmed nearby, or the map couldn't be checked
+        else:
+            floor = Band.TOWN  # read but not found nearby: still searchable
+
+    # 2. Any other name that checks out on the map near the user: block.
+    confirmed = [c for c in clues if c.confirmed and c.kind not in HARD_TEXT_CLUES]
     if confirmed:
         reasons.append("confirmed_clue")
-        # A clue that checks out on the map near you is at least a town-level leak,
-        # and a confirmed house number is a block-level one.
-        if band is not Band.UNKNOWN:
-            floor = Band.BLOCK if any(c.kind == "house_number" for c in confirmed) else Band.TOWN
-            band = _worse(band, floor)
+        floor = Band.BLOCK
 
     if dist is not None and dist <= pass_margin_m:
         reasons.append("guess_inside_margin")
@@ -96,6 +119,16 @@ def decide(
             if street_nc is False:
                 reasons.append("street_leak_above_chance")
         checklist_hits = sorted(q for q, p in score.checklist.items() if p >= checklist_yes_cutoff)
+        # 3. Strong "yes" on searchable signage: fail, and at least "town".
+        strong = sorted(
+            q for q, p in score.checklist.items() if q in STRONG_CHECKLIST and p >= checklist_block_cutoff
+        )
+        if strong:
+            reasons.extend(f"checklist_{q}" for q in strong)
+            floor = floor if floor is Band.BLOCK else Band.TOWN
+
+    if floor is not None:
+        band = floor if band is Band.UNKNOWN else _worse(band, floor)
 
     passed = not reasons
     return Verdict(
