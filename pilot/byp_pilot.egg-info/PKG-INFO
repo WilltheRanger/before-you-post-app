@@ -1,0 +1,20 @@
+Metadata-Version: 2.4
+Name: byp-pilot
+Version: 0.1.0
+Summary: Before You Post: pilot check server and offline eval pipeline
+Requires-Python: >=3.11
+Requires-Dist: fastapi>=0.115
+Requires-Dist: python-multipart>=0.0.9
+Requires-Dist: uvicorn>=0.30
+Requires-Dist: httpx>=0.27
+Requires-Dist: pillow>=10.4
+Requires-Dist: numpy>=1.26
+Provides-Extra: eval
+Requires-Dist: anthropic>=0.70; extra == "eval"
+Requires-Dist: scipy>=1.11; extra == "eval"
+Requires-Dist: opencv-python-headless>=4.9; extra == "eval"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: pytest-asyncio>=0.23; extra == "dev"
+Provides-Extra: deploy
+Requires-Dist: modal>=0.64; extra == "deploy"

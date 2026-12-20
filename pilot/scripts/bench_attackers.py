@@ -3,7 +3,7 @@
     GEMINI_API_KEY=... python scripts/bench_attackers.py truth.json \
         --models gemini-3.8-flash,gemini-4-hydrogen --reps 2
 
-truth.json: [{"name": "IMG_1771", "path": "...", "lat": 10.0, "lon": -140.3}]
+truth.json: [{"name": "photo1", "path": "...", "lat": 10.0, "lon": -140.3}]
 Each attack is graded by the closest of its guesses. Prints one line per run
 and a summary per model; writes JSON lines to --out if given.
 """

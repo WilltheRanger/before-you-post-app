@@ -138,14 +138,14 @@ async def test_decisions_safety_400_is_blocked():
 
 
 def test_pick_towns_prefers_containing_city_and_keeps_it():
-    elements = [{"type": "area", "tags": {"name": "Example Town"}}]
+    elements = [{"type": "area", "tags": {"name": "Big Town"}}]
     elements += [
         {"type": "node", "lat": 10.0 + i / 1000, "lon": -140.3, "tags": {"name": f"Near {i}"}} for i in range(60)
     ]
-    elements.append({"type": "node", "lat": 10.2, "lon": -140.3, "tags": {"name": "Example Town"}})
+    elements.append({"type": "node", "lat": 10.2, "lon": -140.3, "tags": {"name": "Big Town"}})
     opts, true_key = pick_towns(elements, 10.0, -140.3, 50)
     assert len(opts) == 50
-    assert next(o for o in opts if o.key == true_key).label == "Example Town"
+    assert next(o for o in opts if o.key == true_key).label == "Big Town"
 
 
 def test_pick_streets_uses_nearest_vertex():

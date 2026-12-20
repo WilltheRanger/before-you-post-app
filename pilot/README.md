@@ -207,6 +207,6 @@ Street View isn't wired in yet: it needs a Maps Platform key.
   not computed from usage.
 - **OSM:** the true town is the admin_level 8 boundary containing the point,
   falling back to the nearest place node. The true street is the nearest named
-  way. Both are approximations to check on local photos.
+  way. Both are approximations to check on our test photos.
 - **Thresholds** (2x chance, 0.5 checklist cutoff, 3-mile margin) are
   placeholders until the pilot sets them from Decision 2's own outputs.
