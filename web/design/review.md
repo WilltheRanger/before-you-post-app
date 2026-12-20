@@ -242,9 +242,18 @@ The reviewer passed this build and gave three small notes, done in the same roun
 
 The owner tried the hand-off and wrote "I don't like the transition much". Three replacements went to the owner: the row slides over the hero, the scroll turns the row, or the photos flip in. The owner picked the first, the recommended one:
 
-- The hero holds still once all of it is on screen, and the row's section slides up over it like a sheet. The sheet's top edge rises 6 degrees, like the hero band and the navy band. As it is covered, the hero sinks back (to 96% and 30% opacity), with a soft shadow along the edge.
+- The hero holds still once all of it is on screen, and the row's section slides up over it like a sheet. The sheet's top edge rises 6 degrees, like the hero band and the navy band. As it is covered, the hero sinks back, with a soft shadow along the edge.
 - The sheet's paper is clear at rest and fades in over its first 40px of overlap. An opaque sheet cut the hero photo's long shadow along the slanted edge before anything moved.
 - The flight and its parts are gone: `handoff.ts`, the hero's flight layers and the row's `holdImage` and `hold`. The row's reduced-motion fix stays.
 - The hero band is now measured from layout sizes and the stack's place on the page, so pinning and shrinking can't throw it off.
 
 Checked: `tsc` and the build pass; nothing scrolls sideways at six widths; filmed at 1360, 1024, 1440 in dark mode and on a phone, where the tall hero scrolls until its bottom reaches the screen's bottom and then pins; under reduced motion nothing pins or sinks and the row is a still band; no page errors.
+
+The reviewer passed it and flagged three things on phones, plus one optional note at 1360. All four are done:
+
+- On phones the hero is taller than the screen, so it scrolled off half covered, and a dimmed "Fix a photo" rode up under the nav looking disabled. Now a hero taller than the screen holds still only after its buttons have scrolled away at full strength. The sheet covers just the photo, and the hero only dims while it is pinned (down to 20%). The 4% shrink is gone too, since the card the owner picked from said nothing shrinks.
+- A sliver of the photo's top corner peeked past the slanted edge. The photo now fades out over the last third of it still showing.
+- The edge shadow read as a grey haze on phones. It is now 16px and lighter there, and 40px from md up.
+- At 1360 the straight edge cut the row's swelling left end. The row now sits a quarter of the slant lower.
+
+Checked again: `tsc` and the build pass; nothing scrolls sideways at six widths; filmed at 375 by 812, on an iPhone 13 and at 1360; reduced motion is unchanged (nothing pins, the row is still).

@@ -35,7 +35,7 @@ import rowStreetCorner from '@/assets/photos/row/street-corner.webp'
 import rowWindowSkyline from '@/assets/photos/row/window-skyline.webp'
 
 export default function Landing() {
-  // The row's section slides up over the hero like a sheet, and the hero sinks back (hero-stack.ts).
+  // The row's section slides up over the hero like a sheet, and the hero dims (hero-stack.ts).
   const reduced = useReducedMotion()
   const stackRef = React.useRef<HTMLDivElement>(null)
   const pinRef = React.useRef<HTMLDivElement>(null)
@@ -48,7 +48,7 @@ export default function Landing() {
       <main>
         <div ref={stackRef} data-hero-stack className="relative">
           <div ref={pinRef} className={cn('relative z-0', !reduced && 'sticky')}>
-            <div className="origin-[50%_35%]">
+            <div>
               <Hero />
             </div>
           </div>
@@ -133,13 +133,14 @@ function WhyRow({ sheetRef }: { sheetRef: React.RefObject<HTMLDivElement | null>
       <div
         aria-hidden
         data-sheet-edge
-        className="pointer-events-none absolute inset-x-0 h-10 origin-bottom-left -skew-y-6 opacity-0"
-        style={{ top: 'calc(var(--slant, 0px) - 2.5rem)', backgroundImage: 'linear-gradient(to bottom, transparent, var(--shadow-2))' }}
+        className="pointer-events-none absolute inset-x-0 h-[var(--edge-h)] origin-bottom-left -skew-y-6 opacity-0 [--edge-c:var(--shadow-1)] [--edge-h:1rem] md:[--edge-c:var(--shadow-2)] md:[--edge-h:2.5rem]"
+        style={{ top: 'calc(var(--slant, 0px) - var(--edge-h))', backgroundImage: 'linear-gradient(to bottom, transparent, var(--edge-c))' }}
       />
       <section
         aria-labelledby="why-title"
         className="relative isolate"
-        style={{ clipPath: 'polygon(0 var(--slant, 0px), 100% 0, 100% 100%, 0 100%)' }}
+        // The row sits a quarter of the slant lower, so its swelling left end clears the edge.
+        style={{ clipPath: 'polygon(0 var(--slant, 0px), 100% 0, 100% 100%, 0 100%)', paddingTop: 'calc(var(--slant, 0px) / 4)' }}
       >
         {/* The sheet's paper; clear at rest, opaque once it starts to cover the hero (hero-stack.ts). */}
         <div aria-hidden data-sheet-fill className="absolute inset-0 -z-10 bg-page opacity-0" />

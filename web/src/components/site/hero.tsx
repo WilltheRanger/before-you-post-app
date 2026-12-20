@@ -44,7 +44,8 @@ export function Hero() {
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
             ready to post
           </p>
-          <div className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
+          {/* data-hero-cta: on phones the hero holds still only once these have scrolled away (hero-stack.ts). */}
+          <div data-hero-cta className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
             <Button asChild size="lg">
               <Link href="/check">Fix a photo</Link>
             </Button>
@@ -182,7 +183,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const shown = SHOWN[phase]
 
   return (
-    <div ref={ref} className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
+    <div ref={ref} data-hero-photo className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
       <div
         ref={boxRef}
         role="img"
