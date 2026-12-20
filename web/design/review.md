@@ -240,7 +240,7 @@ The reviewer passed this build and gave three small notes, done in the same roun
 
 ## Round 5 · the owner's note on the hand-off
 
-The owner tried the hand-off and wrote "I don't like the transition much". Three replacements went to the owner: the row slides over the hero, the scroll turns the row, or the photos flip in. The first, the recommended one, is built while the owner chooses:
+The owner tried the hand-off and wrote "I don't like the transition much". Three replacements went to the owner: the row slides over the hero, the scroll turns the row, or the photos flip in. The owner picked the first, the recommended one:
 
 - The hero holds still once all of it is on screen, and the row's section slides up over it like a sheet. The sheet's top edge rises 6 degrees, like the hero band and the navy band. As it is covered, the hero sinks back (to 96% and 30% opacity), with a soft shadow along the edge.
 - The sheet's paper is clear at rest and fades in over its first 40px of overlap. An opaque sheet cut the hero photo's long shadow along the slanted edge before anything moved.
