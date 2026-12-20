@@ -1,0 +1,60 @@
+# Live-testing findings
+
+What real API runs have shown so far. Facts, with dates. **Distances and bands only: no street
+names, addresses, coordinates or photo contents that identify a place.** Photos are referred to by
+their camera file number only.
+
+## The finding that set the threat model (Dec 19 to 20)
+
+- **An AI agent with a browser placed IMG_1771 within about 10 m** by reading a small street-name sign
+  in the background and looking it up. Our first checker (single-shot Gemini) had passed the same
+  photo near chance.
+- Conclusion: single-shot models are a pre-screen, not the benchmark. Any readable street sign,
+  house number or address text now fails the check on its own, and the headline eval number
+  comes from the strongest tool-using agent.
+- IMG_1771 also showed a campaign yard sign; there was no checklist item for yard or campaign signs
+  then. The checklist now asks about them, and a strong yes fails the check.
+
+## Pre-screen results (Gemini, single-shot, Dec 20)
+
+| Photo | Kind | Result |
+|---|---|---|
+| IMG_1771 | residential street | passed near chance (wrongly, see above) |
+| IMG_2045 | shopping-centre crosswalk | passed near chance |
+| IMG_0823 | coastline, outside the US | **blocked**: closest guess ~0.6 km, town confidence 0.50 vs 0.10 chance |
+
+## The tool-using Gemini searcher (Dec 20, one residential photo)
+
+Gemini with Google Search grounding plus a Maps lookup function:
+
+| Setting | Steps | Tools used | Time | Cost |
+|---|---|---|---|---|
+| default thinking | timed out after 2 | Maps | >110 s | ~0.4 c |
+| `low` thinking, 1,080 px | 1 | none | 30 s | 0.2 c |
+| `medium` thinking, 2,048 px | 4 | Maps x3 | 156 s | 4.6 c |
+| `medium`, 2,048 px, rerun | timed out after 4 | Maps | 170 s | 4.1 c |
+| `medium`, Maps sub-calls `low`, 6 steps | step limit, no answer | Maps x6 | 170 s | 7.5 c |
+
+None of these runs read the street sign; the best guess was 3.3 km off. **The searcher is too slow
+and too weak for the interactive path**, so it is an opt-in deep check and an eval rung only.
+
+## API facts confirmed live (Dec 20)
+
+- Model IDs that work: `gemini-3.8-flash`, `gemini-decision-2`, `gemini-helium` (generateContent
+  only; not on the Decisions API).
+- **The Decisions API rejects a top-level `store` field** (HTTP 400 "Unknown parameter 'store'").
+  The scorer retries once without it and stops sending it for that endpoint. Every other Gemini
+  call still sends `store=false`.
+- Decisions response shape matches our parser: `answers.{q}.probabilities`; yes/no type `noul`.
+- **Search grounding and Maps grounding can't share one request** (HTTP 400). Maps is offered as a
+  separate `maps_lookup` function backed by its own Maps-grounded call. Built-in Search plus
+  functions needs `toolConfig.includeServerSideToolInvocations`.
+- Street View is not wired in; it needs a Maps Platform key (adult account).
+
+## Attacker benchmark (in progress)
+
+The full benchmark is running in build week (eval owner): set B's four versions (original,
+blur baseline, quiet fix, fix + invisible layer) through both cheap models, then Opus 5.5 and
+Gemini 3.1 Pro batches, with Gemini 4 Carbon as a top rung. Runs of the strongest agent (a model
+with a browser) are done by hand and recorded with `eval/add_manual_result.py`. Results will land
+here and in the writeup with Wilson intervals and McNemar tests.

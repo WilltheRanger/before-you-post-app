@@ -1,0 +1,51 @@
+name: Commit identity
+
+# Fails a push or PR if any new commit carries AI attribution (Co-Authored-By: Claude,
+# Claude-Session, "Generated with Claude Code") or is authored or committed by anyone
+# other than WilltheRanger. GitHub's own merge commits (committer GitHub) are allowed.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check new commits
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          ALLOWED="101856230+WilltheRanger@users.noreply.github.com"
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="$HEAD"
+          else
+            RANGE="$BASE..$HEAD"
+          fi
+          bad=0
+          for c in $(git rev-list "$RANGE"); do
+            ae=$(git log -1 --format='%ae' "$c")
+            ce=$(git log -1 --format='%ce' "$c")
+            msg=$(git log -1 --format='%B' "$c")
+            if [ "$ae" != "$ALLOWED" ]; then
+              echo "::error::$c is authored by $ae, expected $ALLOWED"; bad=1
+            fi
+            if [ "$ce" != "$ALLOWED" ] && [ "$ce" != "noreply@github.com" ]; then
+              echo "::error::$c is committed by $ce, expected $ALLOWED"; bad=1
+            fi
+            if printf '%s' "$msg" | grep -qiE 'co-authored-by:.*(claude|anthropic)|claude-session:|generated with \[?claude'; then
+              echo "::error::$c has an AI attribution line in its message"; bad=1
+            fi
+          done
+          if [ "$bad" -ne 0 ]; then
+            echo "Fix: git config user.name WilltheRanger; git config user.email $ALLOWED;"
+            echo "remove Co-Authored-By/Claude-Session lines (git commit --amend or an interactive rebase on your own branch), then push again."
+            exit 1
+          fi
+          echo "All commits are WilltheRanger's with no AI attribution."
