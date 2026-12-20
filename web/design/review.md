@@ -191,3 +191,7 @@ Checked:
 - No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
 - Contrast from pixels with the text hidden, at five widths, light and dark, across the band's drift: 52 text items on the nav, hero and app result, none failing; lowest 5.1:1, the "Check a photo" button. The labels on the tint panel use `--ink-2` (6.2:1 light, 6.7:1 dark), since `--ink-3` comes to only 4.3:1 there.
 - By eye: the hero at 1440, 1360, 1024 and on a phone, in light and dark; the second check at 1440 (mid-sweep and landed), 1024, 768 and on a phone.
+
+## Round 4 · the owner's comment on the verdict badge
+
+On the preview, the owner commented on the scan loop's chip: "this verdict badge after checking is a bit ai looking. I think its the wording and that icon after". The chip now reads as a plain status: a dot in the band's colour and the answer itself, "Your block", "Your town" or "Far off" (it said "Found your block" with a three-rings icon, and a check for far off). The same dot and words are in the app's before and after rows. "Checking" keeps its typing dots. The owner also asked to keep light as the default and not do system, so the footer switch is Light or Dark only.

@@ -41,10 +41,10 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 |---|---|---|---|---|---|
 | Hero band drift | always, on the landing | the gradient inside the band; the band's clip-path edges stay put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
 | Hero loop | in view (30%) | the porch photo, its marks and chip | see beats | | found 2600 · fixing 1500 · far off 3400 · reset 700 · checking 700 · three clues 550, 550, 650: about 11s, paused off screen |
-| Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Found your block" |
+| Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Your block" |
 | Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
 | Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out; dots, "Checking" | 600ms, `--ease` |
-| Scan loop (pass photo) | in view (35%) | numbered boxes, findings rows, chip | opacity | one clue every 650ms × 5, hold 3000 on "Found your town", fade 600 | about 8s a loop |
+| Scan loop (pass photo) | in view (35%) | numbered boxes, findings rows, chip | opacity | one clue every 650ms × 5, hold 3000 on "Your town", fade 600 | about 8s a loop |
 | Second check | 500ms after the block is half in view, once | one ink sweep over the fixed pass, then the "After the fix" chip | transform; letters | checking → far off | sweep 1900ms, then the chip's letter roll |
 | Screenshot toggle | Original or Fixed picked | the two drawn screenshots | opacity | crossfade | 420ms (`--dur-enter`), `--ease` |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |

@@ -54,7 +54,7 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `CompareSlider`, `CompareCaptions` | L1 on Result | Radix Slider for the handle (keyboard, screen reader) + hand layout; captions under the photo | Proof nothing looks edited · Operate/Persuade · no · core | Original and fixed photos |
 | `RideScreen`, `ScreenShot` | L2 | Hand-built: a ride app screen drawn at 390 × 844, scaled into slots | The screenshot sample · both · no · needed | Drawn in code |
 | `VerdictChip` + `RollText` | L1 detail | Hand-built (signature) | Names the band · solid pill · both · no · core | none |
-| `BandMark` | L2 | Hand-built SVG (signature) | Three rings: block, town, far off; no guess, no distance · both · no · core | none |
+| `BandMark` | L2 | A span | One dot in the band's colour: block, town, far off; no guess, no distance · both · no · core | none |
 | `Findings`, `StepList` | L3 | Hand-built lists | Clue types grouped; named steps · Operate · no · core | none |
 | Icons | L4 | Lucide (one set, 1.5–1.75 stroke) | Facts, status bar, close/back · quiet · no · needed | Lucide, ISC |
 | Font | all | Inter Variable via `@fontsource-variable/inter` | Signal's family; calm, technical | Inter, OFL |

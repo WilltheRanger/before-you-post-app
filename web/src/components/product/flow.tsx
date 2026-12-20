@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import { BAND_LABEL, BAND_SHORT, BandMark, type Band } from '@/components/brand/band'
+import { BAND_LABEL, BandMark, type Band } from '@/components/brand/band'
 import { cn } from '@/lib/utils'
 import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
@@ -462,7 +462,6 @@ export function BandProof({
   tested?: string
   className?: string
 }) {
-  const compact = React.useContext(CompactContext)
   return (
     <dl className={cn('grid grid-cols-2 overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--hairline)]', className)}>
       {(
@@ -474,8 +473,8 @@ export function BandProof({
         <div key={k} className={cn('flex flex-col gap-2 p-4', i === 1 && 'border-l border-hairline')}>
           <dt className="text-small text-ink-3">{k}</dt>
           <dd className={cn('flex items-center gap-2 text-body font-medium', BAND_TEXT[b])}>
-            <BandMark band={b} tone="current" className="size-5" />
-            {compact || b === 'far' ? BAND_SHORT[b] : BAND_LABEL[b]}
+            <BandMark />
+            {BAND_LABEL[b]}
           </dd>
         </div>
       ))}

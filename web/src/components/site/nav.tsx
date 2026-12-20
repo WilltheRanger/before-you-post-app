@@ -147,9 +147,9 @@ function FooterCol({ title, links }: { title: string; links: [string, string][] 
   )
 }
 
-const THEME_LABEL: Record<Theme, string> = { system: 'System', light: 'Light', dark: 'Dark' }
+const THEME_LABEL: Record<Theme, string> = { light: 'Light', dark: 'Dark' }
 
-/* Light, dark or the phone's setting. Dark mode is the same navy as this footer. */
+/* Light or dark; light is the default. Dark mode is the same navy as this footer. */
 function ThemeSwitch() {
   const [theme, setTheme] = useTheme()
   return (

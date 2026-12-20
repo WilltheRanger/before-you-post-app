@@ -4,7 +4,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 
 ## Product rules the UI must keep
 
-- Show bands in words only: found your block, found your town, far off, or we couldn't check. Never the AI's guess, a distance, a map pin or the AI's own words. Never call a photo "safe". A check that didn't finish never reads as a pass.
+- Show bands in words only, as a plain status: your block, your town, far off, or couldn't check. Never the AI's guess, a distance, a map pin or the AI's own words. Never call a photo "safe". A check that didn't finish never reads as a pass.
 - Fixes swap or fill; nothing is ever blurred or blacked out.
 - Consent before any photo leaves the phone, with 18+ confirmation.
 - Credit OpenStreetMap wherever map data is used.
@@ -23,7 +23,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 ## Dark mode
 
 - Navy based: page `#0A2540`, cards `#0F2D4F`, text `#F6F9FC`. The verdict tints turn deep and their text turns light, so each band keeps its hue. The nav's glass turns navy.
-- The page opens light, whatever the device says. The footer has a Light, Dark, System switch; the choice is saved on the device (`byp-theme`) and set as `data-theme` on `<html>`.
+- The page opens light, whatever the device says. The footer has a Light and Dark switch, with no System option (the owner's ask); the choice is saved on the device (`byp-theme`) and set as `data-theme` on `<html>`.
 - The navy band uses the same dark tokens inside a light page (`.scheme-night`).
 - Every token has a dark value in the same file. Use tokens, never raw colours, so new screens get dark mode for free.
 
@@ -40,7 +40,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 
 - The Comma: a map pin bent into a comma (the owner's pick, Dec 20). `Logo` in `components/brand/logo.tsx` sets the mark and the name together in em, so it follows the text size it is given; the site and the app use it at `text-lead`.
 - The mark takes `--logo`: blue `#3A5BFF` on light, `#7D93FF` on dark. Below 24px tall use `LogoMark small`, which drops the hole. Favicons and app icons are in `public/`.
-- The three rings (`BandMark`) are the band icon, not the logo: they sit in the verdict chips and the result's before and after rows.
+- The band mark (`BandMark`) is one solid dot in the band's colour, like a status light, in the verdict chips and the result's before and after rows. The owner found the old rings icon, and the old "Found your …" wording, AI-looking (Dec 20).
 
 ## Layout
 

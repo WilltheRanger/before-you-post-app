@@ -25,7 +25,7 @@ The round 4 review found a bright glare on the street sign and a soft plaque who
 |---|---|
 | Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the "Swapped, not blurred" phone, the ride sample in the app, its start tile |
 | Phone frame, status bar | `components/product/phone.tsx` |
-| Band mark (three rings), band dial | `components/brand/band.tsx` |
+| Band mark (a status dot) | `components/brand/band.tsx` |
 
 ## Logo set
 

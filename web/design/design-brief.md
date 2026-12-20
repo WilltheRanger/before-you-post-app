@@ -8,7 +8,7 @@ Stage 2, uxui-workflow phases 2 and 3.
 - **Character:** calm, plain-spoken, on your side. A privacy tool, not an alarm.
 - **World:** the street outside your door seen through a phone camera, and the paper map around it: house numbers, street signs, porches.
 - **Moments:** the scan that turns into a verdict chip, after Signal's typing bubble that turns into a locked chip; the compare slider where the fix is hard to spot.
-- **Signature:** three rings around you (your block, your town, far off), the icon in the verdict chips and the result rows, and nowhere else. It names a band, never a point. Since round 4 the logo is the Comma, a map pin bent into a comma (the owner's pick).
+- **Signature:** the plain answer (your block, your town, far off) in a tinted chip with a status dot. It names a band, never a point. The three-rings icon was retired on Dec 20, when the owner called it AI-looking. Since round 4 the logo is the Comma, a map pin bent into a comma (the owner's pick).
 
 ## Signal's system, translated
 
@@ -35,7 +35,7 @@ The first round offered three hero directions (A colour block, B street sign, C 
 | Panels | round 4: card, raised and pale blue `#DCE4FF`, each with a hairline (violet and cyan retired) |
 | Verdict chips | far off `#E8EEFF` / `#2A3F9E`, your town `#FBF1DD` / `#8A5A00`, your block `#FBE7E4` / `#A3261A`. No traffic-light green, never "safe" |
 | Footer | navy `#0A2540` |
-| Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; the page opens light, with a Light, Dark, System switch in the footer. Navy also forms the privacy band in light mode |
+| Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; the page opens light, with a Light and Dark switch in the footer (no System option). Navy also forms the privacy band in light mode |
 | Type | Inter Variable. Desktop 14 / 16 / 20 / 40 / 60; phones 14 / 16 / 18 / 32 / 40. App titles 24 on phones, 40 on desktop. Weight 600 for headings, sentence case |
 | Radius | 12 to 16 for cards, panels and photos; 8 for controls |
 | Borders and shadows | 1px hairlines; soft navy shadows on raised cards and dialogs |
@@ -73,7 +73,7 @@ The owner flagged the hero's "Privacy check for photos" pill as AI slop, didn't 
 | Every section repeating the before and after | Each panel shows only its own step: the scan, the stand-ins (detail crops), the second check on the fixed pass, the swapped screenshot |
 | Panels in blue, violet and cyan | Card, raised and one pale blue tint |
 | Grey photo slots | AI-made sample photos with made-up places and people, and a ride screenshot drawn in code |
-| Target-rings logo | The Comma logo set; the rings stay as the band icon |
+| Target-rings logo | The Comma logo set; the band icon became a plain status dot |
 
 Unsplash was tried for photos, but its site turns away automated visitors, so the samples are made for this project instead: every clue in them (house number, street sign, boarding pass text) is fictional, and the fixed versions keep the framing so only the clue pixels change.
 

@@ -1,4 +1,3 @@
-import { Check, CircleDashed } from 'lucide-react'
 import { Dots } from './dots'
 import { BAND_LABEL, BandMark, type Band } from '@/components/brand/band'
 import { RollText } from '@/components/brand/roll-text'
@@ -43,9 +42,9 @@ export function VerdictChip({
           ? 'shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_var(--shadow-1),0_4px_10px_-4px_var(--shadow-2)]'
           : 'shadow-[inset_0_1px_0_var(--chip-highlight),0_1px_2px_var(--shadow-1),0_4px_10px_-4px_var(--shadow-2)]',
         'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
-        size === 'sm' && 'h-7 pl-2 pr-3 text-small',
-        size === 'md' && 'h-9 pl-2.5 pr-4 text-body',
-        size === 'lg' && 'h-11 pl-3 pr-5 text-lead',
+        size === 'sm' && (busy ? 'h-7 pl-2 pr-3 text-small' : 'h-7 px-3 text-small'),
+        size === 'md' && (busy ? 'h-9 pl-2.5 pr-4 text-body' : 'h-9 px-4 text-body'),
+        size === 'lg' && (busy ? 'h-11 pl-3 pr-5 text-lead' : 'h-11 px-5 text-lead'),
         FILL[state],
         className,
       )}
@@ -54,12 +53,10 @@ export function VerdictChip({
         <span className={cn('grid place-items-center', size === 'lg' ? 'size-6' : 'size-5')}>
           <Dots />
         </span>
-      ) : state === 'far' ? (
-        <Check className={size === 'lg' ? 'size-5' : 'size-4'} strokeWidth={2.25} aria-hidden />
       ) : state === 'unknown' ? (
-        <CircleDashed className={size === 'lg' ? 'size-5' : 'size-4'} strokeWidth={2.25} aria-hidden />
+        <span aria-hidden className={cn('rounded-full shadow-[inset_0_0_0_1.5px_currentColor]', size === 'lg' ? 'size-2.5' : 'size-2')} />
       ) : (
-        <BandMark band={state} tone="current" className={size === 'lg' ? 'size-6' : 'size-5'} />
+        <BandMark className={size === 'lg' ? 'size-2.5' : 'size-2'} />
       )}
       <RollText text={TEXT[state]} />
     </span>

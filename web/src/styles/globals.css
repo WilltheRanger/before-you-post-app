@@ -121,52 +121,7 @@
   --dur-enter: 420ms;
 }
 
-/* Dark: opens light; the footer switch picks Dark, or System to follow the device */
-@media (prefers-color-scheme: dark) {
-  :root[data-theme='system'] {
-    color-scheme: dark;
-    --page: #0a2540;
-    --card-surface: #0f2d4f;
-    --raised: #12345a;
-    --sunken: #081e35;
-    --slot: #24466f;
-    --hairline: rgb(246 249 252 / 0.1);
-    --hairline-strong: rgb(246 249 252 / 0.2);
-    --ink-1: #f6f9fc;
-    --ink-2: #adbdcc;
-    --ink-3: #8fa3b8;
-    --brand: #3a5bff;
-    --brand-hover: #2a47e0;
-    --brand-ink: #9db0ff;
-    --brand-tint: #1d2d6b;
-    --logo: #7d93ff;
-    --panel-blue: #16315f;
-    --band-block: #ffb3a8;
-    --band-block-tint: #46181a;
-    --band-town: #f4c063;
-    --band-town-tint: #3b2a0b;
-    --band-far: #c9d4ff;
-    --band-far-tint: #1d2d6b;
-    --marker: #f6f9fc;
-    --marker-ink: #0a2540;
-    --marker-halo: rgb(10 37 64 / 0.85);
-    --change: #9db0ff;
-    --change-ink: #0a2540;
-    --night: #061a2e;
-    --night-ink-1: #f6f9fc;
-    --night-ink-2: #adbdcc;
-    --bezel: #050f1a;
-    --overlay: rgb(2 8 16 / 0.6);
-    --shadow-1: rgb(0 0 0 / 0.2);
-    --shadow-2: rgb(0 0 0 / 0.3);
-    --shadow-3: rgb(0 0 0 / 0.5);
-    --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
-    --chip-highlight: rgb(255 255 255 / 0.06);
-    --glass: rgb(15 45 79 / 0.86);
-    --glass-edge: rgb(246 249 252 / 0.1);
-    --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
-  }
-}
+/* Dark: the page opens light; the footer switch picks Dark */
 :root[data-theme='dark'],
 .scheme-night {
   color-scheme: dark;

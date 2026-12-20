@@ -1,7 +1,7 @@
 import * as React from 'react'
 
-/* The page opens light. Dark is a choice in the footer, or "System" to follow the device. */
-export const THEMES = ['light', 'dark', 'system'] as const
+/* The page opens light, whatever the device says. Dark is a choice in the footer (no "System" option). */
+export const THEMES = ['light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
 
 const KEY = 'byp-theme'
@@ -9,7 +9,7 @@ const KEY = 'byp-theme'
 function read(): Theme {
   try {
     const v = localStorage.getItem(KEY)
-    return v === 'dark' || v === 'system' ? v : 'light'
+    return v === 'dark' ? 'dark' : 'light' // an old "system" choice opens light
   } catch {
     return 'light' // storage can be blocked in an embedded preview
   }
