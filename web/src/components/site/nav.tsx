@@ -1,0 +1,176 @@
+import * as React from 'react'
+import { Dialog, RadioGroup } from 'radix-ui'
+import { Menu, X } from 'lucide-react'
+import { Link } from 'wouter'
+import { Wordmark } from '@/components/brand/band'
+import { Button } from '@/components/ui/button'
+import { THEMES, useTheme, type Theme } from '@/lib/theme'
+
+const LINKS = [
+  ['How it works', '#how'],
+  ['Screenshots', '#screenshots'],
+  ['Privacy', '#privacy'],
+  ['Limits', '#limits'],
+] as const
+
+function scrollToId(e: React.MouseEvent, hash: string) {
+  // hash routing owns the URL, so in-page links scroll by id
+  e.preventDefault()
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+}
+
+/*
+  A floating bar of frosted glass, the page's one glass element (the owner asked for it): inset
+  from the edges, a milky tint over a strong blur, a hairline and a soft shadow. It stays at the
+  top while the page scrolls under it. The wordmark lines up with the page's content edge.
+*/
+export function SiteNav() {
+  const [open, setOpen] = React.useState(false)
+  return (
+    <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
+      <div className="pointer-events-auto mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--glass)] pl-3 pr-2 shadow-[var(--shadow-glass)] ring-1 ring-[var(--glass-edge)] backdrop-blur-2xl backdrop-saturate-150 md:pl-4 lg:pr-3">
+        <Link href="/" aria-label="Before You Post, home" className="rounded-md">
+          <Wordmark />
+        </Link>
+        <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
+          {LINKS.map(([label, href]) => (
+            <a
+              key={href}
+              href={href}
+              onClick={(e) => scrollToId(e, href)}
+              className="text-body text-ink-1 transition-colors duration-[var(--dur-press)] ease-[var(--ease)] hover:text-brand-ink"
+            >
+              {label}
+            </a>
+          ))}
+          <Button asChild size="sm">
+            <Link href="/check">Check a photo</Link>
+          </Button>
+        </nav>
+        <Dialog.Root open={open} onOpenChange={setOpen}>
+          <Dialog.Trigger asChild>
+            <button className="grid size-11 place-items-center rounded-md text-ink-1 lg:hidden" aria-label="Open menu">
+              <Menu className="size-6" strokeWidth={1.5} />
+            </button>
+          </Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
+            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-4 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
+              <div className="flex h-12 items-center justify-between">
+                <Wordmark />
+                <Dialog.Close className="grid size-11 place-items-center rounded-md text-ink-1" aria-label="Close menu">
+                  <X className="size-6" strokeWidth={1.5} />
+                </Dialog.Close>
+              </div>
+              <Dialog.Title className="sr-only">Menu</Dialog.Title>
+              <Dialog.Description className="sr-only">Sections of this page</Dialog.Description>
+              <ul className="mt-4 flex flex-col">
+                {LINKS.map(([label, href]) => (
+                  <li key={href}>
+                    <a
+                      href={href}
+                      onClick={(e) => {
+                        setOpen(false)
+                        scrollToId(e, href)
+                      }}
+                      className="flex h-12 items-center border-b border-hairline text-lead text-ink-1"
+                    >
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <Button asChild size="lg" className="mt-6 w-full">
+                <Link href="/check">Check a photo</Link>
+              </Button>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </div>
+    </header>
+  )
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="bg-night text-night-ink-2">
+      <div className="mx-auto grid max-w-[1344px] gap-12 px-6 py-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12">
+        <div className="flex flex-col gap-4">
+          <span className="inline-flex items-center gap-2.5 text-lead font-semibold leading-none text-night-ink-1">
+            Before You Post
+          </span>
+          <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
+          <p className="text-small">Map data © OpenStreetMap contributors</p>
+          <p className="max-w-[26rem] text-small">Sample photos are AI-made. The places, names and people in them are made up.</p>
+          <ThemeSwitch />
+        </div>
+        <FooterCol
+          title="Product"
+          links={[
+            ['How it works', '#how'],
+            ['Screenshots', '#screenshots'],
+            ['Privacy', '#privacy'],
+            ['Limits', '#limits'],
+          ]}
+        />
+        <FooterCol
+          title="Try it"
+          links={[
+            ['Check a photo', '#/check'],
+            ['All app screens', '#/screens'],
+          ]}
+        />
+      </div>
+    </footer>
+  )
+}
+
+function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="text-small font-medium text-night-ink-1">{title}</h2>
+      <ul className="flex flex-col gap-2">
+        {links.map(([l, h]) => (
+          <li key={l}>
+            <a
+              href={h}
+              onClick={h.startsWith('#/') ? undefined : (e) => scrollToId(e, h)}
+              className="text-small transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
+            >
+              {l}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+const THEME_LABEL: Record<Theme, string> = { light: 'Light', dark: 'Dark' }
+
+/* Light or dark; light is the default. Dark mode is the same navy as this footer. */
+function ThemeSwitch() {
+  const [theme, setTheme] = useTheme()
+  return (
+    <RadioGroup.Root
+      value={theme}
+      onValueChange={(v) => setTheme(v as Theme)}
+      aria-label="Theme"
+      className="mt-2 inline-flex self-start rounded-full p-1 shadow-[inset_0_0_0_1px_rgb(246_249_252/0.16)]"
+    >
+      {THEMES.map((t) => (
+        <RadioGroup.Item
+          key={t}
+          value={t}
+          className={
+            'h-8 rounded-full px-3.5 text-small text-night-ink-2 outline-none transition-colors duration-[var(--dur-press)] ease-[var(--ease)] ' +
+            'hover:text-night-ink-1 focus-visible:shadow-[0_0_0_2px_var(--brand)] data-[state=checked]:bg-[rgb(246_249_252/0.12)] data-[state=checked]:text-night-ink-1'
+          }
+        >
+          {THEME_LABEL[t]}
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
+  )
+}

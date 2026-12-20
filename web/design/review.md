@@ -1,0 +1,197 @@
+# Review log
+
+Stage 4. Screenshots of each round are in the project files at `/mnt/project-files/wireframe/rounds/`, at 375, 768 and 1440. Rounds 0 and 1 are light only; round 2 adds dark mode.
+
+## Round 0 · builder's own pass (before any judge)
+
+Fixed:
+- Hero phones: a dead band between the text and the button, and text that rendered under 11px at the 0.72 scale. They now carry real rows (clues by type; before and after bands; show changes), and every size inside is 16px or more (11.5px on screen).
+- Phones at 375: the hero phone ran into the next heading. It now rises from the block's bottom edge, cropped by it.
+- Tablet at 768: nav links wrapped into three lines. Links now show from 1024 up, with the menu button below.
+- The hero button's green text rendered near-black: `tailwind-merge` read `text-lead` as a colour and dropped `text-brand`. Fixed in `cn()` by teaching it the named type sizes.
+- Type sizes cut to five per breakpoint (desktop 14 / 16 / 20 / 40 / 60, phones 14 / 16 / 18 / 32 / 40).
+- Clue badges were cut by photo edges or overlapped each other; boxes moved.
+- Shared links like `#/check?sample=porch` did not route (wouter's hash hook expects the query before the hash). Replaced with a small hash router that keeps the query inside the hash, and the flow restarts when the query changes.
+- Desktop app: actions were pushed to the bottom of the panel, far from their content. They now follow the content.
+- Tall photos (the 9:19.5 screenshot) pushed the words off screen. The photo now fits under a height cap at its own ratio.
+
+## Round 1 · Judge B
+
+A fresh general-purpose agent on a different model (Sonnet), given only the screenshots, the hierarchy map, the manifest and the kit's rubric, without the builder's opinion.
+
+```
+Round 1: Hierarchy 3 · Fit 3 · Slop 3 · Craft 3 · UX 3 · Technical 3 · Motion 3 (provisional, stills only)
+Overall 6/10 · Signal fidelity about 60%
+```
+
+Fixed this round, in unslop's order:
+- **Spacing:** the desktop app's photo panel touched the header rule; it now sits 24px below it, and the words column is centred against it.
+- **Colour:** the disabled "Agree and check" was a washed green; it is now a plain surface step with muted text.
+- **Copy:** three headings used the "X, not Y" pattern. "Proved, not promised" became "Checked again after the fix", and "Nothing looks edited" (a promise not yet tested) became "Believable stand-ins". "Post the photo, not your address" and "Swapped, not blurred" stay: they are the product's own lines from the plan. The found screen no longer promises "nothing looks edited".
+- **Type:** two-line section headings had a 0.95 line height (a 38px mobile leading leaked into the 40px size). Fixed to 44px. App headlines on desktop now use the 40px step, so the verdict is the screen's L1.
+- **Layout:**
+  - Phone consent showed one fact and hid the 18+ box under the action bar. The photo now steps aside on that screen, all four facts show, and the 18+ box sits right above the button it unlocks.
+  - The intro under the hero is centred, like Signal's "Why use Signal?".
+  - The privacy band was three equal icon columns (a template). It is now a heading in a third beside three rows.
+  - Panel objects were small in their panels: the band dials, the compare slider and the screenshot pair are larger.
+  - "Front porch" looked pre-selected on the start screen; nothing is selected until you pick.
+- **Details:**
+  - Soft drop shadows were removed from cards and slots. The phone frame keeps a lighter one, because it is a physical object.
+  - The proof dial's centre dot read like a map point; it is gone.
+  - Band cells use short words on phones so they never wrap.
+- **Visuals:** the hero phones' empty space is filled with real rows ("Location in the file", "Show changes").
+- **Motion:** the scan loop told only half the story. It now goes checking, then clues one by one, then found your block, then fixing quietly, then far off, about 11 seconds, paused off screen, and still under reduced motion.
+
+Laptop widths, after checking the preview in the artifact viewer (about 1200 wide):
+- The hero pair collided below about 1300 wide and pushed the page sideways at 1024. The hero column is now a size container: the pair shows when it has 640px, otherwise one device. The directions board follows the same rule inside its frames.
+- The scan loop's findings card shows from 1280; below that the photo and the verdict chip carry the loop on their own.
+- The screens board shrinks its phones on phone-width screens, so no page scrolls sideways. Checked every route at 375, 768, 1024, 1200, 1280 and 1440 with clipping turned off.
+
+Rules on main (AGENTS.md and SKILLS.md, merged after this branch started):
+- Added the fourth verdict, "We couldn’t check this one", as its own screen (board 09 and `?step=unknown`). It never reads as a pass.
+- The result and "can’t fix" screens now say what the photo was tested against, as a row under the before and after bands.
+
+Not taken, with reasons:
+- *"Make every section a full-bleed band":* signal.org's information sections are inset rounded panels (measured: two thirds wide, radius 16). The reviewer thread's checklist asks for the same.
+- *"About seven hues":* there is one accent. Red, amber and green are the three verdict bands and appear only on verdicts. The pastels are panel fills, as on signal.org.
+- *"Labels around 3.5:1":* measured, not estimated from JPEG: muted text `#6b6d64` is 5.1:1 on the page and 4.8:1 on the raised band. Disabled controls are exempt, and were restyled anyway.
+- *"Enlarge the hero phones about 140% and tilt them":* direction A is the tilted, overlapping version. The owner chooses between A, B and C. At 1.0 scale the pair would not fit the 640px block.
+
+Still open:
+- Builder's fidelity estimate, harsh: about 70% against the 95% target. Composition and rhythm are close to signal.org. Colour departs on purpose in B, and empty photo slots can't match Signal's rich product shots.
+- Judge A: the reviewer thread, which checks against the kit's rules. Its verdict replaces impeccable's, which is not installed here.
+- Dark mode, real photos, the deep fix's screens.
+
+Stop reason: hand-off for review (one judged round in this session's budget).
+
+## Round 2 · reviewer thread (judge A) and the owner's palette
+
+The reviewer thread checked commit `1e27ff7` against the kit's rules and passed it with six fixes:
+
+```
+Round 1 (judge A): Hierarchy 4 · Fit 4 · Slop 5 · Craft 4 · UX 4 · Technical 4 · Motion 4 · PASS with 6 fixes
+Signal fidelity about 80%
+```
+
+The six fixes:
+1. **Desktop check flow, photo in a frame inside a grey panel:** the grey panel is gone. The photo fills the left column at its own ratio, capped at the window height, and the words and actions are centred against it. The start step uses the same 4:5 stage, so nothing jumps between steps.
+2. **Hero at 768, one phone centred under left-aligned text and cut mid-row:** the column is wide enough for the before and after pair at 768, so the pair shows, aligned to the text's left edge, and hangs past the block's bottom edge into the white space as on signal.org.
+3. **Hero at 375, phone cut mid-row:** the block now crops the phone exactly on the line under "After the fix", so a whole row ends at the edge.
+4. **Seven text sizes on the landing:** five per width, the hero phones included. Desktop 60, 40, 20, 16, 14; phones 40, 32, 18, 16, 14. The one exception is the 11px digit inside a clue badge, which is a marker, not text to read.
+5. **Trailing full stops:** dropped from every one-sentence subhead, lead and caption. Lines of two sentences keep both stops; a few were rewritten as two plain sentences.
+6. **Board 04, clues under the "Fix quietly" bar:** on phones the found step's lead is shorter, the photo's cap is 240px and the clue rows are denser, so all three clues end above the bar.
+
+The owner then approved a new palette and style (Dec 20), applied together with the fixes. Details are in `design-brief.md` and `DESIGN.md`:
+- Ink `#0A2540`, paper `#F6F9FC`, white cards; one blue accent `#3A5BFF` for buttons and links only.
+- Verdicts as tinted chips: far off blue, your town amber, your block red. No traffic-light green.
+- One signature gradient. It sits on the scan sweep, not the hero: a gradient hero is the most common AI-template look, and on the scan it means the AI is looking. It appears only while a scan runs.
+- 600 weight, sentence case, 12 to 16 radii, 1px hairlines, soft navy shadows on raised cards and dialogs.
+- A navy dark mode. It follows the system, with a System, Light, Dark switch in the footer.
+- Motion only for the scan and the verdict, so the hero's entrance fade was removed.
+- The three hero directions and `#/directions` were removed, since the new palette replaces all three.
+
+Checked after the changes:
+- `npm run build` passes.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440, with clipping turned off.
+- Contrast, measured from computed colours on the landing, the screens board and every check state, in light and dark: no text below 4.5:1, or 3:1 at 24px and up.
+- Text sizes measured per width, as in fix 4.
+- The gradient appears only in the sweep; weights in use are 400, 500 and 600; no "safe" in the copy.
+
+## Round 3 · the Stripe feel
+
+The owner looked at the round 2 preview and said it didn't have the Stripe feel. Their app was in dark mode, so the preview opened as a flat navy block with one phone. Changed:
+- The page opens light whatever the device says; dark is a saved choice in the footer (Light, Dark, System).
+- Hero: the signature gradient as a slow mesh in a band that runs up behind the see-through nav, its bottom edge cut at 6 degrees; a pill eyebrow; the headline at 72 with -0.04em tracking from 1280.
+- Hero product: three layered cards at real size instead of one phone. The found card sits at the back with its verdict chip in its header; the fixed card covers only the lower half of the photo behind it, where no clue sits; a hidden-data card overlaps from the left when there is room.
+- Navy is a contrast band further down: the privacy section, both edges at the hero's angle, using the dark tokens inside the light page.
+- Micro-UI: slider tags are white pills with hairlines; the divider and handle have layered shadows; clue boxes are 1.5px with a faint fill; verdict chips have a 1px top highlight and a two-step shadow; panels and cards have hairlines; product cards in the panels float with `--shadow-deep`.
+- Motion: the mesh drifts (22 to 34s a pass); blocks below the fold rise in once; primary links and buttons have a hover arrow. Under reduced motion none of it runs. The landing's scan loop sweeps in ink, so the gradient appears once per screen.
+- Section eyebrows (How it works, The fix, The proof, Screenshots, Privacy, Limits).
+
+Checked:
+- `npm run build` passes.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440, with clipping turned off.
+- Text over the moving mesh, measured from pixels with the text hidden, at five points of the drift, five widths, light and dark: lowest 5.1:1 (the nav button), the lead 5.7:1, nothing below its threshold.
+- Navy band text, measured from pixels: lowest 8.1:1. The CSS-based audit can't see the band (it is a clipped sibling layer), so it reports false failures there; everything else passes in light and dark.
+- Text sizes per width: 72 or 60, 40, 20, 16, 14 on desktop; 40, 32, 18, 16, 14 on phones; plus the 11px badge digit.
+- Reveals: 15 blocks start hidden below the fold; none is still hidden after scrolling the page.
+- Capture tip: take full-page screenshots with reduced motion, or blocks below the fold will still be waiting to rise in.
+
+Still open:
+- Real photos and the deep fix's screens.
+- Judge A's review of rounds 2 and 3 together.
+
+
+## Round 4 · real visuals, frosted nav, slop sweep
+
+The reviewer failed round 3 (`fc96b65`) on slop, with notes in the project's wireframe-review folder. The owner flagged the same hero pill, disliked the floating card stack, asked for real visuals that catch a judge's eye and for a rounded frosted-glass top bar, and picked the Comma logo.
+
+The reviewer's eleven items:
+1. **Hero pill:** gone.
+2. **Section eyebrows:** all gone; headings stand alone.
+3. **Chevrons on buttons:** none on buttons. One chevron left on the page, on the hero's "Try this photo" text link.
+4. **The same before and after in every section:** each block now shows only its own step, on different material. Hero: the porch photo's whole loop (clues named, the fix wipes in, far off). "See it the way an AI does": the find step only, on a boarding pass, with numbered boxes and a list. "Believable stand-ins": 2× crops of the street sign and house number, original to fixed. "Checked again after the fix": the proof dial. "Swapped, not blurred": a ride app screenshot drawn in code with an Original/Fixed toggle.
+5. **Crowded hero cards:** one photo card; the shield card and the stack are gone.
+6. **Glow-blob mesh:** replaced by one crisp-edged band of the gradient with a hard 6 degree lower edge, clipped away from the text column. Only the gradient inside it drifts.
+7. **Labels:** plain "Original" and "Fixed" (captions under the app's slider; a plain header row over the crops). No pill around "Show changes". Pills only for verdict chips.
+8. **Shadows:** the long `--shadow-deep` on the hero photo only; small neutral `--shadow-card` elsewhere.
+9. **Panels:** card, raised, pale blue, card. No two neighbours share a fill; violet and cyan are retired.
+10. **Privacy band icons:** plain 20px line icons, no tiles.
+11. **Slot fills:** one flat `--slot` fill for anything without a picture. The product no longer shows grey boxes: the start tiles and the ride sample show pictures too.
+
+Also this round:
+- Real visuals: AI-made sample photos with made-up places, names and people (`assets.md`), a fixed version of each, and a ride screenshot drawn in code whose clue boxes are measured from the drawing.
+- Nav: a floating rounded bar of frosted glass, inset from the edges, sticky; the page's one glass element (`DESIGN.md` updated).
+- Logo: the Comma logo set (favicons, app icons, `Logo`); the three rings stay as the band icon on chips, result rows and the proof dial.
+- The consent screen's shield icon became a paper plane, matching the privacy band.
+
+Checked:
+- `npm run build` passes.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board), with clipping turned off.
+- Contrast from pixels with the text hidden, at five widths, light and dark, at three points of the band's drift: nav and hero text lowest 5.1:1 (the "Check a photo" button), verdict chip letters 6.2:1. White "Original" and "Fixed" labels on the photo fell to 1.9:1 over a bright sky at 375, so they moved under the photo as captions.
+- Text sizes per width: 72 or 60, 40, 20, 16, 14 on desktop; 40, 32, 18, 16, 14 on phones; plus the 11px badge digit. Text inside the drawn screenshot is the screenshot's own.
+- Reduced motion: no animation runs, the hero rests on its far-off frame, and nothing on the landing stays hidden except the unselected screenshot of the toggle.
+
+Still open:
+- The deep fix's screens.
+
+The reviewer then passed this round on slop; its polish notes follow.
+
+## Round 4 polish · the reviewer's five fixes
+
+The reviewer passed round 4 (`e51f815`) on slop and listed five polish fixes, with notes in the project's wireframe-review folder.
+
+1. **Sign glare and a soft house number:** the image model redrew the sign face without its glare and the plaque sharp; only those pixels went back into the photos and crops, lined up to the original. The house number crops are now 3× (504 × 300), cut from a 4× redraw, so the digits read as they should.
+2. **The hero gradient:** the diagonal band showed as a triangle left of the photo and a slab behind the nav. The gradient now fills the rounded panel the photo sits in, with an even margin all round (16, 20, then 28 from 1280) and concentric corners (28, 32, then 40 around the photo's 12). None of it reaches the nav or the text, on phones too, and the drift stays inside the panel.
+3. **The "checked again" panel:** the dial card grows to 460 wide with a 288 dial (224 on phones), so it holds the panel instead of floating in it.
+4. **Boarding pass markers:** a clue can now place its badge (`b` in `samples.ts`). The barcode's badge sits mid-left and the name, route and booking code badges mid-right, so no two badges touch, on the landing at 1440 or in the app.
+5. **The gap under the hero:** tighter bottom padding, so at 1440 by 900 the "Why check" heading is in view (its top at 826).
+
+Checked:
+- `tsc` and `npm run build` pass.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
+- Contrast from pixels with the text hidden, at five widths, light and dark: 52 text items, none failing; lowest 5.1:1, the "Check a photo" button.
+- By eye: the hero in light, dark and on a phone; the pass scan at 1440; the dial; the app's porch and pass find steps and the porch result with the retouched photos.
+
+Still open:
+- The deep fix's screens.
+
+## Round 4 · the owner's notes on the polish
+
+The owner looked at the polish build and asked for three changes:
+
+1. **The hero gradient:** "I like this spike more than that framing around the image." The diagonal band is back: a slash-cut left edge, a lower edge rising 6 degrees, and the band running up behind the nav, as in `e51f815`. The photo goes back to 472 wide with 16 corners. The tighter spacing under the hero stays, so "Why check" still shows at 1440 by 900 (its top at 806).
+2. **The nav glass:** "the frosted glass should be more opaque." `--glass` goes from 72% to 88% white (62% to 86% navy in dark mode), with a stronger blur (`backdrop-blur-2xl`). The band now only tints the bar.
+3. **"Checked again after the fix":** the owner flagged the rings dial in its white card on the tinted panel. It is now the fixed boarding pass with its two answers beside it, "Before the fix" (found your town) and "After the fix, same AI" (far off), as verdict chips set straight on the panel. Once the block is on screen, one ink sweep crosses the photo and the second chip rolls from checking to far off. The dial and the unused `BandDial` are gone.
+
+The reviewer's optional note on the gradient frame no longer applies, because the frame is gone.
+
+Checked:
+- `tsc` and `npm run build` pass.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
+- Contrast from pixels with the text hidden, at five widths, light and dark, across the band's drift: 52 text items on the nav, hero and app result, none failing; lowest 5.1:1, the "Check a photo" button. The labels on the tint panel use `--ink-2` (6.2:1 light, 6.7:1 dark), since `--ink-3` comes to only 4.3:1 there.
+- By eye: the hero at 1440, 1360, 1024 and on a phone, in light and dark; the second check at 1440 (mid-sweep and landed), 1024, 768 and on a phone.
+
+## Round 4 · the owner's comment on the verdict badge
+
+On the preview, the owner commented on the scan loop's chip: "this verdict badge after checking is a bit ai looking. I think its the wording and that icon after". The chip now reads as a plain status: a dot in the band's colour and the answer itself, "Your block", "Your town" or "Far off" (it said "Found your block" with a three-rings icon, and a check for far off). The same dot and words are in the app's before and after rows. "Checking" keeps its typing dots. The owner also asked to keep light as the default and not do system, so the footer switch is Light or Dark only.

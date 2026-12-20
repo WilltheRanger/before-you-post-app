@@ -1,0 +1,31 @@
+import { useSyncExternalStore } from 'react'
+
+/*
+  Hash routing with the query kept inside the hash: #/check?sample=porch.
+  wouter's own hash hook puts the query before the hash (?sample=porch#/check), so a link
+  shared as #/check?sample=porch would not match /check. Static hosts serve this from any path.
+*/
+const subscribe = (cb: () => void) => {
+  addEventListener('hashchange', cb)
+  return () => removeEventListener('hashchange', cb)
+}
+
+const rawHash = () => location.hash.replace(/^#?\/?/, '')
+const readPath = () => '/' + rawHash().split('?')[0]
+const readSearch = () => {
+  const i = rawHash().indexOf('?')
+  return i >= 0 ? rawHash().slice(i + 1) : ''
+}
+
+export const navigate = (to: string, { replace = false }: { replace?: boolean } = {}) => {
+  const url = new URL(location.href)
+  url.hash = '/' + to.replace(/^#?\/?/, '')
+  history[replace ? 'replaceState' : 'pushState'](null, '', url.href)
+  dispatchEvent(new HashChangeEvent('hashchange'))
+}
+
+export function useHashPath(): [string, typeof navigate] {
+  return [useSyncExternalStore(subscribe, readPath, () => '/'), navigate]
+}
+useHashPath.searchHook = () => useSyncExternalStore(subscribe, readSearch, () => '')
+useHashPath.hrefs = (href: string) => '#' + href

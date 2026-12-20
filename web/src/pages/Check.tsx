@@ -1,0 +1,129 @@
+import * as React from 'react'
+import { Link, useSearch } from 'wouter'
+import { toast } from 'sonner'
+import { X } from 'lucide-react'
+import { Wordmark } from '@/components/brand/band'
+import { CompactContext, Panel, Stage, type FlowCtx, type StepId } from '@/components/product/flow'
+import { ResponsiveSheet } from '@/components/ui/sheet'
+import { Button } from '@/components/ui/button'
+import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
+import { useMedia } from '@/lib/use-media'
+
+const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
+const TICK = 900
+
+/* The app itself: photo stage on the left, one panel of words and actions on the right; stacked on phones. */
+export default function Check() {
+  const params = new URLSearchParams(useSearch())
+  const initialSample = getSample(params.get('sample') ?? 'porch')
+  const initialStep = (STEPS as string[]).includes(params.get('step') ?? '') ? (params.get('step') as StepId) : 'start'
+
+  const [sample, setSample] = React.useState<Sample>(initialSample)
+  const [step, setStep] = React.useState<StepId>(params.get('sample') && initialStep === 'start' ? 'consent' : initialStep)
+  const [progress, setProgress] = React.useState(initialStep === 'scan' || initialStep === 'fixing' ? 0 : 2)
+  const [adult, setAdult] = React.useState(false)
+  const [showChanges, setShowChanges] = React.useState(false)
+  const [hovered, setHovered] = React.useState<number | null>(null)
+  const [sheet, setSheet] = React.useState(false)
+  const desktop = useMedia('(min-width: 1024px)', true)
+
+  // named steps advance one at a time, then the flow moves on
+  React.useEffect(() => {
+    if (step !== 'scan' && step !== 'fixing') return
+    const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
+    const t = window.setTimeout(() => {
+      if (progress < total) setProgress((p) => p + 1)
+      else {
+        setProgress(2)
+        setStep(step === 'scan' ? 'found' : 'result')
+      }
+    }, progress === total ? 500 : TICK)
+    return () => window.clearTimeout(t)
+  }, [step, progress])
+
+  const go = (s: StepId) => {
+    if (s === 'scan' || s === 'fixing') setProgress(0)
+    if (s === 'result') setShowChanges(false)
+    setStep(s)
+    window.scrollTo({ top: 0 })
+  }
+
+  const ctx: FlowCtx = {
+    sample,
+    step,
+    progress,
+    adult,
+    setAdult,
+    showChanges,
+    setShowChanges,
+    hovered,
+    setHovered,
+    go,
+    pick: (id) => {
+      setSample(getSample(id))
+      go('consent')
+    },
+    share: () => toast('Fixed photo ready to share'),
+    shareOriginal: () => setSheet(true),
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-page">
+      <header className="sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]">
+        <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
+          <Link href="/" className="rounded-md" aria-label="Before You Post, home">
+            <Wordmark />
+          </Link>
+          <Button asChild variant="ghost" size="sm" className="px-3">
+            <Link href="/">
+              <X strokeWidth={1.5} /> Close
+            </Link>
+          </Button>
+        </div>
+      </header>
+
+      <CompactContext.Provider value={!desktop}>
+        <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
+          {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
+          <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
+            {step === 'start' && !desktop ? null : <Stage ctx={ctx} className="mx-auto w-full" />}
+          </div>
+          <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+            <Panel ctx={ctx} />
+          </div>
+        </main>
+      </CompactContext.Provider>
+
+      <ResponsiveSheet
+        open={sheet}
+        onOpenChange={setSheet}
+        title="Share the original?"
+        description="An AI found your block in it. The fixed photo looks the same to your friends."
+      >
+        <div className="flex flex-col gap-2">
+          <Button
+            size="tall"
+            className="w-full"
+            onClick={() => {
+              setSheet(false)
+              toast('Fixed photo ready to share')
+            }}
+          >
+            Share fixed photo
+          </Button>
+          <Button
+            size="tall"
+            variant="ghost"
+            className="w-full"
+            onClick={() => {
+              setSheet(false)
+              toast('Original shared')
+            }}
+          >
+            Share original anyway
+          </Button>
+        </div>
+      </ResponsiveSheet>
+    </div>
+  )
+}

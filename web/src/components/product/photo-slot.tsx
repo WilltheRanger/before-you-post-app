@@ -1,0 +1,149 @@
+import * as React from 'react'
+import { cn } from '@/lib/utils'
+import type { Rect, Sample } from '@/lib/samples'
+import { ScreenShot } from './ride-screen'
+
+/*
+  A photo at its exact ratio. Sample photos show the real picture, the ride sample its drawn
+  screenshot; anything without either keeps a single flat fill, so an empty slot reads as a frame
+  waiting for a picture, not a loading skeleton. On a photo, marks switch to white with a navy halo
+  (the .on-photo tokens), which reads on any picture; on the light screenshot they stay ink.
+*/
+export function PhotoSlot({
+  aspect = '4 / 5',
+  slot,
+  photo,
+  screen,
+  tone = 'original',
+  className,
+  children,
+  radius = 'rounded-xl',
+  eager = false,
+}: {
+  aspect?: string
+  slot: string
+  photo?: Sample['photo']
+  screen?: Sample['screen']
+  tone?: 'original' | 'fixed'
+  className?: string
+  children?: React.ReactNode
+  radius?: string
+  eager?: boolean
+}) {
+  const src = photo ? (tone === 'fixed' ? photo.fixed : photo.original) : undefined
+  return (
+    <div
+      data-slot={slot}
+      role="img"
+      aria-label={slot}
+      className={cn('relative w-full overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
+      style={{ aspectRatio: aspect }}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          decoding="async"
+          loading={eager ? 'eager' : 'lazy'}
+          className="absolute inset-0 size-full select-none object-cover"
+        />
+      ) : screen === 'ride' ? (
+        <ScreenShot version={tone} />
+      ) : null}
+      {children}
+    </div>
+  )
+}
+
+// Where a clue's number badge sits on its box: a corner, or centred on the left or right edge.
+const BADGE_AT = {
+  tl: 'left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
+  tr: 'right-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
+  bl: 'left-[calc(var(--badge,20px)/-2.5)] bottom-[calc(var(--badge,20px)/-2.5)]',
+  br: 'right-[calc(var(--badge,20px)/-2.5)] bottom-[calc(var(--badge,20px)/-2.5)]',
+  l: 'left-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
+  r: 'right-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
+}
+
+// Marks never use a verdict colour. Clues are solid, changes dashed, each with a halo for contrast.
+const TONE = {
+  clue: { stroke: 'var(--marker)', badge: 'bg-marker text-marker-ink', dash: false },
+  change: { stroke: 'var(--change)', badge: 'bg-change text-change-ink', dash: true },
+  scan: { stroke: 'var(--marker)', badge: 'bg-marker text-marker-ink', dash: false },
+}
+
+export function ClueOutline({
+  rect,
+  n,
+  label,
+  labelBelow = false,
+  tone = 'clue',
+  delay = 0,
+  animate = false,
+  highlight = false,
+}: {
+  rect: Rect
+  n?: number
+  label?: string
+  labelBelow?: boolean
+  tone?: keyof typeof TONE
+  delay?: number
+  animate?: boolean
+  highlight?: boolean
+}) {
+  const t = TONE[tone]
+  // a label sits above the box, flush with whichever side keeps it inside the photo
+  const flushRight = rect.x + rect.w / 2 > 58
+  return (
+    <div
+      aria-hidden
+      className="absolute"
+      style={{
+        left: `${rect.x}%`,
+        top: `${rect.y}%`,
+        width: `${rect.w}%`,
+        height: `${rect.h}%`,
+        rotate: rect.r ? `${rect.r}deg` : undefined,
+        animation: animate ? `outline-in 360ms var(--ease) ${delay}ms both` : undefined,
+      }}
+    >
+      <div
+        className="absolute inset-0 rounded-[6px] transition-[box-shadow] duration-[var(--dur-press)]"
+        style={{
+          boxShadow: t.dash
+            ? '0 0 0 1px var(--marker-halo)'
+            : `inset 0 0 0 ${highlight ? 2.5 : 1.5}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
+          outline: t.dash ? `1.5px dashed ${t.stroke}` : undefined,
+          outlineOffset: t.dash ? '-1.5px' : undefined,
+          background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
+        }}
+      />
+      {label ? (
+        <span
+          className={cn(
+            'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
+            labelBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
+            flushRight ? 'right-0' : 'left-0',
+            tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
+          )}
+        >
+          {label}
+        </span>
+      ) : null}
+      {n ? (
+        <span
+          className={cn(
+            // size comes from --badge / --badge-text so scaled previews can keep the numbers readable
+            'tabular absolute grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none shadow-[0_0_0_1.5px_var(--marker-halo)]',
+            BADGE_AT[rect.b ?? 'tl'],
+            t.badge,
+          )}
+        >
+          {/* digits stay upright when the box is turned */}
+          <span style={{ rotate: rect.r ? `${-rect.r}deg` : undefined }}>{n}</span>
+        </span>
+      ) : null}
+    </div>
+  )
+}
