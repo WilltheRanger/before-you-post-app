@@ -19,6 +19,7 @@ export function PhotoSlot({
   children,
   radius = 'rounded-xl',
   eager = false,
+  view,
 }: {
   aspect?: string
   slot: string
@@ -29,6 +30,8 @@ export function PhotoSlot({
   children?: React.ReactNode
   radius?: string
   eager?: boolean
+  /** A crop of the photo, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
+  view?: { x: number; y: number; w: number; h: number; W: number; H: number }
 }) {
   const src = photo ? (tone === 'fixed' ? photo.fixed : photo.original) : undefined
   return (
@@ -46,7 +49,17 @@ export function PhotoSlot({
           draggable={false}
           decoding="async"
           loading={eager ? 'eager' : 'lazy'}
-          className="absolute inset-0 size-full select-none object-cover"
+          className={cn('absolute select-none', view ? 'max-w-none' : 'inset-0 size-full object-cover')}
+          style={
+            view
+              ? {
+                  left: `${(-view.x / view.w) * 100}%`,
+                  top: `${(-view.y / view.h) * 100}%`,
+                  width: `${(view.W / view.w) * 100}%`,
+                  height: `${(view.H / view.h) * 100}%`,
+                }
+              : undefined
+          }
         />
       ) : screen === 'ride' ? (
         <ScreenShot version={tone} />
@@ -56,7 +69,8 @@ export function PhotoSlot({
   )
 }
 
-// Where a clue's number badge sits on its box: a corner, or centred on the left or right edge.
+// Where a clue's number badge sits on its box: a corner, centred on the left or right edge, or just
+// past the right edge (centred, or level with the top corners) when the box sits in a run of text.
 const BADGE_AT = {
   tl: 'left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
   tr: 'right-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
@@ -64,6 +78,27 @@ const BADGE_AT = {
   br: 'right-[calc(var(--badge,20px)/-2.5)] bottom-[calc(var(--badge,20px)/-2.5)]',
   l: 'left-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
   r: 'right-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
+  out: 'left-[calc(100%+4px)] top-1/2 -translate-y-1/2',
+  'out-top': 'left-[calc(100%+4px)] top-[calc(var(--badge,20px)/-2.5)]',
+}
+
+/*
+  A box close to the photo's edge would push its badge past it, where the photo cuts it off. So the
+  side the badge hangs over stops 2px inside the photo: a box's own % of its width (or height) gives
+  how far away the photo's edge is. Turned boxes sit well inside, so their badges never reach it.
+*/
+function keepInside(rect: Rect): React.CSSProperties {
+  const at = rect.b ?? 'tl'
+  const hang = at === 'l' || at === 'r' ? 'calc(var(--badge,20px)/-2)' : 'calc(var(--badge,20px)/-2.5)'
+  const upTo = (gap: number, size: number) => `max(${hang}, calc(${((-gap / size) * 100).toFixed(2)}% + 2px))`
+  const right = 100 - rect.x - rect.w
+  const bottom = 100 - rect.y - rect.h
+  return {
+    left: at === 'tl' || at === 'bl' || at === 'l' ? upTo(rect.x, rect.w) : undefined,
+    right: at === 'tr' || at === 'br' || at === 'r' ? upTo(right, rect.w) : undefined,
+    top: at === 'tl' || at === 'tr' || at === 'out-top' ? upTo(rect.y, rect.h) : undefined,
+    bottom: at === 'bl' || at === 'br' ? upTo(bottom, rect.h) : undefined,
+  }
 }
 
 // Marks never use a verdict colour. Clues are solid, changes dashed, each with a halo for contrast.
@@ -82,6 +117,7 @@ export function ClueOutline({
   delay = 0,
   animate = false,
   highlight = false,
+  labelStyle,
 }: {
   rect: Rect
   n?: number
@@ -91,6 +127,8 @@ export function ClueOutline({
   delay?: number
   animate?: boolean
   highlight?: boolean
+  /** Lets a caller fade the label on its own, e.g. so a wipe never cuts it in half. */
+  labelStyle?: React.CSSProperties
 }) {
   const t = TONE[tone]
   // a label sits above the box, flush with whichever side keeps it inside the photo
@@ -127,6 +165,7 @@ export function ClueOutline({
             flushRight ? 'right-0' : 'left-0',
             tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
           )}
+          style={labelStyle}
         >
           {label}
         </span>
@@ -139,6 +178,7 @@ export function ClueOutline({
             BADGE_AT[rect.b ?? 'tl'],
             t.badge,
           )}
+          style={keepInside(rect)}
         >
           {/* digits stay upright when the box is turned */}
           <span style={{ rotate: rect.r ? `${-rect.r}deg` : undefined }}>{n}</span>

@@ -1,10 +1,10 @@
 import * as React from 'react'
-import { Camera, ImagePlus, EyeOff, Locate, Send, Smartphone } from 'lucide-react'
+import { Camera, EyeOff, Locate, Send, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
-import { BAND_LABEL, BandMark, type Band } from '@/components/brand/band'
+import { BAND_LABEL, type Band } from '@/components/brand/band'
 import { cn } from '@/lib/utils'
 import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
@@ -14,6 +14,8 @@ import { StepList } from './step-list'
 import { Findings } from './findings'
 import { CompareCaptions, CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
+import { PrivacyLevel, type Level } from './privacy-level'
+import { PhotoDrop } from './photo-drop'
 
 export const CompactContext = React.createContext(false)
 
@@ -27,6 +29,8 @@ export type FlowCtx = {
   setAdult: (v: boolean) => void
   showChanges: boolean
   setShowChanges: (v: boolean) => void
+  level: Level // how hard the fix works: Normal, Strong or Max
+  setLevel: (l: Level) => void
   hovered: number | null
   setHovered: (n: number | null) => void
   go: (s: StepId) => void
@@ -62,24 +66,19 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const ctx = { ...given, compact: given.compact || compactPage }
   const { sample, step } = ctx
   // on desktop the photo takes the column's full height (header 64 + 32 above and below)
-  // on a phone the found list needs room for every clue above the actions, so its photo is a bit shorter
+  // on a phone the found list needs room for every clue above the actions, so a photo is a bit shorter
+  // there; a screenshot is too narrow for that (its list scrolls anyway), so it keeps its size
   const maxH = ctx.compact
     ? sample.mode === 'screenshot' && step === 'result'
       ? '360px'
-      : step === 'found'
+      : step === 'found' && sample.mode !== 'screenshot'
         ? '240px'
         : '320px'
     : step === 'result'
       ? 'calc(100dvh - 160px)' // room for the Original and Fixed captions under the photo
       : 'calc(100dvh - 128px)'
-  if (step === 'start')
-    return ctx.compact ? null : (
-      <div className={className}>
-        <Fit aspect="4 / 5" maxH={maxH}>
-          <StartStage ctx={ctx} />
-        </Fit>
-      </div>
-    )
+  // there is no photo yet: desktop starts on StartScreen below, phones on the panel
+  if (step === 'start') return null
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
   if (step === 'result') {
@@ -87,7 +86,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
       return (
         <div className={className}>
           <Fit aspect={sample.aspect} maxH={maxH} count={2}>
-            <ScreenshotPair sample={sample} showChanges={ctx.showChanges} />
+            <ScreenshotPair sample={sample} showChanges={ctx.showChanges} className={ctx.compact ? '[--badge:16px]' : undefined} />
           </Fit>
         </div>
       )
@@ -96,7 +95,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         <Fit aspect={sample.aspect} maxH={maxH}>
           <div className="relative">
             <CompareSlider sample={sample} showChanges={ctx.showChanges} initial={ctx.compact ? 46 : 50} />
-            <VerdictChip state="far" className="pointer-events-none absolute bottom-3 left-3" size={ctx.compact ? 'sm' : 'lg'} />
+            {/* over the fixed half, which is the photo the answer is about */}
+            <VerdictChip state="far" corner="br" radius="xl" className="pointer-events-none absolute bottom-0 right-0" />
           </div>
           <CompareCaptions />
         </Fit>
@@ -116,6 +116,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           screen={sample.screen}
           tone={step === 'fixing' ? 'fixed' : 'original'}
           // a phone-size screenshot packs its clues close together, so its badges are a size smaller
+          // (the result pair does the same)
           className={ctx.compact && sample.mode === 'screenshot' ? '[--badge:16px]' : undefined}
         >
           {step === 'scan' ? <ScanSweep /> : null}
@@ -140,12 +141,14 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         {chip ? (
           <VerdictChip
             state={chip}
-            // a phone-size screenshot is narrower than the chip, so the chip centres on its bottom edge
+            // flush in the photo's corner; a phone-size screenshot is narrower than the label, so there
+            // it sits in the middle of the bottom edge
+            corner={ctx.compact && sample.mode === 'screenshot' ? 'b' : 'bl'}
+            radius="xl"
             className={cn(
-              'pointer-events-none absolute bottom-3',
-              ctx.compact && sample.mode === 'screenshot' ? 'left-1/2 -translate-x-1/2' : 'left-3',
+              'pointer-events-none absolute bottom-0',
+              ctx.compact && sample.mode === 'screenshot' ? 'left-1/2 -translate-x-1/2' : 'left-0',
             )}
-            size={ctx.compact ? 'sm' : 'lg'}
           />
         ) : null}
       </Fit>
@@ -153,21 +156,104 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   )
 }
 
-function StartStage({ ctx, className }: { ctx: FlowCtx; className?: string }) {
-  if (ctx.compact) return null
+/*
+  The desktop start: one centred column of the heading, the drop area (which is also the button
+  that opens the file picker) and the samples under it. The owner found the old one redundant
+  (Dec 20): a big empty zone, "Take a photo" and "Choose from your photos" did the same job, and
+  most computers have no camera to take one with. The heading sits on the grain band, and the
+  white drop card straddles the band's edge. Phones start on the panel, with "Take a photo".
+*/
+export function StartScreen({ ctx }: { ctx: FlowCtx }) {
+  return (
+    <div className="mx-auto flex w-full max-w-[960px] flex-col items-center text-center">
+      <h2 className="scheme-night text-[44px] font-semibold leading-[52px] tracking-[-0.02em] text-ink-1">
+        Fix a photo before you post it
+      </h2>
+      <p className="scheme-night mt-3 text-lead text-ink-2">Pick one you took where you’re standing now</p>
+      {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
+      <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
+        <StartBand />
+        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12" onPhoto={() => ctx.go('consent')} />
+      </div>
+      <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10">Or try a sample</p>
+      <SampleList ctx={ctx} center className="mt-5 w-[640px] gap-6" />
+    </div>
+  )
+}
+
+/*
+  The start's band, the owner's grain pick (Dec 20): navy to the brand blue at 160 degrees with
+  film grain, from the top of the page down to an edge that rises 6 degrees across the page, like
+  the landing's bands. The edge crosses the middle of the page 24 px under the drop card, so it
+  passes behind the card's lower right corner and stays clear of "Or try a sample" at any width.
+  It is placed from the card, so the top is measured: the band starts at the top of the page
+  whatever sits above the card.
+*/
+function StartBand() {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const band = ref.current
+    const anchor = band?.parentElement
+    const column = anchor?.parentElement
+    if (!band || !anchor || !column) return
+    const place = () => {
+      band.style.top = `${-Math.round(anchor.getBoundingClientRect().top + window.scrollY)}px`
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(column)
+    window.addEventListener('resize', place)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [])
   return (
     <div
-      className={cn(
-        'grid aspect-[4/5] w-full place-items-center rounded-xl bg-raised text-center shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
-        className,
-      )}
-    >
-      <div className="flex flex-col items-center gap-3 px-8">
-        <ImagePlus className="size-8 text-ink-3" strokeWidth={1.5} aria-hidden />
-        <p className="text-lead text-ink-1">Drop a photo here</p>
-        <p className="text-small text-ink-3">JPEG, HEIC or PNG, straight from your camera</p>
-      </div>
-    </div>
+      ref={ref}
+      aria-hidden
+      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.3]"
+      style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 10.51vw), 0 100%)' }}
+    />
+  )
+}
+
+function SampleList({ ctx, center, className }: { ctx: FlowCtx; center?: boolean; className?: string }) {
+  return (
+    <ul className={cn('grid grid-cols-3 gap-3', className)}>
+      {SAMPLES.map((s) => (
+        <li key={s.id}>
+          <button
+            onClick={() => ctx.pick(s.id)}
+            className={cn('group flex w-full flex-col gap-2 rounded-lg', center ? 'items-center text-center' : 'text-left')}
+            aria-label={`Try the ${s.name.toLowerCase()} sample`}
+          >
+            <span
+              data-slot={s.slot}
+              className={cn(
+                'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+                s.screen && 'ring-1 ring-[var(--hairline-strong)]',
+                'group-hover:shadow-[0_0_0_2px_var(--brand)]',
+              )}
+            >
+              {s.photo ? (
+                <img
+                  src={s.photo.original}
+                  alt=""
+                  draggable={false}
+                  decoding="async"
+                  loading="lazy"
+                  className="absolute inset-0 size-full object-cover"
+                />
+              ) : s.screen === 'ride' ? (
+                <ScreenShot version="original" />
+              ) : null}
+            </span>
+            <span className="text-small text-ink-2">{s.name}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -198,11 +284,20 @@ function ScreenshotPair({ sample, showChanges, className }: { sample: Sample; sh
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { sample, step } = ctx
+  const compact = React.useContext(CompactContext)
+  // Names only, like a model's effort picker. Max warns before it runs, as the plan asks.
+  const picker = (
+    <div className="flex flex-col gap-2">
+      <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} />
+      {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
+    </div>
+  )
   switch (step) {
     case 'start':
+      // phones only: a desktop starts on StartScreen. A phone leads with its camera.
       return (
         <PanelShell
-          title="Check a photo before you post it"
+          title="Fix a photo before you post it"
           lead="Take it here, or pick one you took where you’re standing now"
           actions={
             <>
@@ -217,40 +312,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         >
           <div>
             <p className="mb-3 text-small text-ink-3">Or try a sample</p>
-            <ul className="grid grid-cols-3 gap-3">
-              {SAMPLES.map((s) => (
-                <li key={s.id}>
-                  <button
-                    onClick={() => ctx.pick(s.id)}
-                    className="group flex w-full flex-col gap-2 rounded-lg text-left"
-                    aria-label={`Try the ${s.name.toLowerCase()} sample`}
-                  >
-                    <span
-                      data-slot={s.slot}
-                      className={cn(
-                        'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
-                        s.screen && 'ring-1 ring-[var(--hairline-strong)]',
-                        'group-hover:shadow-[0_0_0_2px_var(--brand)]',
-                      )}
-                    >
-                      {s.photo ? (
-                        <img
-                          src={s.photo.original}
-                          alt=""
-                          draggable={false}
-                          decoding="async"
-                          loading="lazy"
-                          className="absolute inset-0 size-full object-cover"
-                        />
-                      ) : s.screen === 'ride' ? (
-                        <ScreenShot version="original" />
-                      ) : null}
-                    </span>
-                    <span className="text-small text-ink-2">{s.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <SampleList ctx={ctx} />
           </div>
         </PanelShell>
       )
@@ -299,8 +361,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
           actions={
             <>
+              {/* beside the button on desktop; on phones it sits under the clues so the action bar stays short */}
+              {compact ? null : <div className="mb-2">{picker}</div>}
               <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-                Fix quietly
+                {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
               </Button>
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Choose another photo
@@ -309,12 +373,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={ctx.compact} />
+          {compact ? <div className="pb-3">{picker}</div> : null}
         </PanelShell>
       )
     }
     case 'fixing':
       return (
-        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change">
+        <PanelShell
+          title={ctx.level === 'max' ? 'Fixing with Max' : 'Fixing quietly'}
+          lead={ctx.level === 'max' ? 'Max changes more of the photo, so it takes longer' : 'Only the pixels inside each clue change'}
+        >
           <StepList steps={FIX_STEPS} active={ctx.progress} />
         </PanelShell>
       )
@@ -472,10 +540,7 @@ export function BandProof({
       ).map(([k, b], i) => (
         <div key={k} className={cn('flex flex-col gap-2 p-4', i === 1 && 'border-l border-hairline')}>
           <dt className="text-small text-ink-3">{k}</dt>
-          <dd className={cn('flex items-center gap-2 text-body font-medium', BAND_TEXT[b])}>
-            <BandMark />
-            {BAND_LABEL[b]}
-          </dd>
+          <dd className={cn('text-body font-semibold tracking-[-0.01em]', BAND_TEXT[b])}>{BAND_LABEL[b]}</dd>
         </div>
       ))}
       {tested ? (

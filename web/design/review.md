@@ -195,3 +195,147 @@ Checked:
 ## Round 4 · the owner's comment on the verdict badge
 
 On the preview, the owner commented on the scan loop's chip: "this verdict badge after checking is a bit ai looking. I think its the wording and that icon after". The chip now reads as a plain status: a dot in the band's colour and the answer itself, "Your block", "Your town" or "Far off" (it said "Found your block" with a three-rings icon, and a check for far off). The same dot and words are in the app's before and after rows. "Checking" keeps its typing dots. The owner also asked to keep light as the default and not do system, so the footer switch is Light or Dark only.
+
+## Round 4 · the owner's row, the fix-first page and the privacy level
+
+The owner asked for three things after the badge change, all built in one pass:
+
+- **The curved row.** The owner's pick from 21st.dev (TiltedGridHero), "in one of the parts when you scroll down". It sits under the hero with "A photo can say where you live" above it, and it now shows the ten Unsplash photos the owner sent, each with a clue an AI can read. The boarding pass and the ferry tickets showed real people's names, so those names (and the tickets' QR codes) were redrawn as stand-ins, only in those pixels. The photographers are credited in the footer. The words moved out of the band and above it, because on a phone the band's swelling ends reached the last line.
+- **Lead with the fix.** "Aim it more towards ... fix the photo so its safe to post". The page now opens on the fix (stand-ins, then screenshots), and the attack comes after as the proof (clues found first, checked again). Every call to action is "Fix a photo". The page still never says "safe".
+- **The privacy level.** The owner remembered a min, normal and max slider. The plan has Normal, Strong and Max. The owner asked for it to read like a model's effort picker, naming the level and never what it hides, and picked the "Sliding pill" from the animation board. It is in the app's found step and beside the closing band's button. Max shows one warning line before it runs, as the plan asks.
+
+Checks: no sideways scroll at 375, 768, 1024, 1200, 1280 and 1440 on the landing, the result and the screens board; contrast 0 failures out of 60 on the new words, the pill (lowest 4.57:1, unpicked names on the light track) and the footer credits.
+
+The reviewer's two fixes from the b2e2ff6 pass are in the same round:
+
+- `pass-fixed.webp` was a whole new render (8.9% of pixels changed, across the whole frame). It is now the original pass with only the four clue areas laid in, lined up and colour-matched: outside the clue boxes, 0.3% of pixels differ by more than 8/255, and that is compression.
+- "Checked again" now shows the fix: the fixed pass wipes in over the original with the hero's white edge ("Fixing quietly"), then one ink sweep ("Checking"), then "Far off". No "Swapped" tags, so the clue boxes still aren't repeated per section.
+
+
+## Round 5 · the owner's notes: hand-off, draggable pill, clearer glass, cleaner analysis
+
+The owner looked at the round 4 build and asked for four changes:
+
+1. **The hand-off.** "Some sort of animation from the header to that carousel, it looks a bit weird." The row now waits with its centre tile empty. As the page scrolls, the hero's photo finishes its fix, drops its marks and chip, shrinks and lands in that tile, and then the row starts to stream. The flight follows the scroll (no timer), so scrolling back reverses it; once it lands, the hero is restored for anyone who scrolls back up. Under reduced motion nothing flies and the tile already holds the fixed photo. The row's words moved below the band, so the flight has a clear path.
+2. **The pill.** "I like that effort thing but I want it to be slidable with some tension." The knob drags: it sticks a little at each level and hurries through the gaps, squashes against the ends if pulled past them, and springs to the nearest level when let go, a flick carrying it one further. The level changes only on release. Taps and the arrow keys work as before.
+3. **The glass.** "The frosted glass has to be more clear, not opaque." This reverses round 4's 88%: `--glass` is 56% white (64% navy in dark mode), the blur stays and saturation goes up to 180%, so what passes behind shows through as colour while the words stay readable.
+4. **The analysis.** "The analysis part is sloppy", read as "Every clue, found first". The numbered boxes, badges and findings card are gone. Each clue is a yellow highlighter stroke drawn along its line of the pass, in reading order, under one ink sweep, and the photo is cropped closer so the marks are larger. The list beside it is plain text with a yellow swatch per clue. In the app, the pass's clue boxes no longer overlap and their badges sit just outside the words.
+
+Found while building: under reduced motion the curved row stacked every tile in the middle, because the global reset made the tiles' animations finish. The tiles now pause where they stand.
+
+Checked:
+- `tsc` and `npm run build` pass.
+- No page scrolls sideways at 375, 768, 1024, 1200, 1280 or 1440 (landing, porch result, screens board).
+- Contrast from pixels with the text hidden: 104 text items (the row's words, the clue list, the closing band, and the nav at five scroll depths over the hero band, the row, the panels and the navy band) at 375, 1024 and 1440, light and dark. None fail. Lowest 4.57:1, the unpicked pill names (unchanged); the nav's lowest is 5.7:1, the wordmark over the navy band in dark mode.
+- The pill, by script: a slow drag lands on Strong, a pull past the end lands on Max with a visible squash, a flick from Max lands on Strong, a short drag snaps back, a tap, the arrow keys and a drag from another level all work, the closing link carries the level, and no inline styles are left at rest.
+- The hand-off, frame by frame at 1360, 1024, 1440 in dark mode and on a phone: the card clears the neighbouring tiles, the landing swap is seamless, and the top of the page shows the hero on "Far off" again.
+- Reduced motion: no flight, a still row with the porch photo in its tile, and a knob that jumps.
+- By eye: the glass over the band, the row and the navy band, light and dark; the highlighter at 1360, 1360 in dark mode and on a phone; the app's pass found step.
+
+The reviewer passed this build and gave three small notes, done in the same round:
+
+- The title said "found first" though the section now comes after the two fix sections, so it is "Every clue, found". The order stays, since leading with the fix is the owner's call.
+- The cream "Your town" chip sat right under the barcode's yellow block and read as part of the highlighting. It now sits top left, on the dark backdrop above the pass, a size smaller on phones so it clears the pass's corner (it only touches the blank corner on a 320-wide screen).
+- The row photos' credits were already in `assets.md`, with each photographer and photo ID.
+
+## Round 5 · the owner's note on the hand-off
+
+The owner tried the hand-off and wrote "I don't like the transition much". Three replacements went to the owner: the row slides over the hero, the scroll turns the row, or the photos flip in. The owner picked the first, the recommended one:
+
+- The hero holds still once all of it is on screen, and the row's section slides up over it like a sheet. The sheet's top edge rises 6 degrees, like the hero band and the navy band. As it is covered, the hero sinks back, with a soft shadow along the edge.
+- The sheet's paper is clear at rest and fades in over its first 40px of overlap. An opaque sheet cut the hero photo's long shadow along the slanted edge before anything moved.
+- The flight and its parts are gone: `handoff.ts`, the hero's flight layers and the row's `holdImage` and `hold`. The row's reduced-motion fix stays.
+- The hero band is now measured from layout sizes and the stack's place on the page, so pinning and shrinking can't throw it off.
+
+Checked: `tsc` and the build pass; nothing scrolls sideways at six widths; filmed at 1360, 1024, 1440 in dark mode and on a phone, where the tall hero scrolls until its bottom reaches the screen's bottom and then pins; under reduced motion nothing pins or sinks and the row is a still band; no page errors.
+
+The reviewer passed it and flagged three things on phones, plus one optional note at 1360. All four are done:
+
+- On phones the hero is taller than the screen, so it scrolled off half covered, and a dimmed "Fix a photo" rode up under the nav looking disabled. Now a hero taller than the screen holds still only after its buttons have scrolled away at full strength. The sheet covers just the photo, and the hero only dims while it is pinned (down to 20%). The 4% shrink is gone too, since the card the owner picked from said nothing shrinks.
+- A sliver of the photo's top corner peeked past the slanted edge. The photo now fades out over the last third of it still showing.
+- The edge shadow read as a grey haze on phones. It is now 16px and lighter there, and 40px from md up.
+- At 1360 the straight edge cut the row's swelling left end. The row now sits a quarter of the slant lower.
+
+Checked again: `tsc` and the build pass; nothing scrolls sideways at six widths; filmed at 375 by 812, on an iPhone 13 and at 1360; reduced motion is unchanged (nothing pins, the row is still).
+
+The reviewer then sent two optional notes, both done:
+
+- During the fix wipe, a label half-revealed against the next one read "Swumber". The labels no longer ride the wipe: the clue names fade out in 150ms as the fix starts, before the edge reaches them, and "Swapped" fades in once the edge has passed every box.
+- At the last pinned frame, a few pixels of a "Swapped" tag peeked under the sheet's edge on a half-faded photo. The photo now fades while the sheet covers its top half and is gone with a quarter still showing; the tag sits a fifth of the way down, so it fades whole.
+- Found while filming: when the loop restarted, the fixed photo cut out at once instead of fading, because its wipe snapped shut. It now stays uncovered while it fades.
+
+## Round 5 · the owner's screenshot mid-transition
+
+At about 1900 px wide the owner caught the transition halfway and asked why it looked that way. The cause: the whole hero, words included, held still and greyed out while the row's slanted edge climbed over it, and at that width the 6° edge rises about 200px across the screen, so it sliced through the lead while covering the photo.
+
+- The headline, lead and buttons now keep scrolling like the rest of the page while the photo and band hold still. A scroll-driven animation (`animation-timeline: scroll()`) moves them up by exactly the scroll, so they never lag. The edge never reaches the words.
+- Nothing dims any more. The photo is covered like a card and fades at the end.
+- Where scroll timelines don't exist, each block of copy fades out over the 72px before the edge would reach it, so it is never sliced.
+
+Checked: `tsc` and the build pass; filmed at 1895 by 886, 1440 by 900, 1280 by 720 and 1024 by 768, and with scroll timelines switched off; phones unchanged (they pin after the buttons have scrolled away, at 375 by 812 and on an iPhone 13); under reduced motion nothing pins and the copy has no animation; nothing scrolls sideways at six widths with motion off, or at four with it on; the "Swapped" tag is never cut while the photo shows, at 375, on an iPhone 13 and at 1360.
+
+## Round 5 · the owner's pick for the verdict
+
+The owner called the verdict pill (a dot and "Far off" floating over the photo) "so ai". Three replacements went to the owner on a board, each on the hero photo before and after the fix: a scale along the photo's bottom, a caption under the photo (recommended), and a flat label in the corner. The owner picked the label in the corner:
+
+- The verdict is a flat tinted label, flush in the photo's corner: no pill, no dot, no shadow. Its outer corner follows the photo's radius and its inner corner is softer. The band tints and inks are unchanged, and its words still roll when the answer changes.
+- Hero: bottom left. "Every clue, found": top left, where the reviewer moved it away from the barcode's yellow. App: bottom left; on the result's before and after slider it sits bottom right, over the fixed half the answer is about; under a narrow phone screenshot it sits in the middle of the bottom edge.
+- Off a photo ("Checked again after the fix") it is a plain rounded label.
+- While a check or a fix runs the label turns ink with the typing dots, as before.
+- The status dot (`BandMark`) is gone everywhere, including the result's before and after rows, which now show the words in the band's colour.
+
+Checked: `tsc` and the build pass; nothing scrolls sideways at six widths; captured the hero on its found and far-off beats at 1360, at 375 and at 1440 in dark mode, both landing sections, the app's found and result steps at 1360 and 375, and the phone frames on the screens page. The colours are the old chip's, so contrast is as before.
+
+The reviewer passed it with two notes, both done:
+
+- On the ride screenshot at 375, badges 2 to 5 piled onto each other over the pickup card and covered the words they mark. Each now sits just past the end of its line: 2 after the address, 3 after the driver's name and raised into the gap above the plate line, 4 after the plate; 5 stays on the photo's corner. The address box now fits the fixed address too, which is a little longer, so on the fixed side its badge never covers the last letter. On a phone the result's before and after pair uses the smaller 16px badge, like the other steps of a phone screenshot, and the found step keeps the screenshot at the same height as the steps around it (320px): at 240px it was too narrow for its badges.
+- Exactly two label sizes: `hero` (15px) on the landing's photos (the hero, "Every clue, found" and "Checked again") and `app` (13px) everywhere in the app, at every width. Before, the app's label was 16px on a desktop and 13px on a phone, and "Every clue, found" switched between 15px and 16px with the width. At 1440, "Every clue, found" is now a step larger than the app's label, not smaller.
+- Found while checking: a badge on a box close to the photo's edge was cut by the edge (the street sign's 2 lost up to 4px on a phone, the map's 1 up to 3px). Badges now stop 2px inside the photo.
+
+Checked: `tsc` and the build pass; no badge is cut by a photo's edge on any sample or step at 375, 1360 and 1440, or on the screens page; captured the ride screenshot's found, fixing and result steps at 375 and 1360 and its frame on the screens page; label sizes measured on every page at 1440 and 375 (15px on the landing, 13px in the app); nothing scrolls sideways at six widths, or on the screenshot's steps at 320, 375 and 390.
+
+## Round 5 · the owner's second mid-scroll screenshot
+
+At about 1900 px wide the owner caught the slide-over mid-scroll again, and it still looked broken: the headline had scrolled up under the nav while the photo held still, the left half of the hero stood empty, and the row's slanted edge cut the held photo in half. The slide-over is gone:
+
+- The hero and the curved row are two plain sections that scroll like the rest of the page. Nothing pins, dims, fades or slides over anything, and the scroll no longer drives any animation.
+- The row keeps its top edge rising 6 degrees across the page, so its swelling left end is cut on the same slant as the hero band.
+- Removed: `hero-stack.ts` (the pin, the sheet's shadow and paper, the photo's fade) and the scroll-driven copy animation in `globals.css`.
+
+Checked: `tsc` and the build pass; filmed every 80 px of scroll from the top to below the row's heading at 1895 by 880, 1440 by 900, 1024 by 768, 390 by 844 and 375 by 812 (the hero, its photo and band move together, nothing overlaps, and the row follows below); nothing scrolls sideways at six widths.
+
+## Round 5 · the owner's three 21st.dev picks
+
+From five suggestions the owner picked three (Dec 20): a magnifier on the stand-in crops, the name set large in the footer, and a drop zone on the desktop start screen. The 21st.dev code needs a sign-in here, so each one is rebuilt from the component's description, in CSS with no animation library, in the site's palette:
+
+- Magnifier: a round lens follows the mouse or pen over each stand-in crop and shows it 2.5 times closer, so anyone can look for seams. It has a paper ring, a hairline and the floating shadow, and it is the cursor while it shows. Touch screens keep the plain picture, so a finger still scrolls the page. It stays off the result step, where the whole photo is the before and after slider's drag area.
+- Footer: the name runs as wide as the page along the footer's bottom, white at 20% fading to nothing into the navy, with no status line. The small name above the credits is gone, since the big one says it.
+- Drop zone: the desktop start screen's empty frame is now a real drop zone. Drop a photo on it, or anywhere on the page, or click it to choose one. It is a label round a native file input, so Tab reaches it and Enter or Space opens the picker, with the focus ring on the whole zone. It lights up in brand blue while a file is dragged over the page. A file that isn't a photo, or is over 40 MB, gets one line saying so. A photo moves on the way "Choose from your photos" does, because the wireframe has no checker behind it yet. Phones keep "Take a photo".
+
+Checked: `tsc` and the build pass; the lens hovered on both crops at 1440 (light and dark) and 1024, and it leaves with the mouse; the footer name measured at 1895, 1440, 1024 and 375 (it spans the content width with no overflow) and captured in light and dark; the drop zone driven at 1440 through rest, hover, keyboard focus, a file dragged over the page, a PDF (one line) and a photo by the picker and by a HEIC dropped on the panel (both go on to the consent step); no drop zone on a phone; nothing scrolls sideways at six widths.
+
+## Round 5 · the reviewer's three fixes and the owner's start screen
+
+The reviewer passed the three picks with three fixes, and the owner then called the desktop start screen redundant and badly designed (Dec 20): a big empty zone, "Take a photo" and "Choose from your photos" all did the same job.
+
+- Start (desktop): one centred column. The heading, one line ("Pick one you took where you’re standing now"), a modest drop area that is also the button that opens the file picker ("Drop a photo here or choose one", "JPEG, HEIC or PNG"), and the three samples under it. No "Take a photo" (most computers have no camera) and no separate "Choose" button. The drop area is a white card with the standard hairline and the card shadow, not a grey slab; the brand ring is kept for a file dragged over the page. Phones are unchanged: "Take a photo" leads and "Choose from your photos" follows.
+- Nav over navy: the glass bar takes the dark scheme over the privacy band and the footer, so its clear white glass no longer turns muddy over navy. On the band it switches halfway down the slanted edge. On a desktop the footer is shorter than the window and never reaches the bar, so there it only matters on phones.
+
+Checked: `tsc` and the build pass; the start screen captured at 1440 by 900, 1280 by 720, 1024 by 768 and 1895 by 880 in light and dark (no scrolling either way), driven at 1440 through hover, keyboard focus (three Tabs), a file dragged over the page, a PDF (one line), the picker (on to the consent step) and a sample; the phone start keeps its camera; the nav checked over the band's slant at 1440 and 375 and over the footer at 375; nothing scrolls sideways at six widths and no clue badge is cut by a photo's edge.
+
+## Round 5 · the row's heading moves above it
+
+The owner asked whether the words should go above the curved row, and approved the move (Dec 20). "A photo can say where you live" and its line now come straight after the hero, then the row. The photos read as examples of what the heading says rather than a gallery, and the empty gap under the hero is gone. The row's slanted top edge is gone too: with the words above it, the slant only cut empty space. The row's box is taller than its middle tiles, so it tucks 24 px up under the words and 64 px into the next section's top space on wider screens.
+
+Checked: `tsc` and the build pass; filmed every 80 px of scroll from the top through the row at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 (the hero, the words and the row move together, nothing overlaps or pins); on 390, 375 and 768 the row's swelling ends stay clear of the line above; nothing scrolls sideways at six widths.
+
+## Round 5 · the owner's two gradients
+
+From four flat, print-like gradients made to avoid the soft purple glow, the owner picked two (Dec 20):
+
+- Dusk, in the hero band: an evening sky top to bottom, navy `#0A2540`, `#1F3478`, `#4A5BB8`, then warm `#C99A7A` and `#F0C48E`, with light grain. On a desktop the band shows navy into indigo; on a phone, where the band sits lower behind the photo, the warm end shows at its foot. The sky still drifts a little; the grain stays put.
+- Grain, on the app's desktop start: navy to `#2A46D8` to `#3A5BFF` at 160 degrees with stronger grain, from the top of the page down to an edge rising 6 degrees. The edge crosses the middle of the page 24 px under the drop card, so it passes behind the card's lower right and stays clear of "Or try a sample" at any width. The header and the heading sit on the band in the night scheme (the logo's mark turns `#7D93FF`, as the logo rules say on navy). The drop card grows to 760 px wide (80 px above and below its words) and the samples row to 640 px, as in the mockup; on windows under 860 px tall the card is 48 px less tall and the gaps tighten so the samples stay in view.
+- Grain is one 256 px tile of black and white specks (8.5 KB, `assets/texture/grain.png`), shown at 128 px so each speck is one device pixel at 2x, blended soft-light over the gradient; `--grain` sets its strength (0.16 in the hero, 0.3 on the start). No canvas.
+
+Checked: `tsc` and the build pass; the hero and the start captured in light and dark at 1440 by 900, and light at 1895 by 880, 1366 by 768, 1280 by 720 and 1024 by 768; the phone hero at 390; the start fits without scrolling down to 768 tall (9 px of scroll at 720); nothing scrolls sideways at six widths.
+

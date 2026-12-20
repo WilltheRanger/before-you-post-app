@@ -22,6 +22,7 @@ const BOARD = [
   { n: 9, title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown' }) },
   { n: 10, title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
   { n: 11, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result', showChanges: true }) },
+  { n: 12, title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'found', level: 'max' }) },
 ]
 
 /* Every app screen in journey order, rendered from the same components as the live flow.

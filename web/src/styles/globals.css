@@ -19,6 +19,7 @@
   --card-surface: #ffffff;
   --raised: #edf1f7;
   --sunken: #e2e8f0;
+  --pill-track: #e6ebf2; /* the privacy level's track: ink-3 on it is 4.57:1 */
   --slot: #cbd5e1;
   --hairline: rgb(10 37 64 / 0.1);
   --hairline-strong: rgb(10 37 64 / 0.18);
@@ -50,6 +51,8 @@
   --marker-halo: rgb(255 255 255 / 0.85);
   --change: #2a3f9e;
   --change-ink: #ffffff;
+  /* the highlighter on the landing's boarding pass: multiplied onto the photo, so the print stays black */
+  --highlight: #ffe35b;
 
   /* footer */
   --night: #0a2540;
@@ -63,12 +66,17 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app, and the band behind the landing's hero photo */
+  /* the signature gradient: the scan sweep in the app */
   --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
-  --band-gradient: linear-gradient(118deg, #3a5bff 8%, #7a5cff 46%, #00c2ff 92%);
+  /* the owner's two picks from the background experiments (Dec 20), each with film grain: dusk, an
+     evening sky from navy to warm amber, in the band behind the landing's hero photo (it echoes the
+     porch photo, shot at dusk); and grain, navy to the brand blue, across the top of the app's start */
+  --band-gradient: linear-gradient(180deg, #0a2540 0%, #1f3478 45%, #4a5bb8 72%, #c99a7a 90%, #f0c48e 100%);
+  --start-gradient: linear-gradient(160deg, #0a2540 0%, #2a46d8 55%, #3a5bff 100%);
 
-  /* the frosted nav: a milky tint over a strong blur, a hairline and a soft shadow */
-  --glass: rgb(255 255 255 / 0.88);
+  /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
+     it see-through (Dec 20): at 0.56 the darkest backdrop still leaves ink-1 at 4.6:1 */
+  --glass: rgb(255 255 255 / 0.56);
   --glass-edge: rgb(10 37 64 / 0.08);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(10 37 64 / 0.05), 0 10px 30px -12px rgb(10 37 64 / 0.22);
 
@@ -129,6 +137,7 @@
   --card-surface: #0f2d4f;
   --raised: #12345a;
   --sunken: #081e35;
+  --pill-track: #0a1a2f;
   --slot: #24466f;
   --hairline: rgb(246 249 252 / 0.1);
   --hairline-strong: rgb(246 249 252 / 0.2);
@@ -162,7 +171,7 @@
   --shadow-3: rgb(0 0 0 / 0.5);
   --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
   --chip-highlight: rgb(255 255 255 / 0.06);
-  --glass: rgb(15 45 79 / 0.86);
+  --glass: rgb(15 45 79 / 0.64);
   --glass-edge: rgb(246 249 252 / 0.1);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
 }
@@ -205,6 +214,7 @@
   --color-surface: var(--card-surface);
   --color-raised: var(--raised);
   --color-sunken: var(--sunken);
+  --color-pill-track: var(--pill-track);
   --color-slot: var(--slot);
   --color-hairline: var(--hairline);
   --color-hairline-strong: var(--hairline-strong);
@@ -225,6 +235,7 @@
   --color-marker: var(--marker);
   --color-marker-ink: var(--marker-ink);
   --color-change: var(--change);
+  --color-highlight: var(--highlight);
   --color-change-ink: var(--change-ink);
   --color-night: var(--night);
   --color-night-ink-1: var(--night-ink-1);
@@ -368,6 +379,22 @@
   to {
     transform: translateY(360%);
   }
+}
+
+/*
+  Film grain over a gradient: a tiled picture of black and white specks, one speck per device pixel
+  at 2x, blended soft-light so it lifts and darkens the colour beneath by about the same amount.
+  The element it sits on must be positioned and clip or isolate (the hero band and the start band
+  both have a clip-path). --grain sets how strong.
+*/
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('../assets/texture/grain.png') 0 0 / 128px 128px;
+  mix-blend-mode: soft-light;
+  opacity: var(--grain, 0.3);
 }
 
 /* the hero band: the gradient slides a little inside its fixed, hard-edged shape */

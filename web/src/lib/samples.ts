@@ -6,7 +6,8 @@ import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
 
 // percent of the photo; r turns the box (degrees) around its centre, for text on a tilted page
 // r: turn in degrees; b: where the number badge sits (default top left), to keep badges off the text and apart
-export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' }
+// b: where the number badge sits. 'out' is just past the right edge, clear of the text a thin box holds.
+export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' | 'out' | 'out-top' }
 
 export type Clue = {
   n: number
@@ -56,10 +57,10 @@ export const SAMPLES: Sample[] = [
     before: 'town',
     after: 'far',
     clues: [
-      { n: 1, type: 'Barcode', group: 'Codes', rect: { x: 9.2, y: 63.9, w: 36, h: 11, r: 17, b: 'l' }, fix: 'Redrawn with fake data' },
-      { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34.4, y: 43.6, w: 16.6, h: 4, r: 16, b: 'r' }, fix: 'Swapped for a stand-in name' },
-      { n: 3, type: 'Flight route', group: 'Text', rect: { x: 31.6, y: 48.4, w: 25.4, h: 7.2, r: 16, b: 'r' }, fix: 'Swapped for a route far from you' },
-      { n: 4, type: 'Booking code', group: 'Text', rect: { x: 32.2, y: 62.3, w: 11.6, h: 3.6, r: 16, b: 'r' }, fix: 'Swapped for a stand-in code' },
+      { n: 1, type: 'Barcode', group: 'Codes', rect: { x: 11.5, y: 65, w: 31.8, h: 10.2, r: 25.2, b: 'l' }, fix: 'Redrawn with fake data' },
+      { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34, y: 44, w: 15.7, h: 2.7, r: 16.5, b: 'out' }, fix: 'Swapped for a stand-in name' },
+      { n: 3, type: 'Flight route', group: 'Text', rect: { x: 32.8, y: 48.7, w: 22.4, h: 5.3, r: 16.5, b: 'out' }, fix: 'Swapped for a route far from you' },
+      { n: 4, type: 'Booking code', group: 'Text', rect: { x: 32.7, y: 63.4, w: 11.1, h: 3, r: 17.5, b: 'out' }, fix: 'Swapped for a stand-in code' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
   },
@@ -73,11 +74,12 @@ export const SAMPLES: Sample[] = [
     before: 'block',
     after: 'far',
     clues: [
-      // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844)
+      // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844); the address box also fits
+      // the fixed version's longer address, and the badges sit past the ends of the card's lines
       { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 47 }, fix: 'Replaced with a map of a decoy town' },
-      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 39.5, h: 3.4 }, fix: 'Swapped for an address in the decoy town' },
-      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4 }, fix: 'Swapped for a stand-in name' },
-      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1 }, fix: 'Swapped for a stand-in plate' },
+      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 42, h: 3.4, b: 'out' }, fix: 'Swapped for an address in the decoy town' },
+      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'Swapped for a stand-in name' },
+      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1, b: 'out' }, fix: 'Swapped for a stand-in plate' },
       { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 79.6, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
     ],
   },

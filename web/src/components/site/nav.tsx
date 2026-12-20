@@ -5,6 +5,7 @@ import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
+import { cn } from '@/lib/utils'
 
 const LINKS = [
   ['How it works', '#how'],
@@ -22,14 +23,62 @@ function scrollToId(e: React.MouseEvent, hash: string) {
 
 /*
   A floating bar of frosted glass, the page's one glass element (the owner asked for it): inset
-  from the edges, a milky tint over a strong blur, a hairline and a soft shadow. It stays at the
+  from the edges, a clear tint over a strong blur, a hairline and a soft shadow. It stays at the
   top while the page scrolls under it. The wordmark lines up with the page's content edge.
 */
+/*
+  Over the navy band or the footer (marked data-nav-dark) the bar takes the dark scheme, so its
+  clear white glass never turns into a grey slab over navy (reviewer, Dec 20). It switches when the
+  navy reaches the bar's middle line, checked once a frame while the page scrolls. The privacy
+  band's edges slant (data-nav-dark="slant", 10.5vw across the page), so there it switches where
+  the edge crosses the middle of the bar, halfway down the slant.
+*/
+function useOverDark() {
+  const [onDark, setOnDark] = React.useState(false)
+  React.useEffect(() => {
+    let raf = 0
+    const check = () => {
+      raf = 0
+      const bar = document.querySelector<HTMLElement>('[data-nav-bar]')
+      if (!bar) return
+      const r = bar.getBoundingClientRect()
+      const mid = r.top + r.height / 2
+      setOnDark(
+        Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
+          const b = el.getBoundingClientRect()
+          const inset = el.dataset.navDark === 'slant' ? window.innerWidth * 0.0525 : 0
+          return b.top + inset <= mid && b.bottom - inset >= mid
+        }),
+      )
+    }
+    const soon = () => {
+      if (!raf) raf = requestAnimationFrame(check)
+    }
+    check()
+    window.addEventListener('scroll', soon, { passive: true })
+    window.addEventListener('resize', soon)
+    return () => {
+      window.removeEventListener('scroll', soon)
+      window.removeEventListener('resize', soon)
+      cancelAnimationFrame(raf)
+    }
+  }, [])
+  return onDark
+}
+
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
+  const onDark = useOverDark()
   return (
     <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
-      <div className="pointer-events-auto mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--glass)] pl-3 pr-2 shadow-[var(--shadow-glass)] ring-1 ring-[var(--glass-edge)] backdrop-blur-2xl backdrop-saturate-150 md:pl-4 lg:pr-3">
+      <div
+        data-nav-bar
+        className={cn(
+          'pointer-events-auto mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--glass)] pl-3 pr-2 shadow-[var(--shadow-glass)] ring-1 ring-[var(--glass-edge)] backdrop-blur-2xl backdrop-saturate-180 md:pl-4 lg:pr-3',
+          'transition-[background-color,box-shadow] duration-[var(--dur-menu)] ease-[var(--ease)]',
+          onDark && 'scheme-night',
+        )}
+      >
         <Link href="/" aria-label="Before You Post, home" className="rounded-md">
           <Wordmark />
         </Link>
@@ -45,7 +94,7 @@ export function SiteNav() {
             </a>
           ))}
           <Button asChild size="sm">
-            <Link href="/check">Check a photo</Link>
+            <Link href="/check">Fix a photo</Link>
           </Button>
         </nav>
         <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -82,7 +131,7 @@ export function SiteNav() {
                 ))}
               </ul>
               <Button asChild size="lg" className="mt-6 w-full">
-                <Link href="/check">Check a photo</Link>
+                <Link href="/check">Fix a photo</Link>
               </Button>
             </Dialog.Content>
           </Dialog.Portal>
@@ -94,15 +143,16 @@ export function SiteNav() {
 
 export function SiteFooter() {
   return (
-    <footer className="bg-night text-night-ink-2">
-      <div className="mx-auto grid max-w-[1344px] gap-12 px-6 py-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12">
+    <footer data-nav-dark className="overflow-hidden bg-night text-night-ink-2">
+      <div className="mx-auto grid max-w-[1344px] gap-12 px-6 pb-12 pt-16 md:grid-cols-[1fr_auto_auto] md:gap-24 md:px-12 md:pb-16">
         <div className="flex flex-col gap-4">
-          <span className="inline-flex items-center gap-2.5 text-lead font-semibold leading-none text-night-ink-1">
-            Before You Post
-          </span>
           <p className="max-w-[26rem] text-small">Built in one week for ForgeHacks 2026, AI and Cybersecurity track</p>
           <p className="text-small">Map data © OpenStreetMap contributors</p>
           <p className="max-w-[26rem] text-small">Sample photos are AI-made. The places, names and people in them are made up.</p>
+          <p className="max-w-[26rem] text-small">
+            Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum,
+            Megan Lee and Raychan. We swapped the names on the pass and the tickets.
+          </p>
           <ThemeSwitch />
         </div>
         <FooterCol
@@ -117,10 +167,29 @@ export function SiteFooter() {
         <FooterCol
           title="Try it"
           links={[
-            ['Check a photo', '#/check'],
+            ['Fix a photo', '#/check'],
             ['All app screens', '#/screens'],
           ]}
         />
+      </div>
+      {/*
+        The name, set as wide as the page and fading into the navy, so the page ends on it. Modelled
+        on 21st.dev's wordmark footer (vilqor), without its status line. Its size follows the width
+        (cqw: the name is 7 of its own font sizes wide), and it is only a picture of the name: the nav
+        already says it.
+      */}
+      <div aria-hidden className="pointer-events-none mx-auto max-w-[1344px] select-none px-6 @container md:px-12">
+        <p
+          className="whitespace-nowrap text-[length:calc(100cqw/7.01)] font-semibold leading-[0.8] tracking-[-0.045em]"
+          style={{
+            backgroundImage: 'linear-gradient(to bottom, rgb(246 249 252 / 0.2), rgb(246 249 252 / 0) 96%)',
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
+            color: 'transparent',
+          }}
+        >
+          Before You Post
+        </p>
       </div>
     </footer>
   )

@@ -8,7 +8,7 @@ Stage 2, uxui-workflow phases 2 and 3.
 - **Character:** calm, plain-spoken, on your side. A privacy tool, not an alarm.
 - **World:** the street outside your door seen through a phone camera, and the paper map around it: house numbers, street signs, porches.
 - **Moments:** the scan that turns into a verdict chip, after Signal's typing bubble that turns into a locked chip; the compare slider where the fix is hard to spot.
-- **Signature:** the plain answer (your block, your town, far off) in a tinted chip with a status dot. It names a band, never a point. The three-rings icon was retired on Dec 20, when the owner called it AI-looking. Since round 4 the logo is the Comma, a map pin bent into a comma (the owner's pick).
+- **Signature:** the plain answer (your block, your town, far off) on a flat tinted label flush in the photo's corner (the owner's pick, Dec 20, after the pill with a status dot read as AI-made). It names a band, never a point. The three-rings icon was retired on Dec 20, when the owner called it AI-looking. Since round 4 the logo is the Comma, a map pin bent into a comma (the owner's pick).
 
 ## Signal's system, translated
 
@@ -73,7 +73,7 @@ The owner flagged the hero's "Privacy check for photos" pill as AI slop, didn't 
 | Every section repeating the before and after | Each panel shows only its own step: the scan, the stand-ins (detail crops), the second check on the fixed pass, the swapped screenshot |
 | Panels in blue, violet and cyan | Card, raised and one pale blue tint |
 | Grey photo slots | AI-made sample photos with made-up places and people, and a ride screenshot drawn in code |
-| Target-rings logo | The Comma logo set; the band icon became a plain status dot |
+| Target-rings logo | The Comma logo set; the band icon became a status dot, then went entirely (Dec 20) |
 
 Unsplash was tried for photos, but its site turns away automated visitors, so the samples are made for this project instead: every clue in them (house number, street sign, boarding pass text) is fictional, and the fixed versions keep the framing so only the clue pixels change.
 
