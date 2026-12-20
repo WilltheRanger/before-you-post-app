@@ -9,6 +9,7 @@ const TITLES: Record<StepId, string> = {
   fixing: 'Fixing',
   result: 'Ready to post',
   miss: 'Can’t fix quietly',
+  unknown: 'Couldn’t check',
 }
 
 /* One app screen inside a phone, built from the same Stage and Panel as the full-size app. */

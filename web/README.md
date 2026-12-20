@@ -12,8 +12,10 @@ npm run build      # typecheck, then a static build in dist/
 | Route | What |
 |---|---|
 | `#/` | landing page |
-| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=consent\|found\|result\|miss` jump to a state |
+| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=consent\|found\|result\|miss\|unknown` jump to a state |
 | `#/screens` | every app screen in phone frames |
 | `#/directions` | the three hero directions |
 
 Design notes (ui-forge files) are in `design/`: start with `DESIGN.md`, then `review.md`.
+
+This is a design wireframe, kept apart from the planned `app/` (see AGENTS.md). When the real app starts, its tokens and components can move there.

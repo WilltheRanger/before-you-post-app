@@ -47,6 +47,10 @@ Laptop widths, after checking the preview in the artifact viewer (about 1200 wid
 - The scan loop's findings card shows from 1280; below that the photo and the verdict chip carry the loop on their own.
 - The screens board shrinks its phones on phone-width screens, so no page scrolls sideways. Checked every route at 375, 768, 1024, 1200, 1280 and 1440 with clipping turned off.
 
+Rules on main (AGENTS.md and SKILLS.md, merged after this branch started):
+- Added the fourth verdict, "We couldn’t check this one", as its own screen (board 09 and `?step=unknown`). It never reads as a pass.
+- The result and "can’t fix" screens now say what the photo was tested against, as a row under the before and after bands.
+
 Not taken, with reasons:
 - *"Make every section a full-bleed band":* signal.org's information sections are inset rounded panels (measured: two thirds wide, radius 16). The reviewer thread's checklist asks for the same.
 - *"About seven hues":* there is one accent. Red, amber and green are the three verdict bands and appear only on verdicts. The pastels are panel fills, as on signal.org.

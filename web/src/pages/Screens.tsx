@@ -19,8 +19,9 @@ const BOARD = [
   { n: 5, title: 'Fixing quietly', ctx: staticCtx({ sample: porch, step: 'fixing', progress: 1 }) },
   { n: 6, title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result', showChanges: true }) },
   { n: 8, title: 'Can’t fix quietly', ctx: staticCtx({ sample: porch, step: 'miss' }) },
-  { n: 9, title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
-  { n: 10, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result', showChanges: true }) },
+  { n: 9, title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown' }) },
+  { n: 10, title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
+  { n: 11, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result', showChanges: true }) },
 ]
 
 /* Every app screen in journey order, rendered from the same components as the live flow.

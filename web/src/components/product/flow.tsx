@@ -15,7 +15,7 @@ import { CompareSlider } from './compare-slider'
 
 export const CompactContext = React.createContext(false)
 
-export type StepId = 'start' | 'consent' | 'scan' | 'found' | 'fixing' | 'result' | 'miss'
+export type StepId = 'start' | 'consent' | 'scan' | 'found' | 'fixing' | 'result' | 'miss' | 'unknown'
 
 export type FlowCtx = {
   sample: Sample
@@ -83,7 +83,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   }
   const rectClues = sample.clues.filter((c) => c.rect)
   const chip =
-    step === 'consent' ? null : step === 'scan' ? 'checking' : step === 'fixing' ? 'fixing' : step === 'miss' ? 'town' : sample.before
+    step === 'consent' ? null : step === 'scan' ? 'checking' : step === 'fixing' ? 'fixing' : step === 'miss' ? 'town' : step === 'unknown' ? 'unknown' : sample.before
   return (
     <div className={className}>
       <Fit aspect={sample.aspect} maxH={maxH}>
@@ -281,7 +281,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          <BandProof before={sample.before} after={sample.after} />
+          <BandProof before={sample.before} after={sample.after} tested="A quick AI attack" />
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-y border-hairline py-2">
             <span className="text-body text-ink-1">Show changes</span>
             <Switch checked={ctx.showChanges} onCheckedChange={ctx.setShowChanges} />
@@ -313,8 +313,27 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          <BandProof before="town" after="town" />
+          <BandProof before="town" after="town" tested="A quick AI attack" />
           <p className="text-small text-ink-3">The deep fix changes the whole photo a little, and it can still miss. We’ll say so if it does.</p>
+        </PanelShell>
+      )
+    case 'unknown':
+      return (
+        <PanelShell
+          title="We couldn’t check this one"
+          lead="The check didn’t finish, so this photo hasn’t passed. Nothing was saved."
+          actions={
+            <>
+              <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>
+                Try again
+              </Button>
+              <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
+                Choose another photo
+              </Button>
+            </>
+          }
+        >
+          <p className="text-small text-ink-3">This happens when an AI refuses a photo or takes too long. It never counts as a pass.</p>
         </PanelShell>
       )
   }
@@ -373,7 +392,17 @@ function Fact({ icon: Icon, children }: { icon: React.ComponentType<{ className?
 const BAND_TEXT: Record<Band, string> = { block: 'text-block', town: 'text-town', far: 'text-far' }
 
 /* The proof line: before and after, in bands only. */
-export function BandProof({ before, after, className }: { before: Band; after: Band; className?: string }) {
+export function BandProof({
+  before,
+  after,
+  tested,
+  className,
+}: {
+  before: Band
+  after: Band
+  tested?: string
+  className?: string
+}) {
   const compact = React.useContext(CompactContext)
   return (
     <dl className={cn('grid grid-cols-2 overflow-hidden rounded-xl shadow-[inset_0_0_0_1px_var(--hairline)]', className)}>
@@ -391,6 +420,12 @@ export function BandProof({ before, after, className }: { before: Band; after: B
           </dd>
         </div>
       ))}
+      {tested ? (
+        <div className="col-span-2 flex items-center justify-between gap-4 border-t border-hairline px-4 py-3">
+          <dt className="text-small text-ink-3">Tested against</dt>
+          <dd className="text-small text-ink-1">{tested}</dd>
+        </div>
+      ) : null}
     </dl>
   )
 }

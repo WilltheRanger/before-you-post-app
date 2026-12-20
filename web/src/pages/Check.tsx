@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 
-const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss']
+const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
 
 /* The app itself: photo stage on the left, one panel of words and actions on the right; stacked on phones. */
