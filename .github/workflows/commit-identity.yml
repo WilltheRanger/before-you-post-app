@@ -1,0 +1,52 @@
+name: Commit identity
+
+# Fails a push or PR if any new commit is authored or committed by an AI tool or bot account
+# (Claude, Anthropic, Copilot, Codex, OpenAI, Cursor, Devin, Gemini) or carries an AI attribution
+# line (Co-Authored-By: Claude, Claude-Session:, "Generated with Claude Code"). Teammates may
+# author commits under their own names. GitHub's own merge commits (committer GitHub) are allowed.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check new commits
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          AI='claude|anthropic|copilot|codex|openai|chatgpt|cursor(agent|-agent| agent|\.com|\.sh)|devin|gemini'
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="$HEAD"
+          else
+            RANGE="$BASE..$HEAD"
+          fi
+          bad=0
+          for c in $(git rev-list "$RANGE"); do
+            author=$(git log -1 --format='%an <%ae>' "$c")
+            committer=$(git log -1 --format='%cn <%ce>' "$c")
+            msg=$(git log -1 --format='%B' "$c")
+            if printf '%s' "$author" | grep -qiE "$AI"; then
+              echo "::error::$c is authored by an AI account: $author"; bad=1
+            fi
+            if printf '%s' "$committer" | grep -qiE "$AI"; then
+              echo "::error::$c is committed by an AI account: $committer"; bad=1
+            fi
+            if printf '%s' "$msg" | grep -qiE "co-authored-by:.*($AI)|claude-session:|generated with \[?(claude|codex|copilot|cursor)"; then
+              echo "::error::$c has an AI attribution line in its message"; bad=1
+            fi
+          done
+          if [ "$bad" -ne 0 ]; then
+            echo "Fix: commit under your own name (git config user.name / user.email),"
+            echo "remove Co-Authored-By/Claude-Session lines (git commit --amend or an interactive rebase on your own branch), then push again."
+            exit 1
+          fi
+          echo "No commit is authored by an AI account or carries AI attribution."

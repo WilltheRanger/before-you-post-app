@@ -1,4 +1,6 @@
 {
+  "includeCoAuthoredBy": false,
+  "attribution": { "commit": "", "pr": "" },
   "extraKnownMarketplaces": {
     "ui-forge-kit": { "source": { "source": "github", "repo": "WilltheRanger/ui-forge-kit" } }
   },
