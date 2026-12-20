@@ -8,7 +8,7 @@ import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 
 const porch = getSample('porch')
-const ORDER = ['Street sign', 'House number', 'Skyline']
+const ORDER = ['Street sign', 'Cross street', 'House number', 'Skyline']
 const marked = porch.clues.filter((c) => c.rect).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
 const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
 
@@ -45,7 +45,7 @@ export function Hero() {
           </h1>
           <p className="intro max-w-[31rem] text-lead text-[#c9d6ff] [--i:1]">
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
-            ready to post
+            ready to post.
           </p>
           <div data-links className="intro flex flex-wrap items-center gap-x-7 gap-y-4 pt-2 [--i:2]">
             <Button asChild size="lg">
@@ -151,7 +151,8 @@ function useSky(
 
 /*
   One loop, about 11 seconds, only while on screen. Beats in ms: found 2600 · the fix wipes in
-  1500 · far off, hold 3400 · back to the original 700 · checking 700 · the three clues 550, 550, 650.
+  1500 · far off, hold 3400 · back to the original 700 · checking 700 · the clues 550 (both signs at
+  once), 550, 650.
   It opens on "found" so the first look already shows the clues. Under reduced motion it holds the
   outcome: the fixed photo, the swapped clues outlined, "Far off".
 */
@@ -166,7 +167,7 @@ const BEATS: [Phase, number][] = [
   ['scan2', 550],
   ['scan3', 650],
 ]
-const SHOWN: Record<Phase, number> = { found: 3, fixing: 3, far: 3, reset: 0, checking: 0, scan1: 1, scan2: 2, scan3: 3 }
+const SHOWN: Record<Phase, number> = { found: 4, fixing: 4, far: 4, reset: 0, checking: 0, scan1: 2, scan2: 3, scan3: 4 }
 const CHIP: Record<Phase, ChipState> = {
   found: porch.before,
   fixing: 'fixing',
@@ -217,7 +218,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
       <div
         ref={boxRef}
         role="img"
-        aria-label="A sample photo of a front porch. The street sign, the house number and the skyline are outlined, then the sign and the number are swapped for stand-ins, and the check lands far off."
+        aria-label="A sample photo of a front porch. The two street signs, the house number and the skyline are outlined, then the signs and the number are swapped for stand-ins, and the check lands far off."
         className="on-photo relative overflow-hidden rounded-2xl bg-slot shadow-[var(--shadow-deep)] ring-1 ring-[rgb(10_37_64/0.08)]"
         style={{ aspectRatio: '928 / 1152' }}
       >
@@ -234,7 +235,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               key={c.n}
               rect={c.rect!}
               label={c.type}
-              labelBelow={c.type === 'Skyline'}
+              labelBelow={c.type === 'Skyline' || c.type === 'Cross street'}
               tone="clue"
               animate={phase.startsWith('scan')}
               labelStyle={nameStyle}
@@ -251,7 +252,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
           >
             <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
             {swapped.map((c) => (
-              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" tone="change" labelStyle={swappedStyle} />
+              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={c.type === 'Cross street'} tone="change" labelStyle={swappedStyle} />
             ))}
           </div>
           {/* the wipe's edge */}

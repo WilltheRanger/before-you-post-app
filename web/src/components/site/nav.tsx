@@ -192,13 +192,15 @@ export function SiteFooter() {
           </div>
         </Reveal>
         <div className="mt-28 flex flex-col gap-6 border-t border-hairline pt-8 md:flex-row md:items-start md:justify-between">
-          <ul className="flex flex-wrap gap-x-7 gap-y-2">
+          {/* each link is 44 px tall to tap (the words alone were 24); the row sits 10 px higher so the
+              words stay where they were */}
+          <ul className="-my-2.5 flex flex-wrap gap-x-7">
             {FOOTER_LINKS.map(([l, h]) => (
               <li key={l}>
                 <a
                   href={h}
                   onClick={h.startsWith('#/') ? undefined : (e) => scrollToId(e, h)}
-                  className="text-body text-night-ink-2 transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
+                  className="inline-flex h-11 items-center text-body text-night-ink-2 transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
                 >
                   {l}
                 </a>

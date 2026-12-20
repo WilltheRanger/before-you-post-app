@@ -400,3 +400,18 @@ The owner moved the fix to the server (Dec 20): AI decides what gives a place aw
 - The screens board's consent title matches.
 
 Checked: the consent step at 1440 in light and dark and on a phone (all four facts and the 18+ box above the button); the privacy section at 1440 and on a phone; the screens board; `tsc` and the build pass; no console errors.
+
+## Round 7 · the audit fixes
+
+The owner approved fixing every finding of the whole-frontend audit (Dec 20).
+
+- The fixed porch photo still read the small cross-street sign under the main one, and the two names give away the corner. It now shows another name, and it is a clue of its own ("Cross street", Text), outlined in the hero and the app and listed with its crop pair in the result.
+- The fixed pass still showed the flight number and date, which look up the route. Both are swapped and form a clue ("Flight and date"), with its own highlighter strokes in "Every clue, found" and a box turned 13.5 degrees, flatter than the print, so it stays off the FLIGHT: label.
+- "Checked again after the fix" rests at 30%, so the fixed pass is what shows; the two answers are labels in their photos' corners instead of tags beside the slider, which read as buttons.
+- Privacy's body is the same 20 px as Limits (it was 28).
+- Dark mode: the Swapped band and the desktop start's band turn to night indigo; they stayed electric blue.
+- Phones: the start's heading sits on the grain band like the desktop's, and the samples are rows with what an AI reads in each, so the screen no longer leaves 300 px empty. The found photo is 340 px tall (it was 240), the clues sit in two columns by number, and the level picker and both buttons are in the bottom bar, so all of it shows on a 390 by 844 screen.
+- Small: a share picture and card tags; the browser bar follows the theme; the hero's line ends in a full stop; the map credit names OpenStreetMap once; data in the file has a file icon instead of an empty ring that read as unticked; /check has one h1 (the step's title); the sample buttons are named by their visible words; two contrast misses on the screens board (4.4:1) now pass; footer links are 44 px tall to tap.
+- A short desktop window (860 px or less) closes up the clue rows, so "Fix quietly" stays in view with the pass's six clues.
+
+Checked: the top of the landing at 1900, 1440, 1024 and on a phone; the app's start, found (porch, pass, screenshot, Max), checking and result steps on a 390 by 844 phone in light and dark; the start and found steps at 768; the found step at 1024 × 768 through 1900 × 1000; the screens board's phones (nothing hidden under a bottom bar); axe finds nothing on the landing, /check and /screens at 1440 and 390, light and dark; `tsc` and the build pass; no console errors.

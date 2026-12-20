@@ -9,6 +9,8 @@ import { PhotoSlot, ClueOutline } from './photo-slot'
   Before and after on one photo. The handle is a Radix Slider thumb, so arrows, Home/End and
   screen readers work. The fixed photo should look the same as the original; `showChanges` can
   outline what was edited. The endings pair each clue's crops instead, so nothing passes it today.
+  `before` and `after` ride on their own photo (a verdict label in its corner, say), so the divider
+  covers and uncovers them with the picture.
 */
 export function CompareSlider({
   sample,
@@ -19,6 +21,8 @@ export function CompareSlider({
   originalMarks = true,
   numbered = true,
   eager = false,
+  before,
+  after,
 }: {
   sample: Sample
   showChanges?: boolean
@@ -28,6 +32,8 @@ export function CompareSlider({
   originalMarks?: boolean
   numbered?: boolean
   eager?: boolean
+  before?: React.ReactNode
+  after?: React.ReactNode
 }) {
   const [pos, setPos] = React.useState(initial)
   const touched = React.useRef(false)
@@ -72,6 +78,7 @@ export function CompareSlider({
         {originalMarks
           ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
           : null}
+        {before}
       </PhotoSlot>
       {/* fixed, revealed from the handle to the right edge */}
       <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${pos}%)` }}>
@@ -79,6 +86,7 @@ export function CompareSlider({
           {showChanges
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
             : null}
+          {after}
         </PhotoSlot>
       </div>
       <span

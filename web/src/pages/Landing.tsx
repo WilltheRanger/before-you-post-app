@@ -202,9 +202,10 @@ function FixCrops() {
 const pass = getSample('pass')
 
 /*
-  The second check (option B "Dusk bookend", the owner's pick, Dec 20): the two answers flank one
-  before-and-after slider of the boarding pass. The first answer stands on the original's side, the
-  second on the fixed side, so dragging the divider puts the evidence under your hand.
+  The second check (option B "Dusk bookend", the owner's pick, Dec 20): one before-and-after slider
+  of the boarding pass, flanked by what each side means. Each answer is a label in its own photo's
+  corner, like everywhere else on the page (beside the slider they read as buttons), and the divider
+  starts at 30%, so the fixed pass, swapped name and route included, is what you see first.
 */
 function SecondCheck() {
   return (
@@ -218,20 +219,21 @@ function SecondCheck() {
         </p>
       </Reveal>
       <Reveal delay={80} className="mt-12 grid items-center gap-8 md:mt-14 md:grid-cols-[1fr_minmax(0,400px)_1fr] md:gap-12">
-        <div className="order-2 flex flex-col items-start gap-3 md:order-1 md:items-end md:text-right">
-          <span className="text-small text-ink-2">Before the fix</span>
-          <VerdictChip state={pass.before} size="hero" />
+        <div className="order-2 flex flex-col items-start gap-1 md:order-1 md:items-end md:text-right">
+          <span className="text-body font-medium text-ink-1">Before the fix</span>
           <p className="max-w-[15rem] text-small text-ink-3">Name, route and barcode readable</p>
         </div>
         <CompareSlider
           sample={pass}
+          initial={30}
           originalMarks={false}
           radius="rounded-2xl"
           className="order-1 shadow-[var(--shadow-card)] md:order-2"
+          before={<VerdictChip state={pass.before} size="hero" corner="tl" className="pointer-events-none absolute left-0 top-0" />}
+          after={<VerdictChip state={pass.after} size="hero" corner="br" className="pointer-events-none absolute bottom-0 right-0" />}
         />
-        <div className="order-3 flex flex-col items-start gap-3">
-          <span className="text-small text-ink-2">After the fix, same AI</span>
-          <VerdictChip state={pass.after} size="hero" />
+        <div className="order-3 flex flex-col items-start gap-1">
+          <span className="text-body font-medium text-ink-1">After the fix, same AI</span>
           <p className="max-w-[15rem] text-small text-ink-3">Tested against Gemini 3.8 Flash</p>
         </div>
       </Reveal>
@@ -323,7 +325,8 @@ function PhonePair() {
   )
 }
 
-/* Privacy as three plain sentences set large, the claim in ink and the detail in grey. No icons. */
+/* Privacy as three plain sentences at the lead size, the claim in ink and the detail in grey. No icons.
+   20px like the limits below and every section's lead (it was 28px, a jump the audit caught). */
 function Privacy() {
   const lines: [string, string][] = [
     ['Nothing is sent until you agree.', ' Then your photo goes to our server, where it is checked and fixed.'],
@@ -345,8 +348,8 @@ function Privacy() {
         <div className="flex flex-col gap-8 lg:col-span-2">
           {lines.map(([claim, detail], i) => (
             <Reveal key={claim} delay={i * 80}>
-              <p className="text-[24px] font-medium leading-[34px] tracking-[-0.01em] text-ink-3 md:text-[28px] md:leading-[38px]">
-                <span className="text-ink-1">{claim}</span>
+              <p className="max-w-[40rem] text-lead text-ink-2">
+                <span className="font-medium text-ink-1">{claim}</span>
                 {detail}
               </p>
             </Reveal>
@@ -388,7 +391,7 @@ function Limits() {
           {items.map(([q, a], i) => (
             <Reveal key={q} delay={i * 60} className="flex flex-col gap-2 border-t border-ink-1 pt-5">
               <h3 className="text-lead font-medium text-ink-1">{q}</h3>
-              <p className="text-body text-ink-2">{a}</p>
+              <p className="text-lead text-ink-2">{a}</p>
             </Reveal>
           ))}
         </div>

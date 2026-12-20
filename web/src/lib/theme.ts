@@ -16,11 +16,15 @@ function read(): Theme {
   }
 }
 
+/* The browser's bar colour follows the page colour of each theme (--page). */
+const BAR: Record<Theme, string> = { light: '#F6F9FC', dark: '#0A2540' }
+
 /* Puts the choice on <html data-theme>; light is the default and needs no attribute. */
 export function applyTheme(theme: Theme = read()) {
   const root = document.documentElement
   if (theme === 'light') delete root.dataset.theme
   else root.dataset.theme = theme
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR[theme])
   try {
     if (theme === 'light') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, theme)

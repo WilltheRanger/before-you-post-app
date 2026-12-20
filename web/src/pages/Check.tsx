@@ -4,7 +4,7 @@ import { Link, useSearch } from 'wouter'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { BAND_LABEL, Wordmark } from '@/components/brand/band'
-import { CompactContext, Panel, Stage, StartScreen, WhichOneGoesOut, isEnding, type FlowCtx, type StepId } from '@/components/product/flow'
+import { CompactContext, PageHeadingContext, Panel, Stage, StartScreen, WhichOneGoesOut, isEnding, type FlowCtx, type StepId } from '@/components/product/flow'
 import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
@@ -47,6 +47,8 @@ export default function Check() {
   const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
   const onBand = step === 'start' && desktop
+  // on a phone the start's heading sits on the grain band too, so the header goes over it the same way
+  const headerOnBand = step === 'start'
   // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
   const bleed = isEnding(step) && desktop
 
@@ -99,7 +101,7 @@ export default function Check() {
         className={cn(
           'sticky top-0 z-20 bg-page shadow-[0_1px_0_var(--hairline)]',
           // on the desktop start the header sits on the band: no fill, light words, and it scrolls away with it
-          onBand && 'scheme-night relative bg-transparent shadow-none',
+          headerOnBand && 'scheme-night relative bg-transparent shadow-none',
           // over a full-bleed ending the photo starts right under it, so no hairline
           bleed && 'shadow-none',
         )}
@@ -108,7 +110,7 @@ export default function Check() {
           <Link href="/" className="rounded-md" aria-label="Before You Post, home">
             <Wordmark />
           </Link>
-          <Button asChild variant="ghost" size="sm" className="px-3">
+          <Button asChild variant="ghost" size="sm" className={cn('px-3', headerOnBand && 'text-ink-1')}>
             <Link href="/">
               <X strokeWidth={1.5} /> Close
             </Link>
@@ -117,32 +119,35 @@ export default function Check() {
       </header>
 
       <CompactContext.Provider value={!desktop}>
-        {onBand ? (
-          // a little above the middle of the window, where the eye lands
-          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
-            <StartScreen ctx={ctx} />
-          </main>
-        ) : bleed ? (
-          // the photo is the window's left side, edge to edge; the words are centred in the rest
-          <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
-            <Stage ctx={ctx} className="vt-stage" />
-            <div className="vt-panel flex px-8 xl:px-12">
-              <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+        <PageHeadingContext.Provider value={true}>
+          {onBand ? (
+            // a little above the middle of the window, where the eye lands
+            <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
+              <StartScreen ctx={ctx} />
+            </main>
+          ) : bleed ? (
+            // the photo is the window's left side, edge to edge; the words are centred in the rest
+            <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
+              <Stage ctx={ctx} className="vt-stage" />
+              <div className="vt-panel flex px-8 xl:px-12">
+                <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+                  <Panel ctx={ctx} />
+                </div>
+              </div>
+            </main>
+          ) : (
+            <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 [--gutter:16px] md:px-12 md:[--gutter:48px] lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
+              {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
+              <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
+                {/* on a phone the photo keeps a little air under the header's line */}
+                {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto mt-4 w-full lg:mt-0" />}
+              </div>
+              <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
                 <Panel ctx={ctx} />
               </div>
-            </div>
-          </main>
-        ) : (
-          <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 md:px-12 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
-            {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
-            <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-              {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto w-full" />}
-            </div>
-            <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
-              <Panel ctx={ctx} />
-            </div>
-          </main>
-        )}
+            </main>
+          )}
+        </PageHeadingContext.Provider>
       </CompactContext.Provider>
 
       {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}

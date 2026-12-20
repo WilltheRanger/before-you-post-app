@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Camera, EyeOff, Locate, Server, Trash2 } from 'lucide-react'
+import { Camera, ChevronRight, EyeOff, Locate, Server, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BAND_LABEL } from '@/components/brand/band'
@@ -14,8 +14,9 @@ import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
+import { CompactContext, PageHeadingContext } from './layout-context'
 
-export const CompactContext = React.createContext(false)
+export { CompactContext, PageHeadingContext }
 
 export type StepId = 'start' | 'consent' | 'scan' | 'found' | 'fixing' | 'result' | 'miss' | 'unknown'
 
@@ -61,10 +62,11 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const compactPage = React.useContext(CompactContext)
   const ctx = { ...given, compact: given.compact || compactPage }
   const { sample, step } = ctx
-  // on desktop the photo takes the column's full height (header 64 + 32 above and below)
-  // on a phone the found list needs room for every clue above the actions, so a photo is a bit shorter
-  // there; a screenshot is too narrow for that (its list scrolls anyway), so it keeps its size
-  const maxH = ctx.compact ? (step === 'found' && sample.mode !== 'screenshot' ? '240px' : '320px') : 'calc(100dvh - 128px)'
+  // on desktop the photo takes the column's full height (header 64 + 32 above and below). On a phone it
+  // is one size through the steps, and the found list sits in two columns so every clue and the level
+  // picker fit under it on a 390 by 844 screen (it was 240 px tall there, the audit found it too small)
+  // (318 in the drawn phones, whose status bar and app bar stand 22 px taller than the page's header)
+  const maxH = ctx.compact ? (given.compact ? '318px' : '340px') : 'calc(100dvh - 128px)'
   // there is no photo yet: desktop starts on StartScreen below, phones on the panel
   if (step === 'start') return null
   if (isEnding(step)) return <Bleed ctx={ctx} className={className} />
@@ -323,9 +325,9 @@ export function WhichOneGoesOut({
 export function StartScreen({ ctx }: { ctx: FlowCtx }) {
   return (
     <div className="mx-auto flex w-full max-w-[960px] flex-col items-center text-center">
-      <h2 className="scheme-night text-[44px] font-semibold leading-[52px] tracking-[-0.02em] text-ink-1">
+      <h1 className="scheme-night text-[44px] font-semibold leading-[52px] tracking-[-0.02em] text-ink-1">
         Fix a photo before you post it
-      </h2>
+      </h1>
       <p className="scheme-night mt-3 text-lead text-ink-2">Pick one you took where you’re standing now</p>
       {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
       <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
@@ -375,7 +377,52 @@ function StartBand() {
   )
 }
 
-function SampleList({ ctx, center, className }: { ctx: FlowCtx; center?: boolean; className?: string }) {
+function SampleList({ ctx, center, rows, className }: { ctx: FlowCtx; center?: boolean; rows?: boolean; className?: string }) {
+  /* The thumbnail is hidden from screen readers (the ride sample draws a whole screenshot, whose words
+     made the button's name differ from what it shows), so each button is named by its visible words. */
+  const thumb = (s: Sample, size: string) => (
+    <span
+      aria-hidden
+      data-slot={s.slot}
+      className={cn(
+        'relative block shrink-0 overflow-hidden rounded-lg bg-slot transition-[box-shadow,translate] duration-[var(--dur-menu)] ease-[var(--ease)]',
+        size,
+        s.screen && 'ring-1 ring-[var(--hairline-strong)]',
+      )}
+    >
+      {s.photo ? (
+        <img src={s.photo.original} alt="" draggable={false} decoding="async" loading="lazy" className="absolute inset-0 size-full object-cover" />
+      ) : s.screen === 'ride' ? (
+        <ScreenShot version="original" />
+      ) : null}
+    </span>
+  )
+  if (rows)
+    // phones: one row per sample, with what an AI reads in it, so the start has something to try
+    // where it used to leave a gap above the buttons
+    return (
+      <ul className={cn('-mx-2 flex flex-col', className)}>
+        {SAMPLES.map((s) => (
+          <li key={s.id}>
+            <button
+              onClick={() => ctx.pick(s.id)}
+              className="flex w-full items-center gap-4 rounded-xl p-2 text-left transition-colors duration-[var(--dur-press)] hover:bg-raised active:bg-raised"
+            >
+              {thumb(s, 'size-14')}
+              <span className="min-w-0 flex-1">
+                <span className="block text-body font-medium text-ink-1">
+                  <span className="sr-only">Try the </span>
+                  {s.name}
+                  <span className="sr-only"> sample</span>
+                </span>
+                <span className="block truncate text-small text-ink-3">{s.hint}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" strokeWidth={1.75} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    )
   return (
     <ul className={cn('grid grid-cols-3 gap-3', className)}>
       {SAMPLES.map((s) => (
@@ -383,30 +430,16 @@ function SampleList({ ctx, center, className }: { ctx: FlowCtx; center?: boolean
           <button
             onClick={() => ctx.pick(s.id)}
             className={cn('group flex w-full flex-col gap-2 rounded-lg', center ? 'items-center text-center' : 'text-left')}
-            aria-label={`Try the ${s.name.toLowerCase()} sample`}
           >
-            <span
-              data-slot={s.slot}
-              className={cn(
-                'relative block aspect-square w-full overflow-hidden rounded-lg bg-slot transition-[box-shadow,translate] duration-[var(--dur-menu)] ease-[var(--ease)] group-hover:-translate-y-0.5 group-active:translate-y-0 group-active:scale-[0.98]',
-                s.screen && 'ring-1 ring-[var(--hairline-strong)]',
-                'group-hover:shadow-[0_0_0_2px_var(--brand)]',
-              )}
-            >
-              {s.photo ? (
-                <img
-                  src={s.photo.original}
-                  alt=""
-                  draggable={false}
-                  decoding="async"
-                  loading="lazy"
-                  className="absolute inset-0 size-full object-cover"
-                />
-              ) : s.screen === 'ride' ? (
-                <ScreenShot version="original" />
-              ) : null}
+            {thumb(
+              s,
+              'aspect-square w-full group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_var(--brand)] group-active:translate-y-0 group-active:scale-[0.98]',
+            )}
+            <span className="text-small text-ink-2">
+              <span className="sr-only">Try the </span>
+              {s.name}
+              <span className="sr-only"> sample</span>
             </span>
-            <span className="text-small text-ink-2">{s.name}</span>
           </button>
         </li>
       ))}
@@ -424,7 +457,8 @@ function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: 
               ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
               : label}
           </PhotoSlot>
-          <figcaption className="text-small text-ink-3">{side === 'original' ? 'Original' : 'Fixed'}</figcaption>
+          {/* ink-2: the pair sits on the sunken ground, where ink-3 fell to 4.4:1 */}
+          <figcaption className="text-small text-ink-2">{side === 'original' ? 'Original' : 'Fixed'}</figcaption>
         </figure>
       ))}
     </div>
@@ -435,7 +469,8 @@ function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: 
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { sample, step } = ctx
-  const compact = React.useContext(CompactContext)
+  // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
+  const compact = React.useContext(CompactContext) || !!ctx.compact
   // Names only, like a model's effort picker. Max warns before it runs, as the plan asks.
   const picker = (
     <div className="flex flex-col gap-2">
@@ -450,6 +485,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         <PanelShell
           title="Fix a photo before you post it"
           lead="Take it here, or pick one you took where you’re standing now"
+          band
           actions={
             <>
               <Button size="tall" className="w-full" onClick={() => ctx.go('consent')}>
@@ -462,8 +498,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <div>
-            <p className="mb-3 text-small text-ink-3">Or try a sample</p>
-            <SampleList ctx={ctx} />
+            <p className="mb-1 text-small text-ink-3">Or try a sample</p>
+            <SampleList ctx={ctx} rows />
           </div>
         </PanelShell>
       )
@@ -502,29 +538,44 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       )
     case 'found': {
       const n = sample.clues.filter((c) => c.rect).length
+      const fix = (
+        <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
+          {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
+        </Button>
+      )
+      const another = (
+        <Button size="tall" variant="ghost" className={compact ? 'px-3' : 'w-full'} onClick={() => ctx.go('start')}>
+          Choose another photo
+        </Button>
+      )
       return (
         <PanelShell
           title={sample.before === 'block' ? 'This photo shows your block' : 'This photo shows your town'}
           lead={
-            ctx.compact
+            compact
               ? `An AI placed it from these ${n} clues` // short on phones so every clue fits above the actions
               : `An AI placed it from ${n} clues. Each one can be swapped for a believable stand-in.`
           }
           actions={
             <>
-              {/* beside the button on desktop; on phones it sits under the clues so the action bar stays short */}
-              {compact ? null : <div className="mb-2">{picker}</div>}
-              <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-                {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
-              </Button>
-              <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
-                Choose another photo
-              </Button>
+              {/* Right above the button it sets, on phones too: under the clues it fell below the fold
+                  (audit, Dec 20). On phones the two buttons share a row, so the bar stays short. */}
+              <div className={compact ? 'mb-1' : 'mb-2'}>{picker}</div>
+              {compact ? (
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                  {another}
+                  {fix}
+                </div>
+              ) : (
+                <>
+                  {fix}
+                  {another}
+                </>
+              )}
             </>
           }
         >
-          <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={ctx.compact} />
-          {compact ? <div className="pb-3">{picker}</div> : null}
+          <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
         </PanelShell>
       )
     }
@@ -555,7 +606,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <CropList sample={sample} clues={sample.clues} />
-          <p className="-mt-2 text-small text-ink-3">Clues checked against OpenStreetMap data © OpenStreetMap contributors</p>
+          <p className="-mt-2 text-small text-ink-3">Clues checked against map data © OpenStreetMap contributors</p>
         </PanelShell>
       )
     }
@@ -609,31 +660,54 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
 function PanelShell({
   title,
   lead,
+  band = false,
   children,
   actions,
 }: {
   title: string
   lead?: string
+  band?: boolean // the phone start: the heading sits at the foot of the grain band
   children?: React.ReactNode
   actions?: React.ReactNode
 }) {
   const compact = React.useContext(CompactContext)
+  const Heading = React.useContext(PageHeadingContext) ? 'h1' : 'h2'
+  const onBand = band && compact
   return (
     // on phones the panel fills the screen so the actions sit at the bottom; on desktop it is only as
     // tall as its content, so the column can centre it against the photo
     <div className={cn('flex flex-col', compact && 'flex-1')}>
-      <div className="flex flex-col gap-2">
-        <h2
+      <div
+        className={cn(
+          'flex flex-col gap-2',
+          // The phone start, like the desktop one, puts its heading on the grain band (the audit found
+          // the old start mostly empty). The band takes the room the samples and buttons leave, so
+          // nothing floats in a gap, and its edge rises 6 degrees across the screen like the landing's.
+          onBand && 'scheme-night relative isolate flex-1 justify-end pb-[73px]',
+        )}
+      >
+        {onBand ? (
+          <div
+            aria-hidden
+            className="grain pointer-events-none absolute bottom-0 left-[calc(-1*var(--gutter,16px))] right-[calc(-1*var(--gutter,16px))] top-[-240px] -z-10 [--grain:0.3]"
+            style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 41px), 0 100%)' }}
+          />
+        ) : null}
+        <Heading
           className={cn(
             'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
+            // on the band the heading has room to be the screen's headline, like the desktop start's
+            onBand && 'text-[34px] leading-[40px] tracking-[-0.02em]',
           )}
         >
           {title}
-        </h2>
-        {lead ? <p className="text-body text-ink-2">{lead}</p> : null}
+        </Heading>
+        {/* on the band the lead is as light as the heading: the band is brightest at its foot, where
+            the softer ink fell to 3:1 */}
+        {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
-      {children ? <div className={cn('mt-6 flex flex-col gap-6', !compact && 'lg:mt-8')}>{children}</div> : null}
+      {children ? <div className={cn('mt-6 flex flex-col gap-6', !compact && 'lg:mt-8', onBand && 'pb-3')}>{children}</div> : null}
       {actions ? (
         <div
           className={cn(

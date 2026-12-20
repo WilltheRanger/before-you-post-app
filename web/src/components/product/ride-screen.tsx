@@ -136,7 +136,9 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
             className={change(
               cn(
                 'grid size-12 place-items-center rounded-full',
-                version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-brand-tint text-brand-ink',
+                // fixed colours like the grey one, so the initials read at 5.9:1 in either theme (the
+                // brand blue on its tint was 4.4)
+                version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-[#e8eeff] text-[#2a47e0]',
               ),
             )}
           >

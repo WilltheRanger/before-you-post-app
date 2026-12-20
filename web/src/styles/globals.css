@@ -196,6 +196,10 @@
   --dusk-orange: #9a4a3a;
   --dusk-amber: #c4683e;
   --dusk-glow: #e08a4e;
+  /* the grain bands (the app's start, "Swapped, not blurred") go from electric blue to night indigo,
+     so they no longer glow against the night around them (the audit, Dec 20). White words on them
+     only gain contrast */
+  --start-gradient: linear-gradient(160deg, #030c18 0%, #15276e 58%, #24399e 100%);
 }
 
 /* marks on a real photo, in either theme: white with a navy halo reads on any picture */

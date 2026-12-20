@@ -11,9 +11,9 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 | File | Size | Used in | What it shows |
 |---|---|---|---|
 | `porch.webp` | 928 × 1152 | hero loop, app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
-| `porch-fixed.webp` | 928 × 1152 | hero wipe, compare slider | The same photo after the quiet fix: another house number and street name, skyline kept |
+| `porch-fixed.webp` | 928 × 1152 | hero wipe, compare slider | The same photo after the quiet fix: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
 | `pass.webp` | 928 × 1152 | "Every clue, found" scan loop, app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
-| `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, booking code and barcode. Rebuilt after review as the original with only those four areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before |
+| `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, flight number and date, booking code and barcode. Rebuilt after review as the original with only those areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before. The flight number and date were added in round 7: together they look up the real route |
 | `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Believable stand-ins" | 2× crops of the street sign, original and fixed, glare painted out |
 | `number-before.webp`, `number-after.webp` | 504 × 300 | "Believable stand-ins" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |
 
@@ -47,6 +47,10 @@ The pass and the tickets showed real people's names, so the same image model red
 | Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the two "Swapped, not blurred" phones, the ride sample in the app, its start tile |
 | Phone frame, status bar | `components/product/phone.tsx` |
 
+## Share picture
+
+`public/og-image.jpg`, 1200 × 630: the landing's hero (dusk sky, headline, the porch photo with its clues found), shot at 1440 × 756 and scaled down. It is the picture a link to the site unfurls into. Crawlers want a full address for it: set `VITE_SITE_URL` (with a trailing slash) when the site has its domain; unset, the tags point beside the page.
+
 ## Logo set
 
 The Comma, from the logo thread's set (`/mnt/project-files/logo/`, not in the repo): `components/brand/logo.tsx`, and in `public/` the favicon (SVG and ICO at 16, 32, 48), the Apple touch icon, 192 and 512 icons, a maskable 512 and `site.webmanifest`.
@@ -57,6 +61,6 @@ The Comma, from the logo thread's set (`/mnt/project-files/logo/`, not in the re
 |---|---|---|
 | Inter Variable | `@fontsource-variable/inter` 5.3.2 (npm) | SIL Open Font License 1.1 |
 | Icons | `lucide-react` 1.94.0 | ISC |
-| Map credit | text "Map data © OpenStreetMap contributors" on the result screen and in the footer | ODbL attribution |
+| Map credit | text "Clues checked against map data © OpenStreetMap contributors" on the result screen, "Map data © OpenStreetMap contributors" in the footer | ODbL attribution |
 
 No illustrations or 3D models are used. The only stock photos are the ten in the curved row.
