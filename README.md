@@ -64,6 +64,20 @@ The strongest models (Claude Opus 5.5 with a browser, Gemini 3.1 Pro) test the f
 the writeup can say, with numbers and confidence intervals, how well the fix holds up, including
 where it fails.
 
+**Why now:**
+
+- Privacy International, *Nowhere to Hide?* (Feb 2026): most people don't know that widely
+  available AI tools can tell where a personal photo was taken, even with the GPS data removed.
+  It lists covert surveillance, doxxing and profiling among the risks.
+  ([report](https://privacyinternational.org/report/5736/nowhere-hide-privacy-risks-and-policy-implications-ai-geolocation))
+- A test of 14 leading vision models found they often give away more about a location than people
+  would want, and can be talked into it ([arXiv 2602.05023](https://arxiv.org/abs/2602.05023)).
+- Researchers are working on models that hold back on their own
+  ([arXiv 2610.27323](https://arxiv.org/abs/2610.27323)). That only helps if the attacker uses such
+  a model. Fixing the photo helps against all of them.
+- The OECD's AI incident tracker lists photo location-finding as a doxxing risk
+  ([Apr 2025](https://oecd.ai/en/incidents/2025-04-21-5e35)).
+
 **Why it can win:** judging weighs real-world impact and technical implementation equally. Past
 winners beat a baseline on real data and showed where they lost. We do both, and add real
 (adult) users.
@@ -432,7 +446,7 @@ Response:
   "checklist_hits": ["street_sign"],
   "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
   "near_chance": {"town": false, "street": false},
-  "tested_against": "prescreen | search",
+  "tested_against": "local | prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}
 }
 ```

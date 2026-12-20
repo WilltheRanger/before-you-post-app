@@ -34,7 +34,7 @@ Multipart form:
 
 | Field | Notes |
 |---|---|
-| `image` | the original photo; JPEG, PNG or WebP, at most 15 MB and 48 MP |
+| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 48 MP |
 | `lat`, `lon` | the phone's live location |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
@@ -97,4 +97,4 @@ server doesn't send either.
 | 403 | under 18, or the bot check failed |
 | 404 | `/v1/fix` isn't switched on |
 | 429 | hourly or weekly limit reached |
-| 503 | today's budget is used up |
+| 503 | today's checks are used up; show `detail`, which is written for users |
