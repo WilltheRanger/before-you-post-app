@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils'
 
 export type ChipState = Band | 'checking' | 'fixing' | 'unknown'
 
-// A soft fill with dark text in the same hue, so the photo stays the hero. The words carry the
-// meaning; colour only backs them up.
+// A solid fill from the dusk sky, warmer as the guess lands closer: indigo, orange, red. The words
+// carry the meaning; colour backs them up.
 const FILL: Record<ChipState, string> = {
   block: 'bg-block-tint text-block',
   town: 'bg-town-tint text-town',

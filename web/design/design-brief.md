@@ -33,7 +33,7 @@ The first round offered three hero directions (A colour block, B street sign, C 
 | Accent, hover, tint | `#3A5BFF` (buttons and links only), `#2A47E0`, `#E8EEFF` |
 | Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, now only the app's scan sweep. The landing opens and closes on a dusk sky with grain (round 6, see `DESIGN.md`), and two grain bands run navy to blue (round 5) |
 | Panels | round 4: card, raised and pale blue `#DCE4FF`, each with a hairline (violet and cyan retired) |
-| Verdict chips | far off `#E8EEFF` / `#2A3F9E`, your town `#FBF1DD` / `#8A5A00`, your block `#FBE7E4` / `#A3261A`. No traffic-light green, never "safe" |
+| Verdict chips | round 7, solid from the dusk: far off `#3D50AA` / white, your town `#F08A52` / ink, your block `#B3261E` / white (the pale tints before it: `#E8EEFF`, `#FBF1DD`, `#FBE7E4`). No traffic-light green, never "safe" |
 | Footer | the closing on the hero's dusk turned over, darkening to navy `#0A2540` (round 6) |
 | Dark mode | navy based: page `#0A2540`, card `#0F2D4F`, text `#F6F9FC`; the page opens light, with a Light and Dark switch in the footer (no System option) |
 | Type | Inter Variable. Desktop 14 / 16 / 20 / 40 / 60; phones 14 / 16 / 18 / 32 / 40. App titles 24 on phones, 40 on desktop. Weight 600 for headings, sentence case |

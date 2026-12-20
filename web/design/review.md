@@ -371,3 +371,14 @@ Checked: `tsc` and the build pass. The hero captured at 1895, 1440, 1024 and 390
 The owner said the light and dark animation broke (Dec 20). It still ran, but the switch now sits on the closing's dusk, which looked the same in both themes and filled the screen at the bottom of the page, so the circle opened over an unchanged picture. Dark now turns the dusk into night (deeper blues over an ember horizon, in the hero and the closing alike), so the circle visibly opens night over dusk from the switch, and back.
 
 Checked: the swap filmed frame by frame at the bottom of the page at 1900 by 880, 1440 by 900 and 390 by 844 (the circle shows at every size, both ways); the dark hero and closing captured at 1440 and 390; no console errors.
+
+## Round 7 · the owner's verdict colours
+
+The owner said the verdict colours didn't look good (Dec 20). Three sets were rendered on the real pages next to the pale tints: A Paper (white labels, coloured words), B Ink (navy labels, coloured words) and C Dusk (solid colours from the sky). The owner picked C:
+
+- Far off is indigo `#3D50AA` with white words, your town is sunset orange `#F08A52` with ink words, and your block is ember red `#B3261E` with white words. The closer the guess, the warmer the colour, and the colours are the hero's and the closing's own.
+- The same in both themes, so the dark block no longer redefines them. Couldn't check stays a plain card, and a running check or fix stays ink.
+- The orange sits well apart from the yellow highlighter in "Every clue, found", and the indigo is deeper and greyer than the button blue.
+
+Checked: every label in light and dark, on paper, on navy and on the porch and pass photos; the hero, "Every clue, found", the second check, the app's found step, the endings and the share prompt at 1440; the words measure 6.3:1 (ink on orange) to 7.2:1 (white on indigo); no console errors.
+

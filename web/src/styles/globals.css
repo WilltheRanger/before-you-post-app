@@ -37,13 +37,15 @@
   /* the one tinted panel; the others use the neutral ramp */
   --panel-blue: #dce4ff;
 
-  /* the verdicts: tinted chips, never traffic-light green */
-  --band-block: #a3261a;
-  --band-block-tint: #fbe7e4;
-  --band-town: #8a5a00;
-  --band-town-tint: #fbf1dd;
-  --band-far: #2a3f9e;
-  --band-far-tint: #e8eeff;
+  /* the verdicts: solid colours from the dusk sky, warmer as the guess lands closer. Indigo for far
+     off, sunset orange for your town, ember red for your block; never traffic-light green. The same
+     in both themes. Words are white, or ink on the orange (each at least 6:1) */
+  --band-block: #ffffff;
+  --band-block-tint: #b3261e;
+  --band-town: #0a2540;
+  --band-town-tint: #f08a52;
+  --band-far: #ffffff;
+  --band-far-tint: #3d50aa;
 
   /* marks drawn on photos: clues in ink, changes in the pass hue, each with a halo */
   --marker: #0a2540;
@@ -109,15 +111,15 @@
   --muted-foreground: var(--ink-3);
   --accent: var(--brand-tint);
   --accent-foreground: var(--ink-1);
-  --destructive: var(--band-block);
+  --destructive: var(--band-block-tint);
   --destructive-foreground: #ffffff;
   --border: var(--hairline);
   --input: var(--hairline-strong);
   --ring: var(--brand);
   --chart-1: var(--brand);
-  --chart-2: var(--band-town);
-  --chart-3: var(--band-block);
-  --chart-4: var(--band-far);
+  --chart-2: var(--band-town-tint);
+  --chart-3: var(--band-block-tint);
+  --chart-4: var(--band-far-tint);
   --chart-5: var(--ink-3);
   --sidebar: var(--raised);
   --sidebar-foreground: var(--ink-1);
@@ -158,12 +160,6 @@
   --brand-tint: #1d2d6b;
   --logo: #7d93ff;
   --panel-blue: #16315f;
-  --band-block: #ffb3a8;
-  --band-block-tint: #46181a;
-  --band-town: #f4c063;
-  --band-town-tint: #3b2a0b;
-  --band-far: #c9d4ff;
-  --band-far-tint: #1d2d6b;
   --marker: #f6f9fc;
   --marker-ink: #0a2540;
   --marker-halo: rgb(10 37 64 / 0.85);
