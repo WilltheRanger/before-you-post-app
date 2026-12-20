@@ -34,18 +34,20 @@ export function Hero() {
       </div>
       <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-6 md:px-12 md:pb-16 md:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
         <div className="flex flex-col items-start gap-6">
+          {/* data-hero-copy: these keep scrolling while the hero holds still for the row's sheet (hero-stack.ts). */}
           <h1
+            data-hero-copy
             id="hero-title"
             className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-ink-1 md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
           >
             Post the photo, not your address
           </h1>
-          <p className="max-w-[31rem] text-lead text-ink-2">
+          <p data-hero-copy className="max-w-[31rem] text-lead text-ink-2">
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
             ready to post
           </p>
           {/* data-hero-cta: on phones the hero holds still only once these have scrolled away (hero-stack.ts). */}
-          <div data-hero-cta className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
+          <div data-hero-cta data-hero-copy className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
             <Button asChild size="lg">
               <Link href="/check">Fix a photo</Link>
             </Button>
@@ -180,7 +182,17 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
 
   const phase: Phase = reduced ? 'far' : BEATS[beat][0]
   const wiped = phase === 'fixing' || phase === 'far'
+  // The fixed photo stays uncovered through the reset, so it fades away instead of cutting out.
+  const fixedOpen = wiped || phase === 'reset'
   const shown = SHOWN[phase]
+  // The labels never ride the wipe, or one half-cut against the other reads "Swumber" (the
+  // reviewer, Dec 20): the clue names fade out as the fix starts, before the edge reaches them,
+  // and "Swapped" fades in once the edge has passed every box.
+  const nameStyle: React.CSSProperties = { opacity: wiped ? 0 : 1, transition: wiped ? 'opacity 150ms var(--ease)' : 'none' }
+  const swappedStyle: React.CSSProperties = {
+    opacity: fixedOpen ? 1 : 0,
+    transition: phase === 'fixing' ? 'opacity 200ms var(--ease) 1150ms' : 'none',
+  }
 
   return (
     <div ref={ref} data-hero-photo className="relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
@@ -207,20 +219,21 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               labelBelow={c.type === 'Skyline'}
               tone="clue"
               animate={phase.startsWith('scan')}
+              labelStyle={nameStyle}
             />
           ))}
           {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
           <div
             className="absolute inset-0"
             style={{
-              clipPath: `inset(0 ${wiped ? 0 : 100}% 0 0)`,
+              clipPath: `inset(0 ${fixedOpen ? 0 : 100}% 0 0)`,
               opacity: phase === 'reset' ? 0 : 1,
               transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none',
             }}
           >
             <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
             {swapped.map((c) => (
-              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" tone="change" />
+              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" tone="change" labelStyle={swappedStyle} />
             ))}
           </div>
           {/* the wipe's edge */}

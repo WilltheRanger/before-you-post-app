@@ -257,3 +257,20 @@ The reviewer passed it and flagged three things on phones, plus one optional not
 - At 1360 the straight edge cut the row's swelling left end. The row now sits a quarter of the slant lower.
 
 Checked again: `tsc` and the build pass; nothing scrolls sideways at six widths; filmed at 375 by 812, on an iPhone 13 and at 1360; reduced motion is unchanged (nothing pins, the row is still).
+
+The reviewer then sent two optional notes, both done:
+
+- During the fix wipe, a label half-revealed against the next one read "Swumber". The labels no longer ride the wipe: the clue names fade out in 150ms as the fix starts, before the edge reaches them, and "Swapped" fades in once the edge has passed every box.
+- At the last pinned frame, a few pixels of a "Swapped" tag peeked under the sheet's edge on a half-faded photo. The photo now fades while the sheet covers its top half and is gone with a quarter still showing; the tag sits a fifth of the way down, so it fades whole.
+- Found while filming: when the loop restarted, the fixed photo cut out at once instead of fading, because its wipe snapped shut. It now stays uncovered while it fades.
+
+## Round 5 · the owner's screenshot mid-transition
+
+At about 1900 px wide the owner caught the transition halfway and asked why it looked that way. The cause: the whole hero, words included, held still and greyed out while the row's slanted edge climbed over it, and at that width the 6° edge rises about 200px across the screen, so it sliced through the lead while covering the photo.
+
+- The headline, lead and buttons now keep scrolling like the rest of the page while the photo and band hold still. A scroll-driven animation (`animation-timeline: scroll()`) moves them up by exactly the scroll, so they never lag. The edge never reaches the words.
+- Nothing dims any more. The photo is covered like a card and fades at the end.
+- Where scroll timelines don't exist, each block of copy fades out over the 72px before the edge would reach it, so it is never sliced.
+
+Checked: `tsc` and the build pass; filmed at 1895 by 886, 1440 by 900, 1280 by 720 and 1024 by 768, and with scroll timelines switched off; phones unchanged (they pin after the buttons have scrolled away, at 375 by 812 and on an iPhone 13); under reduced motion nothing pins and the copy has no animation; nothing scrolls sideways at six widths with motion off, or at four with it on; the "Swapped" tag is never cut while the photo shows, at 375, on an iPhone 13 and at 1360.
+

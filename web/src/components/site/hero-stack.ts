@@ -3,32 +3,44 @@ import * as React from 'react'
 /*
   The hand-over from the hero to the curved row (the owner, Dec 20: the jump between them looked
   odd, and the first fix, the hero's photo flying into the row, didn't land; the owner picked this
-  from three). The hero holds still and the row's section slides up over it like a sheet, its top
-  edge cut at 6 degrees, the angle of the hero band and the navy band. As the sheet covers it the
-  hero dims, down to 20%, and a soft shadow shows along the sheet's edge. Nothing shrinks or flies.
+  from three). The hero's photo and band hold still and the row's section slides up over them like
+  a sheet, its top edge cut at 6 degrees, the angle of the hero band and the navy band, with a soft
+  shadow along that edge. The copy (headline, lead, buttons) keeps scrolling like the rest of the
+  page, so the edge never reaches it. Nothing dims, shrinks or flies (the owner, Dec 20: a hero
+  greyed out and sliced across its lead by the edge, at 1900 px wide, looked broken).
 
   Layout does the moving: the hero is position: sticky, so it stops and the sheet simply scrolls
   over it. Where the hero fits on screen (side by side, on wider screens) it stops where it is,
   just under the nav. Where it is taller than the screen (stacked, on phones) it stops later, once
   its bottom has reached the screen's bottom and its buttons have scrolled away under the top
-  edge, so the sheet covers only the photo and a dimmed "Fix a photo" never rides up under the nav
-  looking disabled (the reviewer, Dec 20). The photo fades out over the last third of it still
-  showing, so as the slanted edge passes its straight top edge no sliver of it peeks out.
+  edge, so the sheet covers only the photo (the reviewer, Dec 20). The photo fades out as the sheet covers its top half,
+  and is gone while a quarter of it still shows: the tag above its street sign sits a fifth of the
+  way down, so the edge never cuts a white tag in two on a half-faded photo, and as the slanted
+  edge passes the photo's straight top edge no sliver of it peeks out.
 
-  This hook sets the pin, the slant (--slant, the sheet's rise across its width) and, once a frame
-  while the page scrolls, the dimming, the photo's fade, the edge's shadow and the sheet's paper,
-  from how far up the visible hero (below the nav) the sheet's edge has come. Opacity only.
+  The copy moves on with the page through a scroll-driven animation (hero-copy in globals.css):
+  across the scroll range the hero holds still, it moves up by exactly that range, so it runs with
+  the scroll itself and never lags. Where scroll timelines don't exist, each block of copy fades out
+  just before the edge reaches it instead.
+
+  This hook sets the pin, the copy's range (--copy-from, --copy-to), the slant (--slant, the
+  sheet's rise across its width) and, once a frame while the page scrolls, the photo's fade, the
+  edge's shadow and the sheet's paper, from how far up the hero the sheet's edge has come.
 
   The sheet's paper fades in over its first 40 px of overlap. At rest it is clear, because the
   hero photo's long shadow reaches a little past the hero, and an opaque sheet would cut it off
   along the slanted edge before anything moves.
 
-  Off (reduced motion), nothing pins or dims: the sheet keeps its slanted edge and follows the hero.
+  Off (reduced motion), nothing pins or moves: the sheet keeps its slanted edge and follows the hero.
 */
 
 const SLOPE = Math.tan((6 * Math.PI) / 180)
-const DIM = 0.8
-const PHOTO_FADE = 1 / 3 // the photo fades over the last third of it still showing
+// Where the browser can tie an animation to the page's scroll, the hero's copy keeps scrolling on
+// the compositor. Elsewhere it fades out over COPY_FADE px before the sheet's edge reaches it.
+const SCROLL_TIMELINE = typeof CSS !== 'undefined' && CSS.supports('animation-timeline', 'scroll()')
+const COPY_FADE = 72
+// The share of the photo still showing where its fade starts, and where it is gone.
+const PHOTO_FADE = [0.5, 0.25] as const
 
 // An element's top within an ancestor, from layout offsets (unaffected by transforms or the pin).
 function topWithin(el: HTMLElement, ancestor: HTMLElement) {
@@ -58,6 +70,7 @@ export function useHeroStack({
     const fill = sh.querySelector<HTMLElement>('[data-sheet-fill]')
     const cta = hero?.querySelector<HTMLElement>('[data-hero-cta]') ?? null
     const photo = hero?.querySelector<HTMLElement>('[data-hero-photo]') ?? null
+    const copy = hero && !SCROLL_TIMELINE ? [...hero.querySelectorAll<HTMLElement>('[data-hero-copy]')] : []
     const header = document.querySelector('header')
 
     let slant = 0
@@ -74,17 +87,29 @@ export function useHeroStack({
       const top = Math.max(p.top, navBottom)
       const span = Math.max(p.bottom - top, 1)
       const covered = Math.min(1, Math.max(0, (p.bottom - (s.top + slant / 2)) / span))
+      // The edge's height at x: it climbs from left to right.
+      const edgeAt = (x: number) => s.top + slant * (1 - (x - s.left) / Math.max(s.width, 1))
       if (covered === 0) {
-        hero.style.opacity = ''
         if (photo) photo.style.opacity = ''
+        for (const el of copy) {
+          el.style.opacity = ''
+          el.style.visibility = ''
+        }
       } else {
-        hero.style.opacity = (1 - DIM * covered).toFixed(3)
+        // Without scroll timelines: each block of copy (headline, lead, buttons) fades as the edge
+        // nears its bottom right corner, where the edge meets it first, and is gone before it gets there.
+        for (const el of copy) {
+          const r = el.getBoundingClientRect()
+          const o = Math.min(1, Math.max(0, (edgeAt(r.right) - r.bottom) / COPY_FADE))
+          el.style.opacity = o.toFixed(3)
+          el.style.visibility = o === 0 ? 'hidden' : ''
+        }
         if (photo) {
           // How much of the photo still shows at its left side, where the edge sits lowest.
           const r = photo.getBoundingClientRect()
-          const at = s.top + slant * (1 - (r.left - s.left) / Math.max(s.width, 1))
-          const showing = (at - r.top) / Math.max(r.height, 1)
-          photo.style.opacity = Math.min(1, Math.max(0, showing / PHOTO_FADE)).toFixed(3)
+          const showing = (edgeAt(r.left) - r.top) / Math.max(r.height, 1)
+          const [from, gone] = PHOTO_FADE
+          photo.style.opacity = Math.min(1, Math.max(0, (showing - gone) / (from - gone))).toFixed(3)
         }
       }
       if (edge) edge.style.opacity = Math.min(1, covered * 4).toFixed(3)
@@ -114,6 +139,14 @@ export function useHeroStack({
         at = Math.min(room - h, gone)
       }
       pn.style.top = `${at}px`
+      if (SCROLL_TIMELINE) {
+        // The scroll range over which the hero holds still: from where it pins to where the stack's
+        // end lets it go. The copy moves up by exactly that much across it (globals.css, hero-copy).
+        const from = Math.max(0, natural - at)
+        st.style.setProperty('--copy-from', `${from.toFixed(1)}px`)
+        st.style.setProperty('--copy-to', `${(from + Math.max(0, st.offsetHeight - h)).toFixed(1)}px`)
+        st.setAttribute('data-copy-scroll', '')
+      }
       frame()
     }
 
@@ -132,8 +165,14 @@ export function useHeroStack({
       window.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(raf)
       pn.style.top = ''
-      if (hero) hero.style.opacity = ''
+      st.removeAttribute('data-copy-scroll')
+      st.style.removeProperty('--copy-from')
+      st.style.removeProperty('--copy-to')
       if (photo) photo.style.opacity = ''
+      for (const el of copy) {
+        el.style.opacity = ''
+        el.style.visibility = ''
+      }
       if (edge) edge.style.opacity = ''
       if (fill) fill.style.opacity = ''
     }

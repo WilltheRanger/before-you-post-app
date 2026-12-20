@@ -96,6 +96,7 @@ export function ClueOutline({
   delay = 0,
   animate = false,
   highlight = false,
+  labelStyle,
 }: {
   rect: Rect
   n?: number
@@ -105,6 +106,8 @@ export function ClueOutline({
   delay?: number
   animate?: boolean
   highlight?: boolean
+  /** Lets a caller fade the label on its own, e.g. so a wipe never cuts it in half. */
+  labelStyle?: React.CSSProperties
 }) {
   const t = TONE[tone]
   // a label sits above the box, flush with whichever side keeps it inside the photo
@@ -141,6 +144,7 @@ export function ClueOutline({
             flushRight ? 'right-0' : 'left-0',
             tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
           )}
+          style={labelStyle}
         >
           {label}
         </span>
