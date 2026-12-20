@@ -225,7 +225,7 @@ class DecisionPlanner:
         req = self.build_request(rgb, candidates, decoys)
         try:
             resp = await self._post(req)
-            if resp.status_code == 400 and self._send_store_false and _rejects_store(resp):
+            if resp.status_code == 400 and "store" in req and _rejects_store(resp):
                 # Decisions rejects top-level "store" (seen Dec 20); drop it for this endpoint only.
                 self._send_store_false = False
                 req.pop("store", None)

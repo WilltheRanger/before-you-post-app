@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx
@@ -208,3 +209,24 @@ async def test_decisions_drops_store_if_api_rejects_it():
     assert res.status is Status.OK and "store" in bodies[0] and "store" not in bodies[1]
     await scorer.score(make_jpeg(), **kw)
     assert "store" not in bodies[2] and len(bodies) == 3
+
+
+async def test_decisions_store_retry_survives_concurrent_requests():
+    # Three checks start at once, all sending "store"; each must retry without it, not only the
+    # one whose rejection came back first.
+    arrived, gate = [], asyncio.Event()
+
+    async def handler(req):
+        body = json.loads(req.content)
+        if "store" in body:
+            arrived.append(1)
+            if len(arrived) == 3:
+                gate.set()
+            await gate.wait()
+            return httpx.Response(400, json={"error": {"message": 'Invalid JSON payload received. Unknown name "store"'}})
+        return httpx.Response(200, json={"answers": {}})
+
+    scorer = DecisionScorer(api_key="k", model="m", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    kw = dict(towns=[], true_town=None, streets=[], true_street=None, checklist={}, ocr_texts=[])
+    results = await asyncio.gather(*(scorer.score(make_jpeg(), **kw) for _ in range(3)))
+    assert all(r.status is Status.OK for r in results)
