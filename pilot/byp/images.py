@@ -12,7 +12,16 @@ from dataclasses import dataclass
 
 from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
 
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}  # HEIC is decoded on the phone first.
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+# iPhone photos. The phone normally converts these; with the "heic" extra
+# installed the server reads them too. Decode only.
+try:
+    import pi_heif
+except ImportError:
+    pass
+else:
+    pi_heif.register_heif_opener()
+    ALLOWED_FORMATS.add("HEIF")
 
 
 class ImageRejected(ValueError):

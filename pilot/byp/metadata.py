@@ -21,7 +21,7 @@ MESSAGES = {
     "time": "The time this photo was taken is saved in it.",
     "owner": "A name or ID that could point to you is saved in this photo.",
     "xmp": "Your photo has an extra data block that can hold its location and edit history.",
-    "comment": "A hidden comment is saved in this photo.",
+    "comment": "Hidden text, such as a comment, is saved in this photo.",
     "credentials": "This photo carries content credentials, a signed record of how it was made.",
 }
 
@@ -43,6 +43,9 @@ _TAG_KINDS = {
     "Copyright": "owner",
     "ImageUniqueID": "owner",
 }
+# Standard PNG text keywords; any other text counts as a comment.
+_PNG_TEXT_KINDS = {"author": "owner", "copyright": "owner", "software": "device", "source": "device", "creation time": "time"}
+_C2PA_BOX_ID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
 _GPS_LAT, _GPS_LON = 2, 4
 
 
@@ -62,6 +65,7 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
     Broken metadata is skipped, never raised.
     """
     kinds: set[str] = set()
+    text: dict[str, str] = {}
     try:
         with Image.open(io.BytesIO(data)) as img:
             info = dict(img.info)
@@ -69,21 +73,25 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
                 kinds |= _exif_kinds(img.getexif())
             except Exception:  # malformed EXIF raises many different types
                 pass
+            if img.format == "PNG":
+                text = dict(img.text)  # reads to the end: text may follow the pixels
     except (OSError, ValueError, SyntaxError):
         return []
 
-    xmp = info.get("xmp") or info.get("XML:com.adobe.xmp")
+    xmp = info.get("xmp") or text.get("XML:com.adobe.xmp")
     if xmp:
         kinds.add("xmp")
         raw = xmp if isinstance(xmp, bytes) else str(xmp).encode(errors="ignore")
         if b"GPSLatitude" in raw and b"GPSLongitude" in raw:
             kinds.add("gps")
-    if info.get("comment") or info.get("Comment"):
+    for key in text.keys() - {"XML:com.adobe.xmp"}:
+        kinds.add(_PNG_TEXT_KINDS.get(key.lower(), "comment"))
+    if info.get("comment"):
         kinds.add("comment")
-    if info.get("Author"):
-        kinds.add("owner")
-    # C2PA stores its signed record in a JUMBF box labelled "c2pa".
-    if b"c2pa" in data and (b"jumb" in data or b"caBX" in data):
+    # C2PA stores its signed record in a JUMBF box labelled "c2pa"; HEIC and other
+    # MP4-style files keep it in a box with this ID. Presence is all we report, so
+    # there's no need to parse or verify it.
+    if (b"c2pa" in data and (b"jumb" in data or b"caBX" in data)) or _C2PA_BOX_ID in data:
         kinds.add("credentials")
     return [HiddenData(k) for k in MESSAGES if k in kinds]
 

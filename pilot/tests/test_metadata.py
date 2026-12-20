@@ -1,11 +1,14 @@
 """Hidden data in the upload: reported by kind only, and gone from our copy."""
 
+import importlib.util
 import io
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from byp.app import create_app
 from byp.config import Settings
@@ -67,6 +70,32 @@ def test_content_credentials_are_reported():
     segment = b"\x00\x00\x00\x20jumb...c2pa"
     data = jpeg[:2] + b"\xff\xeb" + (len(segment) + 2).to_bytes(2, "big") + segment + jpeg[2:]
     assert kinds(data) == ["credentials"]
+
+
+def test_heic_content_credentials_box_is_reported():
+    assert kinds(make_jpeg() + bytes.fromhex("d8fec3d61b0e483c92975828877ec481")) == ["credentials"]
+
+
+def test_png_text_is_reported_by_kind_only():
+    info = PngInfo()
+    info.add_text("Author", "Pat Example")
+    info.add_text("Software", "TestPhone")
+    info.add_itxt("Note", "private note")
+    out = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(out, "PNG", pnginfo=info)
+    assert kinds(out.getvalue()) == ["device", "owner", "comment"]
+    clean = decode_safely(out.getvalue(), max_bytes=10**6, max_pixels=10**6)
+    assert not clean.info and not getattr(clean, "text", None)
+
+
+@pytest.mark.skipif(importlib.util.find_spec("pi_heif") is None, reason="needs the heic extra")
+def test_iphone_heic_is_read_and_cleaned():
+    """The fixture is tagged_photo() converted to HEIC: a plain blue square with made-up tags."""
+    data = (Path(__file__).parent / "fixtures" / "tagged.heic").read_bytes()
+    assert {"gps", "device", "time", "owner"} <= set(kinds(data))
+    img = decode_safely(data, max_bytes=10**6, max_pixels=10**6)
+    assert img.size == (160, 120) and kinds(encode_jpeg(img)) == []
+    assert post(client(), data).json()["reasons"] == ["gps_in_file"]
 
 
 def test_clean_or_broken_files_report_nothing():
