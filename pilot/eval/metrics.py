@@ -1,0 +1,98 @@
+"""Statistics for the benchmark: Wilson intervals, McNemar, pixel change."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+Z95 = 1.959963984540054
+
+
+@dataclass(frozen=True)
+class Rate:
+    k: int
+    n: int
+    lo: float
+    hi: float
+
+    @property
+    def p(self) -> float:
+        return self.k / self.n if self.n else float("nan")
+
+    def fmt(self) -> str:
+        if not self.n:
+            return "n/a"
+        return f"{self.k}/{self.n} ({100*self.p:.1f}%, 95% CI {100*self.lo:.1f}-{100*self.hi:.1f})"
+
+
+def wilson(k: int, n: int, z: float = Z95) -> Rate:
+    if n == 0:
+        return Rate(0, 0, float("nan"), float("nan"))
+    p = k / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return Rate(k, n, max(0.0, centre - half), min(1.0, centre + half))
+
+
+@dataclass(frozen=True)
+class McNemar:
+    b: int  # hit before, miss after
+    c: int  # miss before, hit after
+    p_exact: float
+    statistic: float | None  # continuity-corrected chi-square, for reference
+
+
+def mcnemar(before: list[bool], after: list[bool]) -> McNemar:
+    """Paired test on the same photos, before vs after a fix."""
+    if len(before) != len(after):
+        raise ValueError("paired lists must be the same length")
+    b = sum(1 for x, y in zip(before, after) if x and not y)
+    c = sum(1 for x, y in zip(before, after) if y and not x)
+    n = b + c
+    if n == 0:
+        return McNemar(b, c, 1.0, None)
+    # Exact two-sided binomial test with p = 0.5.
+    k = min(b, c)
+    tail = sum(math.comb(n, i) for i in range(0, k + 1)) / 2**n
+    p = min(1.0, 2 * tail)
+    stat = (abs(b - c) - 1) ** 2 / n if n else None
+    return McNemar(b, c, p, stat)
+
+
+def pixels_changed(a: np.ndarray, b: np.ndarray, threshold: int = 8) -> float:
+    """Share of pixels where any channel moved by more than threshold/255."""
+    if a.shape != b.shape:
+        raise ValueError("images must be the same size")
+    diff = np.abs(a.astype(np.int16) - b.astype(np.int16)).max(axis=-1)
+    return float((diff > threshold).mean())
+
+
+def ssim(a: np.ndarray, b: np.ndarray, win: int = 7) -> float:
+    """Mean SSIM on luma with a uniform window (no extra dependencies)."""
+    if a.shape != b.shape:
+        raise ValueError("images must be the same size")
+
+    def luma(x: np.ndarray) -> np.ndarray:
+        x = x.astype(np.float64)
+        return 0.299 * x[..., 0] + 0.587 * x[..., 1] + 0.114 * x[..., 2]
+
+    x, y = luma(a), luma(b)
+    c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
+
+    def box(img: np.ndarray) -> np.ndarray:
+        k = win
+        pad = np.pad(img, ((1, 0), (1, 0)))
+        s = pad.cumsum(0).cumsum(1)
+        out = s[k:, k:] - s[:-k, k:] - s[k:, :-k] + s[:-k, :-k]
+        return out / (k * k)
+
+    mx, my = box(x), box(y)
+    sxx = box(x * x) - mx * mx
+    syy = box(y * y) - my * my
+    sxy = box(x * y) - mx * my
+    num = (2 * mx * my + c1) * (2 * sxy + c2)
+    den = (mx * mx + my * my + c1) * (sxx + syy + c2)
+    return float((num / den).mean())

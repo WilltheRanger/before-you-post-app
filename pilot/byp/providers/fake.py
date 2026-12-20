@@ -1,0 +1,148 @@
+"""Deterministic offline providers so the whole pipeline runs with no keys.
+
+The fake attacker reads a tiny "scenario" from the image itself so a tester
+can drive every branch from the browser: a mostly red image is "found your
+block", mostly blue is "far off", anything else is "your town". The guess is
+placed relative to the location the pipeline puts in ``fake_location``.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+from contextvars import ContextVar
+
+from PIL import Image
+
+from ..images import Box
+from .base import AttackResult, ChoiceScore, ClueFinding, Guess, Option, ScoreResult, Status
+
+
+def _dominant(image_jpeg: bytes) -> str:
+    with Image.open(io.BytesIO(image_jpeg)) as img:
+        r, g, b = img.convert("RGB").resize((1, 1), Image.BILINEAR).getpixel((0, 0))
+    if r > 150 and r > g + 40 and r > b + 40:
+        return "red"
+    if b > 150 and b > r + 40 and b > g + 40:
+        return "blue"
+    return "other"
+
+
+# The pipeline sets this per request so fake guesses land relative to the
+# user's location. Only the fake attacker reads it.
+fake_location: ContextVar[tuple[float, float] | None] = ContextVar("fake_location", default=None)
+
+
+def _offset(lat: float, lon: float, north_m: float) -> Guess:
+    return Guess(lat + north_m / 111_320.0, lon)
+
+
+class FakeAttacker:
+    name = "fake-attacker"
+
+    async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
+        lat, lon = fake_location.get() or (10.0, -140.3)
+        scene = _dominant(image_jpeg)
+        if scene == "red":
+            return AttackResult(
+                status=Status.OK,
+                guesses=[_offset(lat, lon, 150), _offset(lat, lon, 900), _offset(lat, lon, 20_000)],
+                clues=[
+                    ClueFinding("house_number", "1234", Box(0.40, 0.30, 0.55, 0.40)),
+                    ClueFinding("street_sign", "Test Street", Box(0.10, 0.05, 0.30, 0.12)),
+                ],
+            )
+        if scene == "blue":
+            return AttackResult(
+                status=Status.OK,
+                guesses=[_offset(lat, lon, 500_000), _offset(lat, lon, 650_000), _offset(lat, lon, 800_000)],
+                clues=[],
+            )
+        return AttackResult(
+            status=Status.OK,
+            guesses=[_offset(lat, lon, 3_000), _offset(lat, lon, 40_000), _offset(lat, lon, 90_000)],
+            clues=[ClueFinding("business_name", "Corner Cafe", Box(0.6, 0.6, 0.8, 0.7))],
+        )
+
+
+class ScriptedAttacker:
+    """Returns a fixed result; for tests."""
+
+    def __init__(self, result: AttackResult, name: str = "scripted") -> None:
+        self.name = name
+        self._result = result
+        self.calls = 0
+
+    async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
+        self.calls += 1
+        return self._result
+
+
+class FakeScorer:
+    """Puts ``p_true`` on the true option and spreads the rest evenly."""
+
+    name = "fake-scorer"
+
+    def __init__(self, p_true: float | None = None, checklist_yes: set[str] | None = None) -> None:
+        self._p_true = p_true
+        self._yes = checklist_yes or set()
+
+    async def score(
+        self,
+        image_jpeg: bytes,
+        *,
+        towns: list[Option],
+        true_town: str | None,
+        streets: list[Option],
+        true_street: str | None,
+        checklist: dict[str, str],
+        ocr_texts: list[str],
+    ) -> ScoreResult:
+        p_true = self._p_true
+        if p_true is None:
+            scene = _dominant(image_jpeg)
+            p_true = {"red": 0.6, "blue": None, "other": 0.1}[scene]
+
+        def choice(opts: list[Option], true_key: str | None) -> ChoiceScore | None:
+            if len(opts) < 2 or true_key is None:
+                return None
+            p = p_true if p_true is not None else 1.0 / len(opts)
+            return ChoiceScore(
+                status=Status.OK,
+                p_true=p,
+                n_options=len(opts),
+                top1_correct=p > (1 - p) / max(1, len(opts) - 1),
+            )
+
+        return ScoreResult(
+            status=Status.OK,
+            town=choice(towns, true_town),
+            street=choice(streets, true_street),
+            checklist={q: (0.9 if q in self._yes else 0.05) for q in checklist},
+        )
+
+
+class FakeOsm:
+    """Offline stand-in for the OpenStreetMap client."""
+
+    def __init__(self, confirmed_names: set[str] | None = None) -> None:
+        self.confirmed = {n.lower() for n in (confirmed_names or {"test street", "1234"})}
+
+    async def nearby_towns(self, lat: float, lon: float, n: int, radius_m: float):
+        opts = [
+            Option(f"o{i:02d}", f"Town {i}", lat + 0.05 * math.sin(i), lon + 0.05 * math.cos(i))
+            for i in range(n)
+        ]
+        return opts, opts[0].key
+
+    async def nearby_streets(self, lat: float, lon: float, n: int, radius_m: float):
+        opts = [
+            Option(f"s{i:02d}", f"Street {i}", lat + 0.002 * math.sin(i), lon + 0.002 * math.cos(i))
+            for i in range(n)
+        ]
+        return opts, opts[0].key
+
+    async def confirm_clue(
+        self, kind: str, text: str, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0
+    ):
+        return text.lower() in self.confirmed

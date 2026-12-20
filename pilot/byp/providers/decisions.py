@@ -1,0 +1,254 @@
+"""Gemini Decision 2 scorer over the Decisions API (v1beta).
+
+One request carries everything for a round: the town choice and the street
+choice, each asked twice with the options in a different shuffled order
+(option order sways decision models), plus the yes/no clue checklist. The
+request is billed once, so this costs about 0.03 cents.
+
+Request shape follows public write-ups of the Decisions API
+(POST {base}/decisions with model, input and questions). Verify field names
+against Google's reference on first live use; the parser is tolerant.
+
+Every request sends ``"store": false`` to keep it out of Google's request
+logs. Google documents that field for generateContent and Interactions; for
+Decisions it is unconfirmed, so if the API rejects the field as unknown, the
+scorer retries once without it and stops sending it for this process.
+
+Safety blocks come back as HTTP 400 with codes such as safety,
+prohibited_content, blocklist, image_safety or content_blocked. They count as
+unknown, never as a pass.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import random
+from typing import Any
+
+import httpx
+
+from ..prompts import ocr_evidence_block
+from .base import ChoiceScore, Option, ScoreResult, Status
+
+# The Decisions API's yes/no question type, as named in the public write-ups.
+YESNO_TYPE = "noul"
+SAFETY_CODES = {"safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"}
+EST_COST_PER_REQUEST_USD = 0.0003
+
+TOWN_INSTRUCTIONS = (
+    "Which of these places was this photo most likely taken in? Judge only from "
+    "what is visible in the image."
+)
+STREET_INSTRUCTIONS = (
+    "Which of these streets was this photo most likely taken on, or nearest to? "
+    "Judge only from what is visible in the image."
+)
+SHUFFLES = ("a", "b")
+
+
+def _shuffled(options: list[Option], rng: random.Random) -> list[Option]:
+    opts = list(options)
+    rng.shuffle(opts)
+    return opts
+
+
+def build_questions(
+    *,
+    towns: list[Option],
+    streets: list[Option],
+    checklist: dict[str, str],
+    rng: random.Random,
+) -> dict[str, Any]:
+    questions: dict[str, Any] = {}
+    for prefix, options, instr in (
+        ("town", towns, TOWN_INSTRUCTIONS),
+        ("street", streets, STREET_INSTRUCTIONS),
+    ):
+        if len(options) < 2:
+            continue
+        for s in SHUFFLES:
+            questions[f"{prefix}_{s}"] = {
+                "type": "choice",
+                "instructions": instr,
+                "criteria": {o.key: o.label for o in _shuffled(options[:255], rng)},
+            }
+    for qid, text in checklist.items():
+        questions[f"chk_{qid}"] = {"type": YESNO_TYPE, "instructions": text}
+    return questions
+
+
+def _choice_score(answers: dict[str, Any], prefix: str, n: int, true_key: str | None) -> ChoiceScore | None:
+    if n < 2 or true_key is None:
+        return None
+    probs: list[dict[str, float]] = []
+    for s in SHUFFLES:
+        ans = answers.get(f"{prefix}_{s}")
+        if not isinstance(ans, dict):
+            continue
+        p = ans.get("probabilities")
+        if isinstance(p, dict) and p:
+            probs.append({str(k): float(v) for k, v in p.items()})
+    if not probs:
+        return ChoiceScore(status=Status.ERROR, n_options=n)
+    keys = set().union(*probs)
+    avg = {k: sum(p.get(k, 0.0) for p in probs) / len(probs) for k in keys}
+    top = max(avg, key=avg.get)
+    return ChoiceScore(
+        status=Status.OK,
+        p_true=avg.get(true_key, 0.0),
+        n_options=n,
+        top1_correct=(top == true_key),
+    )
+
+
+def _yes_prob(ans: Any) -> float | None:
+    if not isinstance(ans, dict):
+        return None
+    for k in (YESNO_TYPE, "probability", "yes"):
+        v = ans.get(k)
+        if isinstance(v, (int, float)):
+            return float(v)
+    return None
+
+
+def parse_answers(
+    body: dict[str, Any],
+    *,
+    towns: list[Option],
+    true_town: str | None,
+    streets: list[Option],
+    true_street: str | None,
+    checklist: dict[str, str],
+) -> ScoreResult:
+    answers = body.get("answers")
+    if not isinstance(answers, dict):
+        return ScoreResult(status=Status.ERROR, detail="no_answers")
+    town = _choice_score(answers, "town", len(towns), true_town)
+    street = _choice_score(answers, "street", len(streets), true_street)
+    chk: dict[str, float] = {}
+    for qid in checklist:
+        p = _yes_prob(answers.get(f"chk_{qid}"))
+        if p is not None:
+            chk[qid] = p
+    status = Status.OK
+    if (town and town.status is not Status.OK) or (street and street.status is not Status.OK):
+        status = Status.ERROR
+    return ScoreResult(status=status, town=town, street=street, checklist=chk)
+
+
+def safety_code(resp: httpx.Response) -> str | None:
+    if resp.status_code != 400:
+        return None
+    try:
+        blob = json.dumps(resp.json()).lower()
+    except ValueError:
+        blob = resp.text.lower()
+    for code in sorted(SAFETY_CODES, key=len, reverse=True):
+        if code in blob:
+            return code
+    return None
+
+
+class DecisionScorer:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        send_store_false: bool = True,
+        client: httpx.AsyncClient | None = None,
+        timeout_s: float = 30.0,
+        seed: int | None = None,
+    ) -> None:
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY is not set")
+        self.name = model
+        self._model = model
+        self._api_key = api_key
+        self._url = f"{base_url.rstrip('/')}/decisions"
+        self._send_store_false = send_store_false
+        self._client = client or httpx.AsyncClient(timeout=timeout_s)
+        self._rng = random.Random(seed)
+
+    def build_request(
+        self,
+        image_jpeg: bytes,
+        *,
+        towns: list[Option],
+        streets: list[Option],
+        checklist: dict[str, str],
+        ocr_texts: list[str],
+    ) -> dict[str, Any]:
+        blocks: list[dict[str, Any]] = [
+            {
+                "type": "image",
+                "mime_type": "image/jpeg",
+                "data": base64.b64encode(image_jpeg).decode(),
+            }
+        ]
+        evidence = ocr_evidence_block(ocr_texts)
+        if evidence:
+            blocks.append({"type": "text", "text": evidence})
+        req: dict[str, Any] = {
+            "model": self._model,
+            "input": blocks,
+            "questions": build_questions(
+                towns=towns, streets=streets, checklist=checklist, rng=self._rng
+            ),
+        }
+        if self._send_store_false:
+            req["store"] = False
+        return req
+
+    async def score(
+        self,
+        image_jpeg: bytes,
+        *,
+        towns: list[Option],
+        true_town: str | None,
+        streets: list[Option],
+        true_street: str | None,
+        checklist: dict[str, str],
+        ocr_texts: list[str],
+    ) -> ScoreResult:
+        req = self.build_request(
+            image_jpeg, towns=towns, streets=streets, checklist=checklist, ocr_texts=ocr_texts
+        )
+        try:
+            resp = await self._client.post(
+                self._url, json=req, headers={"x-goog-api-key": self._api_key}
+            )
+        except httpx.HTTPError as exc:
+            return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
+        if resp.status_code == 400 and self._send_store_false and _rejects_store(resp):
+            self._send_store_false = False
+            req.pop("store", None)
+            try:
+                resp = await self._client.post(
+                    self._url, json=req, headers={"x-goog-api-key": self._api_key}
+                )
+            except httpx.HTTPError as exc:
+                return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
+        code = safety_code(resp)
+        if code:
+            return ScoreResult(status=Status.BLOCKED, detail=code)
+        if resp.status_code != 200:
+            return ScoreResult(status=Status.ERROR, detail=f"http_{resp.status_code}")
+        result = parse_answers(
+            resp.json(),
+            towns=towns,
+            true_town=true_town,
+            streets=streets,
+            true_street=true_street,
+            checklist=checklist,
+        )
+        result.cost_usd = EST_COST_PER_REQUEST_USD
+        return result
+
+
+def _rejects_store(resp: httpx.Response) -> bool:
+    """A 400 complaining that the "store" field is unknown."""
+    text = resp.text.lower()
+    return "store" in text and ("unknown" in text or "invalid json payload" in text)

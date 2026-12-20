@@ -1,0 +1,80 @@
+"""Abuse and spend limits, in memory.
+
+These hold per process. On Modal the check function is capped at one
+container for the pilot, so that is enough to start testing. Before a public
+link goes out, the weekly photo limit moves to the Supabase counts table
+(salted fingerprints only, kept 7 days).
+"""
+
+from __future__ import annotations
+
+import time
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from typing import Callable
+
+WEEK_S = 7 * 24 * 3600
+
+
+@dataclass
+class SlidingWindowLimiter:
+    limit: int
+    window_s: float
+    clock: Callable[[], float] = time.time
+    _hits: dict[str, deque] = field(default_factory=lambda: defaultdict(deque))
+
+    def allow(self, key: str) -> bool:
+        now = self.clock()
+        q = self._hits[key]
+        while q and q[0] <= now - self.window_s:
+            q.popleft()
+        if len(q) >= self.limit:
+            return False
+        q.append(now)
+        return True
+
+    def purge(self) -> None:
+        now = self.clock()
+        for key in list(self._hits):
+            q = self._hits[key]
+            while q and q[0] <= now - self.window_s:
+                q.popleft()
+            if not q:
+                del self._hits[key]
+
+
+def photo_limiter(per_week: int, clock: Callable[[], float] = time.time) -> SlidingWindowLimiter:
+    """Scored checks per photo fingerprint per week. Keys are salted HMACs."""
+    return SlidingWindowLimiter(limit=per_week, window_s=WEEK_S, clock=clock)
+
+
+def client_limiter(per_hour: int, clock: Callable[[], float] = time.time) -> SlidingWindowLimiter:
+    return SlidingWindowLimiter(limit=per_hour, window_s=3600, clock=clock)
+
+
+@dataclass
+class SpendGuard:
+    """Global daily kill switch for API spend (estimated)."""
+
+    daily_limit_usd: float
+    clock: Callable[[], float] = time.time
+    _day: int = -1
+    _spent: float = 0.0
+
+    def _roll(self) -> None:
+        day = int(self.clock() // 86400)
+        if day != self._day:
+            self._day, self._spent = day, 0.0
+
+    def can_spend(self, estimate_usd: float = 0.0) -> bool:
+        self._roll()
+        return self._spent + estimate_usd <= self.daily_limit_usd
+
+    def record(self, usd: float) -> None:
+        self._roll()
+        self._spent += max(0.0, usd)
+
+    @property
+    def spent_today(self) -> float:
+        self._roll()
+        return self._spent
