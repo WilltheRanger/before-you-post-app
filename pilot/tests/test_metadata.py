@@ -11,7 +11,7 @@ from byp.app import create_app
 from byp.config import Settings
 from byp.geo import Band
 from byp.images import decode_safely, encode_jpeg
-from byp.metadata import MESSAGES, scan_hidden_data
+from byp.metadata import scan_hidden_data
 from byp.providers.base import AttackResult, Status
 from byp.rules import decide
 
@@ -22,8 +22,12 @@ from .test_core import RULES, score
 SECRETS = ("12.5", "45.25", "TestPhone", "Model Nine", "2001:02:03", "Pat Example", "SN-000", "private note")
 
 
+# Everything tagged_photo() carries; content credentials have their own test.
+TAGGED = ["gps", "device", "time", "owner", "xmp", "comment"]
+
+
 def tagged_photo(fmt: str = "JPEG", color=(30, 30, 220)) -> bytes:
-    """A made-up photo (a point in the open ocean) carrying every kind of hidden data."""
+    """A made-up photo (a point in the open ocean) carrying hidden data."""
     exif = Image.Exif()
     exif[0x010F] = "TestPhone"
     exif[0x0110] = "Model Nine"
@@ -42,7 +46,7 @@ def kinds(data: bytes) -> list[str]:
 
 def test_finds_every_kind_without_the_values():
     found = scan_hidden_data(tagged_photo())
-    assert [h.kind for h in found] == list(MESSAGES)
+    assert [h.kind for h in found] == TAGGED
     text = " ".join(h.message for h in found)
     assert not any(s in text for s in SECRETS)
 
@@ -56,6 +60,13 @@ def test_gps_held_only_in_xmp_counts_as_gps():
     xmp = b'<x exif:GPSLatitude="12,30S" exif:GPSLongitude="45,15W"/>'
     Image.new("RGB", (64, 64)).save(out, "JPEG", xmp=xmp)
     assert kinds(out.getvalue()) == ["gps", "xmp"]
+
+
+def test_content_credentials_are_reported():
+    jpeg = make_jpeg()
+    segment = b"\x00\x00\x00\x20jumb...c2pa"
+    data = jpeg[:2] + b"\xff\xeb" + (len(segment) + 2).to_bytes(2, "big") + segment + jpeg[2:]
+    assert kinds(data) == ["credentials"]
 
 
 def test_clean_or_broken_files_report_nothing():
@@ -73,7 +84,7 @@ def test_every_copy_the_server_makes_is_clean(fmt):
 
 def test_api_reports_hidden_data_without_values():
     body = post(client(), tagged_photo()).json()
-    assert [h["kind"] for h in body["hidden_data"]] == list(MESSAGES)
+    assert [h["kind"] for h in body["hidden_data"]] == TAGGED
     assert all(set(h) == {"kind", "message"} for h in body["hidden_data"])
     assert not any(s in json.dumps(body["hidden_data"]) for s in SECRETS)
 

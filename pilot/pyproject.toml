@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 eval = ["anthropic>=0.70", "scipy>=1.11", "opencv-python-headless>=4.9"]
+fix = ["rapidocr>=3.10", "onnxruntime>=1.20", "zxing-cpp>=3.0", "open-image-models>=0.6", "opencv-python-headless>=4.9"]
 geoclip = ["geoclip>=1.3"]  # local attacker for the eval; pulls in PyTorch
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 deploy = ["modal>=0.64"]
@@ -24,4 +25,4 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
 [tool.setuptools]
-packages = ["byp", "byp.providers", "eval"]
+packages = ["byp", "byp.fix", "byp.providers", "eval"]

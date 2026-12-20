@@ -23,14 +23,15 @@ class SlidingWindowLimiter:
     clock: Callable[[], float] = time.time
     _hits: dict[str, deque] = field(default_factory=lambda: defaultdict(deque))
 
-    def allow(self, key: str) -> bool:
+    def allow(self, key: str, uses: int = 1) -> bool:
+        """Take ``uses`` from the allowance, all or none."""
         now = self.clock()
         q = self._hits[key]
         while q and q[0] <= now - self.window_s:
             q.popleft()
-        if len(q) >= self.limit:
+        if len(q) + uses > self.limit:
             return False
-        q.append(now)
+        q.extend([now] * uses)
         return True
 
     def purge(self) -> None:

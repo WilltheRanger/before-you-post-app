@@ -14,6 +14,7 @@ words, the clue text, the hidden values or the location.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -27,11 +28,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import Settings, get_settings
+from .fix.fill import make_filler
+from .fix.finders import make_finders
+from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, salted_fingerprint
 from .limits import SpendGuard, client_limiter, photo_limiter
 from .osm import OsmClient
-from .pipeline import CheckPipeline
+from .pipeline import CheckOutcome, CheckPipeline
 from .providers.decisions import DecisionScorer
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
 from .providers.gemini_flash import GeminiAttacker
@@ -88,9 +92,50 @@ def build_pipeline(settings: Settings) -> CheckPipeline:
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
 
-def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None = None) -> FastAPI:
+def build_fixer(settings: Settings, pipeline: CheckPipeline) -> FixPipeline:
+    fake = settings.providers == "fake"
+    return FixPipeline(
+        settings=settings,
+        check=pipeline,
+        finders=make_finders(settings.finders or ("fake" if fake else "text,barcodes,plates")),
+        filler=make_filler(settings.filler or ("plain" if fake else "opencv"), settings.fill_model),
+    )
+
+
+def check_body(outcome: CheckOutcome) -> dict:
+    """Everything the app may learn about a check. Adding to this is a threat-model change."""
+    v = outcome.verdict
+    return {
+        "band": v.band.value,
+        "passed": v.passed,
+        "reasons": v.reasons,
+        "clues": [
+            {
+                "kind": c.kind,
+                "box": c.box.as_list() if c.box else None,
+                "confirmed": c.confirmed,
+                "warning_only": c.warning_only,
+            }
+            for c in v.clues
+        ],
+        "checklist_hits": v.checklist_hits,
+        # Kind and a fixed sentence, never the value found.
+        "hidden_data": [{"kind": h.kind, "message": h.message} for h in outcome.hidden_data],
+        "near_chance": {"town": v.town_near_chance, "street": v.street_near_chance},
+        # "prescreen" (single-shot only) or "search" (also survived the
+        # searching attacker). Never present a pass as "safe".
+        "tested_against": outcome.tested_against,
+        "timings_ms": outcome.timings_ms,
+    }
+
+
+def create_app(
+    settings: Settings | None = None, pipeline: CheckPipeline | None = None, fixer: FixPipeline | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     pipeline = pipeline or build_pipeline(settings)
+    if fixer is None and settings.server_fix:
+        fixer = build_fixer(settings, pipeline)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
 
     origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
@@ -143,16 +188,19 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
             raise HTTPException(400, "ocr_texts must be a JSON array of strings")
         return texts
 
-    async def gate(request: Request, image_bytes: bytes, turnstile_token: str | None, deep: bool = False) -> None:
+    async def gate(
+        request: Request, image_bytes: bytes, turnstile_token: str | None, *, checks: int = 1, scored: int = 1, deep: bool = False
+    ) -> None:
+        """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
         await verify_turnstile(turnstile_token, request)
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(0.02 + (settings.search_max_cost_usd if deep else 0)):
+        if not spend.can_spend(0.02 * checks + (settings.search_max_cost_usd if deep else 0)):
             raise HTTPException(503, "daily check budget reached; try again tomorrow")
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
         )
-        if not per_photo.allow(salted_fingerprint(img, settings.fingerprint_salt)):
+        if not per_photo.allow(salted_fingerprint(img, settings.fingerprint_salt), scored):
             raise HTTPException(429, "this photo has had its checks for this week")
 
     @app.exception_handler(ImageRejected)
@@ -197,28 +245,57 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
             outcome.score_status.value if outcome.score_status else "none",
             outcome.timings_ms.get("total"),
         )
+        return {"request_id": rid, **check_body(outcome)}
+
+    @app.post("/v1/fix")
+    async def fix(
+        request: Request,
+        image: UploadFile = File(...),
+        lat: float = Form(...),
+        lon: float = Form(...),
+        mode: str = Form("photo"),
+        consent: bool = Form(False),
+        consent_original: bool = Form(False),
+        age_18_plus: bool = Form(False),
+        turnstile_token: str | None = Form(None),
+        compare: bool = Form(False),
+    ):
+        """One photo end to end: find clues, fill them, attack the result."""
+        if fixer is None:
+            raise HTTPException(404, "fixing on the server is not enabled")
+        rid = uuid.uuid4().hex[:12]
+        parse_common(lat, lon, mode, "", consent, age_18_plus)
+        if not consent_original:
+            raise HTTPException(400, "separate consent is required to send an unfixed photo")
+        data = await image.read(settings.max_upload_bytes + 1)
+        # Comparing shows two results for one photo, so it uses both weekly checks.
+        shown = 2 if compare else 1
+        await gate(
+            request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
+        )
+        out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
+        del data
+        spend.record(out.cost_usd)
+        log.info(
+            "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s ms=%s",
+            rid,
+            mode,
+            out.after.verdict.band.value,
+            out.after.verdict.passed,
+            out.rounds,
+            len(out.fixes),
+            out.after.attack_status.value,
+            out.timings_ms.get("total"),
+        )
         return {
             "request_id": rid,
-            "band": v.band.value,
-            "passed": v.passed,
-            "reasons": v.reasons,
-            "clues": [
-                {
-                    "kind": c.kind,
-                    "box": c.box.as_list() if c.box else None,
-                    "confirmed": c.confirmed,
-                    "warning_only": c.warning_only,
-                }
-                for c in v.clues
-            ],
-            "checklist_hits": v.checklist_hits,
-            # Kind and a fixed sentence, never the value found.
-            "hidden_data": [{"kind": h.kind, "message": h.message} for h in outcome.hidden_data],
-            "near_chance": {"town": v.town_near_chance, "street": v.street_near_chance},
-            # "prescreen" (single-shot only) or "search" (also survived the
-            # searching attacker). Never present a pass as "safe".
-            "tested_against": outcome.tested_against,
-            "timings_ms": outcome.timings_ms,
+            "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),
+            "hidden_data": [{"kind": h.kind, "message": h.message} for h in out.hidden_data],
+            "fixes": [{"kind": f.kind, "box": f.box.as_list(), "action": f.action} for f in out.fixes],
+            "not_fixed": [{"kind": n.kind, "box": n.box.as_list(), "reason": n.reason} for n in out.not_fixed],
+            "before": {"band": out.before.verdict.band.value} if out.before else None,
+            "after": check_body(out.after),
+            "timings_ms": out.timings_ms,
         }
 
     @app.post("/v1/score")

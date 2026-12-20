@@ -22,6 +22,7 @@ MESSAGES = {
     "owner": "A name or ID that could point to you is saved in this photo.",
     "xmp": "Your photo has an extra data block that can hold its location and edit history.",
     "comment": "A hidden comment is saved in this photo.",
+    "credentials": "This photo carries content credentials, a signed record of how it was made.",
 }
 
 _TAG_KINDS = {
@@ -81,6 +82,9 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
         kinds.add("comment")
     if info.get("Author"):
         kinds.add("owner")
+    # C2PA stores its signed record in a JUMBF box labelled "c2pa".
+    if b"c2pa" in data and (b"jumb" in data or b"caBX" in data):
+        kinds.add("credentials")
     return [HiddenData(k) for k in MESSAGES if k in kinds]
 
 

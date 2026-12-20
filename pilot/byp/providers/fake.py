@@ -18,11 +18,16 @@ from ..images import Box
 from .base import AttackResult, ChoiceScore, ClueFinding, Guess, Option, ScoreResult, Status
 
 
+# Set while the fix flow checks a photo it has edited, so a red test photo
+# goes from "your block" to "far off" the way a real fix would.
+fake_fixed: ContextVar[bool] = ContextVar("fake_fixed", default=False)
+
+
 def _dominant(image_jpeg: bytes) -> str:
     with Image.open(io.BytesIO(image_jpeg)) as img:
         r, g, b = img.convert("RGB").resize((1, 1), Image.BILINEAR).getpixel((0, 0))
     if r > 150 and r > g + 40 and r > b + 40:
-        return "red"
+        return "blue" if fake_fixed.get() else "red"
     if b > 150 and b > r + 40 and b > g + 40:
         return "blue"
     return "other"
@@ -146,3 +151,6 @@ class FakeOsm:
         self, kind: str, text: str, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0
     ):
         return text.lower() in self.confirmed
+
+    async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
+        return name.lower() not in self.confirmed

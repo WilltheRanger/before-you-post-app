@@ -147,6 +147,22 @@ class Settings:
     fingerprint_salt: str = field(
         default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
     )
+    # The fix step on the server. The product fixes photos on the phone so the
+    # original never leaves it; this is for building the app, so off by default.
+    server_fix: bool = field(default_factory=lambda: _bool("BYP_SERVER_FIX", False))
+    # Comma-separated: text, barcodes, plates, or fake. Each needs the "fix" extra.
+    finders: str = field(default_factory=lambda: _env("BYP_FINDERS", ""))
+    # opencv, migan, lama, or plain (NumPy only). migan and lama need fill_model.
+    filler: str = field(default_factory=lambda: _env("BYP_FILLER", ""))
+    fill_model: str = field(default_factory=lambda: _env("BYP_FILL_MODEL", ""))
+    # Write fake numbers and street names instead of leaving clues blank.
+    standins: bool = field(default_factory=lambda: _bool("BYP_STANDINS", False))
+    # A bigger fill than this share of the photo would show.
+    fix_max_area: float = field(default_factory=lambda: _float("BYP_FIX_MAX_AREA", 0.15))
+    fix_extra_rounds: int = field(default_factory=lambda: _int("BYP_FIX_EXTRA_ROUNDS", 2))
+    fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
+    fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
+
     turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""))
 
     # OpenStreetMap.

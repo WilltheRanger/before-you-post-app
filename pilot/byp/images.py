@@ -10,7 +10,7 @@ import hmac
 import io
 from dataclasses import dataclass
 
-from PIL import ExifTags, Image, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
 
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}  # HEIC is decoded on the phone first.
 
@@ -88,7 +88,7 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Imag
             with Image.open(io.BytesIO(data)) as img:
                 img.load()
                 img = ImageOps.exif_transpose(img)
-                rgb = img.convert("RGB")
+                rgb = _to_srgb(img)
         except (Image.DecompressionBombError, OSError, ValueError) as exc:
             raise ImageRejected("not a readable image") from exc
     finally:
@@ -96,6 +96,20 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Imag
     # Re-create from raw pixels so no info dict (EXIF, XMP, ICC, thumbnails,
     # gain maps, depth maps) survives.
     return Image.frombytes("RGB", rgb.size, rgb.tobytes())
+
+
+def _to_srgb(img: Image.Image) -> Image.Image:
+    """Plain RGB that looks the same. Phones save wide-gamut colours with a
+    profile; dropping the profile without converting would dull the photo."""
+    icc = img.info.get("icc_profile")
+    if icc and img.mode in ("RGB", "RGBA"):
+        try:
+            return ImageCms.profileToProfile(
+                img.convert("RGB"), ImageCms.ImageCmsProfile(io.BytesIO(icc)), ImageCms.createProfile("sRGB")
+            )
+        except (ImageCms.PyCMSError, OSError, ValueError):
+            pass
+    return img.convert("RGB")
 
 
 def social_compress(img: Image.Image, *, long_edge: int, quality: int) -> bytes:
