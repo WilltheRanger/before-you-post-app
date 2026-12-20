@@ -470,7 +470,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     case 'consent':
       return (
         <PanelShell
-          title="Your photo goes to our server"
+          title="Your photo will be sent to our server"
           actions={
             <>
               <label className="mb-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-raised px-4 py-3">
@@ -487,8 +487,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <ul className="flex flex-col gap-4">
-            <Fact icon={Server}>On our server, Google’s Gemini finds what gives your place away and repaints it.</Fact>
-            <Fact icon={Trash2}>We delete it once your fix is ready. Google doesn’t train on it, and keeps it only for a limited time to check for abuse.</Fact>
+            <Fact icon={Server}>On our server, AI checks your photo and edits anything that could reveal where you live.</Fact>
+            <Fact icon={Trash2}>We delete your photo as soon as your fix is ready.</Fact>
             <Fact icon={Locate}>We read your location once, to know what counts as near you. We never keep it.</Fact>
             <Fact icon={EyeOff}>We keep counts only. Never your photo, your place or the AI’s guess.</Fact>
           </ul>

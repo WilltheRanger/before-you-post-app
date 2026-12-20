@@ -393,10 +393,10 @@ Checked: loaded at 1900, 1440 and 1024 and watched for 40 s each; widened 1400 t
 
 ## Round 7 · the owner's server fix
 
-The owner moved the fix to the server (Dec 20): Gemini decides what gives a place away and Nano Banana repaints those parts, so the photo now leaves the phone, and the owner asked for a consent screen that says so. The old lines ("The scan runs on your phone", "Only a test copy goes out", "never stored") were no longer true.
+The owner moved the fix to the server (Dec 20): AI decides what gives a place away and repaints those parts, so the photo now leaves the phone, and the owner asked for a consent screen that says so. The old lines ("The scan runs on your phone", "Only a test copy goes out", "never stored") were no longer true. A first pass named the AI provider; the owner asked for no provider names and a more professional tone.
 
-- The consent step is titled "Your photo goes to our server". Its first two facts now say that Google's Gemini finds and repaints what gives the place away on our server, and that we delete the photo once the fix is ready, while Google doesn't train on it and keeps it only for a limited time to check for abuse (Gemini API paid terms). The location and counts-only facts stay.
-- The landing's privacy section is now "Fixed on our server, then deleted": nothing is sent until you agree; we delete it once the fix is ready, and what Google keeps; the guess stays hidden. "Never stored" is gone, since Google's abuse log keeps requests for a while.
+- The consent step is titled "Your photo will be sent to our server". Its first two facts say that AI checks the photo on our server and edits anything that could reveal where you live, and that we delete it as soon as the fix is ready. The location and counts-only facts stay.
+- The landing's privacy section is now "Fixed on our server, then deleted": nothing is sent until you agree; we delete it once the fix is ready and keep counts only; the guess stays hidden. "Never stored" is gone: "we delete it" speaks for our server only.
 - The screens board's consent title matches.
 
 Checked: the consent step at 1440 in light and dark and on a phone (all four facts and the 18+ box above the button); the privacy section at 1440 and on a phone; the screens board; `tsc` and the build pass; no console errors.

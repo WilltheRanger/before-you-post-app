@@ -13,7 +13,7 @@ const shot = getSample('screenshot')
 
 const BOARD = [
   { n: 1, title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
-  { n: 2, title: 'Your photo goes to our server', ctx: staticCtx({ sample: porch, step: 'consent', adult: true }) },
+  { n: 2, title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', adult: true }) },
   { n: 3, title: 'Checking', ctx: staticCtx({ sample: porch, step: 'scan', progress: 2 }) },
   { n: 4, title: 'What gives you away', ctx: staticCtx({ sample: porch, step: 'found' }) },
   { n: 5, title: 'Fixing quietly', ctx: staticCtx({ sample: porch, step: 'fixing', progress: 1 }) },

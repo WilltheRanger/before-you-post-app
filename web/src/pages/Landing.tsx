@@ -326,9 +326,9 @@ function PhonePair() {
 /* Privacy as three plain sentences set large, the claim in ink and the detail in grey. No icons. */
 function Privacy() {
   const lines: [string, string][] = [
-    ['Nothing is sent until you agree.', ' Then your photo goes to our server, where Google’s Gemini finds what gives your place away and repaints it.'],
-    ['We delete it once the fix is ready.', ' Google doesn’t train on it, and keeps it only for a limited time to check for abuse.'],
-    ['The guess stays hidden.', ' You see a band, never a spot on a map. We keep counts, not photos or places.'],
+    ['Nothing is sent until you agree.', ' Then your photo goes to our server, where it is checked and fixed.'],
+    ['We delete it once the fix is ready.', ' We keep counts only, never your photo, your place or the AI’s guess.'],
+    ['The guess stays hidden.', ' You see a band, never a spot on a map.'],
   ]
   return (
     <section
