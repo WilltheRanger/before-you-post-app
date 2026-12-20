@@ -323,3 +323,9 @@ The reviewer passed the three picks with three fixes, and the owner then called 
 
 Checked: `tsc` and the build pass; the start screen captured at 1440 by 900, 1280 by 720, 1024 by 768 and 1895 by 880 in light and dark (no scrolling either way), driven at 1440 through hover, keyboard focus (three Tabs), a file dragged over the page, a PDF (one line), the picker (on to the consent step) and a sample; the phone start keeps its camera; the nav checked over the band's slant at 1440 and 375 and over the footer at 375; nothing scrolls sideways at six widths and no clue badge is cut by a photo's edge.
 
+## Round 5 · the row's heading moves above it
+
+The owner asked whether the words should go above the curved row, and approved the move (Dec 20). "A photo can say where you live" and its line now come straight after the hero, then the row. The photos read as examples of what the heading says rather than a gallery, and the empty gap under the hero is gone. The row's slanted top edge is gone too: with the words above it, the slant only cut empty space. The row's box is taller than its middle tiles, so it tucks 24 px up under the words and 64 px into the next section's top space on wider screens.
+
+Checked: `tsc` and the build pass; filmed every 80 px of scroll from the top through the row at 1895 by 880, 1440 by 900, 1024 by 768 and 390 by 844 (the hero, the words and the row move together, nothing overlaps or pins); on 390, 375 and 768 the row's swelling ends stay clear of the line above; nothing scrolls sideways at six widths.
+

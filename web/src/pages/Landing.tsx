@@ -93,11 +93,8 @@ export default function Landing() {
   Why it matters: a curved row of everyday photos streaming past (the owner's pick from 21st.dev),
   each with a clue an AI can read: a street sign, a house number, a plate, a landmark. They are the
   owner's picks from Unsplash, credited in the footer; the names on the boarding pass and the ferry
-  tickets (and the tickets' QR codes) are swapped for stand-ins. The row comes straight after the
-  hero and waits, still, with an empty slot in the middle until the hero's photo lands in it (the
-  owner's ask: the jump from the header to the row looked weird). The words follow the row, so the
-  photo's path from the hero to the slot crosses nothing. The row is decoration (aria-hidden); the
-  heading and the line carry the meaning.
+  tickets (and the tickets' QR codes) are swapped for stand-ins. The row is decoration
+  (aria-hidden); the heading and the line carry the meaning.
 */
 const ROW = [
   { src: rowStreetSign, alt: 'Two green street signs on a pole at dusk' },
@@ -112,27 +109,14 @@ const ROW = [
   { src: rowWindowSkyline, alt: 'A city skyline through a window' },
 ]
 /*
-  The curved row, a plain section under the hero. Its top edge rises 6 degrees across the page, like
-  the hero band's lower edge: --slant is that rise over the page's width (tan 6° ≈ 0.1051). The row
-  sits a quarter of the slant lower, so its swelling left end clears the edge.
+  The curved row, a plain section under the hero. The heading and its line come first, so the
+  photos read as examples of what gives a place away rather than a gallery, and the words fill the
+  gap under the hero (the owner's call, Dec 20). Nothing pins or slides: it scrolls with the page.
 */
 function WhyRow() {
   return (
-    <div className="relative [--slant:calc(100vw*0.1051)]">
-      <section
-        aria-labelledby="why-title"
-        className="relative isolate"
-        style={{ clipPath: 'polygon(0 var(--slant), 100% 0, 100% 100%, 0 100%)', paddingTop: 'calc(var(--slant) / 4)' }}
-      >
-        <TiltedGridHero
-          images={ROW}
-          tileHeight={40}
-          axis={50}
-          curve={70}
-          fade={10}
-          className="h-[300px] w-full md:h-[420px]"
-        />
-      <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center md:-mt-6">
+    <section aria-labelledby="why-title" className="relative isolate pt-10 md:pt-14">
+      <Reveal className="mx-auto flex max-w-[44rem] flex-col items-center gap-4 px-6 text-center">
         <h2 id="why-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
           A photo can say where you live
         </h2>
@@ -141,8 +125,17 @@ function WhyRow() {
           doesn’t stop it.
         </p>
       </Reveal>
-      </section>
-    </div>
+      <TiltedGridHero
+        images={ROW}
+        tileHeight={40}
+        axis={50}
+        curve={70}
+        fade={10}
+        // the row's box is taller than its middle tiles (the ends curve out), so it tucks up under the
+        // words and down into the next section's top space
+        className="mt-8 h-[300px] w-full md:-mb-16 md:-mt-6 md:h-[420px]"
+      />
+    </section>
   )
 }
 
