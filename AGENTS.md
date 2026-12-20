@@ -33,13 +33,16 @@ These are not style preferences. Breaking one is a bug even if every test passes
 - **Never return, log, display or store the AI's location guess, a distance, coordinates, place
   names from the model, the model's words, or OCR clue text** in any response the app receives.
   The app gets only: `band`, `passed`, `reasons`, clue `kind` + normalised `box` + flags,
-  `checklist_hits`, `near_chance`, `tested_against`, `timings_ms`, `request_id`.
+  `checklist_hits`, `hidden_data` (`kind` and a fixed sentence, never the value), `near_chance`,
+  `tested_against`, `timings_ms`, `request_id`. `/v1/fix` (off by default) adds only the fixed `photo`,
+  `fixes` and `not_fixed` (kind, box, action or reason), and the band `before`.
 - **Never blur, pixelate or black-box** anything in the product or UI. Fixes are fills or
   stand-ins. If a clue can't be fixed quietly, say so in words.
 - **Unknown is never a pass.** Any refusal, safety block (HTTP 400 safety codes), timeout, parse
   failure or missing data gives `band: "unknown"`, `passed: false`.
 - **Readable street signs, house numbers and address text fail the check on their own**, whatever
   the guess or score. Don't add code paths that let them pass.
+- **GPS still saved in the file fails the check on its own** (`gps_in_file`, band `block`).
 - **Never call a photo "safe"** in code, copy or comments meant for users. "Passed" means passed
   our check.
 - **No pins.** The only location input is the phone's live location at check time. Don't add

@@ -34,17 +34,20 @@ or `search`), and the app never calls a photo "safe". The headline number in
 the writeup comes from the strongest agent (a model with tools), which the
 team runs and records with `eval/add_manual_result.py`.
 
-Two parts:
+Three parts:
 
 - `byp/`: the server side of one check, as the plan describes it: Gemini
   Decision 2 leak score and clue checklist, the Gemini Flash re-attack,
   OpenStreetMap checks of named clues, and the code rules that set the band.
 - `eval/`: the offline benchmark: splits, photo versions, attackers
-  (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5), Wilson intervals, McNemar
+  (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
   tests and the pilot go/no-go.
 
-The on-device parts (PaddleOCR, SlimSAM, LaMa, stand-ins, barcode redraw),
-the deep fix, the learned layer and the privacy signal are not here.
+- `byp/fix/`: the fix step: find clues, fill them in, attack again. A
+  reference for the on-device version, with an endpoint for building the app.
+
+The on-device (browser) version of the fix, barcode redraw, the deep fix, the
+learned layer and the privacy signal are not here.
 
 ## Quick start (no keys)
 
@@ -52,7 +55,7 @@ the deep fix, the learned layer and the privacy signal are not here.
 cd pilot
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,eval]"
-pytest                                    # 51 tests, all offline
+pytest                                    # all offline
 BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 ```
 
@@ -92,13 +95,19 @@ Response:
   "reasons": ["confirmed_clue", "guess_inside_margin", "town_leak_above_chance"],
   "clues": [{"kind": "street_sign", "box": [0.1, 0.05, 0.3, 0.12], "confirmed": true, "warning_only": false}],
   "checklist_hits": ["street_sign"],
+  "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
   "near_chance": {"town": false, "street": false},
-  "tested_against": "prescreen | search",
+  "tested_against": "local | prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}
 }
 ```
 
 It never returns the AI's guess, its words, the clue text or the location.
+`hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
+`time`, `owner`, `xmp`, `comment`, `credentials`) as fixed sentences, never the values. GPS
+in the file fails the check on its own (`gps_in_file`, band `block`); the
+other kinds are only reported. The server works on a copy rebuilt from raw
+pixels.
 Boxes are normalised `[x0, y0, x1, y1]`.
 
 `POST /v1/score` takes the same fields and runs Decision 2 only (about
@@ -113,6 +122,8 @@ Boxes are normalised `[x0, y0, x1, y1]`.
 - **Readable street signs, house numbers and address text fail on their own**,
   whatever the guess or town score (`readable_location_text`). Confirmed nearby
   on the map, or unchecked because the map was down, they mean `block`.
+- GPS still saved in the uploaded file fails and means `block` (`gps_in_file`),
+  whatever the photo shows.
 - Any other name that checks out on the map near the user means `block`.
 - A strong checklist "yes" (>= 0.8, `BYP_CHECKLIST_BLOCK_CUTOFF`) for searchable
   signage fails the check (`checklist_<item>`) and means at least `town`.
@@ -123,12 +134,28 @@ Boxes are normalised `[x0, y0, x1, y1]`.
   (and street) at most 2x chance. Town and street choices are each asked
   twice with shuffled option order and averaged.
 
+### Trying a free model first
+
+`BYP_LOCAL_ATTACKER=geoclip` runs GeoCLIP on the server before `/v1/check`
+calls Gemini. If it already places the photo inside the pass margin, the check
+fails there and nothing is spent (`tested_against` is `local`). It can only
+fail a photo, never pass one. It's off by default: it needs PyTorch, and it
+works at region level, so it will rarely land that close. The first run
+downloads 1.6 GB; after that a photo took about 6 seconds on an M3 Pro.
+
+`/v1/fix` doesn't use it, because it can't say which clue gave the place away.
+There the free step is reading the photo again: if we can still read a clue,
+it's refilled before Gemini is asked.
+
 ### Limits (`byp/limits.py`)
 
 Per device: 6 checks an hour. Per photo: 2 scored checks a week, keyed by a
 salted HMAC of a perceptual hash. Global: a daily spend kill switch (default
-$5). All in memory, one Modal container. They move to Supabase before a
-public link goes out.
+$5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
+before every call. When either runs out, people are told to try again
+tomorrow, and a check caught halfway is `unknown`, never a pass. All in
+memory, one Modal container. They move to Supabase before a public link goes
+out.
 
 ## Eval workflow
 
@@ -141,7 +168,8 @@ python -m eval.make_versions data/splits.csv --boxes data/boxes.json \
 # 3. attack (resumable; re-run to retry errors)
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
     --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
-#    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>
+#    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>,
+#    geoclip (free, local; first: pip install -e ".[geoclip]", then use --runs 1)
 # 3b. record runs of the strongest agent (a model with a browser), done by hand
 python -m eval.add_manual_result -o out/results.jsonl --manifest data/splits.csv \
     --photo p07 --version fix --attacker opus-agent --lat 10.01 --lon -140.30
@@ -155,6 +183,99 @@ Results hold distances only, never coordinates or model text.
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
+
+## Fixing a photo (`byp/fix/`)
+
+`POST /v1/fix` takes one photo end to end. The request and response are in
+[docs/api.md](../docs/api.md).
+
+1. Read hidden data, then rebuild the photo from raw pixels.
+2. Find sign text (RapidOCR), barcodes (ZXing) and number plates.
+3. Fill them in. Other words are filled only if the map has that name nearby.
+4. Read the result again and run the normal check on it.
+5. If it fails, fill what the attacker pointed at and check again, at most
+   twice more.
+
+Nothing is blurred. Each clue's pixels are thrown away and replaced, with
+matching grain, and the rest of the photo is untouched. Landmarks, skylines
+and clues over 15% of the photo are reported, not edited.
+
+```bash
+pip install -e ".[dev,fix]"
+python scripts/fetch_models.py lama       # optional; prints the two settings to use
+BYP_PROVIDERS=fake BYP_SERVER_FIX=1 BYP_FINDERS=text,barcodes,plates BYP_FILLER=opencv \
+    uvicorn byp.app:app --reload
+```
+
+**It's off by default** because it needs the unfixed photo, and the product
+promises that never leaves the phone. Turning it on for real users is a team
+decision. The request also needs its own consent (`consent_original`).
+
+**Stand-ins are off by default** (`BYP_STANDINS=1` turns them on). A fake
+number is still a readable number, and the rules fail those on sight. So the
+blank version is what gets attacked, and fakes are written on only after it
+passes. A fake street name is used only if the map shows none like it within
+25 miles.
+
+How close each fill gets to the real surface (PSNR in dB, higher is better;
+`scripts/bench_fill.py` on made-up surfaces, M3 Pro, CPU):
+
+| Surface | `opencv` | `migan` (28 MB) | `lama` (208 MB) |
+|---|---|---|---|
+| plain wall | 35.2 | 35.2 | 35.2 |
+| siding | 21.6 | 25.8 | 29.2 |
+| brick | 20.4 | 20.9 | 29.1 |
+| foliage | 19.3 | 17.9 | 18.9 |
+| seconds per clue | 0.04 | 0.28 | 1.77 |
+
+So LaMa is the default when `BYP_FILL_MODEL` points to it, and OpenCV when no
+model is set. `migan` and `lama` use OpenCV on flat surfaces, which is why the
+plain wall row is the same. PSNR is harsh on leaves, where a believable fill
+needn't match the original. None of this has been tried on real photos yet.
+
+iPhone HEIC files work with `pip install -e ".[heic]"`.
+
+## Prior art
+
+Papers:
+
+- **GeoShift** ([2610.30439](https://arxiv.org/abs/2610.30439)) rewrites a few
+  small clues to agree on a false place. Its tests found precise guesses lean
+  on small, editable clues.
+- **GeoGuard** ([2612.06708](https://arxiv.org/abs/2612.06708)) picks edits
+  using feedback from a geolocation model. Success within 200 km against o3
+  fell from 86.3% to 13.0%.
+- **GeoCloak**, two papers with one name:
+  [2610.20055](https://arxiv.org/abs/2610.20055) edits clues and adds noise
+  (city accuracy 41.2% to 9.9%);
+  [2611.26987](https://arxiv.org/abs/2611.26987) tries removing, replacing and
+  adding clues and keeps what works best.
+- **GeoEdit** ([2610.26194](https://arxiv.org/abs/2610.26194)) makes small
+  edits and checks them against an attacker.
+- **GeoShield** ([2508.03209](https://arxiv.org/abs/2508.03209),
+  [code](https://github.com/thinwayliu/Geoshield), MIT) uses adversarial noise
+  only.
+- **DoxBench** ([2504.19373](https://arxiv.org/abs/2504.19373)) is the
+  500-photo benchmark we use as set A.
+
+Projects:
+
+- [VeilLens](https://github.com/Ambient-Intelligence-Lab-UMich-EECS/veillens-artifact)
+  (MIT) is the closest open code: reason, find, edit, verify. It needs an
+  NVIDIA GPU for the editing.
+- [PostSafe](https://github.com/Claniel/PostSafe) (MIT) also shows what a photo
+  gives away before posting.
+- [traceless](https://github.com/Anandb71/traceless) has no licence, so nothing
+  from it may be copied.
+
+So the idea isn't new. What we haven't seen in one tool is quiet fixes, an
+attack on the fixed photo, and a plain-word answer, running without a GPU.
+
+What these suggest we try next: swapping clues beats only removing them, and
+trying several edits and keeping the best beats one fixed edit. Both mean more
+attacker calls per photo.
+
+Licences for everything we use are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Single-shot attacker benchmark (Dec 20, 3 photos x 2 runs)
 
@@ -207,6 +328,6 @@ Street View isn't wired in yet: it needs a Maps Platform key.
   not computed from usage.
 - **OSM:** the true town is the admin_level 8 boundary containing the point,
   falling back to the nearest place node. The true street is the nearest named
-  way. Both are approximations to check on our test photos.
+  way. Both are approximations to check on local photos.
 - **Thresholds** (2x chance, 0.5 checklist cutoff, 3-mile margin) are
   placeholders until the pilot sets them from Decision 2's own outputs.

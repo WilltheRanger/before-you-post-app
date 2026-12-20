@@ -1,0 +1,63 @@
+import * as React from 'react'
+import { Dialog } from 'radix-ui'
+import { Drawer } from 'vaul'
+import { X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useMedia } from '@/lib/use-media'
+
+// Responsive overlay per the component map: Radix Dialog on desktop, Vaul drawer under 768px.
+export function ResponsiveSheet({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  title: string
+  description?: string
+  children: React.ReactNode
+}) {
+  const desktop = useMedia('(min-width: 768px)', true)
+  if (desktop) {
+    return (
+      <Dialog.Root open={open} onOpenChange={onOpenChange}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
+          <Dialog.Content
+            className={cn(
+              'fixed left-1/2 top-1/2 z-50 w-[min(440px,calc(100vw-48px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-surface p-8',
+              'shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)]',
+            )}
+          >
+            <Dialog.Title className="pr-8 text-lead font-semibold text-ink-1">{title}</Dialog.Title>
+            {description ? (
+              <Dialog.Description className="mt-2 text-body text-ink-2">{description}</Dialog.Description>
+            ) : null}
+            <div className="mt-6">{children}</div>
+            <Dialog.Close
+              className="absolute right-5 top-5 grid size-8 place-items-center rounded-md text-ink-3 transition-colors hover:bg-raised hover:text-ink-1"
+              aria-label="Close"
+            >
+              <X className="size-[18px]" strokeWidth={1.5} />
+            </Dialog.Close>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    )
+  }
+  return (
+    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
+        <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl bg-surface px-6 pb-8 pt-3 outline-none">
+          <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
+          <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
+          {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
+          <div className="mt-6">{children}</div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  )
+}

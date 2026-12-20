@@ -1,0 +1,142 @@
+"""Hidden data in the upload: reported by kind only, and gone from our copy."""
+
+import importlib.util
+import io
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+from PIL.PngImagePlugin import PngInfo
+
+from byp.app import create_app
+from byp.config import Settings
+from byp.geo import Band
+from byp.images import decode_safely, encode_jpeg
+from byp.metadata import scan_hidden_data
+from byp.providers.base import AttackResult, Status
+from byp.rules import decide
+
+from .conftest import make_jpeg
+from .test_app import client, post
+from .test_core import RULES, score
+
+SECRETS = ("12.5", "45.25", "TestPhone", "Model Nine", "2001:02:03", "Pat Example", "SN-000", "private note")
+
+
+# Everything tagged_photo() carries; content credentials have their own test.
+TAGGED = ["gps", "device", "time", "owner", "xmp", "comment"]
+
+
+def tagged_photo(fmt: str = "JPEG", color=(30, 30, 220)) -> bytes:
+    """A made-up photo (a point in the open ocean) carrying hidden data."""
+    exif = Image.Exif()
+    exif[0x010F] = "TestPhone"
+    exif[0x0110] = "Model Nine"
+    exif[0x013B] = "Pat Example"
+    exif.get_ifd(0x8769).update({0x9003: "2001:02:03 04:05:06", 0xA431: "SN-000"})
+    exif.get_ifd(0x8825).update({1: "S", 2: (12.5, 0.0, 0.0), 3: "W", 4: (45.25, 0.0, 0.0)})
+    out = io.BytesIO()
+    extra = {"comment": b"private note"} if fmt == "JPEG" else {}
+    Image.new("RGB", (640, 480), color).save(out, fmt, exif=exif, xmp=b"<x:xmpmeta>edit history</x:xmpmeta>", **extra)
+    return out.getvalue()
+
+
+def kinds(data: bytes) -> list[str]:
+    return [h.kind for h in scan_hidden_data(data)]
+
+
+def test_finds_every_kind_without_the_values():
+    found = scan_hidden_data(tagged_photo())
+    assert [h.kind for h in found] == TAGGED
+    text = " ".join(h.message for h in found)
+    assert not any(s in text for s in SECRETS)
+
+
+def test_webp_exif_is_read():
+    assert {"gps", "device", "time", "owner"} <= set(kinds(tagged_photo("WEBP")))
+
+
+def test_gps_held_only_in_xmp_counts_as_gps():
+    out = io.BytesIO()
+    xmp = b'<x exif:GPSLatitude="12,30S" exif:GPSLongitude="45,15W"/>'
+    Image.new("RGB", (64, 64)).save(out, "JPEG", xmp=xmp)
+    assert kinds(out.getvalue()) == ["gps", "xmp"]
+
+
+def test_content_credentials_are_reported():
+    jpeg = make_jpeg()
+    segment = b"\x00\x00\x00\x20jumb...c2pa"
+    data = jpeg[:2] + b"\xff\xeb" + (len(segment) + 2).to_bytes(2, "big") + segment + jpeg[2:]
+    assert kinds(data) == ["credentials"]
+
+
+def test_heic_content_credentials_box_is_reported():
+    assert kinds(make_jpeg() + bytes.fromhex("d8fec3d61b0e483c92975828877ec481")) == ["credentials"]
+
+
+def test_png_text_is_reported_by_kind_only():
+    info = PngInfo()
+    info.add_text("Author", "Pat Example")
+    info.add_text("Software", "TestPhone")
+    info.add_itxt("Note", "private note")
+    out = io.BytesIO()
+    Image.new("RGB", (64, 64)).save(out, "PNG", pnginfo=info)
+    assert kinds(out.getvalue()) == ["device", "owner", "comment"]
+    clean = decode_safely(out.getvalue(), max_bytes=10**6, max_pixels=10**6)
+    assert not clean.info and not getattr(clean, "text", None)
+
+
+@pytest.mark.skipif(importlib.util.find_spec("pi_heif") is None, reason="needs the heic extra")
+def test_iphone_heic_is_read_and_cleaned():
+    """The fixture is tagged_photo() converted to HEIC: a plain blue square with made-up tags."""
+    data = (Path(__file__).parent / "fixtures" / "tagged.heic").read_bytes()
+    assert {"gps", "device", "time", "owner"} <= set(kinds(data))
+    img = decode_safely(data, max_bytes=10**6, max_pixels=10**6)
+    assert img.size == (160, 120) and kinds(encode_jpeg(img)) == []
+    assert post(client(), data).json()["reasons"] == ["gps_in_file"]
+
+
+def test_clean_or_broken_files_report_nothing():
+    assert kinds(make_jpeg()) == []
+    assert kinds(b"not an image") == []
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "WEBP"])
+def test_every_copy_the_server_makes_is_clean(fmt):
+    data = tagged_photo(fmt)
+    app = create_app(Settings(providers="fake"))
+    assert kinds(app.state.pipeline.prepare(data)) == []
+    assert kinds(encode_jpeg(decode_safely(data, max_bytes=10**7, max_pixels=10**7))) == []
+
+
+def test_api_reports_hidden_data_without_values():
+    body = post(client(), tagged_photo()).json()
+    assert [h["kind"] for h in body["hidden_data"]] == TAGGED
+    assert all(set(h) == {"kind", "message"} for h in body["hidden_data"])
+    assert not any(s in json.dumps(body["hidden_data"]) for s in SECRETS)
+
+
+def test_gps_in_the_file_fails_a_photo_that_would_pass():
+    body = post(client(), tagged_photo()).json()
+    assert body["passed"] is False and body["band"] == "block"
+    assert body["reasons"] == ["gps_in_file"]
+
+
+def test_other_hidden_data_does_not_fail_the_check():
+    exif = Image.Exif()
+    exif[0x010F] = "TestPhone"
+    out = io.BytesIO()
+    Image.new("RGB", (640, 480), (30, 30, 220)).save(out, "JPEG", exif=exif)
+    body = post(client(), out.getvalue()).json()
+    assert [h["kind"] for h in body["hidden_data"]] == ["device"] and body["passed"] is True
+
+
+def test_gps_fails_even_when_the_attacker_refuses():
+    v = decide(attack=AttackResult(Status.REFUSED), score=score(0.0), clues=[], gps_in_file=True, **RULES)
+    assert v.band is Band.BLOCK and not v.passed
+
+
+def test_api_hidden_data_is_empty_for_a_clean_file():
+    assert post(TestClient(create_app(Settings(providers="fake"))), make_jpeg(seed=5)).json()["hidden_data"] == []

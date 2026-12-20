@@ -12,6 +12,8 @@ agent would find, so these rules are strict:
 - Any other named clue that checks out on the map near the user also means
   "block".
 - A strong checklist "yes" for signage an agent can search fails the check.
+- A file that still has GPS saved in it fails: anyone who gets the file can
+  read the exact spot, no AI needed.
 - Refusals, safety blocks and errors are "unknown", never a pass.
 
 "Passed" means passed this pre-screen, never "safe".
@@ -70,6 +72,7 @@ def decide(
     checklist_yes_cutoff: float,
     checklist_block_cutoff: float = 0.8,
     require_score: bool = True,
+    gps_in_file: bool = False,
 ) -> Verdict:
     reasons: list[str] = []
     dist = closest_guess_m(attack, lat, lon)
@@ -82,6 +85,11 @@ def decide(
 
     floor: Band | None = None
 
+    # 0. GPS saved in the file gives the spot away without looking at the photo.
+    if gps_in_file:
+        reasons.append("gps_in_file")
+        floor = Band.BLOCK
+
     # 1. Readable street signs, house numbers and address text: hard fail.
     hard = [c for c in clues if c.kind in HARD_TEXT_CLUES and c.has_text]
     if hard:
@@ -89,7 +97,7 @@ def decide(
         if any(c.confirmed is not False for c in hard):
             floor = Band.BLOCK  # confirmed nearby, or the map couldn't be checked
         else:
-            floor = Band.TOWN  # read but not found nearby: still searchable
+            floor = floor or Band.TOWN  # read but not found nearby: still searchable
 
     # 2. Any other name that checks out on the map near the user: block.
     confirmed = [c for c in clues if c.confirmed and c.kind not in HARD_TEXT_CLUES]

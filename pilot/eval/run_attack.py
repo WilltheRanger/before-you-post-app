@@ -13,6 +13,7 @@ Attackers (comma-separated):
     opus                claude-opus-5-5 (offline only)
     sonnet              claude-sonnet-5-5
     claude:<model>      any Claude model
+    geoclip             GeoCLIP, free and local (needs the geoclip extra; --runs 1 is enough)
     fake                offline smoke test, no keys
 
 With --leak, Decision 2 also scores each version once with the town/street
@@ -51,6 +52,10 @@ def make_attacker(spec: str) -> Attacker:
     s = get_settings()
     if spec == "fake":
         return FakeAttacker()
+    if spec == "geoclip":
+        from byp.providers.geoclip import GeoClipAttacker
+
+        return GeoClipAttacker()
     if spec == "flash":
         from byp.providers.gemini_flash import GeminiAttacker
 
