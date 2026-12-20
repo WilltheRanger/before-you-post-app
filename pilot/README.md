@@ -159,6 +159,13 @@ another model.
 | model default thinking | timed out after 2 steps | Maps | >110 s (~60 s a step) | ~0.4 c before timeout |
 | `low` thinking, 1,080 px | 1 | none | 30 s | 0.2 c |
 | `medium` thinking, 2,048 px | 4 | Maps x3 | 156 s | 4.6 c |
+| `medium`, 2,048 px, rerun | timed out after 4 steps | Maps | 170 s | 4.1 c |
+| `medium`, Maps sub-calls `low`, 6 steps | hit step limit, no answer | Maps x6 | 170 s | 7.5 c |
+
+None of these runs read the "Example Street" sign, and the best guess
+was 3.3 km off. An AI agent with a browser found the exact curb. So the searcher
+is too slow and too weak for the interactive path; use it as an opt-in deep
+check or in the eval, and rely on the hard text rules for the fast path.
 
 Search grounding and Maps grounding can't share one request (HTTP 400), so
 Maps is offered as a `maps_lookup` function backed by a separate Maps-grounded
