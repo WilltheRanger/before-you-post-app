@@ -63,14 +63,6 @@ DECOYS = (
 )
 
 
-def iou(a: Box, b: Box) -> float:
-    w = min(a.x1, b.x1) - max(a.x0, b.x0)
-    h = min(a.y1, b.y1) - max(a.y0, b.y0)
-    inter = w * h if w > 0 and h > 0 else 0.0
-    union = area(a) + area(b) - inter
-    return inter / union if union > 0 else 0.0
-
-
 def decoys_far_from(lat: float, lon: float, min_km: float) -> list[Decoy]:
     return [d for d in DECOYS if haversine_m(lat, lon, d.lat, d.lon) >= min_km * 1000]
 
@@ -225,7 +217,8 @@ class EditLoop:
             photo = await asyncio.to_thread(composite, photo, result.rgb, boxes)
             for e in edits:
                 action = "swapped" if e.action == "swap" else "filled"
-                same = next((b for b in done if iou(e.box, b) > 0.5), None)
+                # The same clue edited again in a later round is still one fix.
+                same = next((b for b, f in done.items() if f.kind == e.kind and overlap(e.box, b) > 0.6), None)
                 done[same or e.box] = Fix(e.kind, same or e.box, action)
 
             t = time.perf_counter()
@@ -242,8 +235,10 @@ class EditLoop:
         not_fixed = list(too_big.values())
         if not after.verdict.passed and after.attack:
             # What the last attack still pointed at, so the app can say so in words.
+            # An edited part the attacker still boxes but can't read (a now-blank sign) is left out.
             for c in after.attack.clues:
-                if c.box and not any(overlap(c.box, n.box) > 0.6 for n in not_fixed):
+                blank_now = not c.text and any(f.kind != "other" and overlap(c.box, f.box) > 0.6 for f in done.values()) if c.box else False
+                if c.box and not blank_now and not any(overlap(c.box, n.box) > 0.6 for n in not_fixed):
                     not_fixed.append(NotFixed(c.kind, c.box, "still_found"))
         timings["total"] = _ms(t0)
         return FixOutcome(

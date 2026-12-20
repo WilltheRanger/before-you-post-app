@@ -111,3 +111,15 @@ server doesn't send either.
 | 404 | `/v1/fix` isn't switched on |
 | 429 | hourly or weekly limit reached |
 | 503 | today's checks are used up; show `detail`, which is written for users |
+
+## Running the app against the server
+
+`web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
+when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
+Unset, the app plays its samples only. A picked photo goes through the consent step, the phone's
+live location is read once, and `/v1/fix` is called with `compare=true`.
+
+```bash
+cd web && npm ci && VITE_API_BASE_URL=/ npm run build
+cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   # open localhost:8000
+```

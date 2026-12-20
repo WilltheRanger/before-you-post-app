@@ -419,6 +419,13 @@ def create_app(
             "checklist_hits": sorted(q for q, p in result.checklist.items() if p >= s.checklist_yes_cutoff),
         }
 
+    # The built web app (web/dist), served from the same address so one deploy gives a link to try.
+    web_dir = os.environ.get("BYP_WEB_DIR", "")
+    if web_dir and os.path.isdir(web_dir):
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
+
     return app
 
 

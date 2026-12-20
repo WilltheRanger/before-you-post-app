@@ -337,3 +337,11 @@ async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
     lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits())
     out = await lp.run(make_jpeg(seed=16), lat=LAT, lon=LON)
     assert sorted((f.kind, f.action) for f in out.fixes) == [("other", "swapped"), ("street_sign", "filled")]
+
+
+async def test_a_blank_sign_the_attacker_still_boxes_is_not_reported_as_kept():
+    blank = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", None, SIGN)])
+    lp, _ = loop([sign_attack(), blank])
+    out = await lp.run(make_jpeg(seed=17), lat=LAT, lon=LON)
+    assert [f.kind for f in out.fixes] == ["street_sign"]  # one fix, not one per round
+    assert out.not_fixed == []
