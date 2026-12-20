@@ -343,9 +343,10 @@ function SwapBand() {
 }
 
 /*
-  The pair turns the same way, toward the words: the fixed phone nearer and a little higher, the
-  original further back with its edge tucked behind it. Sized from the stage's width; on a phone
-  they are a little larger for the width and overlap more.
+  The pair faces each other, like a before and after held up side by side (the owner's pick, Dec 20,
+  over both turning the same way): each turns 24 degrees toward the other, so both screenshots stay
+  in full view. Sized from the stage's width; on a phone they are a little larger for the width and
+  sit closer to the edges so they don't overlap.
 */
 function PhonePair() {
   const ref = React.useRef<HTMLDivElement>(null)
@@ -359,12 +360,13 @@ function PhonePair() {
     return () => ro.disconnect()
   }, [])
   const narrow = w < 600
-  const s = Math.min(0.76, Math.max(0.36, w / (narrow ? 780 : 1000)))
+  const s = Math.min(0.76, Math.max(0.36, w / (narrow ? 820 : 1000)))
   const ph = BODY_H * s
   const h = Math.round(ph * 1.06 + 44)
   const cy = (h - 36) / 2
-  const orig: Pose = { x: w * (narrow ? 0.3 : 0.31), y: cy + 8, z: -90 * s, rx: -6, ry: -31, rz: -3, s }
-  const fixed: Pose = { x: w * (narrow ? 0.67 : 0.65), y: cy, z: 40 * s, rx: -6, ry: -31, rz: 2, s }
+  // mirror images: the original turns right and the fixed one left, toward each other, both in full view
+  const orig: Pose = { x: w * (narrow ? 0.26 : 0.3), y: cy + 4, z: -30 * s, rx: -5, ry: 24, rz: -2, s }
+  const fixed: Pose = { x: w * (narrow ? 0.74 : 0.7), y: cy, z: -30 * s, rx: -5, ry: -24, rz: 2, s }
   const cam = { cx: w / 2, cy: h / 2, d: ph * 3.4 }
   const under = (p: Pose) => project(p, cam, BODY_W / 2, BODY_H, 0)
   return (
