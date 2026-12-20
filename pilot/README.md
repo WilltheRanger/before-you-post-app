@@ -34,7 +34,7 @@ or `search`), and the app never calls a photo "safe". The headline number in
 the writeup comes from the strongest agent (a model with tools), which the
 team runs and records with `eval/add_manual_result.py`.
 
-Two parts:
+Three parts:
 
 - `byp/`: the server side of one check, as the plan describes it: Gemini
   Decision 2 leak score and clue checklist, the Gemini Flash re-attack,
@@ -43,8 +43,11 @@ Two parts:
   (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
   tests and the pilot go/no-go.
 
-The on-device parts (PaddleOCR, SlimSAM, LaMa, stand-ins, barcode redraw),
-the deep fix, the learned layer and the privacy signal are not here.
+- `byp/fix/`: the fix step: find clues, fill them in, attack again. A
+  reference for the on-device version, with an endpoint for building the app.
+
+The on-device (browser) version of the fix, barcode redraw, the deep fix, the
+learned layer and the privacy signal are not here.
 
 ## Quick start (no keys)
 
@@ -101,7 +104,7 @@ Response:
 
 It never returns the AI's guess, its words, the clue text or the location.
 `hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
-`time`, `owner`, `xmp`, `comment`) as fixed sentences, never the values. GPS
+`time`, `owner`, `xmp`, `comment`, `credentials`) as fixed sentences, never the values. GPS
 in the file fails the check on its own (`gps_in_file`, band `block`); the
 other kinds are only reported. The server works on a copy rebuilt from raw
 pixels.
@@ -165,29 +168,92 @@ Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
 
+## Fixing a photo (`byp/fix/`)
+
+`POST /v1/fix` takes one photo end to end. The request and response are in
+[docs/api.md](../docs/api.md).
+
+1. Read hidden data, then rebuild the photo from raw pixels.
+2. Find sign text (RapidOCR), barcodes (ZXing) and number plates.
+3. Fill them in. Other words are filled only if the map has that name nearby.
+4. Read the result again and run the normal check on it.
+5. If it fails, fill what the attacker pointed at and check again, at most
+   twice more.
+
+Nothing is blurred. Each clue's pixels are thrown away and replaced, with
+matching grain, and the rest of the photo is untouched. Landmarks, skylines
+and clues over 15% of the photo are reported, not edited.
+
+```bash
+pip install -e ".[dev,fix]"
+python scripts/fetch_models.py lama       # optional; prints the two settings to use
+BYP_PROVIDERS=fake BYP_SERVER_FIX=1 BYP_FINDERS=text,barcodes,plates BYP_FILLER=opencv \
+    uvicorn byp.app:app --reload
+```
+
+**It's off by default** because it needs the unfixed photo, and the product
+promises that never leaves the phone. Turning it on for real users is a team
+decision. The request also needs its own consent (`consent_original`).
+
+**Stand-ins are off by default** (`BYP_STANDINS=1` turns them on). A fake
+number is still a readable number, and the rules fail those on sight. So the
+blank version is what gets attacked, and fakes are written on only after it
+passes. A fake street name is used only if the map shows none like it within
+25 miles.
+
+Fill options, on one synthetic 2,400 x 1,800 brick wall (M3 Pro, CPU, whole
+request with a scripted attacker). Text couldn't be read back after any:
+
+| `BYP_FILLER` | Time | Look |
+|---|---|---|
+| `opencv` | 4 s | clean on flat signs, smears brick |
+| `migan` (28 MB) | 5 s | rebuilds brick, lines a little bent |
+| `lama` (208 MB) | 11-14 s | closest to the real wall |
+
+`migan` and `lama` still use OpenCV on flat surfaces. None of this has been
+tried on real photos yet.
+
 ## Prior art
 
-Papers we checked so we don't repeat them:
+Papers:
 
-- **GeoCloak** ([arXiv 2610.20055](https://arxiv.org/abs/2610.20055)) is the
-  closest. An agent finds location clues, edits them, then adds adversarial
-  noise. It reports city-level accuracy falling from 41.2% to 9.9%.
-- **GeoShield** ([arXiv 2508.03209](https://arxiv.org/abs/2508.03209),
-  [code](https://github.com/thinwayliu/Geoshield), MIT) hides location with
-  adversarial noise only.
-- **DoxBench** ([arXiv 2504.19373](https://arxiv.org/abs/2504.19373)) is a
-  500-photo benchmark of how well AI models locate people. It's set A in our eval.
+- **GeoShift** ([2610.30439](https://arxiv.org/abs/2610.30439)) rewrites a few
+  small clues to agree on a false place. Its tests found precise guesses lean
+  on small, editable clues.
+- **GeoGuard** ([2612.06708](https://arxiv.org/abs/2612.06708)) picks edits
+  using feedback from a geolocation model. Success within 200 km against o3
+  fell from 86.3% to 13.0%.
+- **GeoCloak**, two papers with one name:
+  [2610.20055](https://arxiv.org/abs/2610.20055) edits clues and adds noise
+  (city accuracy 41.2% to 9.9%);
+  [2611.26987](https://arxiv.org/abs/2611.26987) tries removing, replacing and
+  adding clues and keeps what works best.
+- **GeoEdit** ([2610.26194](https://arxiv.org/abs/2610.26194)) makes small
+  edits and checks them against an attacker.
+- **GeoShield** ([2508.03209](https://arxiv.org/abs/2508.03209),
+  [code](https://github.com/thinwayliu/Geoshield), MIT) uses adversarial noise
+  only.
+- **DoxBench** ([2504.19373](https://arxiv.org/abs/2504.19373)) is the
+  500-photo benchmark we use as set A.
 
-Code and tools. Only GeoCLIP is wired in; the rest are candidates:
+Projects:
 
-| Tool | Licence | Use |
-|---|---|---|
-| [GeoCLIP](https://github.com/VicenteVivan/geo-clip) | MIT | local attacker in the eval (`geoclip`) |
-| [EasyOCR](https://github.com/JaidedAI/EasyOCR) | Apache-2.0 | reading sign text |
-| [Grounding DINO](https://github.com/IDEA-Research/GroundingDINO) | Apache-2.0 | finding clues from a text prompt |
-| [LaMa](https://github.com/advimman/lama), via [IOPaint](https://github.com/Sanster/IOPaint) | Apache-2.0 | filling clues in |
-| [EgoBlur](https://github.com/facebookresearch/EgoBlur) | Apache-2.0 | its face and plate detectors only, since we never blur |
-| [traceless](https://github.com/Anandb71/traceless) | none stated | similar idea; no code copied |
+- [VeilLens](https://github.com/Ambient-Intelligence-Lab-UMich-EECS/veillens-artifact)
+  (MIT) is the closest open code: reason, find, edit, verify. It needs an
+  NVIDIA GPU for the editing.
+- [PostSafe](https://github.com/Claniel/PostSafe) (MIT) also shows what a photo
+  gives away before posting.
+- [traceless](https://github.com/Anandb71/traceless) has no licence, so nothing
+  from it may be copied.
+
+So the idea isn't new. What we haven't seen in one tool is quiet fixes, an
+attack on the fixed photo, and a plain-word answer, running without a GPU.
+
+What these suggest we try next: swapping clues beats only removing them, and
+trying several edits and keeping the best beats one fixed edit. Both mean more
+attacker calls per photo.
+
+Licences for everything we use are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Single-shot attacker benchmark (Dec 20, 3 photos x 2 runs)
 

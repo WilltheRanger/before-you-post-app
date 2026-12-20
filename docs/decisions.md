@@ -69,6 +69,12 @@ Don't decide these in code. If your work depends on one, ask.
 - **GPS left in the file:** on branch `h1matthew` it fails the check (`gps_in_file`, band `block`), and
   the response lists hidden data by kind (`hidden_data`). Needs the attack and rules owner's OK
   before it reaches `main`.
+- **Fixing on the server:** branch `h1matthew` has `/v1/fix`, off by default, because it needs the
+  unfixed photo and the plan says that never leaves the phone. Keep it for development only, or ship it
+  with its own consent?
+- **Stand-ins against the sign rule:** a swapped house number or street name is still readable, so the
+  hard block on readable signs fails it. On `h1matthew` clues are left blank by default. Keep blanks,
+  or let the check accept text we wrote ourselves?
 - **Yard and campaign signs:** the pilot passed a photo near chance that showed a readable street
   sign and a campaign yard sign. The strict rules now block on readable signs; whether yard/campaign
   signs need their own fix route on the phone is open.
