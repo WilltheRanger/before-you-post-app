@@ -409,28 +409,6 @@
   }
 }
 
-/*
-  hero-copy: while the hero holds still for the row's sheet (hero-stack.ts), its copy keeps
-  scrolling up one to one with the page, so the sheet's edge never reaches the words or the
-  buttons. Tied to the page's scroll, so it runs with the scroll itself and never lags behind it.
-  hero-stack.ts sets the range, and turns this on only where scroll timelines exist.
-*/
-@keyframes hero-copy {
-  from {
-    translate: 0 0;
-  }
-  to {
-    translate: 0 calc(var(--copy-from) - var(--copy-to));
-  }
-}
-@supports (animation-timeline: scroll()) {
-  [data-copy-scroll] [data-hero-copy] {
-    animation: hero-copy linear both;
-    animation-timeline: scroll(root block);
-    animation-range: var(--copy-from) var(--copy-to);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

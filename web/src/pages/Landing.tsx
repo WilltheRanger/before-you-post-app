@@ -5,7 +5,6 @@ import { ArrowRight, EyeOff, Send, Smartphone } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
-import { useHeroStack } from '@/components/site/hero-stack'
 import { ScanLoop } from '@/components/site/scan-loop'
 import { RideScreen } from '@/components/product/ride-screen'
 import { PhoneFrame } from '@/components/product/phone'
@@ -35,25 +34,14 @@ import rowStreetCorner from '@/assets/photos/row/street-corner.webp'
 import rowWindowSkyline from '@/assets/photos/row/window-skyline.webp'
 
 export default function Landing() {
-  // The row's section slides up over the hero like a sheet, and the hero dims (hero-stack.ts).
-  const reduced = useReducedMotion()
-  const stackRef = React.useRef<HTMLDivElement>(null)
-  const pinRef = React.useRef<HTMLDivElement>(null)
-  const sheetRef = React.useRef<HTMLDivElement>(null)
-  useHeroStack({ stack: stackRef, pin: pinRef, sheet: sheetRef, enabled: !reduced })
-
+  // The hero and the curved row are two plain sections: they scroll with the page, nothing pins,
+  // dims or slides over anything (the owner, Dec 20, after the slide-over looked broken mid-scroll).
   return (
     <div className="min-h-dvh overflow-x-clip bg-page">
       <SiteNav />
       <main>
-        <div ref={stackRef} data-hero-stack className="relative">
-          <div ref={pinRef} className={cn('relative z-0', !reduced && 'sticky')}>
-            <div>
-              <Hero />
-            </div>
-          </div>
-          <WhyRow sheetRef={sheetRef} />
-        </div>
+        <Hero />
+        <WhyRow />
 
         <Split
           id="how"
@@ -123,27 +111,18 @@ const ROW = [
   { src: rowWindowSkyline, alt: 'A city skyline through a window' },
 ]
 /*
-  The row's section is a sheet that slides up over the hero (hero-stack.ts). Its top edge rises
-  6 degrees across the page, like the hero band's lower edge, so it is clipped to that slant
-  (--slant, set by the hook), with a soft shadow just above the edge while it covers the hero.
+  The curved row, a plain section under the hero. Its top edge rises 6 degrees across the page, like
+  the hero band's lower edge: --slant is that rise over the page's width (tan 6° ≈ 0.1051). The row
+  sits a quarter of the slant lower, so its swelling left end clears the edge.
 */
-function WhyRow({ sheetRef }: { sheetRef: React.RefObject<HTMLDivElement | null> }) {
+function WhyRow() {
   return (
-    <div ref={sheetRef} className="relative z-10">
-      <div
-        aria-hidden
-        data-sheet-edge
-        className="pointer-events-none absolute inset-x-0 h-[var(--edge-h)] origin-bottom-left -skew-y-6 opacity-0 [--edge-c:var(--shadow-1)] [--edge-h:1rem] md:[--edge-c:var(--shadow-2)] md:[--edge-h:2.5rem]"
-        style={{ top: 'calc(var(--slant, 0px) - var(--edge-h))', backgroundImage: 'linear-gradient(to bottom, transparent, var(--edge-c))' }}
-      />
+    <div className="relative [--slant:calc(100vw*0.1051)]">
       <section
         aria-labelledby="why-title"
         className="relative isolate"
-        // The row sits a quarter of the slant lower, so its swelling left end clears the edge.
-        style={{ clipPath: 'polygon(0 var(--slant, 0px), 100% 0, 100% 100%, 0 100%)', paddingTop: 'calc(var(--slant, 0px) / 4)' }}
+        style={{ clipPath: 'polygon(0 var(--slant), 100% 0, 100% 100%, 0 100%)', paddingTop: 'calc(var(--slant) / 4)' }}
       >
-        {/* The sheet's paper; clear at rest, opaque once it starts to cover the hero (hero-stack.ts). */}
-        <div aria-hidden data-sheet-fill className="absolute inset-0 -z-10 bg-page opacity-0" />
         <TiltedGridHero
           images={ROW}
           tileHeight={40}

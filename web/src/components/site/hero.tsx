@@ -34,20 +34,17 @@ export function Hero() {
       </div>
       <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-6 md:px-12 md:pb-16 md:pt-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
         <div className="flex flex-col items-start gap-6">
-          {/* data-hero-copy: these keep scrolling while the hero holds still for the row's sheet (hero-stack.ts). */}
           <h1
-            data-hero-copy
             id="hero-title"
             className="text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-ink-1 md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
           >
             Post the photo, not your address
           </h1>
-          <p data-hero-copy className="max-w-[31rem] text-lead text-ink-2">
+          <p className="max-w-[31rem] text-lead text-ink-2">
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
             ready to post
           </p>
-          {/* data-hero-cta: on phones the hero holds still only once these have scrolled away (hero-stack.ts). */}
-          <div data-hero-cta data-hero-copy className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-4 pt-2">
             <Button asChild size="lg">
               <Link href="/check">Fix a photo</Link>
             </Button>
@@ -83,8 +80,7 @@ function useBandShape(
     if (!hero || !card || !band) return
     const k = Math.tan((6 * Math.PI) / 180)
     const place = () => {
-      // Layout sizes, not boxes on screen: the hero can be pinned or shrunk a little while the row's
-      // sheet slides over it (hero-stack.ts), and the band is drawn in the hero's own, unshrunk space.
+      // Layout sizes, not boxes on screen, so a transform on the photo card never bends the band.
       const w = hero.offsetWidth
       const c = { width: card.offsetWidth, height: card.offsetHeight }
       let x0 = 0
@@ -93,9 +89,8 @@ function useBandShape(
         x0 += el.offsetLeft
         y += el.offsetTop
       }
-      // The hero's distance from the top of the page, read off the stack it sits in, which never pins.
-      const anchor = hero.closest<HTMLElement>('[data-hero-stack]') ?? hero
-      const top = anchor.getBoundingClientRect().top + window.scrollY
+      // The hero's distance from the top of the page.
+      const top = hero.getBoundingClientRect().top + window.scrollY
       const y0 = y + top
       const beside = x0 > w * 0.4
       let pts: [number, number][]

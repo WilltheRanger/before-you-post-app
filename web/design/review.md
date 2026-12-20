@@ -293,3 +293,14 @@ The reviewer passed it with two notes, both done:
 - Found while checking: a badge on a box close to the photo's edge was cut by the edge (the street sign's 2 lost up to 4px on a phone, the map's 1 up to 3px). Badges now stop 2px inside the photo.
 
 Checked: `tsc` and the build pass; no badge is cut by a photo's edge on any sample or step at 375, 1360 and 1440, or on the screens page; captured the ride screenshot's found, fixing and result steps at 375 and 1360 and its frame on the screens page; label sizes measured on every page at 1440 and 375 (15px on the landing, 13px in the app); nothing scrolls sideways at six widths, or on the screenshot's steps at 320, 375 and 390.
+
+## Round 5 · the owner's second mid-scroll screenshot
+
+At about 1900 px wide the owner caught the slide-over mid-scroll again, and it still looked broken: the headline had scrolled up under the nav while the photo held still, the left half of the hero stood empty, and the row's slanted edge cut the held photo in half. The slide-over is gone:
+
+- The hero and the curved row are two plain sections that scroll like the rest of the page. Nothing pins, dims, fades or slides over anything, and the scroll no longer drives any animation.
+- The row keeps its top edge rising 6 degrees across the page, so its swelling left end is cut on the same slant as the hero band.
+- Removed: `hero-stack.ts` (the pin, the sheet's shadow and paper, the photo's fade) and the scroll-driven copy animation in `globals.css`.
+
+Checked: `tsc` and the build pass; filmed every 80 px of scroll from the top to below the row's heading at 1895 by 880, 1440 by 900, 1024 by 768, 390 by 844 and 375 by 812 (the hero, its photo and band move together, nothing overlaps, and the row follows below); nothing scrolls sideways at six widths.
+
