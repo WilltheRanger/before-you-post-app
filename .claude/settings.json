@@ -1,0 +1,6 @@
+{
+  "extraKnownMarketplaces": {
+    "ui-forge-kit": { "source": { "source": "github", "repo": "WilltheRanger/ui-forge-kit" } }
+  },
+  "enabledPlugins": { "ui-forge-kit@ui-forge-kit": true }
+}
