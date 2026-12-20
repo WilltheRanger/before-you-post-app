@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from .config import Settings
 from .geo import round_location
 from .images import decode_safely, social_compress
+from .metadata import HiddenData, scan_hidden_data
 from .prompts import checklist_for
 from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
 from .providers.fake import fake_location
@@ -64,6 +65,8 @@ class CheckOutcome:
     score: ScoreResult | None = None
     search: AttackResult | None = None
     tested_against: str = "prescreen"
+    # Kinds of hidden data found in the upload. Never the values.
+    hidden_data: list[HiddenData] = field(default_factory=list)
 
 
 class CheckPipeline:
@@ -177,6 +180,7 @@ class CheckPipeline:
 
         t0 = time.perf_counter()
         jpeg = self.prepare(image_bytes)
+        hidden = scan_hidden_data(image_bytes)  # reported only; models get the clean copy
         timings["prepare"] = _ms(t0)
 
         token = fake_location.set((lat, lon))
@@ -230,6 +234,7 @@ class CheckPipeline:
             score=score,
             search=search,
             tested_against=tested,
+            hidden_data=hidden,
         )
 
     def _decide(self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float) -> Verdict:

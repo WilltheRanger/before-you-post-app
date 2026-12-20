@@ -7,8 +7,9 @@ Threat model: a tool-using agent (strong model + web search, maps, Street
 View). This server is a fast pre-screen of what that agent would find, so a
 "passed" result is reported as "passed the pre-screen", never "safe".
 
-Responses carry only a band, pass/fail, reason codes, clue types and boxes.
-Never the AI's guess, its words, the clue text or the location.
+Responses carry only a band, pass/fail, reason codes, clue types and boxes,
+and which kinds of hidden data the file holds. Never the AI's guess, its
+words, the clue text, the hidden values or the location.
 """
 
 from __future__ import annotations
@@ -211,6 +212,8 @@ def create_app(settings: Settings | None = None, pipeline: CheckPipeline | None 
                 for c in v.clues
             ],
             "checklist_hits": v.checklist_hits,
+            # Kind and a fixed sentence, never the value found.
+            "hidden_data": [{"kind": h.kind, "message": h.message} for h in outcome.hidden_data],
             "near_chance": {"town": v.town_near_chance, "street": v.street_near_chance},
             # "prescreen" (single-shot only) or "search" (also survived the
             # searching attacker). Never present a pass as "safe".

@@ -40,7 +40,7 @@ Two parts:
   Decision 2 leak score and clue checklist, the Gemini Flash re-attack,
   OpenStreetMap checks of named clues, and the code rules that set the band.
 - `eval/`: the offline benchmark: splits, photo versions, attackers
-  (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5), Wilson intervals, McNemar
+  (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
   tests and the pilot go/no-go.
 
 The on-device parts (PaddleOCR, SlimSAM, LaMa, stand-ins, barcode redraw),
@@ -52,7 +52,7 @@ the deep fix, the learned layer and the privacy signal are not here.
 cd pilot
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,eval]"
-pytest                                    # 51 tests, all offline
+pytest                                    # all offline
 BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 ```
 
@@ -92,6 +92,7 @@ Response:
   "reasons": ["confirmed_clue", "guess_inside_margin", "town_leak_above_chance"],
   "clues": [{"kind": "street_sign", "box": [0.1, 0.05, 0.3, 0.12], "confirmed": true, "warning_only": false}],
   "checklist_hits": ["street_sign"],
+  "hidden_data": [{"kind": "gps", "message": "Your photo has its exact GPS location saved in it."}],
   "near_chance": {"town": false, "street": false},
   "tested_against": "prescreen | search",
   "timings_ms": {"prepare": 3, "attack_and_score": 840, "osm_checks": 2100, "total": 2950}
@@ -99,6 +100,10 @@ Response:
 ```
 
 It never returns the AI's guess, its words, the clue text or the location.
+`hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
+`time`, `owner`, `xmp`, `comment`) as fixed sentences, never the values. It
+doesn't change the band or `passed`: the app should strip the file before
+sharing. The server only ever works on a copy rebuilt from raw pixels.
 Boxes are normalised `[x0, y0, x1, y1]`.
 
 `POST /v1/score` takes the same fields and runs Decision 2 only (about
@@ -141,7 +146,8 @@ python -m eval.make_versions data/splits.csv --boxes data/boxes.json \
 # 3. attack (resumable; re-run to retry errors)
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
     --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
-#    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>
+#    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>,
+#    geoclip (free, local; first: pip install -e ".[geoclip]", then use --runs 1)
 # 3b. record runs of the strongest agent (a model with a browser), done by hand
 python -m eval.add_manual_result -o out/results.jsonl --manifest data/splits.csv \
     --photo p07 --version fix --attacker opus-agent --lat 10.01 --lon -140.30
@@ -155,6 +161,30 @@ Results hold distances only, never coordinates or model text.
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
+
+## Prior art
+
+Papers we checked so we don't repeat them:
+
+- **GeoCloak** ([arXiv 2610.20055](https://arxiv.org/abs/2610.20055)) is the
+  closest. An agent finds location clues, edits them, then adds adversarial
+  noise. It reports city-level accuracy falling from 41.2% to 9.9%.
+- **GeoShield** ([arXiv 2508.03209](https://arxiv.org/abs/2508.03209),
+  [code](https://github.com/thinwayliu/Geoshield), MIT) hides location with
+  adversarial noise only.
+- **DoxBench** ([arXiv 2504.19373](https://arxiv.org/abs/2504.19373)) is a
+  500-photo benchmark of how well AI models locate people. It's set A in our eval.
+
+Code and tools. Only GeoCLIP is wired in; the rest are candidates:
+
+| Tool | Licence | Use |
+|---|---|---|
+| [GeoCLIP](https://github.com/VicenteVivan/geo-clip) | MIT | local attacker in the eval (`geoclip`) |
+| [EasyOCR](https://github.com/JaidedAI/EasyOCR) | Apache-2.0 | reading sign text |
+| [Grounding DINO](https://github.com/IDEA-Research/GroundingDINO) | Apache-2.0 | finding clues from a text prompt |
+| [LaMa](https://github.com/advimman/lama), via [IOPaint](https://github.com/Sanster/IOPaint) | Apache-2.0 | filling clues in |
+| [EgoBlur](https://github.com/facebookresearch/EgoBlur) | Apache-2.0 | its face and plate detectors only, since we never blur |
+| [traceless](https://github.com/Anandb71/traceless) | none stated | similar idea; no code copied |
 
 ## Single-shot attacker benchmark (Dec 20, 3 photos x 2 runs)
 

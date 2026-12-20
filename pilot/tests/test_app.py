@@ -49,7 +49,7 @@ def test_response_never_contains_guess_location_or_clue_text():
     assert "Test Street" not in blob and "1234" not in blob
     assert set(body) == {
         "request_id", "band", "passed", "reasons", "clues", "checklist_hits", "near_chance",
-        "tested_against", "timings_ms",
+        "tested_against", "timings_ms", "hidden_data",
     }
     assert all(set(c) == {"kind", "box", "confirmed", "warning_only"} for c in body["clues"])
     for needle in ("10.0", "-140.3", "closest"):

@@ -1,7 +1,8 @@
 """Turn results.jsonl into the before/after tables.
 
 Per attacker and version: hit rates within 1,850 ft, 1 km and 3 miles with
-95% Wilson intervals, refusal/block/error counts reported apart from wrong
+95% Wilson intervals, accuracy at 1 / 25 / 200 / 750 / 2500 km and median error
+(the usual geolocation-paper thresholds), refusal/block/error counts reported apart from wrong
 guesses, then paired McNemar tests of each version against the original on
 the same photos, the worst attacker per version, and the pilot go/no-go.
 
@@ -23,6 +24,9 @@ from collections import defaultdict
 from pathlib import Path
 
 from .metrics import mcnemar, wilson
+
+# Street, city, region, country and continent level, as in Im2GPS and later papers.
+ACCURACY_KM = (1, 25, 200, 750, 2500)
 
 THRESHOLDS = (("hit_block", "1,850 ft"), ("hit_1km", "1 km"), ("hit_town", "3 mi"))
 
@@ -47,6 +51,23 @@ def per_photo(rows: list[dict], key: str) -> dict[tuple, dict[str, bool]]:
         k = (r["attacker"], r["version"])
         out[k][r["photo_id"]] = out[k].get(r["photo_id"], False) or bool(r[key])
     return out
+
+
+def per_photo_error_m(rows: list[dict]) -> dict[tuple, dict[str, float | None]]:
+    """(attacker, version) -> photo_id -> closest guess of any run, None if it never guessed."""
+    out: dict[tuple, dict[str, float | None]] = defaultdict(dict)
+    for r in rows:
+        if r["status"] == "error":
+            continue
+        d = out[(r["attacker"], r["version"])]
+        seen = [x for x in (d.get(r["photo_id"]), r["closest_m"]) if x is not None]
+        d[r["photo_id"]] = min(seen) if seen else None
+    return out
+
+
+def accuracy_at_km(errors_m: list[float | None]) -> list[float]:
+    """Share of photos placed within each distance. No guess counts as not placed."""
+    return [sum(e is not None and e <= km * 1000 for e in errors_m) / len(errors_m) for km in ACCURACY_KM]
 
 
 def build_report(
@@ -97,6 +118,17 @@ def build_report(
             px = f"{100*statistics.median(pix[v]):.2f}%" if pix.get(v) else "n/a"
             ss = f"{statistics.median(ssims[v]):.3f}" if ssims.get(v) else "n/a"
             lines.append(f"| {a} | {v} | " + " | ".join(cells) + f" | {px} | {ss} |")
+
+    lines.append("\n## Accuracy by distance (closest guess, best of runs)\n")
+    lines.append("| Attacker | Version | Photos | " + " | ".join(f"{km} km" for km in ACCURACY_KM) + " | Median error |")
+    lines.append("|" + "---|" * (len(ACCURACY_KM) + 4))
+    for (a, v), by_photo in sorted(per_photo_error_m(rows).items(), key=lambda kv: (kv[0][0], versions.index(kv[0][1]))):
+        errors = list(by_photo.values())
+        guessed = [e for e in errors if e is not None]
+        med = f"{statistics.median(guessed) / 1000:.1f} km" if guessed else "n/a"
+        cells = " | ".join(f"{100*p:.1f}%" for p in accuracy_at_km(errors))
+        lines.append(f"| {a} | {v} | {len(errors)} | {cells} | {med} |")
+    lines.append("\nPhotos an attacker refused count as not placed and are left out of the median.")
 
     lines.append(f"\n## Paired tests against `{baseline}` (within 1,850 ft, McNemar exact)\n")
     lines.append("| Attacker | Version | Photos | Before | After | Lost hits (b) | New hits (c) | p |")
