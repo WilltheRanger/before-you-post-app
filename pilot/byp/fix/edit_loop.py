@@ -50,7 +50,7 @@ from ..pipeline import CheckOutcome, CheckPipeline
 from ..providers.base import Status
 from ..providers.editor import Editor, Write
 from ..providers.fake import fake_fixed
-from ..providers.planner import Candidate, Decoy, EditStep, Planner
+from ..providers.planner import NO_SWAP, Candidate, Decoy, EditStep, Planner
 from ..providers.reader import FakeReader, Reader
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
@@ -70,6 +70,7 @@ class Level:
     max_area: float | None = None
     extra_rounds: int | None = None
     deep: bool = False  # also beat the searching attacker, where the server runs one
+    every_clue: bool = False  # edit everything the attacker pointed at, whatever the leak score
 
 
 # Normal is the server's defaults. Strong also changes scene clues the planner is less sure of.
@@ -78,7 +79,7 @@ class Level:
 LEVELS = {
     "normal": Level(),
     "strong": Level(grid=3, grid_cutoff=0.5),
-    "max": Level(grid=4, grid_cutoff=0.35, max_area=0.6, extra_rounds=3, deep=True),
+    "max": Level(grid=4, grid_cutoff=0.35, max_area=0.6, extra_rounds=3, deep=True, every_clue=True),
 }
 
 MAX_CANDIDATES = 24
@@ -347,8 +348,15 @@ class EditLoop:
             if plan.status is not Status.OK:
                 stopped = "planner_" + plan.status.value
                 break
+            planned = list(plan.edits)
+            if lv.every_clue:
+                # Max: a scene can leak as a whole while no single part scores high, so every part
+                # the attacker pointed at changes too (look-alike swap; text only ever blanked).
+                for c in candidates:
+                    if c.source == "attack" and not any(overlap(c.box, e.box) > 0.6 for e in planned):
+                        planned.append(EditStep(c.kind, c.box, "blank" if c.kind in NO_SWAP else "swap", 1.0))
             edits, letters, rewipe = [], [], []
-            for e in plan.edits:
+            for e in planned:
                 hit = next((b for b in lettered if overlap(e.box, b) > 0.3), None)
                 if hit is not None:
                     # Carries our stand-in already. If the check still flags it, the twin's sign

@@ -544,3 +544,17 @@ async def test_a_lettered_sign_still_flagged_is_wiped_again_on_the_twin_only():
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     assert _box_std(handed_back, SIGN) > _box_std(spy.images[-1], SIGN) + 5.0  # our lettering stays
+
+
+async def test_max_edits_every_clue_the_attacker_pointed_at():
+    class Shrug(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(status=Status.OK, edits=[])  # no single part scores high
+
+    hills = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("skyline", None, Box(0.0, 0.3, 1.0, 0.5))])
+    lp, ed = loop([hills, AttackResult(Status.OK, guesses=FAR)], planner=Shrug())
+    out = await lp.run(make_jpeg(seed=28), lat=LAT, lon=LON)
+    assert out.stopped == "nothing_to_edit" and ed.calls == 0
+    lp, ed = loop([hills, AttackResult(Status.OK, guesses=FAR)], planner=Shrug())
+    out = await lp.run(make_jpeg(seed=29), lat=LAT, lon=LON, level="max")
+    assert ed.calls == 1 and [(f.kind, f.action) for f in out.fixes] == [("skyline", "swapped")]
