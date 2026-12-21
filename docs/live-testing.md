@@ -50,6 +50,12 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
   separate `maps_lookup` function backed by its own Maps-grounded call. Built-in Search plus
   functions needs `toolConfig.includeServerSideToolInvocations`.
 - Street View is not wired in; it needs a Maps Platform key (adult account).
+- **Nano Banana 3 makes pictures in fourteen shapes** (1:1, 5:4, 4:3, 3:2, 16:9, 21:9, 4:1, 8:1 and most of
+  them upright), and the API refuses any other name in `imageConfig.aspectRatio` (Dec 21). `countTokens`
+  checks a request like that without making a picture or costing anything.
+- **We know of no live fix since the branches came together on Dec 21, 03:03 UTC**: the credits ran out
+  that night. In the next run, look for `edit lost=` in the server's log. It gives the reason for every
+  image edit that wasn't used (`wrong_aspect`, `misaligned`, `http_429`), and a good run has none.
 
 ## Attacker benchmark (in progress)
 

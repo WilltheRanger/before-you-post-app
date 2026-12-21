@@ -193,7 +193,7 @@ async def test_a_busy_server_that_names_a_time_is_given_it(monkeypatch):
         waited.append(s)
 
     monkeypatch.setattr("byp.providers.ask.asyncio.sleep", sleep)
-    for header, wait in [("2", 2.0), ("600", 4.0), ("soon", 0.0)]:
+    for header, wait in [("2", 2.0), ("60", 4.0), ("soon", 0.0)]:
         server = Server(httpx.Response(429, headers={"retry-after": header}), httpx.Response(200, json={}))
         async with server.client() as client:
             await ask(client, "https://x.test", {}, "k")

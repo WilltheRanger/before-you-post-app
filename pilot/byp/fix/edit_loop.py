@@ -40,6 +40,7 @@ text or clue text.
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import time
 from dataclasses import dataclass, field, replace
@@ -67,7 +68,10 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed, read_export
 from .layers import Layers, Patch, changed, composite, match_look, misaligned, within  # noqa: F401
 from .regions import area, overlap
+from .shape import Frame
 from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, slip_of, strange_names
+
+log = logging.getLogger("byp")
 
 # Text clues that get a made-up stand-in, lettered onto the original sign.
 STAND_IN_KINDS = {"house_number", "street_sign", "license_plate"}
@@ -801,21 +805,23 @@ class EditLoop:
         out = CropEdits()
 
         async def one(crop: Box, boxes: list[Box]) -> None:
-            at = crop.to_pixels(w, h)
-            x0, y0, x1, y1 = at
-            sub = np.ascontiguousarray(rgb[y0:y1, x0:x1])
-            here = Box(x0 / w, y0 / h, x1 / w, y1 / h)
+            frame = Frame.around(crop.to_pixels(w, h), w, h)
+            sub, here = frame.cut(rgb), frame.box
             es = [replace(e, box=within(e.box, here)) for e in edits if e.box in boxes]
             ls = [replace(x, box=within(x.box, here)) for x in letters if x.box in boxes]
             res = await self.editor.edit(sub, es, decoy, ls)
             out.cost_usd += res.cost_usd
             if res.status is not Status.OK or res.rgb is None:
                 out.status = res.status if res.status is not Status.OK else Status.ERROR
+                log.warning("edit lost=%s", res.detail or res.status.value)
                 return
             changing = [x.box for x in es] + [x.box for x in ls]
             if misaligned(sub, res.rgb, changing, self.settings.edit_max_outside_diff):
+                log.warning("edit lost=misaligned")
                 return
-            patch = await asyncio.to_thread(Patch.of, at, boxes, sub, res.rgb, (h, w))
+            patch = await asyncio.to_thread(
+                Patch.of, frame.inside, boxes, frame.trim(sub), frame.trim(res.rgb), (h, w)
+            )
             for b in boxes:
                 out.patches[b] = patch.only(b)
                 out.change[b] = changed(sub, res.rgb, within(b, here))
