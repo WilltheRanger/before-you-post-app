@@ -153,7 +153,7 @@ def test_recognition_uses_only_pinned_rows_and_combines_local_and_scene_evidence
     torch.save({"weight": w, "bias": b}, path)
     monkeypatch.setattr(encoder, "CLASSIFIER_DIGEST", encoder.sha256(path.read_bytes()).hexdigest())
     head = encoder.Recognition(tmp_path)
-    assert sum(t.numel() for t in head.state_dict().values()) == 5 * 769
+    assert sum(t.numel() for t in head.state_dict().values()) == 16 * 769
     features = torch.zeros(2, 768, 64, 64)
     features[0, :5, :32] = 4
     features[0, 384:] = 500
@@ -161,12 +161,35 @@ def test_recognition_uses_only_pinned_rows_and_combines_local_and_scene_evidence
     features[1, 3] = -400
     cls = torch.ones(2, 384)
     scores = head(features, cls)
-    assert scores.shape == (2, 5, 64, 64)
+    assert scores.shape == (2, 6, 64, 64)
     # Patch response 4 + bias in the top half. The scene response is
     # class token 1 + twice the spatial mean 2 + bias in both halves.
-    torch.testing.assert_close(scores[0, :, 1, 1], (torch.arange(5) + 4.3) / 20)
-    torch.testing.assert_close(scores[0, :, -1, 1], (torch.arange(5) + 1.5) / 20)
+    torch.testing.assert_close(scores[0, :5, 1, 1], (torch.arange(5) + 4.3) / 20)
+    torch.testing.assert_close(scores[0, :5, -1, 1], (torch.arange(5) + 1.5) / 20)
     assert torch.all(scores[1, 2] == 1) and torch.all(scores[1, 3] == 0)
+    assert not scores[:, 5].any()
+
+
+def test_a_container_must_win_in_the_scene_and_at_the_candidate(tmp_path, monkeypatch):
+    import encoder
+
+    path = tmp_path / "dinov2-small-head.pth"
+    w = torch.zeros(1000, 768)
+    w[412, 0] = w[756, 1] = w[478, 2] = 1
+    torch.save({"weight": w, "bias": torch.zeros(1000)}, path)
+    monkeypatch.setattr(encoder, "CLASSIFIER_DIGEST", encoder.sha256(path.read_bytes()).hexdigest())
+    head = encoder.Recognition(tmp_path)
+    features = torch.zeros(3, 768, 28, 28)
+    features[:, 0] = 8
+    features[:, 1, :, :14] = 10
+    # The other container only has a local match. It can't borrow the
+    # first container's scene score to suppress a bin on the right.
+    features[:, 2, :, 14:] = 15
+    cls = torch.zeros(3, 384)
+    cls[:, :2] = torch.tensor([[6, 13], [8, 11], [10, 13]])
+    rival = head(features, cls)[:, 5]
+    assert rival[0, 32, 8] == 1 and rival[0, 32, 55] == 0
+    assert not rival[1:].any()
 
 
 def test_native_evaluation_uses_classifier_for_uncertain_mailbox_without_its_labels(tmp_path, monkeypatch):
@@ -189,7 +212,7 @@ def test_native_evaluation_uses_classifier_for_uncertain_mailbox_without_its_lab
         def get_outputs(self):
             from types import SimpleNamespace
 
-            return [SimpleNamespace(name=name) for name in scores]
+            return [SimpleNamespace(name=name, shape=tensor.shape) for name, tensor in scores.items()]
 
         def run(self, names, batch):
             assert list(batch) == ["image"]
@@ -199,6 +222,9 @@ def test_native_evaluation_uses_classifier_for_uncertain_mailbox_without_its_lab
     examples = [np.zeros((256, 256, 3), np.uint8)]
     _, q = evaluate.phone(tmp_path / "model.onnx", examples)
     assert np.count_nonzero(q == 2) == 96
+    scores["recognition"] = np.concatenate([recognition, zero[:, :1]], axis=1)
+    _, extended = evaluate.phone(tmp_path / "model.onnx", examples)
+    np.testing.assert_array_equal(q, extended)
     del scores["recognition"]
     _, legacy = evaluate.phone(tmp_path / "model.onnx", examples)
     assert not np.any(legacy)

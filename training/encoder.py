@@ -51,7 +51,11 @@ class Recognition(nn.Module):
         path = checked(folder, "dinov2-small-head.pth", CLASSIFIER, CLASSIFIER_DIGEST)
         state = torch.load(path, map_location="cpu", weights_only=True)
         # ImageNet ashcan, mailbox, parking meter, street sign, traffic light.
-        rows = [412, 637, 704, 919, 920]
+        clues = [412, 637, 704, 919, 920]
+        # Backpack, barrel, bookcase, carton, china cabinet, packet,
+        # pencil box, flowerpot, rain barrel, shopping basket, vase.
+        containers = [414, 427, 453, 478, 495, 692, 709, 738, 756, 790, 883]
+        rows = clues + containers
         self.register_buffer("weight", state["weight"][rows])
         self.register_buffer("bias", state["bias"][rows])
 
@@ -62,8 +66,14 @@ class Recognition(nn.Module):
         # Apply the class-token part of the same projection at each patch.
         local = F.conv2d(tokens, self.weight[:, :WIDTH, None, None], self.bias)
         # Clip activation strength for the phone. This is not a posterior.
-        score = (0.7 * local + 0.3 * scene[:, :, None, None]) / 20
-        return F.interpolate(score.clamp(0, 1), (64, 64), mode="bilinear", align_corners=False)
+        score = (0.7 * local[:, :5] + 0.3 * scene[:, :5, None, None]) / 20
+        # Only veto a bin where the *same* competing category wins in
+        # the scene by a wide margin and at the individual patch.
+        credible = (scene[:, 5:] >= 12) & (scene[:, 5:] >= scene[:, :1] + 5)
+        overlap = credible[:, :, None, None] & (local[:, 5:] > local[:, :1])
+        conflict = overlap.float().amax(1, keepdim=True)
+        hints = torch.cat((score.clamp(0, 1), conflict), 1)
+        return F.interpolate(hints, (64, 64), mode="bilinear", align_corners=False)
 
 
 class Block(nn.Module):

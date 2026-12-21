@@ -88,7 +88,8 @@ def phone(path: Path, images, *, wasm=False, paint=None):
     opts.intra_op_num_threads = 2
     model = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
     raw, filtered, views = [], [], []
-    names = {output.name for output in model.get_outputs()}
+    tensors = {output.name: output for output in model.get_outputs()}
+    names = set(tensors)
     context = names != {"masks"}
     outputs = ["masks", "patch", "local", "scene"] if context else ["masks"]
     if "recognition" in names:
@@ -102,7 +103,10 @@ def phone(path: Path, images, *, wasm=False, paint=None):
     if context:
         command.append("--context")
     if "recognition" in outputs:
-        command.append("--recognition")
+        shape = tuple(tensors["recognition"].shape)
+        if shape not in {(1, 5, 64, 64), (1, 6, 64, 64)}:
+            raise ValueError("Unexpected recognition channels")
+        command.append("--containers" if shape[1] == 6 else "--recognition")
 
     def predict(image):
         x = image.transpose(2, 0, 1)[None].astype(np.float32) / 255

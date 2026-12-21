@@ -10,14 +10,14 @@ const size = 64 * 64
 const pixels = 256 * 256
 const classes = ['background', 'bin', 'mailbox', 'meter', 'sign', 'signal']
 const context = process.argv.includes('--context')
-const recognition = process.argv.includes('--recognition')
 const wasm = process.argv.indexOf('--wasm')
 const paint = process.argv.includes('--paint')
 const views = context ? 3 : 1 + townWindows.length
 const floats = size * classes.length
 const kinds = classes.length - 1
+const hints = process.argv.includes('--containers') ? kinds + 1 : process.argv.includes('--recognition') ? kinds : 0
 const hintOffset = floats * views + (context ? kinds : 0)
-const bytes = wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (hintOffset + (recognition ? kinds * size : 0)) * 4
+const bytes = wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (hintOffset + hints * size) * 4
 if (!data.length || data.length % bytes) throw new Error('Truncated town evaluation batch')
 
 function labels(hits) {
@@ -125,7 +125,7 @@ else {
           tiles[0],
           tiles[1],
           new Float32Array(data.buffer, offset + 3 * floats * 4, classes.length - 1),
-          recognition ? new Float32Array(data.buffer, offset + 4 * hintOffset, kinds * size) : undefined,
+          hints ? new Float32Array(data.buffer, offset + 4 * hintOffset, hints * size) : undefined,
         )
       : components(base, tiles)
     process.stdout.write(labels(hits))

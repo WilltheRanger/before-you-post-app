@@ -141,11 +141,38 @@ test('a meter needs local detail or a matching category at the same position', (
   assert.equal(contextual(whole, patch, local, present, scores)[0]?.kind, 'meter')
 })
 
+test('a competing container excludes only the bin outline that overlaps it', () => {
+  const views = maps()
+  const recognition = new Float32Array(plane * 6)
+  for (const view of views) {
+    put(view, 1, 4, 6, 10, 10, 0.998)
+    put(view, 1, 32, 20, 8, 10, 0.998)
+    put(view, 4, 52, 6, 6, 10, 0.998)
+  }
+  put(recognition, 5, 4, 6, 10, 5, 1)
+  put(recognition, 5, 32, 20, 2, 10, 1)
+  put(recognition, 5, 52, 6, 6, 10, 1)
+  const hits = contextual(...views, present, recognition)
+  assert.deepEqual(
+    hits.map((hit) => hit.kind),
+    ['sign', 'bin'],
+  )
+  assert.equal(hits[1].mask[20 * 64 + 32], 1)
+  // The rejected object cannot anchor a second weak object.
+  for (const view of views) put(view, 1, 32, 20, 8, 10, 0.75)
+  assert.deepEqual(
+    contextual(...views, present, recognition).map((hit) => hit.kind),
+    ['sign'],
+  )
+})
+
 test('malformed recognition outputs do not silently disable the extra check', () => {
   for (const invalid of [
     new Float32Array(5),
     new Float32Array(5 * plane).fill(NaN),
     new Float32Array(5 * plane).fill(1.1),
+    new Float32Array(6 * plane).fill(Infinity, 5 * plane),
+    new Float32Array(7 * plane),
   ]) {
     assert.throws(() => contextual(...maps(), present, invalid), /Invalid town/)
   }

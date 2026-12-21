@@ -124,7 +124,8 @@ export async function loadVision(base: string) {
       if (result.patch || result.local || result.scene || result.recognition) {
         if (result.scene?.dims.join(',') !== '1,5' || !(result.scene.data instanceof Float32Array))
           throw new Error('Invalid town model')
-        const recognition = result.recognition && planeData(result.recognition, 5)
+        const recognition =
+          result.recognition && planeData(result.recognition, result.recognition.dims[1] === 5 ? 5 : 6)
         return contextual(first, planeData(result.patch), planeData(result.local), result.scene.data, recognition)
       }
       if (!first.subarray(64 * 64).some((p) => p > 0.6)) return []

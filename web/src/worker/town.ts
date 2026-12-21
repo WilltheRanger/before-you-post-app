@@ -313,6 +313,16 @@ function roadside(
   if (alone || alongside) return { region, alone, alongside, score }
 }
 
+// The optional last plane marks patches where another container wins
+// both locally and in the scene. Ignore incidental overlaps at the rim.
+function competingContainer({ k, cells }: Region, recognition?: Float32Array) {
+  return (
+    k === 1 &&
+    recognition?.length === (kinds.length + 1) * count &&
+    evidence({ k: kinds.length, cells }, recognition).mean >= 0.35
+  )
+}
+
 // A tight group can lose its smaller members when the local shape model
 // recognises only the closest one. Check the space left beyond that core.
 function separate(
@@ -322,6 +332,7 @@ function separate(
   patch: Float32Array,
   scene: Float32Array,
   merged: Float32Array,
+  recognition?: Float32Array,
 ) {
   const { k, cells } = parent
   if (cells.length <= maxMask || (k !== 1 && k !== 4 && k !== 5) || scene[k - 1] < 0.7) return
@@ -335,6 +346,7 @@ function separate(
   let highest = 0.9
   for (const part of islands(labels, cells)) {
     if (part.cells.length < 11 || part.cells.length > maxMask) continue
+    if (competingContainer(part, recognition)) continue
     if (known.some((hit) => part.cells.some((i) => hit.mask![i]))) continue
     if (known.some(({ box }) => intersect(part.box, box) > 0.25 * Math.min(area(part.box), area(box)))) continue
     const main = evidence(part, whole)
@@ -361,7 +373,10 @@ export function contextual(
 ) {
   for (const view of [whole, patch, local]) check(view, count * 6)
   check(scene, kinds.length)
-  if (recognition !== undefined) check(recognition, kinds.length * count)
+  if (recognition !== undefined) {
+    const hints = recognition.length === kinds.length * count ? kinds.length : kinds.length + 1
+    check(recognition, hints * count)
+  }
   const merged = whole.map((v, i) => 0.75 * v + 0.25 * patch[i])
   const parents = islands(classify(merged, floor)).filter((r) => r.cells.length >= 5)
   const cores = new Uint8Array(count)
@@ -376,7 +391,7 @@ export function contextual(
     const children = contours(parent, merged, patch, local, certain, cores)
     for (const child of children) {
       const { cells, box } = child
-      if (cells.length > 0.4 * count) continue
+      if (cells.length > 0.4 * count || competingContainer(child, recognition)) continue
       const main = evidence(child, whole)
       const context = evidence(child, patch)
       const detail = evidence(child, local)
@@ -442,7 +457,7 @@ export function contextual(
   }
   for (const parent of parents) {
     if (!best[parent.k] || added.has(parent.k)) continue
-    const extra = separate(parent, hits, whole, patch, scene, merged)
+    const extra = separate(parent, hits, whole, patch, scene, merged, recognition)
     if (extra) {
       hits.push(outline(extra, true, false))
       added.add(parent.k)
