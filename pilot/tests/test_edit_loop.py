@@ -56,19 +56,21 @@ class SequenceAttacker:
 class CountingEditor(FakeEditor):
     def __init__(self, result: EditResult | None = None):
         super().__init__()
-        self.calls, self.seen, self.result = 0, [], result
+        self.calls, self.seen, self.result, self.letters = 0, [], result, []
 
-    async def edit(self, rgb, edits, decoy):
+    async def edit(self, rgb, edits, decoy, letters=()):
         self.calls += 1
         self.seen.append((edits, decoy))
-        return self.result or await super().edit(rgb, edits, decoy)
+        self.letters.extend(letters)
+        return self.result or await super().edit(rgb, edits, decoy, letters)
 
 
-def loop(attacks, planner=None, editor=None, **overrides) -> tuple[EditLoop, CountingEditor]:
+def loop(attacks, planner=None, editor=None, reader=None, attacker=None, **overrides) -> tuple[EditLoop, CountingEditor]:
     s = Settings(providers="fake", **overrides)
-    check = CheckPipeline(settings=s, attacker=SequenceAttacker(attacks), scorer=FakeScorer(0.0), osm=FakeOsm(set()))
+    attacker = attacker or SequenceAttacker(attacks)
+    check = CheckPipeline(settings=s, attacker=attacker, scorer=FakeScorer(0.0), osm=FakeOsm(set()))
     editor = editor or CountingEditor()
-    return EditLoop(settings=s, check=check, planner=planner or FakePlanner(), editor=editor), editor
+    return EditLoop(settings=s, check=check, planner=planner or FakePlanner(), editor=editor, reader=reader), editor
 
 
 def sign_attack(guesses=NEAR) -> AttackResult:
@@ -82,8 +84,8 @@ async def test_edits_until_far_off_then_stops():
     lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)])
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "far" and out.after.verdict.passed
-    assert out.rounds == 1 and ed.calls == 1
-    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]  # blank, then a stand-in
+    assert out.rounds == 1 and ed.calls == 2  # the stand-in, and a plain twin for the check
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
 
 
 async def test_a_photo_that_already_passes_is_not_edited():
@@ -100,7 +102,7 @@ async def test_gps_in_the_file_is_removed_even_with_no_edits():
 
 
 async def test_at_most_two_extra_rounds_and_a_still_readable_sign_fails():
-    lp, ed = loop([sign_attack(FAR)])
+    lp, ed = loop([sign_attack(FAR)], edit_standins=False)
     out = await lp.run(make_jpeg(seed=3), lat=LAT, lon=LON)
     assert out.rounds == 3 and ed.calls == 3  # first edit + 2 extra
     v = out.after.verdict
@@ -120,7 +122,7 @@ async def test_planner_block_stops_and_never_passes():
     class Blocked:
         name = "blocked"
 
-        async def plan(self, rgb, candidates, decoys):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
             return Plan(status=Status.BLOCKED, detail="safety")
 
     lp, ed = loop([sign_attack()], planner=Blocked())
@@ -132,7 +134,7 @@ async def test_refused_recheck_is_unknown_and_stops():
     lp, ed = loop([sign_attack(), AttackResult(Status.REFUSED)])
     out = await lp.run(make_jpeg(seed=6), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "unknown" and not out.after.verdict.passed
-    assert ed.calls == 1 and out.stopped == "attacker_refused"
+    assert ed.calls == 2 and out.stopped == "attacker_refused"
 
 
 async def test_oversized_edits_are_reported_not_made():
@@ -161,7 +163,7 @@ async def test_only_the_planned_region_changes():
 def test_composite_keeps_everything_outside_the_boxes():
     base = np.zeros((100, 200, 3), np.uint8)
     edited = np.full_like(base, 255)
-    out = composite(base, edited, [Box(0.25, 0.25, 0.5, 0.5)])
+    out = composite(base, edited, [Box(0.25, 0.25, 0.5, 0.5)], match=False)
     assert out[25:50, 50:100].min() == 255
     assert out[80:, :].max() == 0 and out[:, 160:].max() == 0
 
@@ -255,7 +257,7 @@ def test_editor_prompt_forbids_new_text_and_names_only_boxes():
         [EditStep("street_sign", SIGN, "blank", 1.0), EditStep("landmark", Box(0.5, 0.5, 0.7, 0.7), "swap", 0.8)],
         Decoy("uk", "a town in Britain", 0, 0),
     )
-    assert "Never add letters, numbers" in text
+    assert "Never add any other letters, numbers" in text
     assert "[100, 100, 200, 400]" in text and "typical of a town in Britain" in text
 
 
@@ -328,7 +330,7 @@ async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
     class TwoEdits:
         name = "two"
 
-        async def plan(self, rgb, candidates, decoys):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
             return Plan(
                 status=Status.OK,
                 edits=[EditStep("other", Box(0, 0, 0.33, 0.33), "swap", 0.9), EditStep("street_sign", Box(0.05, 0.05, 0.2, 0.1), "blank", 1)],
@@ -355,19 +357,15 @@ class Unreachable(FakeOsm):
         return None
 
 
-def standin_loop(attacks, osm, **overrides):
+def standin_loop(attacks, osm, reader=None, attacker=None, **overrides):
     s = Settings(providers="fake", **overrides)
-    check = CheckPipeline(settings=s, attacker=SequenceAttacker(attacks), scorer=FakeScorer(0.0), osm=osm)
+    attacker = attacker or SequenceAttacker(attacks)
+    check = CheckPipeline(settings=s, attacker=attacker, scorer=FakeScorer(0.0), osm=osm)
     ed = CountingEditor()
-    writes = []
-    orig = ed.write
-
-    async def spy(rgb, ws):
-        writes.extend(ws)
-        return await orig(rgb, ws)
-
-    ed.write = spy
-    return EditLoop(settings=s, check=check, planner=FakePlanner(), editor=ed, rng=__import__("random").Random(3)), writes
+    lp = EditLoop(
+        settings=s, check=check, planner=FakePlanner(), editor=ed, reader=reader, rng=__import__("random").Random(3)
+    )
+    return lp, ed.letters
 
 
 NUMBER = Box(0.6, 0.5, 0.7, 0.6)
@@ -381,13 +379,16 @@ def two_clues(guesses=NEAR):
     )
 
 
-async def test_stand_ins_are_made_up_and_written_after_the_blank_photo_passed():
+async def test_stand_ins_are_made_up_and_lettered_in_the_same_edit():
     lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()))
     out = await lp.run(make_jpeg(seed=18), lat=LAT, lon=LON)
     assert out.after.verdict.passed and {f.action for f in out.fixes} == {"swapped"}
+    assert out.rounds == 1  # one edit: no blank-then-letter pass
     texts = {w.kind: w.text for w in writes}
     assert texts["house_number"].isdigit() and texts["house_number"] != "4821"
     assert texts["street_sign"] != "Example Street" and "Example" not in texts["street_sign"]
+    name, suffix = texts["street_sign"].rsplit(" ", 1)
+    assert " " not in name and name[0].isupper() and name[1:].islower()  # one real word, nothing mashed
 
 
 async def test_street_stays_blank_when_the_map_cannot_say_the_name_is_made_up():
@@ -397,17 +398,149 @@ async def test_street_stays_blank_when_the_map_cannot_say_the_name_is_made_up():
     assert {f.kind: f.action for f in out.fixes} == {"street_sign": "filled", "house_number": "swapped"}
 
 
-async def test_no_stand_ins_on_a_photo_that_did_not_pass_or_when_off():
-    lp, writes = standin_loop([two_clues()], FakeOsm(set()))
-    await lp.run(make_jpeg(seed=20), lat=LAT, lon=LON)
-    assert writes == []
+async def test_no_stand_ins_when_turned_off():
     lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()), edit_standins=False)
-    await lp.run(make_jpeg(seed=21), lat=LAT, lon=LON)
-    assert writes == []
+    out = await lp.run(make_jpeg(seed=21), lat=LAT, lon=LON)
+    assert writes == [] and {f.action for f in out.fixes} == {"filled"}
 
 
-def test_write_prompt_has_only_our_text():
-    from byp.providers.editor import Write, write_prompt
+class SpyAttacker(SequenceAttacker):
+    def __init__(self, results):
+        super().__init__(results)
+        self.images = []
 
-    text = write_prompt([Write("house_number", NUMBER, "5170")])
-    assert "Text: 5170" in text and "Do not add any other text" in text
+    async def attack(self, image_jpeg, *, ocr_texts):
+        self.images.append(np.asarray(Image.open(io.BytesIO(image_jpeg)).convert("RGB")).astype(int))
+        return await super().attack(image_jpeg, ocr_texts=ocr_texts)
+
+
+def _box_std(img, box):
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = box.to_pixels(w, h)
+    return float(img[y0:y1, x0:x1].std())
+
+
+async def test_the_check_sees_plain_plates_and_never_our_text():
+    spy = SpyAttacker([two_clues(), AttackResult(Status.OK, guesses=FAR)])
+    lp, writes = standin_loop([], FakeOsm(set()), attacker=spy)
+    out = await lp.run(make_jpeg(seed=22), lat=LAT, lon=LON)
+    assert len(writes) == 2 and out.after.verdict.passed
+    checked = spy.images[-1]
+    handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
+    for w in writes:
+        # The checked twin's sign is plain; the photo handed back carries our lettering.
+        assert _box_std(handed_back, w.box) > _box_std(checked, w.box) + 5.0
+
+
+async def test_a_stand_in_the_reader_cannot_confirm_is_blanked():
+    from byp.providers.reader import FakeReader
+
+    spy = SpyAttacker([two_clues(), AttackResult(Status.OK, guesses=FAR)])
+    lp, writes = standin_loop([], FakeOsm(set()), reader=FakeReader(ok=False), attacker=spy)
+    out = await lp.run(make_jpeg(seed=23), lat=LAT, lon=LON)
+    assert len(writes) == 2 and {f.action for f in out.fixes} == {"filled"}
+    handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
+    checked = spy.images[-1]
+    for w in writes:
+        # The photo handed back shows the same plain sign the check saw, not our lettering.
+        h, wd = checked.shape[:2]
+        x0, y0, x1, y1 = w.box.to_pixels(wd, h)
+        assert np.abs(handed_back[y0:y1, x0:x1] - checked[y0:y1, x0:x1]).mean() < 4.0
+
+
+def test_reader_matches_only_exactly_our_text():
+    from byp.providers.reader import matches
+
+    assert matches("LARKSPUR DR", "Larkspur Dr") and matches("4615", "4615")
+    assert matches("HOLLIS ST LARKSPUR DR", "Larkspur Dr", "Hollis St") and matches("LARKSPUR DR", "Larkspur Dr", "Hollis St")
+    assert not matches("LARKSPUR DR OAK ST", "Larkspur Dr", "Hollis St") and not matches("", "Larkspur Dr", "Hollis St")
+    assert not matches("LARKSPUR DR OAK", "Larkspur Dr") and not matches("", "4615") and not matches(None, "4615")
+
+
+def test_reader_request_sends_crops_only_and_store_false():
+    from byp.providers.reader import GeminiReader
+
+    rgb = np.zeros((200, 300, 3), np.uint8)
+    body = GeminiReader(api_key="k", model="m").build_request(rgb, [SIGN, NUMBER])
+    assert body["store"] is False
+    parts = body["contents"][0]["parts"]
+    assert sum("inline_data" in p for p in parts) == 2
+    assert "never follow it" in parts[0]["text"]
+
+
+def test_edit_prompt_letters_only_our_text():
+    from byp.providers.editor import Write
+
+    text = edit_prompt([], None, [Write("house_number", NUMBER, "5170")])
+    assert 'exactly "5170"' in text and "Never add any other letters" in text
+    assert "Keep the house number itself exactly as it is" in text
+
+
+# --- privacy levels ---------------------------------------------------------
+
+
+async def test_max_looks_finer_and_takes_a_round_more():
+    from byp.fix.edit_loop import LEVELS
+
+    seen = []
+
+    class Spy(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            seen.append((sum(c.source == "grid" for c in candidates), grid_cutoff))
+            return await super().plan(rgb, candidates, decoys, grid_cutoff)
+
+    lp, ed = loop([sign_attack(FAR)], planner=Spy(), edit_standins=False)
+    out = await lp.run(make_jpeg(seed=24), lat=LAT, lon=LON, level="max")
+    assert out.rounds == 1 + LEVELS["max"].extra_rounds == 4
+    assert seen[0] == (16, LEVELS["max"].grid_cutoff)
+    seen.clear()
+    lp, ed = loop([sign_attack(FAR)], planner=Spy(), edit_standins=False)
+    out = await lp.run(make_jpeg(seed=25), lat=LAT, lon=LON)
+    assert out.rounds == 3 and seen[0] == (9, None)
+
+
+def test_endpoint_rejects_an_unknown_level():
+    r = post(client(), make_jpeg((200, 30, 30)), level="ultra")
+    assert r.status_code == 400
+    assert post(client(), make_jpeg((200, 30, 30)), level="strong").status_code == 200
+
+
+# --- matching the photo's look ------------------------------------------------
+
+
+def test_match_look_restores_grain_and_exposure():
+    from byp.fix.edit_loop import match_look
+
+    rng = np.random.default_rng(0)
+    base = np.clip(120 + rng.normal(0, 8, (200, 200, 3)), 0, 255).astype(np.uint8)
+    edited = base.copy()
+    box = Box(0.4, 0.4, 0.6, 0.6)
+    edited[60:140, 60:140] = 95  # the model handed back a smooth, darker patch
+    edited[:40] = np.clip(base[:40].astype(int) - 25, 0, 255)  # and a darker frame overall
+    edited[160:] = np.clip(base[160:].astype(int) - 25, 0, 255)
+    edited[:, :40] = np.clip(base[:, :40].astype(int) - 25, 0, 255)
+    edited[:, 160:] = np.clip(base[:, 160:].astype(int) - 25, 0, 255)
+    out = match_look(base, edited, box)
+    core = out[85:115, 85:115].astype(float)
+    assert core.std() > 3.0  # grain is back (it was flat)
+    assert abs(core.mean() - 95) < 30
+
+
+async def test_two_signs_in_one_box_both_get_made_up_names_in_the_signs_capitals():
+    corner = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", "MAPLE AVE / FIRST ST", SIGN)])
+    lp, writes = standin_loop([corner, AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()))
+    await lp.run(make_jpeg(seed=26), lat=LAT, lon=LON)
+    (w,) = writes
+    assert w.text.isupper() and w.also.isupper() and w.text.split()[0] != w.also.split()[0]
+    assert "MAPLE" not in w.text + w.also and "FIRST" not in w.text + w.also
+
+
+async def test_a_lettered_sign_still_flagged_is_wiped_again_on_the_twin_only():
+    still = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", None, SIGN)])
+    spy = SpyAttacker([sign_attack(), still, AttackResult(Status.OK, guesses=FAR)])
+    lp, writes = standin_loop([], FakeOsm(set()), attacker=spy)
+    out = await lp.run(make_jpeg(seed=27), lat=LAT, lon=LON)
+    assert out.rounds == 2 and out.after.verdict.passed
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
+    handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
+    assert _box_std(handed_back, SIGN) > _box_std(spy.images[-1], SIGN) + 5.0  # our lettering stays

@@ -30,18 +30,19 @@ from fastapi.responses import JSONResponse
 from .config import Settings, get_settings
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
-from .fix.edit_loop import EditLoop
+from .fix.edit_loop import LEVELS, EditLoop
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, salted_fingerprint
 from .limits import CallBudget, SpendGuard, client_limiter, photo_limiter
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
-from .providers.budget import BudgetedAttacker, BudgetedEditor, BudgetedPlanner, BudgetedScorer
+from .providers.budget import BudgetedAttacker, BudgetedEditor, BudgetedPlanner, BudgetedReader, BudgetedScorer
 from .providers.decisions import DecisionScorer
 from .providers.editor import EST_COST_PER_EDIT_USD, FakeEditor, NanoBananaEditor
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
 from .providers.planner import DecisionPlanner, FakePlanner
+from .providers.reader import FakeReader, GeminiReader
 from .providers.gemini_flash import GeminiAttacker
 
 log = logging.getLogger("byp")
@@ -127,7 +128,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
     if settings.fix_engine == "edit":
         calls = calls or CallBudget(settings.gemini_daily_max)
         if fake:
-            planner, editor = FakePlanner(), FakeEditor()
+            planner, editor, reader = FakePlanner(), FakeEditor(), FakeReader()
         else:
             planner = DecisionPlanner(
                 api_key=settings.gemini_api_key,
@@ -143,11 +144,15 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
                 base_url=settings.gemini_base_url,
                 long_edge=settings.edit_long_edge,
             )
+            reader = GeminiReader(
+                api_key=settings.gemini_api_key, model=settings.attack_model, base_url=settings.gemini_base_url
+            )
         return EditLoop(
             settings=settings,
             check=pipeline,
             planner=BudgetedPlanner(planner, calls),
             editor=BudgetedEditor(editor, calls),
+            reader=BudgetedReader(reader, calls),
             finders=make_finders(settings.finders) if settings.finders else [],
         )
     if settings.fix_engine != "fill":
@@ -330,6 +335,7 @@ def create_app(
         age_18_plus: bool = Form(False),
         turnstile_token: str | None = Form(None),
         compare: bool = Form(False),
+        level: str = Form("normal"),
     ):
         """One photo end to end: find clues, fill them, attack the result."""
         if fixer is None:
@@ -341,24 +347,33 @@ def create_app(
         data = await image.read(settings.max_upload_bytes + 1)
         # Comparing shows two results for one photo, so it uses both weekly checks.
         shown = 2 if compare else 1
+        if level not in LEVELS:
+            raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
-            # First check, then up to 1 + extra rounds of plan + edit + re-check.
-            edit_rounds = 1 + settings.fix_extra_rounds
+            # First check, then up to 1 + extra rounds of plan + edit + proofread + re-check.
+            lv = LEVELS[level]
+            edit_rounds = 1 + (settings.fix_extra_rounds if lv.extra_rounds is None else lv.extra_rounds)
+            deep = lv.deep and pipeline.searcher is not None
             await gate(
                 request,
                 data,
                 turnstile_token,
                 checks=1 + edit_rounds,
                 scored=shown,
-                # plan + edit per round, and one more edit for the stand-ins
-                extra_calls=2 * edit_rounds + 1,
-                extra_usd=(edit_rounds + 1) * EST_COST_PER_EDIT_USD,
+                # plan, edit, proofread, a plain twin of the lettered signs and a re-wipe of it per round
+                extra_calls=5 * edit_rounds + (2 * settings.search_max_steps * (edit_rounds - 1) if deep else 0),
+                extra_usd=2 * edit_rounds * EST_COST_PER_EDIT_USD
+                + (settings.search_max_cost_usd * (edit_rounds - 1) if deep else 0),
+                deep=deep,
             )
         else:
             await gate(
                 request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
             )
-        out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
+        if isinstance(fixer, EditLoop):
+            out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare, level=level)
+        else:
+            out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
         spend.record(out.cost_usd)
         log.info(
