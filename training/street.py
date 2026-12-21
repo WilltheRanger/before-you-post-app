@@ -196,10 +196,28 @@ def message_copy(x):
     return cv2.resize(restored, (256, 256), interpolation=cv2.INTER_LINEAR)[:, :, ::-1].copy()
 
 
+def glare_controls():
+    from glare import glare
+    from weak import comparisons, rgb_only
+
+    rng = np.random.default_rng(45016)
+    for x, labels in load("dev"):
+        if not labels.any():
+            yield glare(x, rng), labels
+    for household in (False, True):
+        for path in comparisons("dev", household=household):
+            yield glare(rgb_only(path), rng), np.zeros((256, 256), np.uint8)
+    for x, labels in load_more("dev"):
+        if not labels.any():
+            yield glare(x, rng), labels
+
+
 def compare(path, split, *, extra=False, wasm=False, paint=False, messaging=False):
     if messaging and split not in ("dev", "lookalikes", "household"):
         raise ValueError("Messaging stress is for development only")
-    if split in ("lookalikes", "household"):
+    if split == "glare":
+        data = list(glare_controls())
+    elif split in ("lookalikes", "household"):
         from weak import comparisons, rgb_only
 
         paths = comparisons("dev", household=split == "household")
@@ -314,7 +332,7 @@ if __name__ == "__main__":
     p.add_argument("--output", type=Path, default=OUTPUT / "adapted.onnx")
     p.add_argument("--verify-partitions", action="store_true")
     p.add_argument(
-        "--compare", choices=["dev", "review", "extra-dev", "extra-audit", "lookalikes", "household"]
+        "--compare", choices=["dev", "review", "extra-dev", "extra-audit", "lookalikes", "household", "glare"]
     )
     p.add_argument(
         "--messaging", action="store_true", help="Mirror, downscale and recompress development photos"

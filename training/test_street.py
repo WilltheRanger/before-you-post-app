@@ -4,6 +4,37 @@ import numpy as np
 import pytest
 
 
+def test_glare_only_uses_unlabelled_development_photos_and_is_repeatable(monkeypatch):
+    import street
+    import weak
+
+    source = np.full((256, 256, 3), 40, np.uint8)
+    blank = np.zeros((256, 256), np.uint8)
+    known = blank.copy()
+    known[30:65, 35:99] = 4
+
+    def examples(split):
+        assert split == "dev"
+        return [(source, known), (source, blank)]
+
+    def controls(split, *, household):
+        assert split == "dev"
+        return ["box" if household else "clock"]
+
+    monkeypatch.setattr(street, "load", examples)
+    monkeypatch.setattr(street, "load_more", examples)
+    monkeypatch.setattr(weak, "comparisons", controls)
+    monkeypatch.setattr(weak, "rgb_only", lambda _: source)
+    first = list(street.glare_controls())
+    assert len(first) == 4
+    assert len({rgb.tobytes() for rgb, _ in first}) == 4
+    for (x, y), (again, _) in zip(first, street.glare_controls(), strict=True):
+        assert x.dtype == np.uint8 and x.shape == source.shape
+        assert not y.any() and y.shape == blank.shape and x.max() > 150
+        np.testing.assert_array_equal(x, again)
+    assert np.all(source == 40)
+
+
 def test_messaging_stress_mirrors_rgb_without_changing_the_scoring_grid(monkeypatch):
     import street
 
