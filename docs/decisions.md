@@ -45,6 +45,18 @@ record; this is the short list. Newest first within each section.
 - **The fix is fast by default** (owner, Dec 21): a quick clue spot, one Decisions plan, every
   edit at once on small crops, no checks in between, one final check, and one more round only if
   that fails. `/v1/fix` can stream its progress (`stream=true`).
+- **Decoys, never blanks** (owner, Dec 21). Signs, plates and numbers get believable stand-ins;
+  garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
+  names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
+  cross.
+- **Look-alike decoys** (owner, Dec 21). Decisions picks one far-away place the scene already
+  resembles (a dry, Mediterranean-climate hillside could pass for Spain's Mediterranean coast or central
+  Chile; a US look-alike when a foreign switch would look forced). Every sign, plate and reworded
+  notice in the photo then follows that place's style and language, so the clues agree with each
+  other. Street signs are always repainted in that plain style (no city emblem or shape).
+- **Scene clues change, not just get flagged** (red-team review, Dec 21): yard decorations, towers
+  and road paint come out; regional trees, hills and house styles are repainted towards the decoy
+  place; an edit that barely changed anything gets one firmer try.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
 - **The app never shows the guess or a distance**, only a band in words, and never calls a photo
   "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft

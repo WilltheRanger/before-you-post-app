@@ -12,8 +12,10 @@ coarse grid), and asks for each region:
 
 and once for the photo:
 
-- ``decoy`` (choice): which far-away kind of place the scene could pass for
-  after small edits. Swaps lean that way, to point an attacker somewhere wrong.
+- ``decoy`` (choice): which far-away look-alike place the scene already
+  resembles (Spain's coast or central Chile for a dry Mediterranean-climate
+  hillside, say). Signs, plates and swaps all switch to that place's style, so
+  an attacker is pointed somewhere wrong by clues that agree with each other.
 
 Decisions only ever returns probabilities, so no model text reaches us. The
 region list and the decoy list are ours; no OCR or clue text is sent.
@@ -67,10 +69,22 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Decoy:
+    """A far-away place the photo could pass for, and how its signs and plates look there.
+
+    Every stand-in in one photo follows the same decoy, so the clues agree with each other (the
+    Dec 21 red team spotted edits from decoys that didn't fit together)."""
+
     key: str
     description: str  # e.g. "a leafy town in the northeastern US"
     lat: float
     lon: float
+    # How a street-name sign looks there; empty = the plain green blade used across the US.
+    signs: str = ""
+    # Whole, common street names there (empty = the US list with numbered streets and suffixes).
+    names: tuple[str, ...] = ()
+    plate: str = "us"  # plate number format: us, spain, chile, australia, za, uk
+    plates_look: str = ""  # how a plate looks there (empty = keep the plate itself, change characters)
+    language: str = "English"  # wording on other signs
 
 
 @dataclass(frozen=True)
@@ -79,6 +93,7 @@ class EditStep:
     box: Box
     action: str  # "blank", "swap" or "remove"
     leak: float
+    firm: bool = False  # a second try after the first edit barely changed it
 
 
 @dataclass
@@ -223,8 +238,10 @@ class DecisionPlanner:
             questions["decoy"] = {
                 "type": "choice",
                 "instructions": (
-                    "If a few details in this photo were changed (plants, sign styles, road markings, fences, "
-                    "house details), which of these could the scene most believably pass for?"
+                    "Which of these places does this scene already look most like (climate, light, plants, "
+                    "terrain, houses), so that switching only its signs, plates and a few details to that "
+                    "place's style would look natural, not forced? Prefer a place where nothing else in the "
+                    "photo (cars, houses, poles, road) would look out of place."
                 ),
                 "criteria": {d.key: d.description for d in decoys[:255]},
             }

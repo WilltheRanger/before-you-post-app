@@ -5,8 +5,8 @@ which the rules fail on sight, so using these means letting the check skip
 text this server wrote itself (see ``flow.py``). With them off, clues are
 filled blank.
 
-A street name is used only when the map confirms no street with that name
-within 25 miles. If the map can't be reached, the clue is filled instead.
+A street name is a real, common one (owner, Dec 21: "real street names"),
+used only when the map confirms no street with that name within 25 miles. If the map can't be reached, the clue is filled instead.
 """
 
 from __future__ import annotations
@@ -34,6 +34,29 @@ _NAMES = (
 _SUFFIXES = ("St", "Ave", "Ln", "Dr", "Ct", "Rd", "Way", "Pl")
 # For a second try on a small sign: short words letter more cleanly.
 _SHORT = tuple(n for n in _NAMES if len(n) <= 5)
+
+
+_PLATE_LETTERS = "BCDFGHJKLMNPRSTVWXYZ"  # no vowels or Q, as on Spanish and Chilean plates
+
+
+def plate_for(fmt: str, original: str, rng: random.Random) -> str:
+    """A made-up plate number in a decoy place's format (``us`` keeps the original's shape)."""
+    L = lambda n: "".join(rng.choice(_PLATE_LETTERS) for _ in range(n))  # noqa: E731
+    D = lambda n: "".join(str(rng.randrange(10)) for _ in range(n))  # noqa: E731
+    made = {
+        "spain": lambda: f"{D(4)} {L(3)}",
+        "chile": lambda: f"{L(2)} {L(2)} {D(2)}",
+        "australia": lambda: f"{L(3)} {D(3)}",
+        "za": lambda: f"CA {D(3)}-{D(3)}",
+        "uk": lambda: f"{L(2)}{D(2)} {L(3)}",
+    }.get(fmt)
+    if made is None:
+        return fake_plate(original, rng)
+    real = "".join(c for c in original.upper() if c.isalnum())
+    while True:
+        out = made()
+        if "".join(c for c in out if c.isalnum()) != real:
+            return out
 
 
 def fake_plate(original: str, rng: random.Random) -> str:
@@ -95,6 +118,54 @@ def fake_house_number(original: str, rng: random.Random) -> str:
         s = str(rng.randrange(10 ** (n - 1), 10**n))
         if s != real:
             return s
+
+
+# Numbered streets are the most common street names in the country; a numbered street crossing a
+# tree or president street is the ordinary grid corner found in hundreds of towns.
+_NUMBERED = ("2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th")
+_GRID_SUFFIXES = (("St", "Ave"), ("Ave", "St"), ("St", "St"), ("Ave", "Ave"))
+
+
+async def fake_crossing(
+    osm,
+    lat: float,
+    lon: float,
+    rng: random.Random,
+    tries: int = 8,
+    short: bool = False,
+    profile: tuple[str, ...] = (),
+) -> tuple[str, str] | None:
+    """Two real, common street names that plausibly cross, each absent within 25 miles of the user.
+
+    The red team on Dec 21 searched a rare decoy pair and learned the signs had been changed; a pair
+    that turns up in hundreds of towns narrows nothing down. Half the time a numbered street meets a
+    named one, otherwise two named streets on a grid (St and Ave).
+    """
+    if profile:
+        # A decoy place's own common street names, whole (they already carry Calle, Road, St...).
+        pool = [n for n in profile if not short or len(n) <= 14] or list(profile)
+        for _ in range(tries):
+            pair = tuple(rng.sample(pool, 2))
+            absent = [await osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in pair]
+            if None in absent:
+                return None
+            if all(absent):
+                return pair
+        return None
+    names = _SHORT if short else _NAMES
+    for _ in range(tries):
+        a, b = rng.choice(_GRID_SUFFIXES)
+        first = rng.choice(_NUMBERED) if rng.random() < 0.5 else rng.choice(names)
+        second = rng.choice([n for n in names if n != first])
+        pair = (f"{first} {a}", f"{second} {b}")
+        if rng.random() < 0.5:
+            pair = pair[::-1]
+        absent = [await osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in pair]
+        if None in absent:
+            return None  # map unreachable: don't guess
+        if all(absent):
+            return pair
+    return None
 
 
 async def fake_street_name(

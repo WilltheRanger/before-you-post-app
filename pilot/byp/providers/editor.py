@@ -59,7 +59,29 @@ KIND_WORDS = {
     "skyline": "a skyline or distant hills",
     "instruction_text": "a sign or note with writing on it",
     "road_marking": "words or symbols painted on the road",
+    "vegetation": "trees or plants typical of a region",
+    "yard_decor": "yard decorations or lawn ornaments",
+    "tower": "a power-line or radio tower",
+    "house": "a house with a distinctive local style",
     "other": "something that hints at the place",
+}
+
+# What a swap turns each scene clue into: something clearly different that is common almost anywhere.
+SCENE_SWAPS = {
+    "vegetation": (
+        "replace these plants with a clearly different kind that grows almost anywhere: palms, cacti, "
+        "oaks and other regional trees become ordinary leafy broadleaf shade trees or plain shrubs of a "
+        "different shape and colour. The old trunks, fronds and outlines must be gone"
+    ),
+    "skyline": (
+        "repaint these hills or distant land so their look no longer matches the region: change the "
+        "ground cover (golden grass with scattered oaks becomes evenly green, densely forested slopes; "
+        "bare rock becomes wooded) and soften any distinctive peak or ridge shape. Keep the horizon height"
+    ),
+    "house": (
+        "keep the house's size, position and the light on it, but give it a plain style common almost "
+        "anywhere: simple siding, an ordinary roof and windows, no regional tiles, arches or stucco"
+    ),
 }
 
 
@@ -75,6 +97,10 @@ class Write:
     generic: bool = False
     # Repaint a street sign's blade in the plain style used everywhere (no city emblem or shape).
     restyle: bool = False
+    # How the sign or plate looks in the decoy place (empty = the plain US look), and the language
+    # for reworded signs. Every stand-in in a photo follows one place, so they agree.
+    style: str = ""
+    language: str = ""
 
 
 @dataclass
@@ -125,7 +151,13 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
                 "shape, colours, border, layout, angle and light). Rewrite its wording so it names no real "
                 "place: replace every street, town, city, county, agency, business or person name, every "
                 "phone number and web address with ordinary made-up words in the same typeface, size and "
-                "layout. Keep plain generic words (like NO PARKING, TOW AWAY, FOR SALE) as they are."
+                "layout. "
+                + (
+                    "Keep plain generic words (like NO PARKING, TOW AWAY, FOR SALE) as they are."
+                    if w.language in ("", "English")
+                    else f"Write all of it in {w.language}, as a sign there would say it (generic words like "
+                    "NO PARKING or TOW AWAY become their usual wording in that language)."
+                )
             )
             continue
         part = "digits" if w.kind == "house_number" else "characters" if w.kind == "license_plate" else "lettering"
@@ -138,10 +170,18 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
         if w.restyle and w.kind == "street_sign":
             lines.append(
                 f"{i}. {_box_1000(w)}: {what}. A city's own sign style gives the place away, so repaint each "
-                "sign blade in this area in the plain style used all over the country: a flat green "
-                "rectangle with a thin white border and white capital letters. Take off any emblem, crest, "
+                "sign in this area as "
+                + (w.style or "the plain style used all over the country: a flat green rectangle with a thin "
+                   "white border and white capital letters")
+                + ". Take off any emblem, crest, "
                 f"logo, decorative or arched top and any small numbers. Letter it {to}. Keep the post, angle, "
                 "size, position and the photo's light, focus and grain."
+            )
+            continue
+        if w.style and w.kind == "license_plate":
+            lines.append(
+                f"{i}. {_box_1000(w)}: {what}. Repaint the plate as {w.style}, the same size, angle, dirt "
+                f"and light as now, with the characters {to} in that place's plate typeface. No other marks."
             )
             continue
         lines.append(
@@ -159,6 +199,17 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
             todo = "keep the object, but take off every letter, number and logo so it is plain"
         elif e.action == "remove":
             todo = "take the object out and continue the background behind it naturally"
+            if e.kind == "yard_decor":
+                todo = "take every one of these decorations out completely and continue the lawn, ground or plants behind them"
+            elif e.kind == "tower":
+                todo = "take the tower and every wire attached to it out completely and continue the sky and land behind it"
+        elif e.kind in SCENE_SWAPS and decoy:
+            todo = (
+                f"make it look typical of {decoy.description}: where it doesn't already fit that place, "
+                "repaint it (plants, ground cover, house details) as they look there, with nothing readable"
+            )
+        elif e.kind in SCENE_SWAPS:
+            todo = SCENE_SWAPS[e.kind]
         else:
             style = f", typical of {decoy.description}" if decoy else ""
             todo = (
@@ -167,6 +218,8 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
                 "example), hillsides get that area's vegetation, towers and poles become plain ones, yard "
                 "decorations become lawn or shrubs, and a house keeps its size but takes that area's style"
             )
+        if e.firm:
+            todo += ". The last try barely changed this area: the change must be obvious at a glance"
         lines.append(f"{i}. {_box_1000(e)}: {what}. {todo[0].upper()}{todo[1:]}.")
     if decoy and any(e.action == "swap" for e in edits):
         lines.append(f"Where something is replaced, lean the details towards {decoy.description}.")
