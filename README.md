@@ -93,10 +93,12 @@ winners beat a baseline on real data and showed where they lost. We do both, and
    │
    ├─ exifr: read & strip GPS/EXIF/XMP
    ├─ zxing-wasm: find boarding-pass barcode
-   ├─ PaddleOCR + plate detector: find text
+   ├─ PP-OCRv5: find text and plates
+   ├─ town detector: find street furniture
    │
-   ├─ quiet fixes: MI-GAN / LaMa fill,
+   ├─ quiet fixes: surface fill, MI-GAN,
    │  stand-ins, barcode redraw
+   ├─ read the saved JPEG again, zoomed in
    │
    └─ user consents ──► fixed photo (social-app size/JPEG)
                         + location rounded ~100 m
@@ -110,9 +112,9 @@ winners beat a baseline on real data and showed where they lost. We do both, and
                                    │
    ◄────────── band, reasons, clue boxes (no guess, no distance, no clue text)
    │
-   ├─ SlimSAM outline + LaMa fill on remaining boxes
-   └─ re-check (at most twice more) ──► verdict screen
-        └─ still leaking? optional Deep fix (GPU) or "try another photo"
+   ├─ fill the remaining boxes
+   └─ re-check (once more) ──► verdict screen
+        └─ still leaking? preview a crop or try another photo
 ```
 The [on-device workflow](docs/photo-fixer.md#the-seven-stages) has four local stages and three
 optional online stages. The browser sends a rounded live position only after consent and a
@@ -270,7 +272,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Outlines** | Text quadrilaterals and a compact [town detector](training/README.md) trained from SAM 3 masks. |
 | **Fills** | Local surface reconstruction and MI-GAN, with matched grain. Optional masked Nano Banana edit for one small region. |
 | **Stand-ins** | Angled canvas lettering with matched ink, made-up numbers and generic labels. |
-| **Attacker (in app)** | Gemini Flash, structured output with `box_2d` boxes, 3 guesses. Refusal = unknown. |
+| **Attacker (in app)** | Gemini Decision 2 judges whether the place is searchable from the clues. Gemini Flash only boxes and reads them. Refusal = unknown. |
 | **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |
 | **Clue checks** | OpenStreetMap and [bounded business probes](docs/photo-fixer.md#business-names) using Overture, Places and Maps. |
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
@@ -300,7 +302,7 @@ against them.** They change, and several things in our notes are marked unverifi
 | [pilot/byp/](pilot/byp/) | FastAPI service, fix engines, providers, rules and limits. |
 | [pilot/modal_app.py](pilot/modal_app.py) | Deployment definition, optional GPU and local model cache. |
 | [pilot/eval/](pilot/eval/) | Offline evaluation tools. |
-| [server/supabase/](server/supabase/) | Database migrations. |
+| [pilot/supabase/](pilot/supabase/) | Database migrations. |
 | `data/` and `out/` | Ignored local data, experiments and results. |
 
 ---
@@ -319,7 +321,7 @@ against them.** They change, and several things in our notes are marked unverifi
 ### Run the check server offline (no keys)
 
 ```bash
-cd pilot                      # or server/ once it exists
+cd pilot
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,eval]"
 pytest                        # all offline
@@ -347,7 +349,8 @@ Key settings (all env vars, see `.env.example`):
 | Variable | Default | Meaning |
 |---|---|---|
 | `BYP_PROVIDERS` | `fake` | `fake` (offline) or `live` |
-| `BYP_ATTACK_MODEL` | `gemini-3.8-flash` | in-app attacker |
+| `BYP_ATTACK_MODE` | `decisions` | `flash` brings back the three-guess attacker the offline eval uses |
+| `BYP_ATTACK_MODEL` | `gemini-3.8-flash` | boxes and reads the clues; guesses only in `flash` mode |
 | `BYP_DECISION_MODEL` | `gemini-decision-2` | leak score and checklist |
 | `BYP_PASS_MARGIN_M` | `4828` | 3 miles; tuned by the eval |
 | `BYP_NEAR_CHANCE_MULTIPLE` | `2.0` | set from Decision 2's pilot outputs |

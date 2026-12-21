@@ -14,7 +14,8 @@ Last updated Dec 21.
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
 | Accounts, saved photos, screen security (web) | front-end preview | product lead / on-device ML | `#/login`, `#/photos`, `#/settings`. Email-code sign in, saving fixed copies only. No server yet: `ACCOUNT_PREVIEW` keeps everything in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
 | Research: techniques that lower AI geolocation, plan improvements | starting | product lead | findings will feed `decisions.md` once the owner accepts them |
-| Repo layout (`app/`, `server/`, `eval/`, `gpu/`) | to agree in the first hour | all | update the README tree when it lands |
+| Repo layout | settled | all | `web/` (app), `pilot/` (server and eval), `training/` (town detector). See the README |
+| Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web and server suites and the build |
 | Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |
 | Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | Chrome and WebKit smoke tests. Server checks use fake providers until configured. |
 
