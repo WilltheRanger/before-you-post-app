@@ -190,6 +190,18 @@ function contours(
 
 const grid = Array.from({ length: count }, (_, i) => i)
 
+function leads(scores: number[], k: number, gap: number) {
+  return scores.every((v, j) => j === k || scores[k] - v >= gap)
+}
+
+// The front of a crossing button or phone can look like a parking meter.
+// Without a local outline require a distinct meter response *on this object*.
+const meterGap = 0.125
+function meterIdentity(cells: number[], maps: Float32Array) {
+  const scores = kinds.map((_, k) => evidence({ k, cells }, maps).peak)
+  return scores[2] >= 0.5 && leads(scores, 2, meterGap)
+}
+
 // The classifier reuses the scene encoder. Its five activation maps have
 // no background channel. They can identify a familiar shape but they do
 // not describe its boundary. Only the segmentation supplies that outline.
@@ -198,7 +210,7 @@ function recognise(hits: Hit[], merged: Float32Array, maps: Float32Array) {
   const peak = Math.max(...peaks)
   const kind = peaks.indexOf(peak)
   if (kind !== 1 && kind !== 2) return
-  if (peak < (kind === 1 ? 0.5 : 0.6) || peaks.some((v, k) => k !== kind && peak - v < 0.05)) return
+  if (peak < (kind === 1 ? 0.5 : 0.6) || !leads(peaks, kind, kind === 1 ? 0.05 : meterGap)) return
   if (hits.some((hit) => hit.kind === kinds[kind])) return
 
   const occupied = new Uint8Array(count)
@@ -289,6 +301,7 @@ export function contextual(
       const main = evidence(child, whole)
       const context = evidence(child, patch)
       const detail = evidence(child, local)
+      if (k === 3 && recognition && detail.peak < 0.4 && !meterIdentity(cells, recognition)) continue
       if (
         cells.length > maxMask &&
         (main.mean < 0.8 || context.mean < 0.6 || main.peak < 0.96 || scene[k - 1] < 0.6)

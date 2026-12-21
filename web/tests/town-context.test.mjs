@@ -124,6 +124,23 @@ test('category hints cannot split a sign, duplicate an existing meter, or overri
   )
 })
 
+test('a meter needs local detail or a matching category at the same position', () => {
+  const [whole, patch, local] = maps()
+  const scores = new Float32Array(5 * plane)
+  for (const view of [whole, patch]) put(view, 3, 12, 20, 8, 16, 0.99)
+  put(scores, 2, 12, 20, 8, 16, 0.39)
+  put(scores, 2, 38, 30, 7, 15, 0.73)
+  assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+  put(scores, 2, 12, 20, 8, 16, 0.71)
+  assert.equal(contextual(whole, patch, local, present, scores)[0]?.kind, 'meter')
+  // A post with a similar signal response needs its own confirming detail.
+  put(scores, 4, 12, 20, 8, 16, 0.62)
+  assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+  scores.fill(0)
+  put(local, 3, 12, 20, 8, 16, 0.97)
+  assert.equal(contextual(whole, patch, local, present, scores)[0]?.kind, 'meter')
+})
+
 test('malformed recognition outputs do not silently disable the extra check', () => {
   for (const invalid of [
     new Float32Array(5),
