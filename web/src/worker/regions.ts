@@ -101,6 +101,9 @@ export function standIn(kind: Kind, text: string, used: ReadonlySet<string> = ne
 // Project a second quadrilateral onto the axes of the first line. Axis-aligned
 // bounding boxes alone collapse separate rows of text on a rotated document.
 function overlap(a: Hit, b: Hit): Hit | null {
+  // An object and a line of text on it are independent observations.
+  // Both must still be available when the saved photo is checked again.
+  if ((a.mask || b.mask) && a.kind !== b.kind) return null
   if (intersect(a.box, b.box) <= 0.6 * Math.min(area(a.box), area(b.box))) return null
   if (a.quad && b.quad) {
     const [p, q, , r] = a.quad

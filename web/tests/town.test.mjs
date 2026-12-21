@@ -306,3 +306,113 @@ test('a zoom reading of a lamp stack remains reviewable but cannot trigger a fil
   pixels.fill(100)
   assert.deepEqual(town.protectLamps(source, [reading], [hit]), [reading])
 })
+
+function lamps(horizontal = false) {
+  const w = 256,
+    h = 256,
+    pixels = new Uint8ClampedArray(w * h * 4)
+  const box = (l, t, r, b) => (horizontal ? [t, l, b, r] : [l, t, r, b]).map((x) => x / 256)
+  const offset = (x, y) => (horizontal ? 4 * (x * w + y) : 4 * (y * w + x))
+  const lamps = [
+    [74, 74, 74],
+    [50, 51, 51],
+    [33, 39, 45],
+  ]
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = Math.floor((y - 48) / 48)
+      const lens = lamps[i] && (x - 128) ** 2 + (y - 72 - i * 48) ** 2 <= 17 ** 2
+      const dark = x >= 98 && x < 158 && y >= 40 && y < 200
+      pixels.set([...(lens ? lamps[i] : dark ? [24, 24, 24] : [140, 174, 200]), 255], offset(x, y))
+    }
+  const bounds = box(98, 40, 158, 200)
+  const mask = new Uint8Array(64 * 64)
+  for (let y = 10; y < 50; y++) for (let x = 24; x < 40; x++) mask[horizontal ? 64 * x + y : 64 * y + x] = 1
+  const signal = { kind: 'signal', box: bounds, mask, canErase: false }
+  const read = (kind, text, b) => {
+    const [l, t, r, v] = b
+    return {
+      kind,
+      text,
+      box: b,
+      quad: [
+        [l, t],
+        [r, t],
+        [r, v],
+        [l, v],
+      ],
+    }
+  }
+  return { source: { width: w, height: h, data: pixels }, signal, read, box, offset }
+}
+
+test('unlit lenses survive a zoom reading and keep the original warning, including a possible digit', () => {
+  for (const horizontal of [false, true]) {
+    const { source, signal, read, box } = lamps(horizontal)
+    const possible = [
+      read('business_name', 'OOO', box(100, 48, 156, 182)),
+      read('business_name', 'oo', box(101, 131, 155, 198)),
+      read('house_number', '0', box(110, 150, 145, 186)),
+    ]
+    const protectedHits = town.protectLamps(source, possible, [signal])
+    assert.deepEqual(
+      protectedHits,
+      possible.map((r) => ({ ...r, reviewOnly: true })),
+    )
+    const words = [
+      read('street_sign', 'ST', box(101, 131, 155, 198)),
+      read('house_number', '800', box(110, 150, 145, 186)),
+      read('business_name', 'STORE', box(100, 48, 156, 182)),
+      read('business_name', 'CAFE', box(105, 80, 151, 98)),
+      read('house_number', '9', box(111, 80, 137, 102)),
+      read('house_number', '0', box(104, 80, 108, 85)),
+    ]
+    assert.deepEqual(town.protectLamps(source, words, [signal]), words)
+    source.data.fill(26)
+    assert.deepEqual(town.protectLamps(source, possible, [signal]), possible)
+  }
+})
+
+test('unlit and low-chroma lens colours stay unchanged when painting a housing', () => {
+  const { source, signal, offset } = lamps()
+  const p = source.data.slice()
+  assert.ok(town.recolour(p, source.width, source.height, signal) > 0)
+  for (const y of [72, 120, 168])
+    for (const x of [120, 128, 136]) {
+      const i = offset(x, y)
+      assert.deepEqual(p.slice(i, i + 4), source.data.slice(i, i + 4))
+    }
+})
+
+test('near-black signal details cannot acquire a blue cast when their lenses are too faint to resolve', () => {
+  const { source, signal, offset } = lamps()
+  for (let y = 40; y < 200; y++) for (let x = 98; x < 158; x++) source.data.set([6, 6, 6], offset(x, y))
+  for (let y = 106; y < 134; y++) for (let x = 115; x < 141; x++) source.data.set([12, 10, 6], offset(x, y))
+  const p = source.data.slice()
+  town.recolour(p, source.width, source.height, signal)
+  for (let y = 45; y < 196; y++) {
+    const start = offset(103, y),
+      end = offset(153, y)
+    assert.deepEqual(p.slice(start, end), source.data.slice(start, end))
+  }
+})
+
+test('an overlapping OCR line cannot displace a skipped object before the final zoom', async () => {
+  const { unique, hard } = await import('../src/worker/regions.ts')
+  const { residual, review } = await import('../src/worker/recheck.ts')
+  const { source, signal, read, box } = lamps()
+  const text = read('business_name', 'OOO', box(97, 40, 159, 199))
+  const number = read('house_number', '0', box(110, 150, 145, 186))
+  for (const reading of [text, number]) {
+    const final = unique([reading, signal])
+    assert.equal(final.length, 2)
+    assert.ok(final.some((h) => h.kind === 'signal' && h.mask === signal.mask))
+    assert.ok(final.some((h) => h.kind === reading.kind && h.quad === reading.quad))
+  }
+  const remaining = town.protectLamps(source, [number], [signal])
+  assert.equal(remaining[0].reviewOnly, true)
+  const blocking = residual(remaining, [], true, false)
+  assert.equal(blocking.length, 1)
+  assert.equal(hard(blocking[0].kind), true)
+  assert.deepEqual(review([], blocking), [{ kind: 'house_number', box: number.box, action: 'remaining' }])
+})

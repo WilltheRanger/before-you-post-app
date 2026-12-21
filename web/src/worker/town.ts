@@ -1,5 +1,6 @@
 import { area, intersect, type Box, type Hit } from './regions.ts'
 import { quietBackground, recolour } from './town-paint.ts'
+import { coversLenses, lensRow } from './town-lenses.ts'
 
 import { classify, confidence, count, fringe, islands, kinds, maxEdit, side } from './town-masks.ts'
 
@@ -100,19 +101,31 @@ export function silhouette(w: number, h: number, hit: Hit) {
   return out
 }
 
-// A zoomed row of lamps can be read as a short word. Require a matching
-// signal and lit pixels against a dark housing. Retain the OCR evidence
-// for review and rechecking, but don't reconstruct the lamps as lettering.
+// A zoomed lamp can be read as a digit or part of a short word. Keep
+// the reading and its original kind for review and the hard-fail rules.
 export function protectLamps(
   source: Pick<ImageData, 'width' | 'height' | 'data'>,
   readings: Hit[],
   objects: Pick<Hit, 'kind' | 'box'>[],
 ) {
   const signals = objects.filter((hit) => hit.kind === 'signal')
-  if (!signals.length) return readings
+  if (!signals.length || !readings.length) return readings
   const { data, width, height } = source
+  const rows = signals.map(({ box }) => lensRow(data, width, height, box))
   return readings.map((hit) => {
-    if (hit.kind !== 'business_name' || !hit.quad || !hit.text || hit.text.trim().length > 4) return hit
+    if (!hit.quad || !hit.text || hit.text.trim().length > 4) return hit
+    const digit = hit.kind === 'house_number' && /^\d$/.test(hit.text.trim())
+    if (!digit && hit.kind !== 'business_name') return hit
+    if (
+      rows.some(
+        (row, i) =>
+          row &&
+          intersect(signals[i].box, hit.box) >= 0.65 * area(hit.box) &&
+          coversLenses(row, hit.box, width, height, digit),
+      )
+    )
+      return { ...hit, reviewOnly: true }
+    if (digit) return hit
     const [l, t, r, b] = hit.box
     const w = (r - l) * width,
       h = (b - t) * height

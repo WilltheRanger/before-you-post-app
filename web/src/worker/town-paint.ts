@@ -1,5 +1,6 @@
 import { clamp, type Hit } from './regions.ts'
 import { side } from './town-masks.ts'
+import { lensRow, onLens } from './town-lenses.ts'
 
 const sample = (w: number, h: number, x: number, y: number) =>
   4 * (Math.floor(((y + 0.5) * h) / side) * w + Math.floor(((x + 0.5) * w) / side))
@@ -181,6 +182,7 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
   const chroma = Math.max(sceneChroma / mask.length, objectChroma / Math.max(1, samples))
   const intensity = clamp((chroma - 7) / 7)
   if (!intensity) return 0
+  const lamps = hit.kind === 'signal' ? lensRow(p, w, h, hit.box) : undefined
   // Weight blue highlights by their share of the object.
   const cool = clamp(blueBias / Math.max(1, 20 * samples))
   // Stage this small patch until we know the change reaches more than
@@ -209,7 +211,7 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       const high = Math.max(red, green, blue),
         saturation = high - Math.min(red, green, blue)
       // Preserve the state of a signal. Only the housing should change tone.
-      if (hit.kind === 'signal' && saturation > 26) continue
+      if (hit.kind === 'signal' && (saturation > 26 || (lamps && onLens(lamps, x + 0.5, y + 0.5)))) continue
       const a = Math.floor(u),
         c = Math.floor(v),
         dx = u - a,
@@ -241,6 +243,9 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       // Muted paint, with a single undertone per object. Solve for green to
       // keep the original luminance at each pixel, including fine texture.
       const light = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+      // An unlit lens in a night shot may be barely brighter than its
+      // housing. Leave those blacks intact even without a visible rim.
+      if (hit.kind === 'signal') mix *= clamp((light - 12) / 16)
       const shade = Math.min(46, 10 + 0.3 * saturation, light, 255 - light)
       let rr = light - 0.86 * shade - red
       let bb = light + 0.92 * shade - blue
