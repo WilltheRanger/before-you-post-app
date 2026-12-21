@@ -3,6 +3,7 @@
     modal secret create byp-pilot GEMINI_API_KEY=... BYP_PROVIDERS=live \
         BYP_FINGERPRINT_SALT=$(openssl rand -hex 32) BYP_DAILY_SPEND_LIMIT_USD=5 \
         BYP_ALLOWED_ORIGINS=https://your-site.example,http://localhost:5173
+    modal secret create byp-supabase SUPABASE_URL=https://<project>.supabase.co SUPABASE_SECRET_KEY=...
     modal serve modal_app.py      # temporary URL while you test
     modal deploy modal_app.py     # stable URL
 
@@ -11,8 +12,8 @@ location prompt shows). Build it first, pointed at its own address:
 
     (cd ../web && npm ci && VITE_API_BASE_URL=/ npm run build)
 
-Capped at one container: the in-memory limits and spend guard hold per
-process, and it bounds cost (Modal's Starter plan has no budget cap).
+Capped at one container: the weekly photo limit lives in Supabase, but the
+per-device limit and spend guard are still in memory and hold per process, and it bounds cost (Modal's Starter plan has no budget cap).
 """
 
 from pathlib import Path
@@ -38,7 +39,8 @@ app = modal.App("byp-pilot")
 
 @app.function(
     image=image,
-    secrets=[modal.Secret.from_name("byp-pilot")],
+    # byp-supabase holds SUPABASE_URL and SUPABASE_SECRET_KEY (weekly photo limit + counts).
+    secrets=[modal.Secret.from_name("byp-pilot"), modal.Secret.from_name("byp-supabase")],
     max_containers=1,
     # One fix is a first check plus up to three rounds of plan, edit and re-check: 1 to 3 minutes.
     timeout=300,
