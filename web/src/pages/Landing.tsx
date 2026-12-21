@@ -4,6 +4,7 @@ import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
 import { ScanLoop } from '@/components/site/scan-loop'
+import { YouBeTheAI } from '@/components/site/you-be-the-ai'
 import { RideScreen } from '@/components/product/ride-screen'
 import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/components/product/phone-3d'
 import { VerdictChip } from '@/components/product/verdict-chip'
@@ -36,9 +37,9 @@ export default function Landing() {
       <main>
         <Hero />
         <WhyRow />
+        <YouBeTheAI />
 
         <Split
-          id="how"
           title="Believable stand-ins"
           body="Each clue is swapped for a believable stand-in, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
           panel="raised"
