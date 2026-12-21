@@ -105,7 +105,7 @@ export default function Check() {
     asked.current = true
     const ctrl = new AbortController()
     liveLocation()
-      .then((where) => fixPhoto(upload.file, where, ctrl.signal))
+      .then((where) => fixPhoto(upload.file, where, level, ctrl.signal))
       .then((r) => setLive(resultSample(upload.sample, r)))
       .catch((e: Error) => {
         if (ctrl.signal.aborted) return

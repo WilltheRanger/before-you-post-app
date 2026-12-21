@@ -93,7 +93,9 @@ class Plan:
 class Planner(Protocol):
     name: str
 
-    async def plan(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> Plan: ...
+    async def plan(
+        self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy], grid_cutoff: float | None = None
+    ) -> Plan: ...
 
 
 def _jpeg_b64(img: Image.Image, long_edge: int, quality: int = 85) -> str:
@@ -233,7 +235,10 @@ class DecisionPlanner:
     async def _post(self, req: dict[str, Any]) -> httpx.Response:
         return await self._client.post(self._url, json=req, headers={"x-goog-api-key": self._api_key})
 
-    async def plan(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> Plan:
+    async def plan(
+        self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy], grid_cutoff: float | None = None
+    ) -> Plan:
+        """``grid_cutoff`` overrides the default for one call (the privacy level)."""
         if not candidates:
             return Plan(status=Status.OK)
         req = self.build_request(rgb, candidates, decoys)
@@ -256,7 +261,9 @@ class DecisionPlanner:
             return Plan(status=Status.ERROR, detail="no_answers")
         return Plan(
             status=Status.OK,
-            edits=choose_edits(answers, candidates, cutoff=self._cutoff, grid_cutoff=self._grid_cutoff),
+            edits=choose_edits(answers, candidates, cutoff=self._cutoff,
+                grid_cutoff=self._grid_cutoff if grid_cutoff is None else grid_cutoff,
+            ),
             decoy=pick_decoy(answers, decoys),
             cost_usd=EST_COST_PER_PLAN_USD,
         )
@@ -267,6 +274,8 @@ class FakePlanner:
 
     name = "fake-planner"
 
-    async def plan(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> Plan:
+    async def plan(
+        self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy], grid_cutoff: float | None = None
+    ) -> Plan:
         edits = [EditStep(c.kind, c.box, "blank", 1.0) for c in candidates if c.source != "grid"]
         return Plan(status=Status.OK, edits=edits, decoy=decoys[0] if decoys else None)

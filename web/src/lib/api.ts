@@ -42,9 +42,15 @@ const SAY: Record<number, string> = {
   503: 'We’ve used up today’s checks. Please try again tomorrow.',
 }
 
-export async function fixPhoto(file: File, where: { lat: number; lon: number }, signal?: AbortSignal): Promise<FixResponse> {
+export async function fixPhoto(
+  file: File,
+  where: { lat: number; lon: number },
+  level: 'normal' | 'strong' | 'max' = 'normal',
+  signal?: AbortSignal,
+): Promise<FixResponse> {
   const form = new FormData()
   form.set('image', file)
+  form.set('level', level) // how hard the fix works
   form.set('lat', String(where.lat))
   form.set('lon', String(where.lon))
   // The consent step covers sending this unfixed photo; compare shows the band before the fix.
