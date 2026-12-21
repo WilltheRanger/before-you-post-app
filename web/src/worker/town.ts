@@ -1,4 +1,4 @@
-import { area, clamp, type Box, type Hit } from './regions.ts'
+import { area, type Box, type Hit } from './regions.ts'
 
 // The segmenter emits six 64x64 planes. Only a connected, high-confidence
 // component may drive a colour change, never its entire bounding rectangle.
@@ -175,28 +175,4 @@ export function silhouette(w: number, h: number, hit: Hit) {
   return out
 }
 
-export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, changed?: Uint8Array) {
-  const [l, t, r, b] = hit.box
-  if (!hit.mask) return
-  const at = (x: number, y: number) => hit.mask![clamp(y, 0, 63) * 64 + clamp(x, 0, 63)]
-  for (let y = Math.floor(t * h); y < Math.ceil(b * h); y++)
-    for (let x = Math.floor(l * w); x < Math.ceil(r * w); x++) {
-      const u = ((x + 0.5) / w) * side - 0.5,
-        v = ((y + 0.5) / h) * side - 0.5
-      if (!at(Math.round(u), Math.round(v))) continue
-      const a = Math.floor(u),
-        c = Math.floor(v),
-        dx = u - a,
-        dy = v - c
-      const mix =
-        (at(a, c) * (1 - dx) + at(a + 1, c) * dx) * (1 - dy) +
-        (at(a, c + 1) * (1 - dx) + at(a + 1, c + 1) * dx) * dy
-      const j = y * w + x,
-        i = 4 * j
-      const light = 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]
-      // Keep highlights, shadows and fine detail. Replace the local paint scheme.
-      const newColour = [light * 0.91, light * 1.01, light * 1.08]
-      for (let ch = 0; ch < 3; ch++) p[i + ch] += (newColour[ch] - p[i + ch]) * mix * 0.92
-      if (changed) changed[j] = 1
-    }
-}
+export { quietBackground, recolour } from './town-paint.ts'

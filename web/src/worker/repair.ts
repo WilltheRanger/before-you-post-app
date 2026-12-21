@@ -7,7 +7,7 @@ import { inpaint } from './neural.ts'
 import { paper, restore, margin } from './surface.ts'
 import { symbolFormat } from './codes.ts'
 import { finishPage } from './document.ts'
-import { recolour, silhouette, townAction } from './town.ts'
+import { quietBackground, recolour, silhouette, townAction } from './town.ts'
 
 export type Preferences = {
   standIns: boolean
@@ -184,11 +184,13 @@ export async function repair(
       skipped.push(hit)
       continue
     }
-    if (action === 'filled') {
+    if (action === 'filled' && quietBackground(source.data, w, h, hit)) {
       patches.push(hit)
-    } else {
-      recolour(image.data, w, h, hit, edited)
+    } else if (recolour(image.data, w, h, hit, edited)) {
       changes.push({ kind: hit.kind, box: hit.box, action: 'recoloured' })
+    } else {
+      skipped.push(hit)
+      continue
     }
     budget -= area(hit.box)
   }
