@@ -151,6 +151,7 @@ export async function repair(
   const edited = new Uint8Array(w * h),
     inkMask = new Uint8Array(w * h)
   const restored: Hit[] = []
+  const grain = hits.length && !strong ? new Uint8Array(w * h) : undefined
   const document = hits.length + prior.length >= 6 || hits.some(isCode) || prior.some(isCode)
   let budget = 0.25
   for (const hit of hits) {
@@ -159,7 +160,7 @@ export async function repair(
       skipped.push(hit)
       continue
     }
-    const count = !strong && restore(image.data, w, h, hit, inkMask, budget * w * h)
+    const count = !strong && restore(image.data, w, h, hit, inkMask, budget * w * h, grain)
     if (count) {
       restored.push(hit)
       budget -= count / (w * h)
@@ -222,7 +223,8 @@ export async function repair(
   }
   if (patches.length || restored.length) {
     mask = combine(mask, inkMask)
-    topUp(image.data, w, h, mask)
+    if (grain) for (let j = 0; j < mask.length; j++) grain[j] |= mask[j]
+    topUp(image.data, w, h, grain ?? mask)
     const ctx = draw(image)
     const used = new Set<string>()
     for (const hit of [...patches, ...restored]) {

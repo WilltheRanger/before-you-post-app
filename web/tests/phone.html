@@ -80,6 +80,15 @@
         ctx.font = 'bold 124px sans-serif'
         ctx.fillText('8072', 2570, 1715)
       }
+      let fixture
+      if (mode === 'paint') {
+        fixture = await (await fetch(new URL('../src/assets/photos/sign-before.webp', import.meta.url))).blob()
+        const bitmap = await createImageBitmap(fixture)
+        canvas.width = bitmap.width
+        canvas.height = bitmap.height
+        ctx.drawImage(bitmap, 0, 0)
+        bitmap.close()
+      }
       canvas.style.width = '43%'
       images.append(canvas)
       const worker = new Worker(new URL('../src/worker/fixer.ts', import.meta.url), { type: 'module' })
@@ -100,13 +109,13 @@
         img.style.width = '43%'
         images.append(img)
         const types = data.changes.map((c) => c.kind)
-        const dimensions = mode === 'large' ? [2048, 1536] : [960, 640]
+        const dimensions = mode === 'large' ? [2048, 1536] : [canvas.width, canvas.height]
         let success =
           data.jpeg.type === 'image/jpeg' &&
           data.width === dimensions[0] &&
           data.height === dimensions[1] &&
           data.changes.every((c) => !('text' in c)) &&
-          (mode === 'texture' ? data.neural : types.includes('house_number')) &&
+          (mode === 'texture' ? data.neural : mode === 'paint' || types.includes('house_number')) &&
           types.includes('street_sign') &&
           !JSON.stringify(data).includes('8072') &&
           !JSON.stringify(data).includes('TEST STREET') &&
@@ -115,6 +124,28 @@
         if (mode === 'qr') {
           const codes = await readBarcodes(data.jpeg)
           success = success && codes.length === 1 && codes[0].text === 'DEMO ONLY - LOCATION WITHHELD'
+        }
+        if (mode === 'paint') {
+          // On this sign the edges of the old lettering used to reappear
+          // under high contrast. Check the encoded JPEG across the word,
+          // away from the frame, screws and post.
+          await img.decode()
+          const reader = document.createElement('canvas')
+          reader.width = data.width
+          reader.height = data.height
+          const surface = reader.getContext('2d')
+          surface.drawImage(img, 0, 0)
+          const { data: rgba, width, height } = surface.getImageData(64, 54, 465, 66)
+          let ripple = 0
+          for (let v = 0; v < height; v++)
+            for (let u = 20; u < width; u++) {
+              const j = 4 * (v * width + u) + 1
+              ripple += Math.abs(rgba[j] - rgba[j - 80])
+            }
+          success =
+            success &&
+            ripple / ((width - 20) * height) < 1.5 &&
+            data.changes.filter((c) => c.kind === 'street_sign' && c.action === 'filled').length >= 2
         }
         result.textContent =
           (success ? 'PASS ' : 'FAIL ') +
@@ -126,7 +157,7 @@
           ' B'
         worker.terminate()
       })
-      const file = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96))
+      const file = fixture ?? (await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96)))
       worker.postMessage({
         type: 'start',
         file,

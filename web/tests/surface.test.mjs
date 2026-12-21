@@ -291,3 +291,49 @@ test('a slightly darker reflective rim cannot replace the main plate colour esti
   assert.ok(restore(p, w, h, hit, mask))
   for (let y = 35; y < 85; y++) for (let x = 42; x < 356; x++) assert.ok(p[4 * (w * y + x)] > 180)
 })
+
+test('flat signs have no letter-shaped change in texture when viewed at high contrast', async () => {
+  const { restore } = await import('../src/worker/surface.ts')
+  const { topUp } = await import('../src/worker/pixels.ts')
+  const w = 504,
+    h = 174
+  const patch = [48 / w, 28 / h, 458 / w, 146 / h]
+  const hit = { kind: 'street_sign', box: patch, text: 'SAMPLE ST' }
+  const render = (offset) => {
+    const data = new Uint8ClampedArray(w * h * 4)
+    const ink = new Uint8Array(w * h),
+      grain = new Uint8Array(w * h)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const u = (x + offset) % 48
+        const printed = x > 62 && x < 445 && y >= 40 && y < 135
+        const paint = (((x * 6287) ^ (y * 3131)) % 7) - 3 + (y - 87) / 8
+        const dv = printed && u < 14 ? 120 : printed && u < 20 ? paint - 6 : paint
+        const colour = y < 32 || y >= 142 ? [188, 211, 225] : [20 + dv, 65 + dv, 52 + dv]
+        data.set([...colour, 255], 4 * (w * y + x))
+      }
+    }
+    assert.ok(restore(data, w, h, hit, ink, w * h * 0.25, grain))
+    // The low-amplitude correction still participates in the scene check.
+    assert.ok(ink.reduce((a, b) => a + b) <= w * h * 0.25)
+    for (let j = 0; j < ink.length; j++) grain[j] |= ink[j]
+    let seed = 291
+    topUp(data, w, h, grain, () => (seed = (seed * 16807) % 2147483647) / 2147483647)
+    assert.equal(data[(30 * w + 201) * 4], 188, 'the frame stays outside the repair')
+    assert.ok(data[(120 * w + 210) * 4 + 1] - data[(51 * w + 210) * 4 + 1] > 5, 'retain the paint gradient')
+    return { data, grain }
+  }
+  const a = render(0),
+    b = render(24)
+  let diff = 0,
+    area = 0
+  for (let y = 37; y < 138; y++)
+    for (let x = 64; x < 440; x++) {
+      const j = y * w + x
+      diff += Math.abs(a.data[4 * j + 1] - b.data[4 * j + 1])
+      area++
+    }
+  // Changing the printed word should not change the recovered texture.
+  assert.ok(diff / area < 0.55, 'mean residual level ' + (diff / area).toFixed(2))
+  for (let y = 37; y < 138; y++) for (let x = 64; x < 440; x++) assert.equal(a.grain[y * w + x], 1)
+})

@@ -51,6 +51,28 @@ export function paper(p: Uint8ClampedArray, w: number, h: number, [l, t, r, b]: 
     anchor.length * 0.5
   )
     return false
+  const plane = fitPlane(
+    p,
+    w,
+    samples.filter(
+      (j) =>
+        Math.abs(p[4 * j] - p[mid]) <= 28 &&
+        Math.abs(p[4 * j + 1] - p[mid + 1]) <= 28 &&
+        Math.abs(p[4 * j + 2] - p[mid + 2]) <= 28,
+    ),
+  )
+  if (!plane) return false
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const j = y * w + x
+      if (mask[j]) for (let k = 0; k < 3; k++) p[4 * j + k] = plane(j, k)
+    }
+  return true
+}
+
+// Least-squares lighting on a flat surface. Only pass known paint or
+// paper as samples, never the letters or the contents of a code.
+function fitPlane(p: Uint8ClampedArray, w: number, samples: number[]) {
   let sx = 0,
     sy = 0,
     xx = 0,
@@ -61,12 +83,6 @@ export function paper(p: Uint8ClampedArray, w: number, h: number, [l, t, r, b]: 
     ax = [0, 0, 0],
     ay = [0, 0, 0]
   for (const j of samples) {
-    if (
-      Math.abs(p[4 * j] - p[mid]) > 28 ||
-      Math.abs(p[4 * j + 1] - p[mid + 1]) > 28 ||
-      Math.abs(p[4 * j + 2] - p[mid + 2]) > 28
-    )
-      continue
     const x = j % w,
       y = Math.floor(j / w)
     n++
@@ -97,19 +113,13 @@ export function paper(p: Uint8ClampedArray, w: number, h: number, [l, t, r, b]: 
     ax[k] = (u * yy - v * xy) / det
     ay[k] = (v * xx - u * xy) / det
   }
-  for (let y = y0; y < y1; y++)
-    for (let x = x0; x < x1; x++) {
-      const j = y * w + x
-      if (mask[j])
-        for (let k = 0; k < 3; k++) p[4 * j + k] = rgb[k] + clamp((x - sx) * ax[k] + (y - sy) * ay[k], -30, 30)
-    }
-  return true
+  return (j: number, k: number) =>
+    rgb[k] + clamp(((j % w) - sx) * ax[k] + (Math.floor(j / w) - sy) * ay[k], -30, 30)
 }
 
 // For a painted sign, thin strokes can occupy a small part of a very large
 // OCR rectangle. Identify the substrate in the centre of the text, separate
-// contrasting ink and reconstruct only those strokes. This keeps the sign
-// frame, the wall behind it and most of its original texture untouched.
+// contrasting ink and keep the sign frame and surrounding wall intact.
 export function restore(
   p: Uint8ClampedArray,
   w: number,
@@ -117,6 +127,7 @@ export function restore(
   hit: Hit,
   mask: Uint8Array,
   budget = w * h * 0.27,
+  grain?: Uint8Array,
 ) {
   if (!hit.text || hit.kind === 'qr_code' || hit.kind === 'boarding_pass') return false
   const [l, t, r, b] = hit.box
@@ -250,7 +261,11 @@ export function restore(
         for (let n = 1; n <= 8; n++) {
           const x = Math.round(u + (vx * dir * n) / 30),
             y = Math.round(v + (vy * dir * n) / 30)
-          if (x < 0 || y < 0 || x >= w || y >= h || sign * delta(4 * (y * w + x)) <= threshold) {
+          if (x < 0 || y < 0 || x >= w || y >= h) {
+            outside = n > 6
+            break
+          }
+          if (sign * delta(4 * (y * w + x)) <= threshold) {
             outside = false
             break
           }
@@ -276,6 +291,8 @@ export function restore(
   // rejecting the bright sky visible beyond the edges of a thin board.
   const bins = clamp(Math.ceil(length / 26), 2, 48)
   const sums = new Float64Array(bins * 4)
+  const paint: number[] = []
+  const step = Math.max(1, Math.floor(count / 8192))
   const column = (j: number) =>
     clamp(((((j % w) - a[0]) * vy - (Math.floor(j / w) - a[1]) * vx) / det) * bins - 0.5, 0, bins - 1)
   for (let k = 0; k < count; k++) {
@@ -284,12 +301,26 @@ export function restore(
     if (pixels[offset(j % w, Math.floor(j / w))]) {
       targets[used++] = j
     } else if (near(i, background, 23)) {
+      if (grain && k % step === 0) paint.push(j)
       const bin = Math.round(column(j)) * 4
       for (let ch = 0; ch < 3; ch++) sums[bin + ch] += p[i + ch]
       sums[bin + 3]++
     }
   }
   if (!used) return false
+  // Painting just the letters can leave their silhouette visible under
+  // increased contrast. Use one lighting field across the entire line,
+  // including spaces, when the unprinted paint is close to planar.
+  const estimate = paint.length * step > 0.09 * count && fitPlane(p, w, paint)
+  const inliers = estimate
+    ? paint.filter(
+        (j) =>
+          Math.abs(estimate(j, 0) - p[4 * j]) <= 8 &&
+          Math.abs(estimate(j, 1) - p[4 * j + 1]) <= 8 &&
+          Math.abs(estimate(j, 2) - p[4 * j + 2]) <= 8,
+      )
+    : []
+  const plane = inliers.length >= 0.75 * paint.length && fitPlane(p, w, inliers)
   for (let bin = 0; bin < sums.length; bin += 4)
     for (let ch = 0; ch < 3; ch++) sums[bin + ch] = (sums[bin + ch] + background[ch] * 16) / (sums[bin + 3] + 16)
   // A close-up may fill the frame. If needed, forgo the least visible
@@ -304,7 +335,9 @@ export function restore(
       right = Math.ceil(pos)
     for (let ch = 0; ch < 3; ch++) {
       const c = 3 * k + ch
-      colours[c] = sums[4 * left + ch] + (pos - left) * (sums[4 * right + ch] - sums[4 * left + ch])
+      colours[c] = plane
+        ? plane(j, ch)
+        : sums[4 * left + ch] + (pos - left) * (sums[4 * right + ch] - sums[4 * left + ch])
       levels[k] = Math.max(levels[k], Math.abs(p[4 * j + ch] - colours[c]))
     }
     hist[levels[k]]++
@@ -318,6 +351,23 @@ export function restore(
     const j = targets[k]
     mask[j] = 1
     for (let c = 0; c < 3; c++) p[4 * j + c] = colours[3 * k + c]
+  }
+  if (plane && grain) {
+    // Match mild texture differences on the paint between characters too.
+    // These pixels remain *inside* the scene comparison. Only the ink mask
+    // exempts a location from that test or uses up the edit budget.
+    for (let k = 0; k < count; k++) {
+      const j = inside[k]
+      if (mask[j]) continue
+      if (
+        Math.abs(p[4 * j] - plane(j, 0)) > 14 ||
+        Math.abs(p[4 * j + 1] - plane(j, 1)) > 14 ||
+        Math.abs(p[4 * j + 2] - plane(j, 2)) > 14
+      )
+        continue
+      for (let ch = 0; ch < 3; ch++) p[4 * j + ch] = plane(j, ch)
+      grain[j] = 1
+    }
   }
   return changed
 }

@@ -97,6 +97,6 @@ Run `python scripts/bench_trap.py` from `pilot/` with the installed GeoCLIP extr
 
 ## Verification
 
-From `web/` run `npm test`, `npm run typecheck` and `npm run build`. In the dev server open `/tests/phone.html?mode=qr`, `?mode=texture` and `?mode=large` for the real OCR, dummy barcode, neural fill and 12 MP smoke tests. Each should say PASS. Use a synthetic photo when checking consent, compare, crop, keyboard touch-up, undo and save. Confirm that no POST happens during a local run.
+From `web/` run `npm test`, `npm run typecheck` and `npm run build`. In the dev server open `/tests/phone.html?mode=qr`, `?mode=texture`, `?mode=large` and `?mode=paint` for the real OCR, dummy barcode, neural fill, 12 MP and residual lettering checks. Each should say PASS. Use a synthetic photo when checking consent, compare, crop, keyboard touch-up, undo and save. Confirm that no POST happens during a local run.
 
 From `pilot/` run `python -m pytest -q tests`. With the optional dependencies and weights available, run `BYP_TEST_GEOCLIP=1 python -m pytest -q tests/test_trap.py`. The model test uses a synthetic image. See the [training notes](../training/README.md) for the independent mask evaluation. Real phone performance, live paid providers and deployment need separate validation.
