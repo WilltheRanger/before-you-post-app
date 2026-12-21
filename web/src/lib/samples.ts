@@ -100,7 +100,7 @@ export const getSample = (id: string) => SAMPLES.find((s) => s.id === id) ?? SAM
 export const SCAN_STEPS = [
   'Reading text',
   'Spotting signs and landmarks',
-  'Asking an AI where this is',
+  'Judging if the clues can be searched',
   'Checking clues against the map',
 ]
 

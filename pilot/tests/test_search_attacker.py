@@ -106,7 +106,7 @@ def test_extract_json_variants():
 
 def test_pipeline_runs_search_only_after_prescreen_passes_and_it_can_fail_the_photo():
     lat, lon = 10.0001, -140.3102
-    s = Settings(providers="fake")
+    s = Settings(providers="fake", attack_mode="flash")  # the searcher only runs in the eval's mode
     pre = ScriptedAttacker(AttackResult(Status.OK, guesses=[Guess(lat + 5, lon)]))
     search = ScriptedAttacker(
         AttackResult(Status.OK, guesses=[Guess(lat + 0.0005, lon)]), name="search"
