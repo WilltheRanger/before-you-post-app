@@ -144,9 +144,9 @@ def test_consent_and_age_are_required(form, code):
 def test_fix_shares_the_weekly_photo_limit_with_check():
     c = client()
     img = make_jpeg((30, 30, 220), seed=3)
-    assert post(c, img, compare="true").status_code == 200  # two results shown, both checks used
-    r = c.post("/v1/check", files={"image": ("p.jpg", img, "image/jpeg")}, data=FORM)
-    assert r.status_code == 429
+    assert post(c, img, compare="true").status_code == 200  # a before and after are one result
+    checks = [c.post("/v1/check", files={"image": ("p.jpg", img, "image/jpeg")}, data=FORM) for _ in range(2)]
+    assert [r.status_code for r in checks] == [200, 429]
 
 
 def test_spend_limit_counts_every_possible_round():

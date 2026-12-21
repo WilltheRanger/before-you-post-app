@@ -84,7 +84,7 @@ Multipart form:
 | `lat`, `lon` | the phone's live location. Leave both out for a photo that wasn't taken where the person stands: it is fixed but [not scored](#a-photo-without-a-location) |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
-| `compare` | `true` also checks the original, for the "before" result. That is a second result, so it uses [both weekly ones](#two-results-a-week) |
+| `compare` | `true` also checks the original, for the "before" result. Before and after count as [one weekly result](#two-results-a-week) |
 | `mode` | `photo` (default) or `screenshot` |
 | `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes the scene: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
@@ -161,10 +161,11 @@ default attack mode; `anywhere` in `/healthz` says whether the server can do it.
 A photo gets two scored results a week, so that nobody can try one photo against place after place. The
 limit is on results, not on fixes: a photo is fixed every time.
 
-- A result is used up when it is there to be sent, the one after the fix first. With one left, `before` is
-  `null`.
-- When both are gone, `reasons` starts with `no_checks_left`. Read it like `no_location`: on its own it
-  means fixed, not scored.
+- A result is used up when it is there to be sent. With `compare`, the result from before the fix is about
+  the same place, so it comes with the one after it and costs nothing extra. Somebody whose photo still
+  shows something can try a stronger `level` and see whether that worked.
+- When both are gone, `reasons` starts with `no_checks_left` and `before` is `null`. Read it like
+  `no_location`: on its own it means fixed, not scored.
 - When part of the check gave no answer, `reasons` starts with `no_answer`. After it come the part that
   failed (`clue_finder_*`, `scorer_*`, `searchable_unanswered`, `name_lookup_unknown`) and anything that can
   still be read. On its own it means we couldn't look up how many results the photo has left. **A check like

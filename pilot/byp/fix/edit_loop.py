@@ -311,13 +311,10 @@ class Score:
             return self._check.unscored(out, NO_ANSWER)
         return out
 
-    async def also(self, before: CheckOutcome, after: CheckOutcome) -> CheckOutcome | None:
-        """The result from before the fix: a second one, shown only beside a scored result after it."""
-        if self._claim is None:
-            return before
-        if not after.verdict.scored:
-            return None
-        return None if before.verdict.band is not Band.UNKNOWN and await self._claim() else before
+    def beside(self, after: CheckOutcome, before: CheckOutcome) -> CheckOutcome | None:
+        """The result from before the fix. It is about the same place, so it comes free with a scored one
+        after the fix (owner, Dec 21), and never without one."""
+        return before if self._claim is None or after.verdict.scored else None
 
 
 class EditLoop:
@@ -835,7 +832,7 @@ class EditLoop:
             timings["check"] = timings.get("check", 0) + _ms(t)
         after = await score.last(after)
         if compare and before is not None:
-            before = await score.also(before, after)
+            before = score.beside(after, before)
 
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())

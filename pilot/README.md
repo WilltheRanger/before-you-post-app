@@ -171,8 +171,8 @@ Per device: 6 checks an hour, counted by the address that connected (an IPv6
 home network counts as one). `X-Forwarded-For` is ignored unless
 `BYP_TRUSTED_PROXIES` says how many proxies of ours add to it, since anyone can send
 one. Per photo: 2 scored checks a week, keyed by a
-salted HMAC of a perceptual hash. `/v1/fix` uses one up when it has a result to show, never for a check
-that gave no answer, and still fixes a photo that has had both. Global: a daily spend kill switch (default
+salted HMAC of a perceptual hash. `/v1/fix` uses one up when it has a result to show (a before and after
+are one), never for a check that gave no answer, and still fixes a photo that has had both. Global: a daily spend kill switch (default
 $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
 before every call. A request sets a typical amount aside, each call pays from it, and
 what is left goes back however the request ends. When either runs out, people are told to try again
