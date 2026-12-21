@@ -1,6 +1,6 @@
 import { clamp, type Hit } from './regions.ts'
+import { side } from './town-masks.ts'
 
-const side = 64
 const sample = (w: number, h: number, x: number, y: number) =>
   4 * (Math.floor(((y + 0.5) * h) / side) * w + Math.floor(((x + 0.5) * w) / side))
 
@@ -137,7 +137,7 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
   const { mask } = hit
   if (!mask) return 0
   const [l, t, r, b] = hit.box
-  const cell = (x: number, y: number) => clamp(y, 0, 63) * side + clamp(x, 0, 63)
+  const cell = (x: number, y: number) => clamp(y, 0, side - 1) * side + clamp(x, 0, side - 1)
   const at = (x: number, y: number) => mask[cell(x, y)]
   // Sample from the original before touching any pixels. At the boundary
   // compare both sides of the edge, even inside a single coarse mask cell.
