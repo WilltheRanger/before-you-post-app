@@ -18,13 +18,11 @@ let answer: ((value: Live | string | null) => void) | undefined
 
 function access(request: 'position' | 'token') {
   return new Promise<Live | string | null>((resolve) => {
-    const timeout = setTimeout(
-      () => {
-        answer = undefined
-        resolve(null)
-      },
-      request === 'token' ? 90000 : 20000,
-    )
+    // Long enough to read and answer a permission prompt: an early give-up drops the whole check.
+    const timeout = setTimeout(() => {
+      answer = undefined
+      resolve(null)
+    }, 90000)
     answer = (value) => {
       clearTimeout(timeout)
       answer = undefined

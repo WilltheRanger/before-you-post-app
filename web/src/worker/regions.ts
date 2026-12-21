@@ -17,6 +17,12 @@ export const types = [
   'landmark',
   'reflection',
   'skyline',
+  'road_marking',
+  'vegetation',
+  'yard_decor',
+  'tower',
+  'house',
+  'instruction_text',
   'other',
   'bin',
   'sign',
@@ -77,17 +83,37 @@ export function namedStreet(text: string) {
   const t = text.normalize('NFKC')
   return suffix.test(t) && t.replace(suffix, '').replace(/[^\p{L}]/gu, '').length >= 2
 }
+// Orders and phrases that use a street word but name no street.
+const order =
+  /\b(?:one|wrong|all|give|right[ -]of)[ -]?way\b|\bdrive[ -]?(?:thru|through|in|slow(?:ly)?|carefully)\b|\broad ?(?:work|closed|narrows)\b/giu
+const unit = /\b(?:apt|apartment|suite|ste|unit)\b\.?\s*#?\s*\d/i
+const numbered = /^(?:exit|gate|room|level|limit|route|lane|line|table|page)\s*\d/i
 export function classify(text: string): Kind {
   const t = text.normalize('NFKC').trim()
   if (/^#?\s*\d{1,6}[a-z]?$/i.test(t)) return 'house_number'
-  if (/\d[\d .()+-]{5,}\d|https?:|www\.|\.\w{2,6}\b|@/i.test(t) || (suffix.test(t) && /\d/.test(t)))
+  const street = suffix.test(t.replace(order, ' '))
+  // A web address ends in letters: "4.99" and "10.30" are a price and a time.
+  if (/\d[\d .()+-]{5,}\d|https?:|www\.|\.\p{L}{2,6}\b|@/iu.test(t) || (street && /\d/.test(t)) || unit.test(t))
     return 'map_or_address_text'
-  if (suffix.test(t)) return 'street_sign'
-  if (/^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{5,9}$/.test(t.replace(/[ -]/g, ''))) return 'license_plate'
+  if (street) return 'street_sign'
+  if (/^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{5,9}$/.test(t.replace(/[ -]/g, '')) && !numbered.test(t))
+    return 'license_plate'
   return 'business_name'
 }
 export const hard = (kind: Kind) => ['house_number', 'street_sign', 'map_or_address_text'].includes(kind)
-export const scene = (kind: Kind) => ['landmark', 'reflection', 'skyline', 'other'].includes(kind)
+// Parts of the view, not marks on a thing: the phone points these out and leaves the edit to the server.
+const views: Kind[] = [
+  'landmark',
+  'reflection',
+  'skyline',
+  'road_marking',
+  'vegetation',
+  'yard_decor',
+  'tower',
+  'house',
+  'other',
+]
+export const scene = (kind: Kind) => views.includes(kind)
 
 // Avoid inventing a real street or merchant. No street substitution without
 // confirmed absence within 25 miles. Even random numbers must survive a re-read.

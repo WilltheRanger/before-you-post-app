@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { serverKinds } from './server-kinds.mjs'
 const region = { kind: 'house_number', box: [0.1, 0.1, 0.24, 0.18], text: '8072' }
 const other = { kind: 'business_name', box: [0.1, 0.6, 0.25, 0.69], text: 'SAMPLE MART' }
 const changed = [
@@ -94,6 +95,23 @@ test('missing scores, GPS, refusals, unexpected boxes and contradictory passes a
     { ...cleanReply, band: 'block' },
   ]
   for (const v of bad) assert.equal(verdict(v).state, 'unknown')
+})
+
+test('every clue kind the server can name gets a verdict, and an unfamiliar one is never a pass', async () => {
+  const { verdict } = await import('../src/worker/loop.ts')
+  const clue = { box: region.box, confirmed: null, warning_only: true }
+  const failed = (kind) => verdict({ ...hitReply, clues: [{ ...clue, kind }] })
+  const passed = (kind) => verdict({ ...cleanReply, clues: [{ ...clue, kind }] })
+  // The server fails a photo on these alone, so a pass that lists one contradicts itself.
+  const failing = ['house_number', 'street_sign', 'map_or_address_text', 'instruction_text']
+  assert.ok(serverKinds.includes('vegetation') && failing.every((kind) => serverKinds.includes(kind)))
+  for (const kind of serverKinds) {
+    assert.deepEqual(failed(kind), { state: 'failed', band: 'block', hits: [{ kind, box: region.box }] })
+    assert.equal(passed(kind).state, failing.includes(kind) ? 'unknown' : 'passed', kind)
+  }
+  assert.deepEqual(failed('added_later').hits, [{ kind: 'other', box: region.box }])
+  assert.equal(passed('added_later').state, 'unknown')
+  assert.equal(failed(undefined).state, 'unknown')
 })
 
 test('two checks at most, always on the bytes ultimately shown', async () => {

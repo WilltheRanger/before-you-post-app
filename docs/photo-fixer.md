@@ -46,6 +46,8 @@ Open [the combined app](http://127.0.0.1:8000/#/check). Fake providers use the r
 
 Stand-ins, local detail edits and the notice have individual switches. The phone uses generic words, changed digits or visibly dummy code data. It leaves street text blank because it cannot verify an invented name offline. A locally recognised replacement must match both its text and its location.
 
+Words that read the same in any English-speaking town (STOP, OPEN, HAPPY BIRTHDAY) and the number on a speed limit sign stay as they are: they don’t narrow a place down, and changing them would make the photo look edited. The list is in `web/src/worker/common.ts`. Names, trades, kinds of place, listings and other languages are not on it.
+
 When a street sign crosses another panel with the same paint, the worker can straighten that second panel for one extra text scan. A name and a street suffix must both be present for an automatic repair. The fill follows changes in the light across the panel and leaves its metal rim intact. The worker checks the same angle again on the JPEG. A partial reading on a confirmed sign still needs review.
 
 If a zoomed view mistakes a signal lens or round meter fitting for a digit, the worker keeps the reading for review and avoids filling in the hardware. A possible number still blocks a pass. If the only new reading looks like a fragment of the optional notice, the worker can use its one retry to move the notice away from the original pixels. It checks the new JPEG again in full and at higher zoom. A number, an address or a previous reading under either position rules out that move.

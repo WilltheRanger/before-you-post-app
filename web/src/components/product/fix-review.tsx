@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Crop, Download, Eraser, Share2, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
+import { Crop, Download, Eraser, RotateCcw, Share2, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Clue } from '@/lib/samples'
 import type { Review } from '@/worker/protocol'
@@ -34,6 +34,12 @@ const names: Record<Kind, string> = {
   landmark: 'Landmark',
   reflection: 'Reflection',
   skyline: 'Skyline',
+  road_marking: 'Road paint',
+  vegetation: 'Regional trees or plants',
+  yard_decor: 'Yard decorations',
+  tower: 'Power or radio tower',
+  house: 'House style',
+  instruction_text: 'Note aimed at AI checkers',
   other: 'Scene detail',
   bin: 'Bin',
   sign: 'Sign',
@@ -92,7 +98,7 @@ function reviewText(result: Review) {
         'Review your copy',
         result.changes.length
           ? 'Slide to compare. Zoom in to look for missed details.'
-          : 'We removed hidden file data. The scan found no visible edits to make.',
+          : 'We removed hidden file data and found no text, codes or street details to edit. The place itself may still be recognisable.',
       ]
   }
 }
@@ -105,6 +111,7 @@ export function FixReview({
   onCheck,
   onFill,
   onUndo,
+  onRestart,
   reset,
 }: {
   result: Review
@@ -114,6 +121,7 @@ export function FixReview({
   onCheck: () => void
   onFill: (box: Box) => void
   onUndo: () => void
+  onRestart?: () => void // set once the editor has stopped: this copy can be saved, not edited
   reset: () => void
 }) {
   const [touch, setTouch] = React.useState(false)
@@ -276,18 +284,30 @@ export function FixReview({
               file: result.jpeg,
             })}
           />
-          <div className="-my-2 flex flex-wrap items-center justify-between">
-            <Button variant="ghost" className="-ml-2 px-2" onClick={() => setTouch(true)}>
-              <Eraser strokeWidth={1.5} />
-              Touch up an area
-            </Button>
-            {result.canUndo && (
-              <Button variant="ghost" className="-mr-2 px-2" onClick={onUndo}>
-                <Undo2 strokeWidth={1.5} />
-                Undo
+          {onRestart ? (
+            <div role="alert" className="-my-2 flex flex-col items-start gap-1">
+              <p className="text-body text-ink-1">
+                Editing stopped on this device. You can still save this copy, or start again from your photo.
+              </p>
+              <Button variant="ghost" className="-ml-2 px-2" onClick={onRestart}>
+                <RotateCcw strokeWidth={1.5} />
+                Start again
               </Button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="-my-2 flex flex-wrap items-center justify-between">
+              <Button variant="ghost" className="-ml-2 px-2" onClick={() => setTouch(true)}>
+                <Eraser strokeWidth={1.5} />
+                Touch up an area
+              </Button>
+              {result.canUndo && (
+                <Button variant="ghost" className="-mr-2 px-2" onClick={onUndo}>
+                  <Undo2 strokeWidth={1.5} />
+                  Undo
+                </Button>
+              )}
+            </div>
+          )}
           <Accordion
             type="single"
             collapsible

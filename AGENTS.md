@@ -101,9 +101,8 @@ git config user.email "101856230+WilltheRanger@users.noreply.github.com"
   `codex/...`, never your tool's default prefix.
 - **Never push to `main`.** Open a PR. Only the attack and rules owner merges to `main`.
 - **Never force-push** a branch someone else is working on, and never rewrite `main`.
-- **The pilot** (`WilltheRanger/pilot`, `pilot/`) is reference code from before kickoff. Don't
-  merge it into `main` and don't open PRs against it. You may read it and port ideas into
-  build-week code.
+- **The server lives in `pilot/` on `main`** (merged Dec 20 with the owner's OK). The old branch
+  `WilltheRanger/pilot` is history: don't open PRs against it.
 - Keep PRs small: one step of the pipeline, one screen, one provider.
 - Commit messages: imperative mood, one line under ~72 characters, then a body if the reason isn't
   obvious.
@@ -122,23 +121,19 @@ Include:
 
 ## 3. Repository map
 
-Planned layout (update this section when the real layout lands):
-
 | Path | What | Owner |
 |---|---|---|
-| `app/` | Vite + React + TypeScript web app, Cloudflare Pages; Capacitor later | On-device ML owner (app shell with product lead) |
-| `app/src/worker/` | on-device ML in a Web Worker: exifr, PaddleOCR, plate detector, SlimSAM, MI-GAN/LaMa, zxing-wasm, stand-ins | On-device ML owner |
-| `server/byp/` | FastAPI check server on Modal | Attack and rules owner |
-| `server/byp/rules.py` | the band and pass rules; code decides, not the AI | Attack and rules owner |
-| `server/byp/providers/` | model clients (Flash, Decision 2, searcher, Claude for eval) + fakes | Attack and rules owner |
-| `server/byp/osm.py` | Overpass/Nominatim lookups, cached, 1 req/s | Attack and rules owner |
-| `server/byp/limits.py` | rate limits, fingerprints, spend guard | Attack and rules owner |
-| `eval/` | splits, versions, attack runs, statistics, report | Evaluation owner |
-| `gpu/` | deep fix, GeoCLIP, learned layer on Modal | Evaluation owner |
+| `web/` | Vite + React + TypeScript web app; Capacitor later | On-device ML owner (app shell with product lead) |
+| `web/src/worker/` | on-device work in a Web Worker: exifr, PP-OCRv5, town detector, MI-GAN fill, zxing-wasm, stand-ins, the re-check | On-device ML owner |
+| `pilot/byp/` | FastAPI check server on Modal | Attack and rules owner |
+| `pilot/byp/rules.py` | the band and pass rules; code decides, not the AI | Attack and rules owner |
+| `pilot/byp/providers/` | model clients (Decision 2, Flash, searcher, Claude for eval) + fakes | Attack and rules owner |
+| `pilot/byp/osm.py` | Overpass/Nominatim lookups, cached, 1 req/s | Attack and rules owner |
+| `pilot/byp/limits.py`, `store.py` | rate limits, fingerprints, spend guard; counts in Supabase | Attack and rules owner |
+| `pilot/supabase/` | database migrations | Attack and rules owner |
+| `pilot/eval/` | splits, versions, attack runs, statistics, report | Evaluation owner |
+| `training/` | fetch, train, export and evaluate the town detector | On-device ML / evaluation |
 | `data/`, `out/` | git-ignored data and results | Evaluation owner |
-
-Until `server/` exists on main, the reference implementation is `pilot/byp/` on branch
-`WilltheRanger/pilot`.
 
 ---
 
@@ -147,7 +142,7 @@ Until `server/` exists on main, the reference implementation is `pilot/byp/` on 
 ### Server (Python 3.11+)
 
 ```bash
-cd server                                  # pilot/ on the pilot branch
+cd pilot
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,eval]"
 pytest                                     # must pass offline
@@ -163,16 +158,17 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 - `overpass-api.de` connections are cut from the cloud container; use fixed town lists
   (`scripts/live_check.py --towns`) or the cache there.
 
-### App (Node 20+)
+### App (Node 24)
 
 ```bash
-cd app
-pnpm install
-pnpm dev            # localhost:5173
-pnpm build          # must succeed before a PR
-pnpm lint
+cd web
+npm ci
+npm run dev         # localhost:5173
+npm test            # the first run downloads the phone models and checks their digests
+npm run build       # type check and build; must succeed before a PR
 ```
 
+- GitHub runs both test suites and the build on every PR (`.github/workflows/tests.yml`).
 - Heavy ML runs in the Web Worker, never on the main thread.
 - Models are served from our own origin; the Pages `_headers` file sets COOP/COEP so
   onnxruntime-web can use threads. Don't break those headers.
@@ -188,16 +184,16 @@ before the lock run.
 
 ## 5. How the pieces fit (for code changes)
 
-1. **Phone:** read and strip metadata (exifr), find barcodes (zxing-wasm), find text and plates
-   (PaddleOCR, plate detector), fix clues (MI-GAN/LaMa fill or stand-in), downscale + JPEG like a
-   social app.
+1. **Phone:** read and strip metadata (exifr), find barcodes (zxing-wasm), text and plate-like
+   lettering (PP-OCRv5) and street furniture (town detector), fix the clues (surface fill, MI-GAN or
+   a stand-in), save a JPEG and read it again at higher zoom. Words that read the same in every town
+   (`common.ts`: STOP, OPEN) stay as they are.
 2. **Server `/v1/check`:** validate (consent, 18+, size, Turnstile), snap location to ~100 m, check
-   limits, run Decision 2 (leak score + checklist) and Flash (clue boxes + 3 guesses) in parallel,
-   confirm named clues on OSM, then `rules.decide()` sets band and pass.
-3. **Phone:** outline remaining boxes (SlimSAM), fill (LaMa), re-check with `/v1/score` between
-   fixes and `/v1/check` for the final re-attack, at most twice more.
+   limits, run Decision 2 (is it searchable from the clues, leak score, checklist) and Flash (clue
+   boxes only) in parallel, confirm named clues on OSM, then `rules.decide()` sets band and pass.
+3. **Phone:** fill the boxes that came back, then `/v1/check` once more on the new copy.
 4. **Verdict screen:** band in plain words, clue list grouped by kind with one fix each, compare
-   slider, optional Deep fix.
+   slider.
 
 When you change one step, keep its contract with the next. In particular, if you change the
 response schema of `/v1/check`, update the app types and the README API section in the same PR,
@@ -230,7 +226,7 @@ and confirm nothing new leaks (section 1).
 ## 6. Things that are easy to get wrong
 
 - Returning `passed: true` when one of the providers failed. Check every status.
-- Taking the **first** guess instead of the **closest** of three.
+- In the offline eval, taking the **first** guess instead of the **closest** of three.
 - Logging the request body or a model response "just for debugging".
 - Showing the distance or a map pin of the AI's guess in a nice-looking UI. Bands only.
 - Using a blur as a placeholder fix "for now".

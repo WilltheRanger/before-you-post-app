@@ -75,6 +75,8 @@ export function PhotoFixer({
     session.current = null
   }
   React.useEffect(() => stop, [])
+  // The worker holds the original, so without it nothing more can be edited. A copy it already
+  // made stays on screen to save (FixReview takes the editing buttons away).
   function fail(reason?: string) {
     stop()
     setStage(0)
@@ -82,7 +84,7 @@ export function PhotoFixer({
       reason === 'scene'
         ? 'The edit changed too much of the scene. Try another photo or turn off colour changes.'
         : reason === 'size'
-          ? 'Choose a smaller photo, up to 40 MB.'
+          ? 'This photo is too big, too small or too narrow to edit here. Try one up to 40 MB and 50 megapixels.'
           : 'This browser couldn’t finish the edit. Check your connection for the first model download or try a JPEG.',
     )
   }
@@ -154,6 +156,7 @@ export function PhotoFixer({
   function next(message: Action) {
     setCheckOpen(false)
     window.scrollTo({ top: 0 })
+    if (!worker.current) return fail()
     setStage(message.type === 'crop' ? 1 : message.type === 'check' ? 5 : 3)
     send(message)
   }
@@ -171,7 +174,8 @@ export function PhotoFixer({
     >
       {visible ? (
         <FixReview
-          result={result}
+          result={error ? { ...result, crop: null, canCheck: false, canUndo: false } : result}
+          onRestart={error ? start : undefined}
           source={original}
           url={url}
           onCrop={() => next({ type: 'crop' })}

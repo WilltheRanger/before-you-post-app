@@ -22,6 +22,7 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, photoSize, resultSample, uploadSample } from '@/lib/api'
+import { afterError } from '@/lib/outcome'
 import { challenge, eligibleUpload } from '@/lib/phone-access'
 import { capabilities } from '@/worker/transport'
 import { CameraCapture } from '@/components/product/camera-capture'
@@ -75,6 +76,7 @@ export default function Check() {
   const [device, setDevice] = React.useState(false)
   const [demo, setDemo] = React.useState(false)
   const [originalSent, setOriginalSent] = React.useState(false)
+  const [why, setWhy] = React.useState('') // why the last check didn't finish
   const onBand = step === 'start' && desktop && !capturing && !device
   // on a phone the start's heading sits on the grain band too, so the header goes over it the same way
   const headerOnBand = step === 'start' && !capturing && !device
@@ -157,6 +159,7 @@ export default function Check() {
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan' && upload) {
         setLive(null)
+        setWhy('')
         asked.current = false
         setSample(upload.sample)
       }
@@ -197,12 +200,11 @@ export default function Check() {
     }
     check(upload).catch((e: unknown) => {
       if (ctrl.signal.aborted) return
-      toast(e instanceof ApiError ? e.message : 'We couldn’t reach the checker. You can still fix the photo here.')
-      // The user can fix these (location, photo type, 18+, the hourly limit, browser check): back to the
-      // start. Anything else from the server (down, timeout, out of checks, a provider error) is
-      // "couldn't check", never a quiet return: unknown is never a pass, and the user should see it.
-      if (!(e instanceof ApiError) || [400, 403, 429].includes(e.status)) return go('consent')
-      go('unknown')
+      const why = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
+      const next = afterError(e)
+      if (next === 'consent') toast(why)
+      else setWhy(why)
+      go(next)
     })
     return () => {
       // leaving the step (Close, another photo) drops the answer
@@ -266,6 +268,7 @@ export default function Check() {
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
     onDevice: upload ? switchToDevice : undefined,
     demo,
+    why,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: live
       ? async () => ({

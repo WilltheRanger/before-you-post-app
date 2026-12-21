@@ -9,6 +9,7 @@ import { inputSide } from './town-masks.ts'
 import { townWeights } from './model-cache.ts'
 import { crossing, recheckSide, sideReading } from './crossing.ts'
 import { visualCodes } from './codes.ts'
+import { withoutCommon } from './common.ts'
 
 export const dummyCode = 'DEMO ONLY - LOCATION WITHHELD'
 const whole: Box = [0, 0, 1, 1]
@@ -100,17 +101,17 @@ export async function loadVision(base: string) {
       (hits.length >= 6 || hits.some((h) => /boarding|flight|passenger|ticket|seat|gate/i.test(h.text ?? '')))
     )
       hits.push(...visualCodes(image))
-    const lines = unique(hits)
+    const lines = unique(withoutCommon(hits))
     const key = w + 'x' + h
     const known = views.get(key)
     if (known) {
-      const more = await recognize(straighten(image, known), whole)
+      const more = withoutCommon(await recognize(straighten(image, known), whole))
       return unique([...lines, ...recheckSide(known, more)])
     }
     if (!codes.length && lines.length < 6) {
       const view = crossing(image, lines)
       if (view) {
-        const words = await recognize(straighten(image, view), whole, 0.65)
+        const words = withoutCommon(await recognize(straighten(image, view), whole, 0.65))
         const side = sideReading(view, words)
         if (side || words.some((r) => hard(r.kind))) {
           views.set(key, view)
