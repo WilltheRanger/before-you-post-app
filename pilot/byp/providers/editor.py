@@ -2,8 +2,11 @@
 the planner picked.
 
 The model gets the photo and a numbered list of boxes, each with what to do
-(blank, swap, remove) and an optional far-away decoy style for swaps. It never
-gets OCR or clue text, so a sign can't talk to it. Whatever it returns, only
+(blank, swap, remove, or re-letter with a stand-in we made up) and an optional
+far-away decoy style for swaps. Stand-ins are lettered straight onto the
+original sign in one pass, so the plate, light and typeface stay the photo's
+own. The model never gets OCR or clue text, so a sign can't talk to it: the
+only text in the prompt is text this server made up. Whatever it returns, only
 the planned regions are pasted back into our copy (see ``composite`` in
 ``fix/edit_loop.py``), so nothing outside them can change.
 
@@ -56,11 +59,12 @@ KIND_WORDS = {
 
 @dataclass(frozen=True)
 class Write:
-    """Stand-in text this server made up, to go on a part that is already blank."""
+    """Stand-in text this server made up, lettered onto a sign or number in place of the real one."""
 
     kind: str
     box: "Box"
     text: str
+    also: str = ""  # a second sign in the same box (a cross street), lettered with this
 
 
 @dataclass
@@ -74,9 +78,9 @@ class EditResult:
 class Editor(Protocol):
     name: str
 
-    async def edit(self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None) -> EditResult: ...
-
-    async def write(self, rgb: np.ndarray, writes: list[Write]) -> EditResult: ...
+    async def edit(
+        self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()
+    ) -> EditResult: ...
 
 
 def _box_1000(step: EditStep | Write) -> str:
@@ -93,17 +97,34 @@ EDITOR_SYSTEM = (
 )
 
 
-def edit_prompt(edits: list[EditStep], decoy: Decoy | None) -> str:
+def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()) -> str:
     lines = [
-        "Edit this personal photo so it no longer shows where it was taken.",
-        "Change ONLY the numbered areas below. Keep every other part of the photo exactly as it is: "
-        "same framing, size, people, lighting, colours and grain. Do not crop, zoom or move anything.",
-        "Never add letters, numbers, names, logos, QR codes or anything readable.",
-        "Every edit must look like part of the original photo: match its light, angle, focus, noise and "
-        "JPEG softness, with no seams or smudges.",
+        "Edit this personal photo so it no longer shows where it was taken. It must still look like the same "
+        "untouched photo.",
+        "Change ONLY the numbered areas below. Keep every other part exactly as it is: same framing, size, "
+        "people, lighting, colours, sharpness and grain. Do not crop, zoom, relight or move anything.",
         "Areas, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 scale:",
     ]
-    for i, e in enumerate(edits, 1):
+    i = 0
+    for w in letters:
+        i += 1
+        what = KIND_WORDS.get(w.kind, KIND_WORDS["other"])
+        part = "digits" if w.kind == "house_number" else "lettering"
+        to = f'exactly "{w.text}"'
+        if w.also:
+            to = (
+                f'exactly "{w.text}"; if this area also holds a second sign (a cross street), letter that one '
+                f'exactly "{w.also}"'
+            )
+        lines.append(
+            f"{i}. {_box_1000(w)}: {what}. Keep the {what[2:]} itself exactly as it is (same plate, colour, "
+            f"border, shine, wear, angle and light) and change only its {part} to {to}. "
+            f"Copy the original {part}' typeface, capitalisation, height, stroke weight, spacing and finish; "
+            "if the street type (St, Ave, Ln...) is smaller on the original, keep it smaller. Add no new "
+            "marks, stains or scratches."
+        )
+    for e in edits:
+        i += 1
         what = KIND_WORDS.get(e.kind, KIND_WORDS["other"])
         if e.action == "blank":
             todo = "keep the object, but take off every letter, number and logo so it is plain"
@@ -111,27 +132,14 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None) -> str:
             todo = "take the object out and continue the background behind it naturally"
         else:
             style = f", typical of {decoy.description}" if decoy else ""
-            todo = f"repaint it as an ordinary look-alike{style}, with nothing readable"
+            todo = f"replace it with an ordinary look-alike{style}, with nothing readable"
         lines.append(f"{i}. {_box_1000(e)}: {what}. {todo[0].upper()}{todo[1:]}.")
-    if decoy:
-        lines.append(
-            f"Where a change is needed, lean the details towards {decoy.description}, "
-            "without adding anything readable."
-        )
-    return "\n".join(lines)
-
-
-def write_prompt(writes: list[Write]) -> str:
-    lines = [
-        "Some signs in this photo are blank. Letter each numbered area below with exactly the text given, "
-        "as if it had always been there: the same lettering style, colour, size, angle, lighting, wear, "
-        "focus and grain as a real sign of that kind in this photo.",
-        "Change nothing else in the photo: same framing and size. Do not add any other text.",
-        "Areas, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 scale:",
-    ]
-    for i, w in enumerate(writes, 1):
-        what = KIND_WORDS.get(w.kind, KIND_WORDS["other"])
-        lines.append(f"{i}. {_box_1000(w)}: {what}. Text: {w.text}")
+    if decoy and any(e.action == "swap" for e in edits):
+        lines.append(f"Where something is replaced, lean the details towards {decoy.description}.")
+    lines.append(
+        "Never add any other letters, numbers, names, logos or QR codes. Every change must match the photo's "
+        "light, angle, focus, noise and JPEG softness, with no seams, smudges or darker patches."
+    )
     return "\n".join(lines)
 
 
@@ -179,8 +187,10 @@ class NanoBananaEditor:
         self._long_edge = long_edge
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
 
-    def build_request(self, jpeg: bytes, edits: list[EditStep], decoy: Decoy | None) -> dict[str, Any]:
-        return self._request(jpeg, edit_prompt(edits, decoy))
+    def build_request(
+        self, jpeg: bytes, edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()
+    ) -> dict[str, Any]:
+        return self._request(jpeg, edit_prompt(edits, decoy, letters))
 
     def _request(self, jpeg: bytes, prompt: str) -> dict[str, Any]:
         return {
@@ -198,16 +208,12 @@ class NanoBananaEditor:
             "generationConfig": {"responseModalities": ["IMAGE"]},
         }
 
-    async def edit(self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None) -> EditResult:
-        if not edits:
+    async def edit(
+        self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()
+    ) -> EditResult:
+        if not edits and not letters:
             return EditResult(status=Status.OK, rgb=rgb)
-        return await self._call(rgb, edit_prompt(edits, decoy))
-
-    async def write(self, rgb: np.ndarray, writes: list[Write]) -> EditResult:
-        """Letter stand-ins this server made up onto parts that are already blank."""
-        if not writes:
-            return EditResult(status=Status.OK, rgb=rgb)
-        return await self._call(rgb, write_prompt(writes))
+        return await self._call(rgb, edit_prompt(edits, decoy, letters))
 
     async def _call(self, rgb: np.ndarray, prompt: str) -> EditResult:
         jpeg, _ = _encode(rgb, self._long_edge)
@@ -233,22 +239,30 @@ class NanoBananaEditor:
 
 
 class FakeEditor:
-    """Offline: fills each region from its edges, like a plain blank."""
+    """Offline: fills each region from its edges, like a plain blank, and draws stand-ins on top."""
 
     name = "fake-editor"
 
     def __init__(self) -> None:
         self._fill = PlainFiller()
 
-    async def edit(self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None) -> EditResult:
+    async def edit(
+        self, rgb: np.ndarray, edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()
+    ) -> EditResult:
         out = rgb
         h, w = rgb.shape[:2]
         for e in edits:
             out = self._fill.fill(out, box_mask(h, w, e.box, 0.05))
+        if letters:
+            img = Image.fromarray(out)
+            for wr in letters:
+                img = self._fill_and_draw(img, wr)
+            out = np.asarray(img)
         return EditResult(status=Status.OK, rgb=out)
 
-    async def write(self, rgb: np.ndarray, writes: list[Write]) -> EditResult:
-        img = Image.fromarray(rgb)
-        for w in writes:
-            img = draw_text(img, Region(w.kind, w.box), w.text, (255, 255, 255))
-        return EditResult(status=Status.OK, rgb=np.asarray(img))
+    def _fill_and_draw(self, img: Image.Image, wr: Write) -> Image.Image:
+        rgb = np.asarray(img)
+        h, w = rgb.shape[:2]
+        blank = Image.fromarray(self._fill.fill(rgb, box_mask(h, w, wr.box, 0.0)))
+        text = f"{wr.text} {wr.also}".strip()
+        return draw_text(blank, Region(wr.kind, wr.box), text, (255, 255, 255))

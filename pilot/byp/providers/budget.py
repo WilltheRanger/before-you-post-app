@@ -41,12 +41,12 @@ class BudgetedPlanner:
         self.name = inner.name
         self._inner, self._budget = inner, budget
 
-    async def plan(self, rgb, candidates, decoys):
+    async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
         from .planner import Plan
 
         if not self._budget.take():
             return Plan(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.plan(rgb, candidates, decoys)
+        return await self._inner.plan(rgb, candidates, decoys, grid_cutoff=grid_cutoff)
 
 
 class BudgetedEditor:
@@ -54,16 +54,22 @@ class BudgetedEditor:
         self.name = inner.name
         self._inner, self._budget = inner, budget
 
-    async def edit(self, rgb, edits, decoy):
+    async def edit(self, rgb, edits, decoy, letters=()):
         from .editor import EditResult
 
         if not self._budget.take():
             return EditResult(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.edit(rgb, edits, decoy)
+        return await self._inner.edit(rgb, edits, decoy, letters)
 
-    async def write(self, rgb, writes):
-        from .editor import EditResult
 
+class BudgetedReader:
+    def __init__(self, inner, budget: CallBudget) -> None:
+        self.name = inner.name
+        self._inner, self._budget = inner, budget
+
+    async def confirm(self, rgb, boxes, expected):
+        if not boxes:
+            return Status.OK, [], 0.0
         if not self._budget.take():
-            return EditResult(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.write(rgb, writes)
+            return Status.ERROR, [False] * len(boxes), 0.0  # unread stand-ins are blanked, never kept
+        return await self._inner.confirm(rgb, boxes, expected)

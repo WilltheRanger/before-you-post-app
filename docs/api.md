@@ -51,6 +51,7 @@ Multipart form:
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
 | `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
 | `mode` | `photo` (default) or `screenshot` |
+| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes scene clues the planner is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
 ```js
@@ -123,3 +124,13 @@ live location is read once, and `/v1/fix` is called with `compare=true`.
 cd web && npm ci && VITE_API_BASE_URL=/ npm run build
 cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   # open localhost:8000
 ```
+
+### How stand-ins are made (edit engine)
+
+Street signs and house numbers get made-up stand-ins in the same edit that fixes the rest: the
+image model re-letters the original sign, so the plate, light and typeface stay the photo's own.
+A small vision call then reads each lettered box back; anything that isn't exactly our text is
+made plain instead. Because the rules fail any readable sign, ours included, the check runs on a
+twin of the photo in which those signs are plain. The photo handed back differs from the checked
+twin only by made-up text that points nowhere: random house numbers, and street names the map
+says don't exist within 25 miles (if the map can't say, the sign stays plain).

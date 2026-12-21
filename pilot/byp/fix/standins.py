@@ -19,13 +19,17 @@ from PIL import Image, ImageDraw, ImageFont
 from .regions import Region
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
-# Plain words that make ordinary street names; nothing here refers to a place.
-_WORDS = (
-    "Amber", "Birch", "Cedar", "Clover", "Copper", "Dogwood", "Elm", "Fern", "Garnet", "Hazel", "Heather", "Holly",
-    "Ivy", "Juniper", "Laurel", "Linden", "Maple", "Meadow", "Myrtle", "Poplar", "Quail", "Sage", "Spruce", "Thistle",
-    "Walnut", "Willow",
+# Whole, ordinary street-name words (one word each, so nothing comes out mashed together like
+# "Walnutjuniper"). A name is still only used once the map says no street with it lies within
+# 25 miles of the user.
+_NAMES = (
+    "Alder", "Ashby", "Aspen", "Bayberry", "Birch", "Bramble", "Briar", "Cedar", "Clover", "Cobble",
+    "Coventry", "Dogwood", "Fairview", "Fernwood", "Foxglove", "Garnet", "Hawthorn", "Hazel", "Heather",
+    "Hollis", "Juniper", "Kestrel", "Larkspur", "Laurel", "Linden", "Marigold", "Meadowlark", "Primrose",
+    "Quarry", "Rosemary", "Sorrel", "Spruce", "Sterling", "Sumac", "Tamarack", "Thistle", "Trillium",
+    "Whitlock", "Wildrose", "Yarrow",
 )
-_SUFFIXES = ("St", "Ave", "Ln", "Dr", "Ct")
+_SUFFIXES = ("St", "Ave", "Ln", "Dr", "Ct", "Rd", "Way", "Pl")
 
 
 def fake_house_number(original: str, rng: random.Random) -> str:
@@ -40,7 +44,7 @@ def fake_house_number(original: str, rng: random.Random) -> str:
 
 async def fake_street_name(osm, lat: float, lon: float, rng: random.Random, tries: int = 4) -> str | None:
     for _ in range(tries):
-        name = f"{rng.choice(_WORDS)}{rng.choice(_WORDS).lower()} {rng.choice(_SUFFIXES)}"
+        name = f"{rng.choice(_NAMES)} {rng.choice(_SUFFIXES)}"
         absent = await osm.street_absent(name, lat, lon, STREET_ABSENT_RADIUS_M)
         if absent is None:
             return None  # map unreachable: don't guess
