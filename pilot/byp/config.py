@@ -216,6 +216,11 @@ class Settings:
     edit_max_area: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_AREA", 0.35))
     # Long edge of the copy the image model edits.
     edit_long_edge: int = field(default_factory=lambda: _int("BYP_EDIT_LONG_EDGE", 2048))
+    # Two ways to pay less for edits. Off until scripts/ab_savings.py has shown on live photos that the edits
+    # look as good. The first: up to four signs on one picture instead of a picture each (providers/sheet.py).
+    edit_sheet: bool = field(default_factory=lambda: _bool("BYP_EDIT_SHEET", False))
+    # The second: "minimal" thinking before the image model paints. Empty: its own choice, "medium".
+    edit_thinking: str = field(default_factory=lambda: _env("BYP_EDIT_THINKING", ""))
     # Mean per-pixel change (0-255) outside the boxes above which an edit is
     # thrown away as moved or recoloured.
     edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))

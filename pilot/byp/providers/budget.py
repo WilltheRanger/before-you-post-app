@@ -18,7 +18,7 @@ from .again import DAILY_LIMIT as DETAIL
 from .again import second_try
 from .base import Attacker, AttackResult, Scorer, ScoreResult, Status
 from .decisions import EST_COST_PER_REQUEST_USD
-from .editor import EST_COST_PER_EDIT_USD, EditResult
+from .editor import EST_COST_PER_EDIT_USD, EST_COST_PER_SHEET_USD, EditResult
 from .gemini_flash import EST_COST_PER_CALL_USD
 from .planner import EST_COST_PER_PLAN_USD, Plan
 from .reader import EST_COST_PER_READ_USD
@@ -110,6 +110,15 @@ class BudgetedEditor:
             lambda r: r.cost_usd,
         )
         return out or EditResult(status=Status.ERROR, detail=DETAIL)
+
+    async def edit_sheet(self, parts, decoy) -> list[EditResult]:
+        out = await paid(
+            self._budget,
+            EST_COST_PER_SHEET_USD,
+            lambda: self._inner.edit_sheet(parts, decoy),
+            lambda results: sum(r.cost_usd for r in results),
+        )
+        return out or [EditResult(status=Status.ERROR, detail=DETAIL)] * len(parts)
 
 
 READ_TRIES = 2

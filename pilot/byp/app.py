@@ -209,6 +209,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
                 model=settings.edit_model,
                 base_url=settings.gemini_base_url,
                 long_edge=settings.edit_long_edge,
+                thinking=settings.edit_thinking,
             )
             reader = GeminiReader(
                 api_key=settings.gemini_api_key, model=settings.attack_model, base_url=settings.gemini_base_url

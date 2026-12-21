@@ -460,7 +460,7 @@ class EditLoop:
         if not retry:
             return good, cost
         again = [await self._write(sign_of[w.box], cast, again=True) for w in retry]
-        redo = await self._edit_crops(photo, [], again, cast.decoy)
+        redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True)
         trial = await asyncio.to_thread(layers.photo, redo.patches)
         kept, read_cost = await self._proofread(
             trial, [w for w in again if w.box in redo.patches], cast, layers.base, lat, lon
@@ -862,10 +862,16 @@ class EditLoop:
         )
 
     async def _edit_crops(
-        self, rgb: np.ndarray, edits: list[EditStep], letters: list[Write], decoy: Decoy | None
+        self,
+        rgb: np.ndarray,
+        edits: list[EditStep],
+        letters: list[Write],
+        decoy: Decoy | None,
+        one_by_one: bool = False,
     ) -> CropEdits:
         """Edit regions in parallel, each on a small crop around it. Regions whose crops overlap
-        share a call; at most ``MAX_EDIT_CALLS`` calls. Nothing is pasted here: see ``Layers``."""
+        share a call; at most ``MAX_EDIT_CALLS`` calls. Nothing is pasted here: see ``Layers``.
+        ``one_by_one``: no sheet of signs, whatever the setting says."""
         # Lettering gets its own tight crops (enlarged by the editor), never one shared with a big scene
         # edit, where a small sign would be a few pixels high.
         h, w = rgb.shape[:2]
@@ -874,35 +880,45 @@ class EditLoop:
         # objects get another; lettering gets tight crops of its own.
         scene = [e.box for e in edits if _is_scene(e)]
         small = [e.box for e in edits if e.box not in scene]
-        jobs = (
-            crop_jobs(w, h, scene, max_calls=1)
-            + crop_jobs(w, h, small, max_calls=2)
-            + crop_jobs(w, h, [x.box for x in letters])
-        )
+        signs = crop_jobs(w, h, [x.box for x in letters])
+        jobs = crop_jobs(w, h, scene, max_calls=1) + crop_jobs(w, h, small, max_calls=2)
+        sheet = self.settings.edit_sheet and not one_by_one and len(signs) > 1
+        if not sheet:
+            jobs += signs
         out = CropEdits()
 
-        async def one(crop: Box, boxes: list[Box]) -> None:
-            at = crop.to_pixels(w, h)
-            x0, y0, x1, y1 = at
-            sub = np.ascontiguousarray(rgb[y0:y1, x0:x1])
-            here = Box(x0 / w, y0 / h, x1 / w, y1 / h)
-            es = [replace(e, box=within(e.box, here)) for e in edits if e.box in boxes]
-            ls = [replace(x, box=within(x.box, here)) for x in letters if x.box in boxes]
-            res = await self.editor.edit(sub, es, decoy, ls)
+        def cut(crop: Box) -> tuple[tuple[int, int, int, int], Box, np.ndarray]:
+            x0, y0, x1, y1 = at = crop.to_pixels(w, h)
+            return at, Box(x0 / w, y0 / h, x1 / w, y1 / h), np.ascontiguousarray(rgb[y0:y1, x0:x1])
+
+        def inside(steps: list, boxes: list[Box], here: Box) -> list:
+            return [replace(x, box=within(x.box, here)) for x in steps if x.box in boxes]
+
+        async def take(crop: Box, boxes: list[Box], res: EditResult) -> None:
+            at, here, sub = cut(crop)
             out.cost_usd += res.cost_usd
             out.answered = out.answered or not _never_answered(res)
             if res.status is not Status.OK or res.rgb is None:
                 out.status = res.status if res.status is not Status.OK else Status.ERROR
                 return
-            changing = [x.box for x in es] + [x.box for x in ls]
-            if misaligned(sub, res.rgb, changing, self.settings.edit_max_outside_diff):
+            if misaligned(sub, res.rgb, [within(b, here) for b in boxes], self.settings.edit_max_outside_diff):
                 return
             patch = await asyncio.to_thread(Patch.of, at, boxes, sub, res.rgb, (h, w))
             for b in boxes:
                 out.patches[b] = patch.only(b)
                 out.change[b] = changed(sub, res.rgb, within(b, here))
 
-        await asyncio.gather(*(one(c, bs) for c, bs in jobs))
+        async def one(crop: Box, boxes: list[Box]) -> None:
+            _, here, sub = cut(crop)
+            res = await self.editor.edit(sub, inside(edits, boxes, here), decoy, inside(letters, boxes, here))
+            await take(crop, boxes, res)
+
+        async def all_signs() -> None:
+            parts = [(sub, inside(letters, bs, here)) for bs, (_, here, sub) in ((bs, cut(c)) for c, bs in signs)]
+            for (c, bs), res in zip(signs, await self.editor.edit_sheet(parts, decoy)):
+                await take(c, bs, res)
+
+        await asyncio.gather(*(one(c, bs) for c, bs in jobs), *([all_signs()] if sheet else []))
         return out
 
     @staticmethod

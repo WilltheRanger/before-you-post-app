@@ -19,7 +19,7 @@ from __future__ import annotations
 import base64
 import io
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 import httpx
@@ -34,6 +34,7 @@ from .base import Status
 from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety
 from .planner import Decoy, EditStep
 from .prices import lost_cost, reply_cost
+from .sheet import LARGE, SHEET_NOTE, cut_out, lay_out, on_sheet
 
 # Small crops are enlarged to at least this long edge before editing: at a few hundred pixels the
 # model reframes the picture and lettering on a small sign lands off its box (Dec 21, corner photo).
@@ -42,6 +43,7 @@ MIN_EDIT_PX = 1024
 # Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default);
 # the photo and prompt we send and the model's thinking add about a cent.
 EST_COST_PER_EDIT_USD = 0.045
+EST_COST_PER_SHEET_USD = 0.065  # the same for a sheet of signs, which may be a 2K picture (5.04 cents)
 
 KIND_WORDS = {
     "house_number": "a house number",
@@ -277,13 +279,16 @@ class NanoBananaEditor:
         long_edge: int = 2048,
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 120.0,
+        thinking: str = "",
     ) -> None:
+        """``thinking``: how long the model thinks before it paints. Empty: Google's own choice, "medium"."""
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
         self.name = model
         self._api_key = api_key
         self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
         self._long_edge = long_edge
+        self._thinking = thinking
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
 
     def build_request(
@@ -291,7 +296,13 @@ class NanoBananaEditor:
     ) -> dict[str, Any]:
         return self._request(jpeg, edit_prompt(edits, decoy, letters))
 
-    def _request(self, jpeg: bytes, prompt: str) -> dict[str, Any]:
+    def _request(self, jpeg: bytes, prompt: str, picture: dict[str, str] | None = None) -> dict[str, Any]:
+        """``picture``: the size and shape to ask for. Without it the picture comes back at 1K."""
+        config: dict[str, Any] = {"responseModalities": ["IMAGE"]}
+        if picture:
+            config["imageConfig"] = picture
+        if self._thinking:
+            config["thinkingConfig"] = {"thinkingLevel": self._thinking}
         return {
             "systemInstruction": {"parts": [{"text": EDITOR_SYSTEM}]},
             "contents": [
@@ -304,7 +315,7 @@ class NanoBananaEditor:
                 }
             ],
             "store": False,
-            "generationConfig": {"responseModalities": ["IMAGE"]},
+            "generationConfig": config,
         }
 
     async def edit(
@@ -314,7 +325,23 @@ class NanoBananaEditor:
             return EditResult(status=Status.OK, rgb=rgb)
         return await self._call(rgb, edit_prompt(edits, decoy, letters))
 
-    async def _call(self, rgb: np.ndarray, prompt: str) -> EditResult:
+    async def edit_sheet(self, parts: list[tuple[np.ndarray, list[Write]]], decoy: Decoy | None) -> list[EditResult]:
+        """Letter the signs in up to four parts of a photo on one picture. A result for each part, which
+        pays its share of the bill."""
+        sheet, places = lay_out([rgb for rgb, _ in parts])
+        side = sheet.shape[0]
+        letters = [replace(x, box=on_sheet(x.box, at, side)) for (_, ls), at in zip(parts, places) for x in ls]
+        res = await self._call(
+            sheet,
+            SHEET_NOTE.format(n=len(parts)) + "\n\n" + edit_prompt([], decoy, letters),
+            {"imageSize": "2K" if side == LARGE else "1K", "aspectRatio": "1:1"},
+        )
+        share = replace(res, rgb=None, cost_usd=res.cost_usd / len(parts))
+        if res.status is not Status.OK or res.rgb is None:
+            return [share] * len(parts)
+        return [replace(share, rgb=cut_out(res.rgb, at, rgb)) for (rgb, _), at in zip(parts, places)]
+
+    async def _call(self, rgb: np.ndarray, prompt: str, picture: dict[str, str] | None = None) -> EditResult:
         src = rgb
         if max(rgb.shape[:2]) < MIN_EDIT_PX:
             k = MIN_EDIT_PX / max(rgb.shape[:2])
@@ -323,7 +350,10 @@ class NanoBananaEditor:
         jpeg, _ = _encode(src, self._long_edge)
         try:
             async with self._client.stream(
-                "POST", self._url, json=self._request(jpeg, prompt), headers={"x-goog-api-key": self._api_key}
+                "POST",
+                self._url,
+                json=self._request(jpeg, prompt, picture),
+                headers={"x-goog-api-key": self._api_key},
             ) as resp:
                 raw = bytearray()
                 async for chunk in resp.aiter_bytes():
@@ -381,6 +411,9 @@ class FakeEditor:
                 img = self._fill_and_draw(img, wr)
             out = np.asarray(img)
         return EditResult(status=Status.OK, rgb=out)
+
+    async def edit_sheet(self, parts: list[tuple[np.ndarray, list[Write]]], decoy: Decoy | None) -> list[EditResult]:
+        return [await self.edit(rgb, [], decoy, letters) for rgb, letters in parts]
 
     def _fill_and_draw(self, img: Image.Image, wr: Write) -> Image.Image:
         rgb = np.asarray(img)
