@@ -250,3 +250,5 @@ def test_pixel_overlap_and_comparison_rates_do_not_reward_wrong_classes():
     assert result["targets"] == 2 and result["found"] == 1
     assert result["comparison"] == 2 and result["flagged"] == 1
     assert result["iou"][0] == pytest.approx(0.5)
+    assert result["by_class"] == {"bin": (1, 2)}
+    assert result["pixel_precision"] == pytest.approx(1 / 3)

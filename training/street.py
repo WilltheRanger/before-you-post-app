@@ -136,7 +136,8 @@ def measure(y, predicted):
     """Compare the largest known target class in each image with phone output."""
     if predicted.shape != y.shape:
         raise ValueError("Mismatched mask count")
-    possible = found = flagged = targets = 0
+    possible = flagged = 0
+    found, targets = [0] * 6, [0] * 6
     for labels, guess in zip(y, predicted):
         counts = np.bincount(labels.ravel(), minlength=6)
         cls = 1 + counts[1:].argmax()
@@ -145,26 +146,60 @@ def measure(y, predicted):
             possible += 1
             flagged += bool(guess.any())
         elif 11 <= size <= 0.14 * 64**2:
-            targets += 1
+            targets[cls] += 1
             overlap = ((labels == cls) & (guess == cls)).sum()
-            found += int(overlap >= max(5, 0.25 * size))
+            found[cls] += int(overlap >= max(5, 0.25 * size))
     matrix = np.bincount((6 * y + predicted).ravel(), minlength=36).reshape(6, 6)
     return {
-        "targets": targets,
-        "found": found,
+        "targets": sum(targets),
+        "found": sum(found),
+        "by_class": {
+            name: (found[i], targets[i]) for i, name in enumerate(CLASSES.values(), 1) if targets[i]
+        },
         "comparison": possible,
         "flagged": flagged,
+        "pixel_precision": float(matrix.diagonal()[1:].sum() / max(1, matrix[:, 1:].sum())),
         "iou": report(matrix)["iou"],
     }
 
 
-def compare(path, split, *, extra=False):
-    data = load_more(split) if extra else load(split)
+def paint_summary(data, actions):
+    """Use the full 256px annotations for spill, including small and outsize examples."""
+    if len(actions) != len(data):
+        raise ValueError("Mismatched paint count")
+    photos = comparison = shifted = outside = 0
+    for (_, y), (edits, _, _, diff) in zip(data, actions):
+        photos += edits > 0
+        comparison += edits > 0 and not y.any()
+        shifted += int((diff >= 10).sum())
+        outside += int(((diff >= 10) & (y == 0)).sum())
+    return {
+        "recolours": sum(a[0] for a in actions),
+        "max_fill_candidates": sum(a[1] for a in actions),
+        "photos": photos,
+        "comparison_photos": comparison,
+        "shift_10": shifted,
+        "outside_labels_10": outside,
+        "peak": int(max(a[3].max() for a in actions)),
+        "peak_luma": max(a[2] for a in actions),
+    }
+
+
+def compare(path, split, *, extra=False, wasm=False, paint=False):
+    if split == "lookalikes":
+        from weak import comparisons, rgb_only
+
+        data = [(rgb_only(p), np.zeros((256, 256), np.uint8)) for p in comparisons("dev")]
+    else:
+        data = load_more(split) if extra else load(split)
     expected = np.stack([y[2::4, 2::4] for x, y in data])
-    raw, actions = phone(path, (x for x, y in data))
+    edits = [] if paint else None
+    raw, actions = phone(path, (x for x, y in data), wasm=wasm, paint=edits)
     print("Images", len(data))
     for label, y in [("Raw", raw), ("Phone", actions)]:
         print(label, measure(expected, y))
+    if edits is not None:
+        print("Town paint only", paint_summary(data, edits))
 
 
 @torch.no_grad()
@@ -256,12 +291,20 @@ if __name__ == "__main__":
     p.add_argument("--checkpoint", type=Path, default=OUTPUT / "town.pt")
     p.add_argument("--output", type=Path, default=OUTPUT / "adapted.onnx")
     p.add_argument("--verify-partitions", action="store_true")
-    p.add_argument("--compare", choices=["dev", "review", "extra-dev", "extra-audit"])
+    p.add_argument("--compare", choices=["dev", "review", "extra-dev", "extra-audit", "lookalikes"])
+    p.add_argument("--wasm", action="store_true", help="Use the WebAssembly runtime when comparing")
+    p.add_argument("--paint", action="store_true", help="Also measure recolouring. Implies --wasm")
     args = p.parse_args()
     if args.verify_partitions:
         print("Unique public examples", verify_partitions())
     elif args.compare:
-        compare(args.output, args.compare.removeprefix("extra-"), extra=args.compare.startswith("extra-"))
+        compare(
+            args.output,
+            args.compare.removeprefix("extra-"),
+            extra=args.compare.startswith("extra-"),
+            wasm=args.wasm,
+            paint=args.paint,
+        )
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         first = adapt(

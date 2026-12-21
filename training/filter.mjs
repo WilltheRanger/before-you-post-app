@@ -1,23 +1,114 @@
-// Exercise the exact production thresholds and connectivity code. Receives
-// scores over stdin, emits a class id at every 64 x 64 output cell.
+// Exercise the production thresholds and connectivity on probability maps
+// from Python. With --wasm, run the bundled phone runtime on RGB instead.
+// Input and output are binary pipes. No example is written to disk.
 import { readFileSync } from 'node:fs'
-import { components, townWindows } from '../web/src/worker/town.ts'
+import { createRequire } from 'node:module'
+import { applyTown, components, contextual, townWindows } from '../web/src/worker/town.ts'
 
 const data = readFileSync(0)
 const size = 64 * 64
-const labels = ['background', 'bin', 'mailbox', 'meter', 'sign', 'signal']
-const views = 1 + townWindows.length
-const floats = size * labels.length
-const bytes = floats * views * 4
-if (data.length % bytes) throw new Error('Truncated probability map')
-const out = Buffer.alloc((data.length / bytes) * size)
-for (let i = 0; i < data.length / bytes; i++) {
-  const [base, ...tiles] = Array.from(
-    { length: views },
-    (_, v) => new Float32Array(data.buffer, data.byteOffset + i * bytes + v * floats * 4, floats),
-  )
-  for (const hit of components(base, tiles)) {
-    for (let j = 0; j < size; j++) if (hit.mask[j]) out[i * size + j] = labels.indexOf(hit.kind)
+const pixels = 256 * 256
+const classes = ['background', 'bin', 'mailbox', 'meter', 'sign', 'signal']
+const context = process.argv.includes('--context')
+const wasm = process.argv.indexOf('--wasm')
+const paint = process.argv.includes('--paint')
+const views = context ? 3 : 1 + townWindows.length
+const floats = size * classes.length
+const bytes =
+  wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (floats * views + (context ? classes.length - 1 : 0)) * 4
+if (!data.length || data.length % bytes) throw new Error('Truncated town evaluation batch')
+
+function labels(hits) {
+  const out = Buffer.alloc(size)
+  for (const hit of hits) {
+    const code = classes.indexOf(hit.kind)
+    for (let j = 0; j < size; j++) if (hit.mask[j]) out[j] = code
+  }
+  return out
+}
+
+function raw(masks) {
+  const out = Buffer.alloc(size)
+  for (let i = 0; i < size; i++)
+    for (let k = 1; k < classes.length; k++) if (masks[k * size + i] > masks[out[i] * size + i]) out[i] = k
+  return out
+}
+
+// Evaluate normal recolouring and count Max fill proposals separately.
+// Only a one-byte difference per pixel and aggregate values leave this process.
+function changes(start, hits) {
+  const source = { data: new Uint8ClampedArray(4 * pixels), width: 256, height: 256 }
+  for (let i = 0; i < pixels; i++) {
+    for (let c = 0; c < 3; c++) source.data[4 * i + c] = data[start + 3 * i + c]
+    source.data[4 * i + 3] = 255
+  }
+  const output = source.data.slice()
+  const result = applyTown(source, output, hits, false, 0.25)
+  const max = applyTown(source, source.data.slice(), hits, true, 0.25)
+  const bytes = Buffer.alloc(pixels + 4)
+  bytes[0] = result.recoloured.length
+  bytes[1] = max.filled.length
+  let light = 0
+  for (let i = 0; i < pixels; i++) {
+    const j = 4 * i
+    const r = output[j] - source.data[j]
+    const g = output[j + 1] - source.data[j + 1]
+    const b = output[j + 2] - source.data[j + 2]
+    bytes[4 + i] = Math.max(Math.abs(r), Math.abs(g), Math.abs(b))
+    light = Math.max(light, Math.abs(2126 * r + 7152 * g + 722 * b))
+  }
+  bytes.writeUInt16LE(light, 2)
+  return bytes
+}
+
+async function runGraph(path) {
+  const require = createRequire(new URL('../web/package.json', import.meta.url))
+  const ort = require('onnxruntime-web/wasm')
+  ort.env.wasm.numThreads = 1
+  ort.env.wasm.wasmPaths = new URL('../web/public/models/', import.meta.url).href
+  const session = await ort.InferenceSession.create(readFileSync(path), { executionProviders: ['wasm'] })
+  const rgb = new Float32Array(pixels * 3)
+  const image = new ort.Tensor('float32', rgb, [1, 3, 256, 256])
+  async function predict(start) {
+    for (let i = 0; i < pixels; i++) for (let c = 0; c < 3; c++) rgb[c * pixels + i] = data[start + 3 * i + c] / 255
+    return session.run({ image })
+  }
+  try {
+    for (let i = 0; i < data.length; i += bytes) {
+      const { masks, patch, local, scene } = await predict(i)
+      process.stdout.write(raw(masks.data))
+      let hits
+      if (context) hits = contextual(masks.data, patch.data, local.data, scene.data)
+      else {
+        const windows = []
+        if (masks.data.subarray(size).some((p) => p > 0.6))
+          for (let v = 1; v < views; v++) windows.push((await predict(i + v * pixels * 3)).masks.data)
+        hits = components(masks.data, windows)
+      }
+      process.stdout.write(labels(hits))
+      if (paint) process.stdout.write(changes(i, hits))
+    }
+  } finally {
+    await session.release()
   }
 }
-process.stdout.write(out)
+
+if (wasm >= 0) await runGraph(process.argv[wasm + 1])
+else {
+  for (let i = 0; i < data.length; i += bytes) {
+    const offset = data.byteOffset + i
+    const [base, ...tiles] = Array.from(
+      { length: views },
+      (_, v) => new Float32Array(data.buffer, offset + v * floats * 4, floats),
+    )
+    const hits = context
+      ? contextual(
+          base,
+          tiles[0],
+          tiles[1],
+          new Float32Array(data.buffer, offset + 3 * floats * 4, classes.length - 1),
+        )
+      : components(base, tiles)
+    process.stdout.write(labels(hits))
+  }
+}
