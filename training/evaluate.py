@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from itertools import islice
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import onnxruntime as ort
@@ -35,6 +36,15 @@ def tiles(rgb):
             yield np.asarray(tile.resize((256, 256), Image.Resampling.BILINEAR))
 
 
+class Paint(NamedTuple):
+    recolours: int
+    fills: int
+    peak_luma: float
+    sharp: int
+    diff: np.ndarray
+    applied: np.ndarray
+
+
 def wasm_phone(path: Path, images, *, context: bool, paint=None):
     """Run the exact bundled runtime on batches of anonymous, reduced RGB only."""
     command = ["node", str(HERE / "filter.mjs"), "--wasm", str(path)]
@@ -43,7 +53,7 @@ def wasm_phone(path: Path, images, *, context: bool, paint=None):
     if paint is not None:
         command.append("--paint")
     pixels = 2 * 64**2
-    record = pixels + (8 + 256**2 if paint is not None else 0)
+    record = pixels + (8 + 256**2 + 64**2 if paint is not None else 0)
     items = iter(images)
     batches = []
     while batch := list(islice(items, 64 if context else 16)):
@@ -65,7 +75,9 @@ def wasm_phone(path: Path, images, *, context: bool, paint=None):
             for row in frames[:, pixels:]:
                 peak_luma = int.from_bytes(row[2:4], "little") / 10000
                 sharp = int.from_bytes(row[4:8], "little")
-                paint.append((int(row[0]), int(row[1]), peak_luma, sharp, row[8:].reshape(256, 256)))
+                diff = row[8 : 8 + 256**2].reshape(256, 256)
+                applied = row[8 + 256**2 :].reshape(64, 64)
+                paint.append(Paint(int(row[0]), int(row[1]), peak_luma, sharp, diff, applied))
     out = np.concatenate(batches)
     return out[:, 0], out[:, 1]
 

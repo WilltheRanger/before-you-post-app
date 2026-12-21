@@ -168,21 +168,21 @@ def paint_summary(data, actions):
     if len(actions) != len(data):
         raise ValueError("Mismatched paint count")
     photos = comparison = shifted = outside = 0
-    for (_, y), (edits, _, _, _, diff) in zip(data, actions):
-        photos += edits > 0
-        comparison += edits > 0 and not y.any()
-        shifted += int((diff >= 10).sum())
-        outside += int(((diff >= 10) & (y == 0)).sum())
+    for (_, y), edit in zip(data, actions):
+        photos += edit.recolours > 0
+        comparison += edit.recolours > 0 and not y.any()
+        shifted += int((edit.diff >= 10).sum())
+        outside += int(((edit.diff >= 10) & (y == 0)).sum())
     return {
-        "recolours": sum(a[0] for a in actions),
-        "max_fill_candidates": sum(a[1] for a in actions),
+        "recolours": sum(a.recolours for a in actions),
+        "max_fill_candidates": sum(a.fills for a in actions),
         "photos": photos,
         "comparison_photos": comparison,
         "shift_10": shifted,
         "outside_labels_10": outside,
-        "peak": int(max(a[4].max() for a in actions)),
-        "peak_luma": max(a[2] for a in actions),
-        "sharp_transitions": sum(a[3] for a in actions),
+        "peak": int(max(a.diff.max() for a in actions)),
+        "peak_luma": max(a.peak_luma for a in actions),
+        "sharp_transitions": sum(a.sharp for a in actions),
     }
 
 
@@ -215,11 +215,12 @@ def compare(path, split, *, extra=False, wasm=False, paint=False, messaging=Fals
         # sampling the grid would change which targets are eligible.
         raw, actions = raw[:, :, ::-1], actions[:, :, ::-1]
         if edits is not None:
-            edits = [(a, b, light, sharp, diff[:, ::-1]) for a, b, light, sharp, diff in edits]
+            edits = [a._replace(diff=a.diff[:, ::-1], applied=a.applied[:, ::-1]) for a in edits]
     print("Images", len(data))
     for label, y in [("Raw", raw), ("Phone", actions)]:
         print(label, measure(expected, y))
     if edits is not None:
+        print("Recoloured masks", measure(expected, np.stack([a.applied for a in edits])))
         print("Town paint only", paint_summary(data, edits))
 
 

@@ -37,7 +37,7 @@ function raw(masks) {
 }
 
 // Evaluate normal recolouring and count Max fill proposals separately.
-// Only a one-byte difference per pixel and aggregate values leave this process.
+// Return the accepted masks separately so review-only shapes cannot count as edits.
 function changes(start, hits) {
   const source = { data: new Uint8ClampedArray(4 * pixels), width: 256, height: 256 }
   for (let i = 0; i < pixels; i++) {
@@ -76,7 +76,7 @@ function changes(start, hits) {
   }
   bytes.writeUInt16LE(light, 2)
   bytes.writeUInt32LE(transitions, 4)
-  return bytes
+  return Buffer.concat([bytes, labels(result.recoloured)])
 }
 
 async function runGraph(path) {

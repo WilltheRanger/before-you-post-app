@@ -43,20 +43,27 @@ def test_paint_audit_counts_only_actual_changes_and_never_sends_labels(tmp_path,
     blank = np.zeros_like(known)
     delta = blank.copy()
     delta[0, :4] = [22, 12, 9, 1]
+    detected = np.zeros((64, 64), np.uint8)
+    detected[:5, :5] = 4
+    applied = detected.copy()
+    detected[35:42, 10:15] = 5
     summary = []
 
     def respond(args, *, input, stdout, check):
         assert "--paint" in args and input == rgb.tobytes() * 2
-        # One frame with two recolours, another with none, no Max erasure.
-        header = bytes([2, 0]) + (4200).to_bytes(2, "little") + (300).to_bytes(4, "little")
-        painted = bytes(2 * 64**2) + header + delta.tobytes()
+        # A recoloured sign and a review-only signal. The next frame is blank.
+        header = bytes([1, 0]) + (4200).to_bytes(2, "little") + (300).to_bytes(4, "little")
+        painted = bytes(64**2) + detected.tobytes() + header + delta.tobytes() + applied.tobytes()
         return evaluate.subprocess.CompletedProcess(args, 0, painted + bytes(len(painted)))
 
     monkeypatch.setattr(evaluate.subprocess, "run", respond)
     raw, filtered = evaluate.wasm_phone(tmp_path / "model", [rgb, rgb], context=True, paint=summary)
-    assert not raw.any() and not filtered.any()
+    assert not raw.any() and not filtered[1].any()
+    np.testing.assert_array_equal(filtered[0], detected)
+    np.testing.assert_array_equal(summary[0].applied, applied)
+    assert not summary[1].applied.any()
     assert paint_summary([(rgb, known), (rgb, blank)], summary) == {
-        "recolours": 2,
+        "recolours": 1,
         "max_fill_candidates": 0,
         "photos": 1,
         "comparison_photos": 0,
