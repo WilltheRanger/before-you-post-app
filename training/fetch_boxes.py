@@ -202,7 +202,7 @@ def supplement(linked, extra):
     return dict(counts)
 
 
-def fetch(*, verified=False):
+def fetch(*, verified=False, points=False):
     cv2.setNumThreads(1)
     with httpx.Client(timeout=80, transport=httpx.HTTPTransport(retries=3)) as client:
         chosen = select(csv.DictReader(annotations(client)))
@@ -221,7 +221,7 @@ def fetch(*, verified=False):
         folders = {i: EXTRA / str(candidate(items)) for i, items in extra.items() if candidate(items)}
         folders.update({i: CLUTTER / split / kind for i, (split, kind) in negatives.items()})
         folders.update({i: HOUSEHOLD_ROOT / split / kind for i, (split, kind) in household.items()})
-        if verified:
+        if verified or points:
             import verified as checks
 
             selected = checks.selection(
@@ -232,15 +232,27 @@ def fetch(*, verified=False):
             folders.update(
                 {i: checks.ROOT / split / status / str(mask) for i, (split, status, mask) in selected.items()}
             )
+        if points:
+            import points as clicks
+
+            marked = clicks.selection(
+                stream(client, *clicks.LABELS),
+                stream(client, *checks.INDEX),
+                chosen.keys() | extra.keys() | folders.keys(),
+            )
+            folders.update({i: clicks.ROOT / str(k) for i, (k, _) in marked.items()})
         with ThreadPoolExecutor(max_workers=5) as pool:
             print(
                 "Public candidates",
                 dict(Counter(pool.map(lambda i: prepare(client, i, folders[i]), sorted(folders)))),
             )
+        if points:
+            clicks.save(marked)
     print("Training labels", supplement(linked, extra))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--verified", action="store_true", help="Also prepare class-specific human checks")
+    parser.add_argument("--points", action="store_true", help="Prepare human checks and point coverage")
     fetch(**vars(parser.parse_args()))

@@ -70,12 +70,9 @@ def candidates(rows):
         yield current, (pos, neg)
 
 
-def selection(rows, metadata, reserved):
-    known = {uid: (a, b) for uid, (a, b) in candidates(rows) if uid.decode("ascii") not in reserved}
+def eligible(metadata, known):
     if not next(metadata, b"").startswith(b"ImageID,Subset,OriginalURL,OriginalLandingURL,License,"):
         raise ValueError("Unexpected training index schema")
-    positive = [[] for _ in GROUPS]
-    result = {}
     for row in metadata:
         # Only the first five fields matter. Discard URLs and attribution
         # fields immediately. Images come from the fixed public train mirror.
@@ -86,6 +83,14 @@ def selection(rows, metadata, reserved):
             continue
         if not re.fullmatch(rb"[a-f0-9]{16}", uid):
             raise ValueError("Invalid training identifier")
+        yield uid
+
+
+def selection(rows, metadata, reserved):
+    known = {uid: (a, b) for uid, (a, b) in candidates(rows) if uid.decode("ascii") not in reserved}
+    positive = [[] for _ in GROUPS]
+    result = {}
+    for uid in eligible(metadata, known):
         pos, neg = known[uid]
         key = uid.decode("ascii")
         if pos:
@@ -101,8 +106,8 @@ def selection(rows, metadata, reserved):
     # Limit the presence check to 100 photos per class, rarest first so
     # that a multi-label image is used in just one partition and one class.
     for k in sorted(range(5), key=lambda j: len(positive[j])):
-        eligible = [i for i in positive[k] if i not in result]
-        order = sorted(eligible, key=lambda i: sha256(f"verified-present{k + 1}/{i}".encode()).digest())
+        choices = [i for i in positive[k] if i not in result]
+        order = sorted(choices, key=lambda i: sha256(f"verified-present{k + 1}/{i}".encode()).digest())
         for j, key in enumerate(order[:100]):
             result[key] = (("dev", "audit")[j % 2], "present", 1 << k)
     return result
