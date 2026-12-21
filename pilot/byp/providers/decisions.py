@@ -222,7 +222,9 @@ class DecisionScorer:
             )
         except httpx.HTTPError as exc:
             return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
-        if resp.status_code == 400 and self._send_store_false and _rejects_store(resp):
+        # Check the request, not the flag: concurrent requests all sent "store", and only the
+        # first rejection flips the flag, so the rest must retry too.
+        if resp.status_code == 400 and "store" in req and _rejects_store(resp):
             self._send_store_false = False
             req.pop("store", None)
             try:
