@@ -35,6 +35,7 @@ from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, salted_fingerprint
 from .limits import CallBudget, SpendGuard, client_limiter, photo_limiter
+from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
 from .providers.budget import BudgetedAttacker, BudgetedEditor, BudgetedPlanner, BudgetedScorer
@@ -188,7 +189,10 @@ def check_body(outcome: CheckOutcome) -> dict:
 
 
 def create_app(
-    settings: Settings | None = None, pipeline: CheckPipeline | None = None, fixer: FixPipeline | None = None
+    settings: Settings | None = None,
+    pipeline: CheckPipeline | None = None,
+    fixer: FixPipeline | None = None,
+    store: SupabaseStore | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     calls = CallBudget(settings.gemini_daily_max)
@@ -205,6 +209,15 @@ def create_app(
 
     per_client = client_limiter(settings.checks_per_client_per_hour)
     per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
+    if store is None and settings.supabase_url and settings.supabase_secret_key:
+        store = SupabaseStore(
+            url=settings.supabase_url,
+            key=settings.supabase_secret_key,
+            per_week=settings.scored_checks_per_photo_per_week,
+        )
+    # The weekly photo limit lives in Supabase when it's set up, else in this process's memory.
+    photo_slots = store or MemoryPhotoSlots(per_photo)
+    counts = store or NoCounts()
     spend = SpendGuard(settings.daily_spend_limit_usd)
     app.state.settings = settings
     app.state.pipeline = pipeline
@@ -271,7 +284,10 @@ def create_app(
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
         )
-        if not per_photo.allow(salted_fingerprint(img, settings.fingerprint_salt), scored):
+        slot = await photo_slots.take(salted_fingerprint(img, settings.fingerprint_salt), scored)
+        if slot is None:
+            raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
+        if not slot:
             raise HTTPException(429, "this photo has had its checks for this week")
 
     @app.exception_handler(ImageRejected)
@@ -316,6 +332,7 @@ def create_app(
             outcome.score_status.value if outcome.score_status else "none",
             outcome.timings_ms.get("total"),
         )
+        await counts.count(v.band.value, v.passed, after_fix=False)
         return {"request_id": rid, **check_body(outcome)}
 
     @app.post("/v1/fix")
@@ -373,6 +390,9 @@ def create_app(
             out.stopped or "-",
             out.timings_ms.get("total"),
         )
+        if out.before is not None:
+            await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
+        await counts.count(out.after.verdict.band.value, out.after.verdict.passed, after_fix=True)
         return {
             "request_id": rid,
             "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),

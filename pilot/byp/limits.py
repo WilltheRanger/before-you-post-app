@@ -1,9 +1,10 @@
 """Abuse and spend limits, in memory.
 
 These hold per process. On Modal the check function is capped at one
-container for the pilot, so that is enough to start testing. Before a public
-link goes out, the weekly photo limit moves to the Supabase counts table
-(salted fingerprints only, kept 7 days).
+container for the pilot. When SUPABASE_URL and SUPABASE_SECRET_KEY are set,
+the weekly photo limit lives in Supabase instead (salted fingerprints only,
+kept 7 days; see ``store.py``), and the in-memory one is the fallback for
+local runs.
 """
 
 from __future__ import annotations

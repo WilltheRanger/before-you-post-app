@@ -151,6 +151,10 @@ class Settings:
     fingerprint_salt: str = field(
         default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
     )
+    # Supabase keeps the weekly photo limit and daily band counts (see byp/store.py). Both empty:
+    # the in-memory limiter, no counts. The key is the project's secret (service_role) key.
+    supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
+    supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
     # The fix step on the server (/v1/fix). The owner chose (Dec 20) to fix on
     # the server: the phone only strips the file's GPS and obvious text.
     server_fix: bool = field(default_factory=lambda: _bool("BYP_SERVER_FIX", True))
