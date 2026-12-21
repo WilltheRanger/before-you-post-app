@@ -56,9 +56,11 @@ real nearby ones. The band comes from that evidence:
 
 The check zooms in, as an attacker would (`byp/providers/zoom.py`). A model spends the same number of
 tokens on any picture, so a sign across the road is easily lost in one look at a whole photo. All five
-looks run at the same time and all have to answer, or the photo is `unknown`. `BYP_ZOOM=0` goes back
-to one look. The photo handed back is at most 2,048 px on its longer side (`BYP_EXPORT_LONG_EDGE`),
-the size that was checked: a sharper copy could show what we never saw.
+looks run at the same time and all have to answer, or the photo is `unknown`. So that one stuck request
+doesn't cost somebody their check, a look (or a question to Decisions) that hasn't been answered after
+10 seconds is asked a second time, and the first usable answer counts (`BYP_ASK_AGAIN_S`, 0 for never).
+`BYP_ZOOM=0` goes back to one look. The photo handed back is at most 2,048 px on its longer side
+(`BYP_EXPORT_LONG_EDGE`), the size that was checked: a sharper copy could show what we never saw.
 
 Signs whose words are the same in every town (STOP, ONE WAY, NO PARKING, HAPPY BIRTHDAY) are not
 clues: they are not listed, looked up or changed. The phone skips the same list

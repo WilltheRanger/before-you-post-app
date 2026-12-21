@@ -103,6 +103,7 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
                 long_edge=settings.finder_long_edge,
             ),
             calls,
+            settings.ask_again_s,
         )
 
     if settings.looks == 1:
@@ -167,7 +168,7 @@ def build_pipeline(
         return CheckPipeline(
             settings=settings,
             attacker=attacker,
-            scorer=BudgetedScorer(scorer, calls),
+            scorer=BudgetedScorer(scorer, calls, settings.ask_again_s),
             osm=osm,
             searcher=searcher,
             local=local,
@@ -214,7 +215,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
         return EditLoop(
             settings=settings,
             check=pipeline,
-            planner=BudgetedPlanner(planner, calls),
+            planner=BudgetedPlanner(planner, calls, settings.ask_again_s),
             editor=BudgetedEditor(editor, calls),
             reader=BudgetedReader(reader, calls),
             spotter=spotter,
