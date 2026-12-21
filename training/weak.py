@@ -10,6 +10,7 @@ from street import example, verify_partitions
 EXTRA = DATA.parent / "open-images-boxes"
 LABELS = EXTRA / "labels"
 CLUTTER = DATA.parent / "open-images-clutter"
+HOUSEHOLD = DATA.parent / "open-images-household"
 # 0..5 measured, 8 unclassified, 9..13 lower confidence foreground.
 UNKNOWN = 8
 KINDS = (1, 4, 5, 3)
@@ -70,10 +71,11 @@ def rgb_only(path):
         return x
 
 
-def comparisons(split):
-    if split not in ("train", "dev") or CLUTTER.is_symlink():
+def comparisons(split, *, household=False):
+    root = HOUSEHOLD if household else CLUTTER
+    if split not in ("train", "dev") or root.is_symlink():
         raise ValueError("Unexpected public comparison split")
-    paths = sorted((CLUTTER / split).glob("*/*.npz"))
+    paths = sorted((root / split).glob("*/*.npz"))
     if not paths:
         raise ValueError("Run fetch_boxes.py first")
     return paths
@@ -124,6 +126,8 @@ def verify():
             ((p.stem, read(p)[0]) for group in extras() for p in group),
             ((p.stem, rgb_only(p)) for p in comparisons("train")),
             ((p.stem, rgb_only(p)) for p in comparisons("dev")),
+            ((p.stem, rgb_only(p)) for p in comparisons("train", household=True)),
+            ((p.stem, rgb_only(p)) for p in comparisons("dev", household=True)),
         ]
     )
 

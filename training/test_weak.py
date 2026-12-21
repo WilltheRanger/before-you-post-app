@@ -31,18 +31,41 @@ def test_clutter_excludes_all_existing_candidates_people_and_possible_clues():
     assert list(picks.values()).count(("dev", "phone")) == 3
     assert list(picks.values()).count(("train", "phone")) == 14
 
+    # One photo can be a container and a phone. Adding new comparisons
+    # must keep the phone split stable and cannot select a photo twice.
+    from fetch_boxes import HOUSEHOLD
+
+    more = [entry(i, "/m/025dyy") for i in range(30)]
+    first, second, excluded = {}, {}, set()
+    stream = observe(iter(rows + more), first, excluded)
+    list(observe(stream, second, excluded, categories=HOUSEHOLD))
+    original = distractors(first, excluded | reserved)
+    assert original == picks
+    household = distractors(second, excluded | reserved | original.keys(), household=True)
+    assert set(household) == {entry(i)["ImageID"] for i in range(22, 30)}
+    assert list(household.values()).count(("dev", "box")) == 2
+
 
 def test_neither_metadata_nor_development_photos_can_be_selected_for_backgrounds(tmp_path, monkeypatch):
     import weak
 
     source = tmp_path / "open-images-clutter"
     monkeypatch.setattr(weak, "CLUTTER", source)
+    other = tmp_path / "open-images-household"
+    monkeypatch.setattr(weak, "HOUSEHOLD", other)
     for split in ("train", "dev"):
         parent = source / split / "camera"
         parent.mkdir(parents=True)
         np.savez(parent / "a.npz", rgb=np.zeros((256, 256, 3), np.uint8))
     p = source / "train/camera/a.npz"
     assert weak.comparisons("train") == [p]
+    assert weak.comparisons("dev") == [source / "dev/camera/a.npz"]
+    with pytest.raises(ValueError):
+        weak.comparisons("dev", household=True)
+    case = other / "dev/flowerpot/b.npz"
+    case.parent.mkdir(parents=True)
+    np.savez(case, rgb=np.zeros((256, 256, 3), np.uint8))
+    assert weak.comparisons("dev", household=True) == [case]
     assert weak.comparisons("dev") == [source / "dev/camera/a.npz"]
     with pytest.raises(ValueError):
         weak.comparisons("review")

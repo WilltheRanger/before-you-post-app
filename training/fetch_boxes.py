@@ -28,6 +28,7 @@ from fetch_streets import (
 from PIL import Image
 from street import example, groups
 from weak import CLUTTER, EXTRA, LABELS, UNKNOWN, annotate, rgb_only
+from weak import HOUSEHOLD as HOUSEHOLD_ROOT
 
 SOURCE = "https://storage.googleapis.com/openimages/v6/oidv6-train-annotations-bbox.csv"
 LENGTH = 2258447590
@@ -43,15 +44,24 @@ DISTRACTORS = {
     "/m/02jvh9": ("mug", 65),
     "/m/01x3z": ("clock", 50),
 }
+HOUSEHOLD = {
+    "/m/0fm3zh": ("flowerpot", 195),
+    "/m/025dyy": ("box", 180),
+    "/m/01s55n": ("suitcase", 120),
+    "/m/02zn6n": ("barrel", 100),
+    "/m/047j0r": ("cabinet", 40),
+    "/m/01pns0": ("hydrant", 110),
+    "/m/01940j": ("backpack", 75),
+}
 
 
-def observe(rows, candidates, excluded):
+def observe(rows, candidates, excluded, *, categories=DISTRACTORS):
     """Collect possible lookalikes during the same digest-checked segmentation pass."""
     for row in rows:
         cls, i = row["LabelName"], row["ImageID"]
         if cls in PEOPLE or cls in TYPES or cls == "/m/015qbp":
             excluded.add(i)
-        elif cls in DISTRACTORS and i not in excluded:
+        elif cls in categories and i not in excluded:
             x, y, r, b = (float(row[k]) for k in ("BoxXMin", "BoxYMin", "BoxXMax", "BoxYMax"))
             area = (r - x) * (b - y)
             if (
@@ -63,14 +73,16 @@ def observe(rows, candidates, excluded):
         yield row
 
 
-def distractors(candidates, excluded):
+def distractors(candidates, excluded, *, household=False):
+    categories = HOUSEHOLD if household else DISTRACTORS
+    prefix = "household/" if household else "clutter/"
     by_class = defaultdict(list)
     for i, (_, category) in candidates.items():
         if i not in excluded:
             by_class[category].append(i)
     chosen = {}
-    for category, (name, count) in DISTRACTORS.items():
-        order = sorted(by_class[category], key=lambda i: sha256(("clutter/" + i).encode()).digest())
+    for category, (name, count) in categories.items():
+        order = sorted(by_class[category], key=lambda i: sha256((prefix + i).encode()).digest())
         for j, i in enumerate(order[:count]):
             chosen[i] = ("dev" if j % 6 == 0 else "train", name)
     return chosen
@@ -193,16 +205,21 @@ def fetch():
     cv2.setNumThreads(1)
     with httpx.Client(timeout=80, transport=httpx.HTTPTransport(retries=3)) as client:
         chosen = select(csv.DictReader(annotations(client)))
-        candidates, excluded = {}, set()
+        candidates, containers, excluded = {}, {}, set()
         masks = csv.DictReader(annotations(client, full=True))
-        chosen.update(select_more(observe(masks, candidates, excluded), chosen))
+        masks = observe(masks, candidates, excluded)
+        chosen.update(select_more(observe(masks, containers, excluded, categories=HOUSEHOLD), chosen))
         rows = stream(client)
         if not next(rows).startswith(b"ImageID,Source,LabelName,Confidence,XMin,XMax,YMin,YMax,"):
             raise ValueError("Unexpected box schema")
         linked, extra = boxes(rows, chosen)
-        negatives = distractors(candidates, excluded | chosen.keys() | extra.keys())
+        reserved = excluded | chosen.keys() | extra.keys()
+        negatives = distractors(candidates, reserved)
+        # Keep the original split stable when a photo has both kinds of label.
+        household = distractors(containers, reserved | negatives.keys(), household=True)
         folders = {i: EXTRA / str(candidate(items)) for i, items in extra.items() if candidate(items)}
         folders.update({i: CLUTTER / split / kind for i, (split, kind) in negatives.items()})
+        folders.update({i: HOUSEHOLD_ROOT / split / kind for i, (split, kind) in household.items()})
         with ThreadPoolExecutor(max_workers=5) as pool:
             print(
                 "Public candidates",

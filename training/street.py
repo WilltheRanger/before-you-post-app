@@ -185,16 +185,36 @@ def paint_summary(data, actions):
     }
 
 
-def compare(path, split, *, extra=False, wasm=False, paint=False):
-    if split == "lookalikes":
+def message_copy(x):
+    """Mirror and downscale a public development photo before a lossy round-trip."""
+    bgr = cv2.resize(x[:, ::-1, ::-1], (192, 192), interpolation=cv2.INTER_AREA)
+    ok, jpeg = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 65])
+    if not ok:
+        raise ValueError("JPEG encoding failed")
+    restored = cv2.imdecode(jpeg, cv2.IMREAD_COLOR)
+    return cv2.resize(restored, (256, 256), interpolation=cv2.INTER_LINEAR)[:, :, ::-1].copy()
+
+
+def compare(path, split, *, extra=False, wasm=False, paint=False, messaging=False):
+    if messaging and split not in ("dev", "lookalikes", "household"):
+        raise ValueError("Messaging stress is for development only")
+    if split in ("lookalikes", "household"):
         from weak import comparisons, rgb_only
 
-        data = [(rgb_only(p), np.zeros((256, 256), np.uint8)) for p in comparisons("dev")]
+        paths = comparisons("dev", household=split == "household")
+        data = [(rgb_only(p), np.zeros((256, 256), np.uint8)) for p in paths]
     else:
         data = load_more(split) if extra else load(split)
     expected = np.stack([y[2::4, 2::4] for x, y in data])
     edits = [] if paint else None
-    raw, actions = phone(path, (x for x, y in data), wasm=wasm, paint=edits)
+    images = (message_copy(x) if messaging else x for x, y in data)
+    raw, actions = phone(path, images, wasm=wasm, paint=edits)
+    if messaging:
+        # Reflect predictions back. Flipping the full-size labels before
+        # sampling the grid would change which targets are eligible.
+        raw, actions = raw[:, :, ::-1], actions[:, :, ::-1]
+        if edits is not None:
+            edits = [(a, b, light, diff[:, ::-1]) for a, b, light, diff in edits]
     print("Images", len(data))
     for label, y in [("Raw", raw), ("Phone", actions)]:
         print(label, measure(expected, y))
@@ -291,10 +311,17 @@ if __name__ == "__main__":
     p.add_argument("--checkpoint", type=Path, default=OUTPUT / "town.pt")
     p.add_argument("--output", type=Path, default=OUTPUT / "adapted.onnx")
     p.add_argument("--verify-partitions", action="store_true")
-    p.add_argument("--compare", choices=["dev", "review", "extra-dev", "extra-audit", "lookalikes"])
+    p.add_argument(
+        "--compare", choices=["dev", "review", "extra-dev", "extra-audit", "lookalikes", "household"]
+    )
+    p.add_argument(
+        "--messaging", action="store_true", help="Mirror, downscale and recompress development photos"
+    )
     p.add_argument("--wasm", action="store_true", help="Use the WebAssembly runtime when comparing")
     p.add_argument("--paint", action="store_true", help="Also measure recolouring. Implies --wasm")
     args = p.parse_args()
+    if args.messaging and not args.compare:
+        p.error("--messaging requires a development comparison")
     if args.verify_partitions:
         print("Unique public examples", verify_partitions())
     elif args.compare:
@@ -304,6 +331,7 @@ if __name__ == "__main__":
             extra=args.compare.startswith("extra-"),
             wasm=args.wasm,
             paint=args.paint,
+            messaging=args.messaging,
         )
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)

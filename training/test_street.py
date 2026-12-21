@@ -4,6 +4,39 @@ import numpy as np
 import pytest
 
 
+def test_messaging_stress_mirrors_rgb_without_changing_the_scoring_grid(monkeypatch):
+    import street
+
+    x = np.zeros((256, 256, 3), np.uint8)
+    x[:, :80, 0] = 255
+    x[:, 80:, 2] = 255
+    y = np.zeros((256, 256), np.uint8)
+    # Offset boundary deliberately changes parity on flipping. Sample the
+    # unmodified truth first, as on the regular development set.
+    y[60:132, 18:46] = 1
+    expected = y[2::4, 2::4]
+    monkeypatch.setattr(street, "load", lambda _: [(x, y)])
+
+    def fake(path, images, **kwargs):
+        [image] = images
+        assert image.shape == x.shape and image.dtype == np.uint8
+        assert image[64, -15, 0] > 240 and image[64, 15, 2] > 240
+        assert x[64, 15, 0] == 255 and x[64, -15, 2] == 255
+        pred = np.array([expected[:, ::-1]])
+        return pred, pred
+
+    def scores(truth, pred):
+        np.testing.assert_array_equal(truth[0], expected)
+        np.testing.assert_array_equal(pred, truth)
+
+    monkeypatch.setattr(street, "phone", fake)
+    monkeypatch.setattr(street, "measure", scores)
+    street.compare(None, "dev", messaging=True)
+    for split in ("review", "audit"):
+        with pytest.raises(ValueError):
+            street.compare(None, split, messaging=True)
+
+
 def test_open_images_groups_by_image_and_ignores_people_and_small_objects():
     from fetch_streets import select
 
