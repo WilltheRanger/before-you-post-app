@@ -20,13 +20,15 @@ Nothing leaves your machine in fake mode. The photo's main colour picks the resu
 | mostly red | `block` | `far`, passed, 2 fixes | result |
 | anything else | `town` | `town`, not passed | miss |
 | mostly blue | `far` | `far`, passed, no fixes | nothing to fix |
+| any of them, sent with no location | `null` | `unknown`; the first and last with only `no_location` | fixed, not scored |
 
 Limits apply in fake mode too. Each client gets 6 requests an hour and each photo gets 2 scored results per week.
 
 ## `GET /healthz`
 
-Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `nano`, `geo`,
-`deep` and `turnstile`. Only offer available features. Fake mode never earns a live verdict.
+Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
+takes a photo without a location), `nano`, `geo`, `deep` and `turnstile`. Only offer available
+features; a missing flag means no. Fake mode never earns a live verdict.
 When Turnstile is enabled, every POST needs its own proof. API replies use `Cache-Control: private, no-store`.
 
 ## `POST /v1/fix`: one photo end to end
@@ -63,8 +65,7 @@ doesn't cost somebody their check, a look (or a question to Decisions) that hasn
 (`BYP_EXPORT_LONG_EDGE`), the size that was checked: a sharper copy could show what we never saw.
 
 Signs whose words are the same in every town (STOP, ONE WAY, NO PARKING, HAPPY BIRTHDAY) are not
-clues: they are not listed, looked up or changed. The phone skips the same list
-(`byp/names.py` and `web/src/worker/common.ts` have to agree).
+clues: they are not listed, looked up or changed (`byp/names.py`).
 
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
@@ -79,7 +80,7 @@ Multipart form:
 | Field | Notes |
 |---|---|
 | `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 48 MP |
-| `lat`, `lon` | the phone's live location |
+| `lat`, `lon` | the phone's live location. Leave both out for a photo that wasn't taken where the person stands: it is fixed but [not scored](#a-photo-without-a-location) |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
 | `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
@@ -136,6 +137,24 @@ An error after streaming started ends with `{"type": "error", "detail": "..."}`.
 be quiet for a minute, so the server sends an empty line every 10 seconds to keep the connection
 open: skip those. If the phone disconnects, the fix stops and what it didn't spend is given back.
 
+### A photo without a location
+
+A photo is only scored against the phone's live location, so one from a trip, or one somebody was sent,
+comes without `lat` and `lon`. It gets the same edits, rounds and progress lines, and this answer:
+
+- `before` is `null`, also with `compare`.
+- `after` has `band: "unknown"` and `passed: false`, and `reasons` starts with `no_location`.
+- **`no_location` as the only reason means the photo is fixed and there is nothing left to report.** Say
+  "fixed, not scored". Any other reason beside it means the fix isn't complete: something can still be
+  read (`readable_location_text`, `readable_code`, `name_lookup_unknown`) or searched for
+  (`searchable_town`, `searchable_spot`, `checklist_*`), or a part of the check gave no answer
+  (`clue_finder_*`, `scorer_*`, `searchable_unanswered`). `not_fixed` lists what was still found.
+
+Nothing is looked up on a map, and nothing in the answer says whether the photo fits a place, so it uses
+none of the photo's two weekly checks. The hourly limit, the bot check, consent and the daily limits
+apply as always. Sending only one of `lat` and `lon` is an error. It needs the edit engine and the
+default attack mode; `anywhere` in `/healthz` says whether the server can do it.
+
 ## `POST /v1/check`: check an already-fixed photo
 
 Fields and response are in the [root README](../README.md#the-check-api). Send `ocr_texts` as
@@ -177,7 +196,7 @@ uses the hourly and spend limits but does not consume a scored result.
 | `town` | false | An AI could find your town |
 | `far` | true | The AI was far off |
 | `far` | false | Not a pass: the AI missed, but clues are still there |
-| `unknown` | false | We couldn't check this photo |
+| `unknown` | false | We couldn't check this photo. If `no_location` is the only reason: fixed, not scored |
 
 Go by `passed`, not by `band` alone. Never say "safe", and never show a distance or a guess: the
 server doesn't send either.
@@ -224,6 +243,13 @@ same made-up one everywhere in it, two real streets never become one, and each s
 knows its neighbour's name. Clues that disagree would tell an attacker which of them were changed.
 Street names are picked from all the free ones with equal odds, and when the map can't say
 which are free the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
+
+A photo sent without a location has no map to ask. Its street signs get one of seven names that are each
+found in more than 4,000 US cities (Main, Second, Oak, Elm, Pine, Church and Maple St), picked at random
+and never close to a name in the photo, so the name says nothing about where the photo is from. Beside a
+house number a sign gets PRIVATE ROAD instead, because a number and a common street are somebody's
+address in some town. No look-alike place is picked either: the place a photo looks most like may well be
+where it was taken.
 
 The image model re-letters the original sign in the same edit that fixes the rest, so the plate,
 light and typeface stay the photo's own. Every edit is kept on its own layer (`fix/layers.py`):

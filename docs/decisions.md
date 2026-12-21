@@ -49,6 +49,11 @@ record; this is the short list. Newest first within each section.
   garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
   names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
   cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
+- **Every fix runs on the server, with Nano Banana** (owner, Dec 21). The phone fixes nothing, and
+  without an upload people get nothing. So `/v1/fix` also takes a photo that wasn't taken where the
+  person stands: sent without a location, it is fixed and not scored (`no_location`), and never compared
+  with a place. Its street signs get one of seven names thousands of towns have. The owner picked common
+  names on Dec 21 for the phone's fix, which had no map either; this keeps to that.
 - **Look-alike decoys** (owner, Dec 21). Decisions picks one far-away place the scene already
   resembles (a dry, Mediterranean-climate hillside could pass for Spain's Mediterranean coast or central
   Chile; a US look-alike when a foreign switch would look forced). Every sign, plate and reworded

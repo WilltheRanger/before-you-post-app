@@ -19,6 +19,10 @@ the fixed photo and the phone's (rounded) live location, then:
 6. if that fast pre-screen passed, runs the searching attacker (search, maps
    and OSM tools) as the final check, and decides again.
 
+A photo can also be checked with no location (``lat`` and ``lon`` both None; default mode only). Then
+nothing is looked up on a map, Decisions only judges what the photo itself shows, and the verdict is
+"no_location": never a band, never a pass.
+
 Nothing here logs or stores the image, the location, the guesses or any model
 text.
 """
@@ -54,7 +58,7 @@ from .providers.base import (
     is_everyday,
 )
 from .providers.fake import fake_location
-from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide, decide_searchable
+from .rules import NO_LOCATION, CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide, decide_searchable
 
 # Names one photo may look up on the map. They go in one request, so this only bounds its size; the
 # app sends at most 60 texts. A name past it stays "couldn't look up", never "not found".
@@ -189,12 +193,16 @@ class CheckPipeline:
         )
         return towns, true_town, streets, true_street
 
-    async def _score(self, jpeg: bytes, lat: float, lon: float, mode: str, ocr: list[str]) -> ScoreResult | None:
+    async def _score(
+        self, jpeg: bytes, lat: float | None, lon: float | None, mode: str, ocr: list[str]
+    ) -> ScoreResult | None:
         if self.scorer is None:
             return None
-        towns, true_town, streets, true_street = await self._options(lat, lon)
-        if not towns:
-            return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
+        towns, true_town, streets, true_street = [], None, [], None
+        if lat is not None:
+            towns, true_town, streets, true_street = await self._options(lat, lon)
+            if not towns:
+                return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
         score = await self.scorer.score(
             jpeg,
             towns=towns,
@@ -220,9 +228,11 @@ class CheckPipeline:
         return q
 
     async def ask_map(
-        self, wanted: list[tuple[str, str | None]], lat: float, lon: float, probes: Probes
+        self, wanted: list[tuple[str, str | None]], lat: float | None, lon: float | None, probes: Probes
     ) -> None:
         """Look up every new (kind, text) at once and remember what the map said."""
+        if lat is None:
+            return
         s = self.settings
         new: dict[tuple[str, str], tuple[str, str]] = {}
         for kind, text in wanted:
@@ -239,14 +249,14 @@ class CheckPipeline:
                 probes.names[key] = found[clue]
 
     async def lookup(
-        self, kind: str, text: str | None, lat: float, lon: float, probes: Probes
+        self, kind: str, text: str | None, lat: float | None, lon: float | None, probes: Probes
     ) -> tuple[bool | None, Match | None]:
         """Share a bounded cache for one photograph, including every editor round.
 
         Call ``ask_map`` first: this only reads what the map said (None: it couldn't say) and asks
         about businesses.
         """
-        if not text or not text.strip():
+        if lat is None or not text or not text.strip():
             return None, None
         confirmed = probes.names.get(_name_key(kind, text))
         match = None
@@ -260,7 +270,7 @@ class CheckPipeline:
         return confirmed, match
 
     async def _check_clues(
-        self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float, probes: Probes
+        self, attack: AttackResult, ocr_texts: list[str], lat: float | None, lon: float | None, probes: Probes
     ) -> list[CheckedClue]:
         """Check the attacker's clues and the phone's OCR text against the map.
 
@@ -320,8 +330,8 @@ class CheckPipeline:
         self,
         image_bytes: bytes,
         *,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
         mode: str = "photo",
         ocr_texts: list[str] | None = None,
         deep: bool = False,
@@ -338,7 +348,10 @@ class CheckPipeline:
         s = self.settings
         ocr = ocr_texts or []
         probes = probes or Probes()
-        lat, lon = round_location(lat, lon, s.round_location_m)
+        if lat is not None:
+            lat, lon = round_location(lat, lon, s.round_location_m)
+        elif not self.searchable:
+            raise ValueError("a guessed location says nothing without the real one")
         timings: dict[str, int] = {}
 
         t0 = time.perf_counter()
@@ -371,7 +384,7 @@ class CheckPipeline:
                     hidden_data=hidden,
                 )
 
-        token = fake_location.set((lat, lon))
+        token = fake_location.set(None if lat is None else (lat, lon))
         try:
             t1 = time.perf_counter()
             attack, score = await asyncio.gather(
@@ -432,8 +445,8 @@ class CheckPipeline:
         attack: AttackResult,
         score: ScoreResult | None,
         clues,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
         gps_in_file: bool = False,
         require_score: bool = True,
         require_street: bool = False,
@@ -451,6 +464,7 @@ class CheckPipeline:
                 searchable_spot_cutoff=s.searchable_spot_cutoff,
                 gps_in_file=gps_in_file,
                 require_street=require_street,
+                unscored=NO_LOCATION if lat is None else "",
             )
         return decide(
             attack=attack,

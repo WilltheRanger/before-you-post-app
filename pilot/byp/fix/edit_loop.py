@@ -25,6 +25,11 @@ from a twin of the photo in which those signs are plain: the check never sees ou
 text, and the photo handed back differs from the checked twin only by made-up
 text that points nowhere.
 
+A photo can come without a location (``lat`` and ``lon`` both None). It gets the
+same edits and the same rounds, only with nothing to look up and no far-away
+place to follow (that could be the very region it was taken in), and the last
+check says "no_location" instead of a band.
+
 Hard rules still hold: the final verdict comes from ``rules.py`` on the last
 check, so readable location text, GPS in the file, refusals and errors can never
 come out as a pass. Nothing here logs or stores the photo, the location, model
@@ -60,7 +65,7 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed, read_export
 from .layers import Layers, Patch, changed, composite, match_look, misaligned, within  # noqa: F401
 from .regions import area, overlap
-from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, strange_names
+from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, slip_of, strange_names
 
 # Text clues that get a made-up stand-in, lettered onto the original sign.
 STAND_IN_KINDS = {"house_number", "street_sign", "license_plate"}
@@ -292,7 +297,9 @@ class EditLoop:
         return [r for f in self.finders for r in f.find(rgb)]
 
     def _done(self, outcome: CheckOutcome) -> bool:
-        return outcome.verdict.passed and outcome.verdict.band is Band.FAR
+        """Far off or, for a photo that can't be scored, nothing left that leads anywhere."""
+        v = outcome.verdict
+        return not v.problems and (v.band is Band.FAR or not v.scored)
 
     def _steps(
         self, plan: list[EditStep], candidates: list[Candidate], signs: list[ClueFinding], every_clue: bool
@@ -322,7 +329,13 @@ class EditLoop:
         return Write(e.kind, box, text[0], text[1], restyle=e.kind in STAND_IN_KINDS, **look)
 
     async def _proofread(
-        self, rgb: np.ndarray, letters: list[Write], cast: Cast, original: np.ndarray, lat: float, lon: float
+        self,
+        rgb: np.ndarray,
+        letters: list[Write],
+        cast: Cast,
+        original: np.ndarray,
+        lat: float | None,
+        lon: float | None,
     ) -> tuple[set[Box], float]:
         """Keep every lettering that doesn't give the real sign away. Misspelled or garbled is fine
         (owner, Dec 21); the real text, any part of it, or a street or place that exists nearby is
@@ -345,16 +358,21 @@ class EditLoop:
 
         async def stays(w: Write, got: str | None) -> bool:
             ours = matches(got, w.text, w.also)
-            if lettering_leaks(w.kind, got, cast.real(w.box), ours):
+            real = cast.real(w.box)
+            # Our text was picked to be unlike the signs we could read. One that is only read now may
+            # say the very same thing.
+            if lettering_leaks(w.kind, got, real, ours and (w not in blind or real is None)):
                 return False
             if ours or not (got or "").strip():
                 return True
             if w.kind in ("street_sign", "map_or_address_text"):
                 # Garbled into something else: it must not be a real street near the user either.
                 strange = strange_names(got, w.text, w.also)
+                if lat is None:  # nowhere to look a name up, so it has to be ours, misspelled
+                    return all(slip_of(n, w.text, w.also) for n in strange)
                 gone = [await self.check.osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in strange]
                 return all(g is True for g in gone)
-            if w.generic and w.kind in OSM_CHECKABLE:
+            if w.generic and w.kind in OSM_CHECKABLE and lat is not None:
                 # The model made this name up; it must not be a real place near the user.
                 found = await self.check.osm.confirm_clue(
                     w.kind, got.strip()[:80], lat, lon, self.settings.town_radius_m, self.settings.block_radius_m
@@ -373,8 +391,8 @@ class EditLoop:
         came_back: dict[Box, Patch],
         layers: Layers,
         cast: Cast,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
     ) -> tuple[set[Box], float]:
         """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
         make the rest plain. Returns the signs that keep our text."""
@@ -398,7 +416,7 @@ class EditLoop:
         return good, cost
 
     async def _recheck(
-        self, data: bytes, lat: float, lon: float, mode: str, deep: bool, probes: Probes | None = None
+        self, data: bytes, lat: float | None, lon: float | None, mode: str, deep: bool, probes: Probes | None = None
     ) -> CheckOutcome:
         token = fake_fixed.set(True)  # only the offline fakes read this
         # A deep check sends a pre-screen pass on to the searching attacker, where the server has one.
@@ -432,8 +450,8 @@ class EditLoop:
         self,
         image_bytes: bytes,
         *,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
         mode: str = "photo",
         compare: bool = False,
         level: str = "normal",
@@ -453,8 +471,8 @@ class EditLoop:
         self,
         image_bytes: bytes,
         *,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
         mode: str,
         compare: bool,
         level: str,
@@ -476,7 +494,8 @@ class EditLoop:
 
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
-        lat, lon = round_location(lat, lon, s.round_location_m)
+        if lat is not None:
+            lat, lon = round_location(lat, lon, s.round_location_m)
         img = await asyncio.to_thread(
             decode_safely, image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels
         )
@@ -528,7 +547,8 @@ class EditLoop:
         seen: list[ClueFinding] = []  # every look so far, not only the latest
         await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
 
-        decoys = decoys_far_from(lat, lon, s.edit_decoy_min_km)
+        # Without a location, the place this looks most like may well be where it was taken.
+        decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
         too_big: dict[Box, NotFixed] = {}
         rewiped: set[Box] = set()
@@ -653,7 +673,7 @@ class EditLoop:
             if after.attack:
                 clues = list(after.attack.clues)
 
-        if after is None or (after is before and (self._done(before) or before.verdict.reasons == ["gps_in_file"])):
+        if after is None or (after is before and (self._done(before) or before.verdict.problems == ["gps_in_file"])):
             # Nothing was edited: the photo still gets its one full check, on the exact bytes handed
             # back (a pass on the original never carries over to the re-encoded copy).
             await emit({"type": "checking"})
@@ -671,7 +691,7 @@ class EditLoop:
 
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())
-        if not after.verdict.passed and after.attack:
+        if after.verdict.problems and after.attack:
             # What the last attack still pointed at, so the app can say so in words.
             # An edited part the attacker still boxes but can't read (a now-blank sign) is left out.
             for c in after.attack.clues:
@@ -762,7 +782,7 @@ SLOW_CHECK_MS = 20_000  # a check that took this long isn't asked again
 
 def _no_answer(outcome: CheckOutcome) -> bool:
     """The check failed only because a service gave no answer, so changing the photo can't help."""
-    reasons = outcome.verdict.reasons
+    reasons = outcome.verdict.problems
     return bool(reasons) and all(
         r in ("attacker_error", "clue_finder_error", "scorer_error", "searchable_unanswered")
         or r.startswith(("town_score_", "street_score_"))

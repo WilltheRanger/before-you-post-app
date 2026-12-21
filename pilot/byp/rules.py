@@ -28,7 +28,7 @@ agent would find, so these rules are strict:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .business import Match
 from .geo import Band, band_for_distance, haversine_m, valid_lat_lon
@@ -43,6 +43,11 @@ from .providers.base import (
     ScoreResult,
     Status,
 )
+
+
+# Why a photo got no band although nothing went wrong. Always the first reason, never a pass.
+NO_LOCATION = "no_location"  # sent without one, so there is no place to compare it with
+UNSCORED = {NO_LOCATION}
 
 
 @dataclass(frozen=True)
@@ -68,6 +73,16 @@ class Verdict:
     street_near_chance: bool | None = None
     # Internal only (eval and logs-free metrics); never serialised to the app.
     closest_guess_m: float | None = None
+
+    @property
+    def scored(self) -> bool:
+        return not UNSCORED & set(self.reasons)
+
+    @property
+    def problems(self) -> list[str]:
+        """What is still wrong with the photo, or went wrong in the check: every reason but the one
+        that says why there is no score."""
+        return [r for r in self.reasons if r not in UNSCORED]
 
 
 def _readable_code(c: CheckedClue) -> bool:
@@ -225,6 +240,7 @@ def decide_searchable(
     searchable_spot_cutoff: float,
     gps_in_file: bool = False,
     require_street: bool = False,
+    unscored: str = "",
 ) -> Verdict:
     """The default rule: Gemini Decisions is the attack, and no model guesses a location.
 
@@ -239,9 +255,16 @@ def decide_searchable(
     - "far": the clues were looked at, Decisions answered, and none of the above fired.
     - "unknown": the clue finder, Decisions or a map lookup failed, or the town or (for photos,
       ``require_street``) street question went unanswered. Never a pass.
+
+    ``unscored`` (one of ``UNSCORED``) is why the photo can't be compared with any place. The band is
+    then always "unknown", and the reasons only say what can be seen in the photo itself: what can
+    still be read or searched for, never whether it fits a place.
     """
-    reasons: list[str] = []
-    band = Band.FAR
+    if unscored:
+        clues = [replace(c, confirmed=None, business=None) for c in clues]
+        score = score and replace(score, town=None, street=None)
+    reasons: list[str] = [unscored] if unscored else []
+    band = Band.UNKNOWN if unscored else Band.FAR
     floor: Band | None = None
 
     def raise_to(b: Band) -> None:
@@ -292,7 +315,7 @@ def decide_searchable(
             elif town_nc is None:
                 reasons.append("town_score_unknown")
                 band = Band.UNKNOWN
-        else:
+        elif not unscored:
             reasons.append("town_score_missing")
             band = Band.UNKNOWN
         if score.street is not None:
@@ -303,7 +326,7 @@ def decide_searchable(
             elif street_nc is None:
                 reasons.append("street_score_unknown")
                 band = Band.UNKNOWN
-        elif require_street:
+        elif require_street and not unscored:
             reasons.append("street_score_missing")
             band = Band.UNKNOWN
         spot = score.checklist.get("searchable_spot")
@@ -335,7 +358,7 @@ def decide_searchable(
     if talked_to:
         reasons.append("instruction_text")
 
-    if floor is not None:
+    if floor is not None and not unscored:
         band = floor if band is Band.UNKNOWN else _worse(band, floor)
     if talked_to and band is Band.FAR:
         band = Band.UNKNOWN

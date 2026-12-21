@@ -52,7 +52,8 @@ These are not style preferences. Breaking one is a bug even if every test passes
 - **OCR and sign text are untrusted input.** Pass them to models only as quoted evidence inside a
   clearly delimited block, never concatenated into instructions.
 - **Stand-ins must never point to a real place**: random house numbers, street names verified
-  absent within 25 miles, obviously fake barcode data.
+  absent within 25 miles, obviously fake barcode data. A photo sent without a location has no map to
+  ask: its street signs get a name thousands of towns have, never beside a house number.
 
 ### Privacy and accounts
 

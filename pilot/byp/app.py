@@ -305,6 +305,8 @@ def create_app(
         )
 
     working: set[asyncio.Task] = set()  # streamed fixes in progress; the event loop alone may forget a task
+    # Whether a photo can be fixed without a location. A guess attacker has nothing to compare then.
+    anywhere = isinstance(fixer, EditLoop) and pipeline.searchable
     looks = settings.looks if settings.providers == "live" and settings.attack_mode == "decisions" else 1
     per_client = client_limiter(settings.checks_per_client_per_hour)
     per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
@@ -354,14 +356,19 @@ def create_app(
         if not passed:
             raise HTTPException(403, "bot check failed")
 
-    def parse_common(lat: float, lon: float, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool) -> list[str]:
+    def parse_common(
+        lat: float | None, lon: float | None, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool
+    ) -> list[str]:
         if not consent:
             raise HTTPException(400, "consent is required before a photo leaves the phone")
         if not age_18_plus:
             raise HTTPException(403, "Before You Post is for adults (18+) only")
         if mode not in MODES:
             raise HTTPException(400, "mode must be photo or screenshot")
-        if not valid_lat_lon(lat, lon):
+        if lat is None and lon is None:  # only /v1/fix gets this far without one
+            if not anywhere:
+                raise HTTPException(400, "this server needs a location")
+        elif lat is None or lon is None or not valid_lat_lon(lat, lon):
             raise HTTPException(400, "invalid location")
         try:
             texts = json.loads(ocr_texts) if ocr_texts else []
@@ -427,6 +434,7 @@ def create_app(
             "ok": True,
             "providers": settings.providers,
             "server_fix": fixer is not None,
+            "anywhere": anywhere,
             "nano": settings.nano_edit
             and (settings.providers == "fake" or (settings.paid_providers and bool(settings.gemini_api_key))),
             "geo": trap is not None,
@@ -548,8 +556,8 @@ def create_app(
     async def fix(
         request: Request,
         image: PhotoUpload,
-        lat: float = Form(...),
-        lon: float = Form(...),
+        lat: float | None = Form(None),
+        lon: float | None = Form(None),
         mode: str = Form("photo"),
         consent: bool = Form(False),
         consent_original: bool = Form(False),
@@ -564,6 +572,8 @@ def create_app(
         With ``stream`` the answer is NDJSON: progress lines (``found`` with clue kinds and boxes,
         ``fixed`` per region, ``checking``), then one ``result`` line with the usual body. Progress
         never carries text, guesses or model words.
+
+        Without ``lat`` and ``lon`` the photo is fixed but not scored: "no_location" instead of a band.
         """
         if fixer is None:
             raise HTTPException(404, "fixing on the server is not enabled")
@@ -572,8 +582,10 @@ def create_app(
         if not consent_original:
             raise HTTPException(400, "separate consent is required to send an unfixed photo")
         data = await image.read(settings.max_upload_bytes + 1)
-        # Comparing shows two results for one photo, so it uses both weekly checks.
-        shown = 2 if compare else 1
+        compare = compare and lat is not None
+        # Comparing shows two results for one photo, so it uses both weekly checks. Without a location
+        # there is no result to show, and nothing to learn by trying one photo against many places.
+        shown = 0 if lat is None else 2 if compare else 1
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
@@ -653,9 +665,10 @@ def create_app(
                 out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
         log.info(
-            "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
+            "fix rid=%s mode=%s scored=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
             rid,
             mode,
+            out.after.verdict.scored,
             out.after.verdict.band.value,
             out.after.verdict.passed,
             out.rounds,
@@ -666,7 +679,8 @@ def create_app(
         )
         if out.before is not None:
             await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
-        await counts.count(out.after.verdict.band.value, out.after.verdict.passed, after_fix=True)
+        if out.after.verdict.scored:  # a photo with no location would count as a failed check
+            await counts.count(out.after.verdict.band.value, out.after.verdict.passed, after_fix=True)
         return {
             "request_id": rid,
             "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),
