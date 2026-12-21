@@ -79,7 +79,9 @@ def phone(path: Path, images, *, wasm=False, paint=None):
     names = {output.name for output in model.get_outputs()}
     context = names != {"masks"}
     outputs = ["masks", "patch", "local", "scene"] if context else ["masks"]
-    if not names.issuperset(outputs):
+    if "recognition" in names:
+        outputs.append("recognition")
+    if names != set(outputs):
         raise ValueError("Incomplete town model")
     if wasm or paint is not None:
         del model
@@ -87,6 +89,8 @@ def phone(path: Path, images, *, wasm=False, paint=None):
     command = ["node", str(HERE / "filter.mjs")]
     if context:
         command.append("--context")
+    if "recognition" in outputs:
+        command.append("--recognition")
 
     def predict(image):
         x = image.transpose(2, 0, 1)[None].astype(np.float32) / 255

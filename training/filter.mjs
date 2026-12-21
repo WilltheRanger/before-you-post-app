@@ -10,12 +10,14 @@ const size = 64 * 64
 const pixels = 256 * 256
 const classes = ['background', 'bin', 'mailbox', 'meter', 'sign', 'signal']
 const context = process.argv.includes('--context')
+const recognition = process.argv.includes('--recognition')
 const wasm = process.argv.indexOf('--wasm')
 const paint = process.argv.includes('--paint')
 const views = context ? 3 : 1 + townWindows.length
 const floats = size * classes.length
-const bytes =
-  wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (floats * views + (context ? classes.length - 1 : 0)) * 4
+const kinds = classes.length - 1
+const hintOffset = floats * views + (context ? kinds : 0)
+const bytes = wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (hintOffset + (recognition ? kinds * size : 0)) * 4
 if (!data.length || data.length % bytes) throw new Error('Truncated town evaluation batch')
 
 function labels(hits) {
@@ -91,10 +93,10 @@ async function runGraph(path) {
   }
   try {
     for (let i = 0; i < data.length; i += bytes) {
-      const { masks, patch, local, scene } = await predict(i)
+      const { masks, patch, local, scene, recognition } = await predict(i)
       process.stdout.write(raw(masks.data))
       let hits
-      if (context) hits = contextual(masks.data, patch.data, local.data, scene.data)
+      if (context) hits = contextual(masks.data, patch.data, local.data, scene.data, recognition?.data)
       else {
         const windows = []
         if (masks.data.subarray(size).some((p) => p > 0.6))
@@ -123,6 +125,7 @@ else {
           tiles[0],
           tiles[1],
           new Float32Array(data.buffer, offset + 3 * floats * 4, classes.length - 1),
+          recognition ? new Float32Array(data.buffer, offset + 4 * hintOffset, kinds * size) : undefined,
         )
       : components(base, tiles)
     process.stdout.write(labels(hits))

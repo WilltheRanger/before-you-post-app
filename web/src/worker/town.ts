@@ -122,7 +122,7 @@ function islands(labels: Uint8Array, subset?: number[]) {
   return regions
 }
 
-function evidence({ k, cells }: Region, scores: Float32Array) {
+function evidence({ k, cells }: Pick<Region, 'k' | 'cells'>, scores: Float32Array) {
   let first = 0,
     second = 0,
     third = 0,
@@ -188,6 +188,66 @@ function contours(
   return islands(labels, cells).filter((c) => c.cells.length >= 5)
 }
 
+const grid = Array.from({ length: count }, (_, i) => i)
+
+// The classifier reuses the scene encoder. Its five activation maps have
+// no background channel. They can identify a familiar shape but they do
+// not describe its boundary. Only the segmentation supplies that outline.
+function recognise(hits: Hit[], merged: Float32Array, maps: Float32Array) {
+  const peaks = kinds.map((_, k) => evidence({ k, cells: grid }, maps).peak)
+  const peak = Math.max(...peaks)
+  const kind = peaks.indexOf(peak)
+  if (kind !== 1 && kind !== 2) return
+  if (peak < (kind === 1 ? 0.5 : 0.6) || peaks.some((v, k) => k !== kind && peak - v < 0.05)) return
+  if (hits.some((hit) => hit.kind === kinds[kind])) return
+
+  const occupied = new Uint8Array(count)
+  const support = (cell: number) => maps[kind * count + cell] >= peak - 0.05
+  let overlap = 4
+  let match: Hit | undefined
+  for (const hit of hits) {
+    let votes = 0
+    for (let i = 0; i < count; i++) {
+      if (!hit.mask![i]) continue
+      occupied[i] = 1
+      if (support(i)) votes++
+    }
+    if (votes > overlap && (hit.kind === 'bin' || hit.kind === 'meter' || hit.kind === 'mailbox')) {
+      overlap = votes
+      match = hit
+    }
+  }
+  if (match) {
+    // Require stronger evidence to override an existing label. These
+    // three objects share a tint, but disagreement rules out a fill.
+    if (peak >= 0.6) {
+      match.kind = kinds[kind]
+      match.canErase = false
+      delete match.fringe
+    }
+    return
+  }
+
+  const labels = new Uint8Array(count)
+  for (let i = 0; i < count; i++) {
+    if (occupied[i] || maps[kind * count + i] < peak - 0.1) continue
+    if (Math.max(merged[count + i], merged[2 * count + i], merged[3 * count + i]) > floor) labels[i] = kind + 1
+  }
+  let best: Region | undefined
+  for (const region of islands(labels)) {
+    if (region.cells.length < 8 || region.cells.length > 0.4 * count) continue
+    const votes = region.cells.filter(support).length
+    if (votes > overlap) {
+      best = region
+      overlap = votes
+    }
+  }
+  if (!best) return
+  const mask = new Uint8Array(count)
+  for (const i of best.cells) mask[i] = 1
+  hits.push({ kind: kinds[kind], box: best.box, mask, reviewOnly: true, canErase: false })
+}
+
 type Candidate = {
   region: Region
   anchor: boolean
@@ -202,9 +262,16 @@ type Candidate = {
 // One pass produces fused, context-only and local-only maps, plus class
 // presence in the wider scene. An object can anchor its kind only after
 // passing the area and shape checks itself.
-export function contextual(whole: Float32Array, patch: Float32Array, local: Float32Array, scene: Float32Array) {
+export function contextual(
+  whole: Float32Array,
+  patch: Float32Array,
+  local: Float32Array,
+  scene: Float32Array,
+  recognition?: Float32Array,
+) {
   for (const view of [whole, patch, local]) check(view, count * 6)
   check(scene, kinds.length)
+  if (recognition !== undefined) check(recognition, kinds.length * count)
   const merged = whole.map((v, i) => 0.75 * v + 0.25 * patch[i])
   const parents = islands(classify(merged, floor)).filter((r) => r.cells.length >= 5)
   const cores = new Uint8Array(count)
@@ -275,6 +342,7 @@ export function contextual(whole: Float32Array, patch: Float32Array, local: Floa
     if (hit.canErase) hit.fringe = fringe(hit, whole, local)
     hits.push(hit)
   }
+  if (recognition) recognise(hits, merged, recognition)
   return hits.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
 }
 

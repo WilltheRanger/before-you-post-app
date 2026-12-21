@@ -18,21 +18,52 @@ DIGEST = "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1"
 WIDTH = 384
 
 
-def checkpoint(folder: Path):
-    path = folder / "dinov2-small.safetensors"
+CLASSIFIER_DIGEST = "74d2e1e9e662cd2f614edb87866352fd956d0377f62ff2ba110e1e5e848b65b5"
+CLASSIFIER = "https://dl.fbaipublicfiles.com/dinov2/dinov2_vits14/dinov2_vits14_linear_head.pth"
+
+
+def checked(folder: Path, filename: str, url: str, digest: str):
+    path = folder / filename
     folder.mkdir(parents=True, exist_ok=True)
     if path.is_file():
-        if sha256(path.read_bytes()).hexdigest() != DIGEST:
+        if sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError("Unexpected encoder digest")
         return path
-    url = f"https://huggingface.co/facebook/dinov2-small/resolve/{REVISION}/model.safetensors"
     with httpx.stream("GET", url, follow_redirects=True, timeout=90) as response:
         response.raise_for_status()
         weights = response.read()
-    if sha256(weights).hexdigest() != DIGEST:
+    if sha256(weights).hexdigest() != digest:
         raise ValueError("Unexpected encoder digest")
     path.write_bytes(weights)
     return path
+
+
+def checkpoint(folder: Path):
+    url = f"https://huggingface.co/facebook/dinov2-small/resolve/{REVISION}/model.safetensors"
+    return checked(folder, "dinov2-small.safetensors", url, DIGEST)
+
+
+class Recognition(nn.Module):
+    """Category hints for lookalike objects. Never used as paint masks."""
+
+    def __init__(self, folder: Path):
+        super().__init__()
+        path = checked(folder, "dinov2-small-head.pth", CLASSIFIER, CLASSIFIER_DIGEST)
+        state = torch.load(path, map_location="cpu", weights_only=True)
+        # ImageNet ashcan, mailbox, parking meter, street sign, traffic light.
+        rows = [412, 637, 704, 919, 920]
+        self.register_buffer("weight", state["weight"][rows])
+        self.register_buffer("bias", state["bias"][rows])
+
+    def forward(self, features, cls):
+        tokens = features[:, :WIDTH]
+        summary = torch.cat((cls, tokens.mean((2, 3))), 1)
+        scene = F.linear(summary, self.weight, self.bias)
+        # Apply the class-token part of the same projection at each patch.
+        local = F.conv2d(tokens, self.weight[:, :WIDTH, None, None], self.bias)
+        # Clip activation strength for the phone. This is not a posterior.
+        score = (0.7 * local + 0.3 * scene[:, :, None, None]) / 20
+        return F.interpolate(score.clamp(0, 1), (64, 64), mode="bilinear", align_corners=False)
 
 
 class Block(nn.Module):

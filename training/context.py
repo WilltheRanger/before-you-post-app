@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import torch
-from encoder import Encoder
+from encoder import Encoder, Recognition
 from pack_weights import pack
 from torch import nn
 from torch.nn import functional as F
@@ -52,6 +52,7 @@ class Fusion(nn.Module):
 class Town(nn.Module):
     def __init__(self, folder: Path, grid: int):
         super().__init__()
+        self.folder = folder
         self.encoder = Encoder(folder, grid)
         self.head = Fusion()
 
@@ -139,10 +140,13 @@ class Phone(nn.Module):
     def __init__(self, model):
         super().__init__()
         self.m = model
+        self.recognition = Recognition(model.folder)
 
     def forward(self, image):
-        masks, scene, patch, local = self.m(image)
-        return masks.softmax(1), scene.sigmoid(), patch.softmax(1), local.softmax(1)
+        features, cls = self.m.encoder(image)
+        masks, scene, patch, local = self.m.head(image, features, cls)
+        hints = self.recognition(features, cls)
+        return masks.softmax(1), scene.sigmoid(), patch.softmax(1), local.softmax(1), hints
 
 
 def export(model, destination: Path):
@@ -154,7 +158,7 @@ def export(model, destination: Path):
             torch.zeros(1, 3, SIZE, SIZE),
             raw,
             input_names=["image"],
-            output_names=["masks", "scene", "patch", "local"],
+            output_names=["masks", "scene", "patch", "local", "recognition"],
             opset_version=17,
             dynamo=False,
         )

@@ -69,6 +69,8 @@ const mit = await license('zxing-wasm')
 const notices = [
   'Before You Post • on-device photo tools',
   'PaddleOCR.js and PP-OCRv5 mobile models • PaddlePaddle Authors\nOpenCV.js and the TechStark distribution\nZXing-C++ (included in zxing-wasm)',
+  'DINOv2 ViT-S/14 • Meta AI, Apache License 2.0 • https://github.com/facebookresearch/dinov2',
+  'The town model adapts DINOv2 Small from https://huggingface.co/facebook/dinov2-small with fixed input positions, compressed weights, five rows of its ImageNet classifier and a custom segmentation head.',
   await license('@techstark/opencv-js'),
   'exifr',
   await license('exifr'),
@@ -78,6 +80,8 @@ const notices = [
   mit.replace('Copyright (c) 2023 Ze-Zheng Wu', 'Copyright (c) Microsoft Corporation'),
   'MI-GAN v2 model weights',
   mit.replace('Copyright (c) 2023 Ze-Zheng Wu', 'Copyright (c) 2024 Picsart AI Research (PAIR)'),
-  'Town detail graph • MobileNetV3 features trained using SAM 3 masks from TNauen/Sam3-ImageNet-Segmentations. See training/README.md for provenance and limits.',
+  'Town detail graph • MobileNetV3 features trained with SAM 3 masks from TNauen/Sam3-ImageNet-Segmentations and public Open Images training data.',
+  'Open Images annotations © Google LLC, CC BY 4.0 • https://storage.googleapis.com/openimages/web/factsfigures_v7.html • https://creativecommons.org/licenses/by/4.0/',
+  'Training labels were filtered, resized and regrouped. See training/README.md for sources, changes and limits.',
 ]
 await writeFile(join(root, 'NOTICE.txt'), notices.join('\n\n') + '\n')

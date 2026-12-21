@@ -58,6 +58,82 @@ test('a second small object needs evidence at its own position and can only be r
   assert.equal(townAction(hits[1], true, 0.25), 'recoloured')
 })
 
+test('recognition can correct a bin outline without expanding it or allowing erasure', () => {
+  const views = maps()
+  const scores = new Float32Array(5 * plane)
+  for (const view of views) put(view, 1, 12, 7, 8, 8, 0.998)
+  put(scores, 1, 36, 24, 11, 11, 0.71)
+  assert.deepEqual(
+    contextual(...views, present, scores).map((hit) => hit.kind),
+    ['bin'],
+  )
+  put(scores, 1, 7, 4, 18, 20, 0.74)
+  const [hit] = contextual(...views, present, scores)
+  assert.equal(hit.kind, 'mailbox')
+  assert.equal(
+    hit.mask.reduce((a, b) => a + b),
+    64,
+  )
+  assert.equal(hit.canErase, false)
+  assert.equal(hit.fringe, undefined)
+  assert.equal(townAction(hit, true, 0.25), 'recoloured')
+  put(scores, 0, 7, 4, 18, 20, 0.73)
+  assert.equal(contextual(...views, present, scores)[0].kind, 'bin')
+})
+
+test('a mailbox or meter needs a matching shape at the same location and cannot add an automatic edit', () => {
+  for (const [channel, name] of [
+    [1, 'mailbox'],
+    [2, 'meter'],
+  ]) {
+    const [whole, patch, local] = maps()
+    const scores = new Float32Array(5 * plane)
+    put(scores, channel, 17, 9, 12, 16, 0.78)
+    put(local, 1, 18, 10, 8, 8, 0.99)
+    put(whole, 1, 45, 12, 8, 8, 0.64)
+    assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+    put(whole, 1, 20, 10, 6, 9, 0.55)
+    put(patch, 1, 20, 10, 6, 9, 0.45)
+    const hits = contextual(whole, patch, local, present, scores)
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].kind, name)
+    assert.equal(hits[0].reviewOnly, true)
+    assert.equal(townAction(hits[0], false, 1), 'remaining')
+    assert.equal(townAction(hits[0], true, 1), 'remaining')
+    assert.deepEqual(hits[0].box, [20 / 64, 10 / 64, 26 / 64, 19 / 64])
+  }
+})
+
+test('category hints cannot split a sign, duplicate an existing meter, or override a strong bin on weak evidence', () => {
+  const views = maps()
+  const scores = new Float32Array(5 * plane)
+  for (const view of views) {
+    put(view, 4, 12, 7, 8, 8, 0.998)
+    put(view, 1, 30, 14, 9, 8, 0.998)
+  }
+  put(scores, 1, 6, 3, 36, 21, 0.55)
+  assert.deepEqual(
+    contextual(...views, present, scores).map((h) => h.kind),
+    ['sign', 'bin'],
+  )
+  for (const view of views) put(view, 3, 42, 32, 4, 10, 0.997)
+  put(scores, 2, 27, 11, 24, 35, 0.81)
+  assert.deepEqual(
+    contextual(...views, present, scores).map((h) => h.kind),
+    ['sign', 'bin', 'meter'],
+  )
+})
+
+test('malformed recognition outputs do not silently disable the extra check', () => {
+  for (const invalid of [
+    new Float32Array(5),
+    new Float32Array(5 * plane).fill(NaN),
+    new Float32Array(5 * plane).fill(1.1),
+  ]) {
+    assert.throws(() => contextual(...maps(), present, invalid), /Invalid town/)
+  }
+})
+
 test('a weak bridge between objects is excluded from both silhouettes', () => {
   const views = maps()
   for (const view of views) {

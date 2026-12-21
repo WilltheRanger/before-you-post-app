@@ -130,6 +130,73 @@ def test_corrupted_encoder_is_rejected_before_parsing_weights(tmp_path, monkeypa
         checkpoint(tmp_path)
 
 
+def test_recognition_uses_only_pinned_rows_and_combines_local_and_scene_evidence(tmp_path, monkeypatch):
+    import encoder
+
+    path = tmp_path / "dinov2-small-head.pth"
+    path.write_bytes(b"corrupt weights")
+    with pytest.raises(ValueError, match="digest"):
+        encoder.Recognition(tmp_path)
+    w = torch.zeros(1000, 768)
+    b = torch.zeros(1000)
+    for k, row in enumerate([412, 637, 704, 919, 920]):
+        w[row, k] = 1
+        w[row, 384 + k] = 2
+        b[row] = k
+    torch.save({"weight": w, "bias": b}, path)
+    monkeypatch.setattr(encoder, "CLASSIFIER_DIGEST", encoder.sha256(path.read_bytes()).hexdigest())
+    head = encoder.Recognition(tmp_path)
+    assert sum(t.numel() for t in head.state_dict().values()) == 5 * 769
+    features = torch.zeros(2, 768, 64, 64)
+    features[0, :5, :32] = 4
+    features[0, 384:] = 500
+    features[1, 2] = 400
+    features[1, 3] = -400
+    cls = torch.ones(2, 384)
+    scores = head(features, cls)
+    assert scores.shape == (2, 5, 64, 64)
+    # Patch response 4 + bias in the top half. The scene response is
+    # class token 1 + twice the spatial mean 2 + bias in both halves.
+    torch.testing.assert_close(scores[0, :, 1, 1], (torch.arange(5) + 4.3) / 20)
+    torch.testing.assert_close(scores[0, :, -1, 1], (torch.arange(5) + 1.5) / 20)
+    assert torch.all(scores[1, 2] == 1) and torch.all(scores[1, 3] == 0)
+
+
+def test_native_evaluation_uses_classifier_for_uncertain_mailbox_without_its_labels(tmp_path, monkeypatch):
+    import evaluate
+
+    zero = np.zeros((1, 6, 64, 64), np.float32)
+    mask = zero.copy()
+    mask[0, 1, 20:32, 20:28] = 0.6
+    recognition = np.zeros((1, 5, 64, 64), np.float32)
+    recognition[0, 1, 18:34, 18:30] = 0.8
+    scores = {
+        "masks": mask,
+        "scene": np.zeros((1, 5), np.float32),
+        "local": zero,
+        "patch": mask,
+        "recognition": recognition,
+    }
+
+    class Session:
+        def get_outputs(self):
+            from types import SimpleNamespace
+
+            return [SimpleNamespace(name=name) for name in scores]
+
+        def run(self, names, batch):
+            assert list(batch) == ["image"]
+            return [scores[name] for name in names]
+
+    monkeypatch.setattr(evaluate.ort, "InferenceSession", lambda *args, **kwargs: Session())
+    examples = [np.zeros((256, 256, 3), np.uint8)]
+    _, q = evaluate.phone(tmp_path / "model.onnx", examples)
+    assert np.count_nonzero(q == 2) == 96
+    del scores["recognition"]
+    _, legacy = evaluate.phone(tmp_path / "model.onnx", examples)
+    assert not np.any(legacy)
+
+
 def test_context_head_aligns_semantic_patches_with_the_local_silhouettes():
     from context import Fusion
 

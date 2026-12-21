@@ -113,18 +113,19 @@ export async function loadVision(base: string) {
       for (let j = 0; j < plane; j++) for (let k = 0; k < 3; k++) rgb[k * plane + j] = pixels[4 * j + k] / 255
       return session.run({ image: new ort.Tensor('float32', rgb, [1, 3, 256, 256]) })
     }
-    function planeData(tensor: ort.Tensor) {
-      if (tensor?.dims.join(',') !== '1,6,64,64' || !(tensor.data instanceof Float32Array))
+    function planeData(tensor: ort.Tensor, channels = 6) {
+      if (tensor?.dims.join(',') !== `1,${channels},64,64` || !(tensor.data instanceof Float32Array))
         throw new Error('Invalid town model')
       return tensor.data
     }
     try {
       const result = await predict(whole)
       const first = planeData(result.masks)
-      if (result.patch || result.local || result.scene) {
+      if (result.patch || result.local || result.scene || result.recognition) {
         if (result.scene?.dims.join(',') !== '1,5' || !(result.scene.data instanceof Float32Array))
           throw new Error('Invalid town model')
-        return contextual(first, planeData(result.patch), planeData(result.local), result.scene.data)
+        const recognition = result.recognition && planeData(result.recognition, 5)
+        return contextual(first, planeData(result.patch), planeData(result.local), result.scene.data, recognition)
       }
       if (!first.subarray(64 * 64).some((p) => p > 0.6)) return []
       const windows = []
