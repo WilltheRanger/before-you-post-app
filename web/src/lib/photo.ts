@@ -4,18 +4,43 @@
   the file never leave this device.
 */
 
+import { isHeic, jpegFromHeic } from './heic.ts'
+
 export const MAX_MB = 40 // more than a phone's camera saves; a much bigger one can stall the browser
 
 const LONG_EDGE = 2048 // the server works at this size, so more pixels would only slow the upload
 
 /* The photo as this browser shows it, upright; null when it can't open the file. */
-export function openPhoto(url: string) {
+function openPhoto(url: string) {
   return new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image()
     img.onload = () => resolve(img)
     img.onerror = () => resolve(null)
     img.src = url
   })
+}
+
+/*
+  A photo somebody picked, as this browser can show it: the file itself, or a JPEG made here from an
+  iPhone's HEIC. That takes a moment, so `slow` is told first. Null when neither works.
+*/
+export async function openPicked(file: Blob, slow: () => void) {
+  const shown = async (photo: Blob) => {
+    const url = URL.createObjectURL(photo)
+    const img = await openPhoto(url)
+    if (!img) URL.revokeObjectURL(url)
+    return img && { url, size: [img.naturalWidth, img.naturalHeight] as [number, number] }
+  }
+  const asItIs = await shown(file)
+  if (asItIs) return asItIs
+  try {
+    if (!(await isHeic(file))) return null
+    slow()
+    const jpeg = await jpegFromHeic(file, LONG_EDGE)
+    return jpeg && (await shown(jpeg))
+  } catch {
+    return null
+  }
 }
 
 export async function copyToSend(url: string): Promise<Blob | null> {

@@ -20,6 +20,7 @@ To fix a photo of your own, set `VITE_API_BASE_URL` to the check server's addres
 | `src/pages/Check.tsx` | The flow for a sample and for the person's own photo |
 | `src/components/product/flow.tsx` | Every screen of that flow |
 | `src/lib/photo.ts` | Opens the photo and draws the copy that is sent, without the file's own data |
+| `src/lib/heic.ts` | iPhone photos (HEIC) in the browsers that can't open them. A decoder is fetched only then, and works on the device |
 | `src/lib/phone-access.ts` | The live location, the GPS in the file, the bot check |
 | `src/lib/api.ts` | `/v1/fix`: what is sent, the progress lines, the answer |
 | `src/lib/verdict.ts` | The last look at an answer. A new clue kind on the server needs its name here |

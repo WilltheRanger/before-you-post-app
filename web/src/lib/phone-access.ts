@@ -1,5 +1,7 @@
 /* What the browser can tell us: where the phone is, where a photo says it was taken, and the bot check. */
 
+import { shortFormatList } from './heic.ts'
+
 type Position = { latitude: number; longitude: number }
 type Live = Position & { accuracy: number; timestamp: number }
 
@@ -24,8 +26,14 @@ export function locationReading(): Promise<Live | null> {
 }
 
 /* The GPS saved in the file, read here. It only ever decides whether the photo was taken where the phone is. */
-export const savedPosition = async (file: Blob): Promise<Position | null> =>
-  (await (await import('exifr')).default.gps(file).catch(() => null)) ?? null
+export async function savedPosition(file: Blob): Promise<Position | null> {
+  try {
+    const { default: exifr } = await import('exifr')
+    return (await exifr.gps(await shortFormatList(file))) ?? null
+  } catch {
+    return null
+  }
+}
 
 // How long a photo from the in-app camera counts as taken here. Somebody who fixes it again later, at a
 // stronger level say, may have left, and a photo of home scored from across town would look far off.

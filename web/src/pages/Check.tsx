@@ -22,7 +22,7 @@ import { isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample } from '@/lib/api'
 import { afterError } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedPosition } from '@/lib/phone-access'
-import { MAX_MB, copyToSend, openPhoto } from '@/lib/photo'
+import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
 import { capabilities, type Capabilities } from '@/lib/server'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
@@ -196,18 +196,22 @@ export default function Check() {
     if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
     if (!file.size || file.size > MAX_MB * 1024 * 1024) return void toast(`Choose a photo up to ${MAX_MB} MB.`)
     const id = ++sequence.current
-    const url = URL.createObjectURL(file)
-    const [img, saved] = await Promise.all([openPhoto(url), savedPosition(file)])
-    if (sequence.current !== id || !img) {
-      URL.revokeObjectURL(url)
-      if (!img) toast('This browser can’t open that photo. Try a JPEG or PNG.')
+    const opening = `opening-${id}`
+    const [photo, saved] = await Promise.all([
+      openPicked(file, () => toast.loading('Opening your photo', { id: opening })),
+      savedPosition(file),
+    ])
+    toast.dismiss(opening)
+    if (sequence.current !== id) {
+      if (photo) URL.revokeObjectURL(photo.url) // they left, or picked another one meanwhile
       return
     }
+    if (!photo) return void toast('This browser can’t open that photo. Try a JPEG or PNG.')
     // Asking what the server can do says nothing about the photo, and it wakes a sleeping server
     // while the person reads what will be sent.
     server.current = capabilities()
     server.current.catch(() => {})
-    const s = uploadSample(url, [img.naturalWidth, img.naturalHeight], !!saved)
+    const s = uploadSample(photo.url, photo.size, !!saved)
     setUpload({ file, sample: s, camera, scored: camera || !!saved })
     setCapturing(false)
     setAdult(false)

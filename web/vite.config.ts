@@ -9,6 +9,8 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     plugins: [react(), tailwindcss()],
+    // used only inside a worker, where the dev server finds it too late and reloads the page
+    optimizeDeps: { include: ['libheif-js/libheif-wasm/libheif.js'] },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     define: {
       // The share preview's picture (index.html) wants a full address: set VITE_SITE_URL, with a
