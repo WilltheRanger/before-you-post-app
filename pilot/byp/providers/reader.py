@@ -92,7 +92,8 @@ class GeminiReader:
         model: str,
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         client: httpx.AsyncClient | None = None,
-        timeout_s: float = 60.0,
+        # Proofreading runs beside the final check; past this the lettering is just made plain.
+        timeout_s: float = 25.0,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
@@ -109,7 +110,12 @@ class GeminiReader:
         return {
             "contents": [{"role": "user", "parts": parts}],
             "store": False,
-            "generationConfig": {"responseMimeType": "application/json", "responseSchema": READ_SCHEMA},
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseSchema": READ_SCHEMA,
+                # Reading a few words back needs little thinking; the default took ~60 s on Dec 21.
+                "thinkingConfig": {"thinkingLevel": "low"},
+            },
         }
 
     async def confirm(
