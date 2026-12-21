@@ -76,6 +76,8 @@ class Settings:
     spot_model: str = field(
         default_factory=lambda: _env("BYP_SPOT_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
     )
+    # How long it thinks per look: most of what a look costs. "minimal" is untried: scripts/ab_savings.py.
+    spot_thinking: str = field(default_factory=lambda: _env("BYP_SPOT_THINKING", "low"))
     # Decisions' yes-probability at or above which "searchable from the clues" fails the check:
     # to the town (band "town") and to the exact street or building (band "block").
     searchable_cutoff: float = field(default_factory=lambda: _float("BYP_SEARCHABLE_CUTOFF", 0.5))
@@ -165,6 +167,9 @@ class Settings:
     # because a model gives any picture the same small budget of attention. 0 or 1: one look only.
     # Every look is a paid call of about a third of a cent.
     zoom: int = field(default_factory=lambda: _int("BYP_ZOOM", 2))
+    # The photo and its close-ups in one request: about half the price. Off until scripts/ab_savings.py has
+    # shown that small signs are still found.
+    looks_together: bool = field(default_factory=lambda: _bool("BYP_LOOKS_TOGETHER", False))
     # A look for clues, or a question to Decisions, that hasn't been answered after this many seconds is
     # asked a second time beside the first (they normally take 1 to 5 s). 0: never ask twice.
     ask_again_s: float = field(default_factory=lambda: _float("BYP_ASK_AGAIN_S", 10.0))
@@ -281,7 +286,7 @@ class Settings:
     @property
     def looks(self) -> int:
         """Paid calls in one look for clues: the whole photo, and its close-ups."""
-        return 1 + self.zoom**2 if self.zoom > 1 else 1
+        return 1 + self.zoom**2 if self.zoom > 1 and not self.looks_together else 1
 
 
 def get_settings() -> Settings:

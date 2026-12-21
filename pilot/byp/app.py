@@ -102,14 +102,15 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
                 base_url=settings.gemini_base_url,
                 prompt=prompt,
                 long_edge=settings.finder_long_edge,
+                thinking=settings.spot_thinking,
             ),
             calls,
             settings.ask_again_s,
         )
 
-    if settings.looks == 1:
+    if settings.zoom < 2:
         return look(SPOT_PROMPT)
-    return ZoomSpotter(look(SPOT_PROMPT), look(CLOSE_UP_PROMPT), settings.zoom)
+    return ZoomSpotter(look(SPOT_PROMPT), look(CLOSE_UP_PROMPT), settings.zoom, settings.looks_together)
 
 
 def build_pipeline(
