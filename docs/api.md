@@ -23,6 +23,7 @@ Nothing leaves your machine in fake mode. The photo's main colour picks the resu
 | any of them, sent with no location | `null` | `unknown`; the first and last with only `no_location` | fixed, not scored |
 
 Limits apply in fake mode too. Each client gets 6 requests an hour and each photo gets 2 scored results per week.
+Send the same photo again to see the screen for a photo that has had both (`no_checks_left`).
 
 ## `GET /healthz`
 
@@ -83,7 +84,7 @@ Multipart form:
 | `lat`, `lon` | the phone's live location. Leave both out for a photo that wasn't taken where the person stands: it is fixed but [not scored](#a-photo-without-a-location) |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
-| `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
+| `compare` | `true` also checks the original, for the "before" result. That is a second result, so it uses [both weekly ones](#two-results-a-week) |
 | `mode` | `photo` (default) or `screenshot` |
 | `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes the scene: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
@@ -121,7 +122,7 @@ const result = await res.json() // on an error: { detail }
 - `action` is `filled` (blanked or removed) or `swapped` (a look-alike). `reason` is `too_big`,
   `still_found` (the last attack still pointed there) or, with the fill engine,
   `part_of_the_scene`.
-- `before` is `null` unless `compare` was `true`.
+- `before` is `null` unless `compare` was `true` and `after` has a score.
 
 With `stream=true` the answer is one JSON object a line (`application/x-ndjson`). Progress lines
 carry clue kinds and boxes only, never text:
@@ -151,9 +152,28 @@ comes without `lat` and `lon`. It gets the same edits, rounds and progress lines
   (`clue_finder_*`, `scorer_*`, `searchable_unanswered`). `not_fixed` lists what was still found.
 
 Nothing is looked up on a map, and nothing in the answer says whether the photo fits a place, so it uses
-none of the photo's two weekly checks. The hourly limit, the bot check, consent and the daily limits
+none of the photo's two weekly results. The hourly limit, the bot check, consent and the daily limits
 apply as always. Sending only one of `lat` and `lon` is an error. It needs the edit engine and the
 default attack mode; `anywhere` in `/healthz` says whether the server can do it.
+
+### Two results a week
+
+A photo gets two scored results a week, so that nobody can try one photo against place after place. The
+limit is on results, not on fixes: a photo is fixed every time.
+
+- A result is used up when it is there to be sent, the one after the fix first. With one left, `before` is
+  `null`.
+- When both are gone, `reasons` starts with `no_checks_left`. Read it like `no_location`: on its own it
+  means fixed, not scored.
+- When part of the check gave no answer, `reasons` starts with `no_answer`. After it come the part that
+  failed (`clue_finder_*`, `scorer_*`, `searchable_unanswered`, `name_lookup_unknown`) and anything that can
+  still be read. On its own it means we couldn't look up how many results the photo has left. **A check like
+  that uses nothing up, so offer to try again.** `before` is `null`. (If an earlier round of the same fix did
+  get its answer, one of the two is gone.)
+
+In all three cases `band` is `unknown` and `passed` is `false`, and nothing in the answer or the progress
+lines tells whether the photo fits the place it was sent with. `/v1/check` and the other engines still take
+a result before they start, and answer 429 when there is none left.
 
 ## `POST /v1/check`: check an already-fixed photo
 
@@ -196,7 +216,7 @@ uses the hourly and spend limits but does not consume a scored result.
 | `town` | false | An AI could find your town |
 | `far` | true | The AI was far off |
 | `far` | false | Not a pass: the AI missed, but clues are still there |
-| `unknown` | false | We couldn't check this photo. If `no_location` is the only reason: fixed, not scored |
+| `unknown` | false | We couldn't check this photo. If `no_location` or `no_checks_left` is the only reason: fixed, not scored |
 
 Go by `passed`, not by `band` alone. Never say "safe", and never show a distance or a guess: the
 server doesn't send either.
@@ -209,7 +229,7 @@ server doesn't send either.
 | 403 | under 18, or the bot check failed |
 | 404 | Requested edit or server fixer is disabled |
 | 422 | Invalid fields. The error never echoes submitted values. |
-| 429 | hourly or weekly limit reached |
+| 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week |
 | 503 | Budget exhausted, provider or bot check unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
 
 ## Running the app against the server

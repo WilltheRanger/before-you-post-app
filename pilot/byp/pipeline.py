@@ -33,7 +33,7 @@ import asyncio
 import time
 import unicodedata
 from collections.abc import Awaitable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .business import BusinessChecks, Match, OfflineBusinesses, name_key
 from .config import Settings
@@ -311,7 +311,7 @@ class CheckPipeline:
                 confirmed, match = None, None
             else:
                 confirmed, match = await self.lookup(kind, text, lat, lon, probes)
-            if kind == "business_name" and confirmed is False and match in (Match.MISS, None):
+            if kind == "business_name" and (lat is None or (confirmed is False and match in (Match.MISS, None))):
                 continue  # free text only counts when it names something nearby
             out.append(
                 CheckedClue(
@@ -322,6 +322,7 @@ class CheckPipeline:
                     warning_only=False,
                     business=match,
                     instructions=kind == "instruction_text",
+                    only_nearby=kind == "business_name",
                 )
             )
         return out
@@ -440,6 +441,13 @@ class CheckPipeline:
             hidden_data=hidden,
         )
 
+    def unscored(self, checked: CheckOutcome, why: str) -> CheckOutcome:
+        """The same check as if the photo had come without a location: no band, and nothing in the answer
+        that says whether it fits the place it was compared with. ``why`` is one of ``rules.UNSCORED``."""
+        gps = any(h.kind == "gps" for h in checked.hidden_data)
+        verdict = self._decide(checked.attack, checked.score, checked.verdict.clues, None, None, gps, unscored=why)
+        return replace(checked, verdict=verdict)
+
     def _decide(
         self,
         attack: AttackResult,
@@ -450,6 +458,7 @@ class CheckPipeline:
         gps_in_file: bool = False,
         require_score: bool = True,
         require_street: bool = False,
+        unscored: str = NO_LOCATION,
     ) -> Verdict:
         s = self.settings
         if self.searchable:
@@ -464,7 +473,7 @@ class CheckPipeline:
                 searchable_spot_cutoff=s.searchable_spot_cutoff,
                 gps_in_file=gps_in_file,
                 require_street=require_street,
-                unscored=NO_LOCATION if lat is None else "",
+                unscored=unscored if lat is None else "",
             )
         return decide(
             attack=attack,

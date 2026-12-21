@@ -1,9 +1,8 @@
 """One question to a Gemini endpoint, asked again once when the network or the service hiccups.
 
-A check that fails halfway is "unknown" and uses up one of the photo's two weekly checks, so a
-dropped connection or a busy server gets one more try. Nothing else does here: a slow answer may already
-have been billed, so asking again is up to ``again.second_try``, which pays for each try. Image edits
-don't come through here at all.
+A check that fails halfway is "unknown", after a minute of waiting, so a dropped connection or a busy
+server gets one more try. Nothing else does here: a slow answer may already have been billed, so asking
+again is up to ``again.second_try``, which pays for each try. Image edits don't come through here at all.
 """
 
 from __future__ import annotations
