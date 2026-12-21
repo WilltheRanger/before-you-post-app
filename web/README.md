@@ -28,7 +28,7 @@ To fix a photo of your own, set `VITE_API_BASE_URL` to the check server's addres
 |---|---|
 | `#/` | Landing page |
 | `#/check` | Camera, photo picker and the fix |
-| `#/check?sample=porch` | Scripted sample flow. Also accepts `pass` and `screenshot`. |
+| `#/check?sample=porch` | Plays a sample: a made-up photo with prepared answers. Nothing is sent, and the screens say so. Also accepts `pass` and `screenshot`. |
 | `#/login`, `#/signup` | Log in and create an account with an emailed code (a preview: nothing leaves the browser, any six digits work) |
 | `#/photos` | Saved fixed copies |
 | `#/settings` | Account, screen security, the default privacy level, theme and delete |

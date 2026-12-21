@@ -73,6 +73,9 @@ record; this is the short list. Newest first within each section.
 - **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
   time and camera saved in the file stay on the phone.
 - **No pins.** Live location only.
+- **Samples say they are samples** (review, Dec 21): a made-up photo with prepared answers, said on its
+  first and last screen. Nothing is sent, so there is no consent step and no 18+ box; a photo of the
+  person's own still has both. A sample has no button that only pretends to share, save or set a level.
 
 ### Design
 

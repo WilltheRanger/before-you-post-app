@@ -169,7 +169,7 @@ const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
 }
 
 // Why a fixed photo has no score. The rest of the check ran, and found nothing.
-const UNSCORED: Record<string, string> = {
+export const UNSCORED: Record<string, string> = {
   no_location: 'An AI found nothing left to search for. We only score a photo taken where you are now.',
   no_checks_left: 'An AI found nothing left to search for. This photo has already had its scores for this week.',
 }

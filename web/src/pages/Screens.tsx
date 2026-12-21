@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { ArrowLeft, EyeOff } from 'lucide-react'
 import { PhoneScreen, staticCtx } from '@/components/product/phone-screen'
 import { PhoneFrame, StatusBar, AppBar } from '@/components/product/phone'
-import { CompactContext, Panel, Stage, WhichOneGoesOut } from '@/components/product/flow'
+import { CompactContext, Panel, Stage, WhichOneGoesOut, type FlowCtx } from '@/components/product/flow'
 import { GuardContext } from '@/components/product/guard'
 import { AuthLayout, useAuthFlow, type AuthMode, type AuthStep } from '@/components/account/auth'
 import { useSaveAuth } from '@/components/account/save-to-account'
@@ -12,6 +12,7 @@ import { SettingsScreen } from '@/components/account/settings'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import type { SavedPhoto } from '@/lib/account'
+import { UNSCORED } from '@/lib/api'
 import { getSample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 
@@ -19,18 +20,35 @@ const porch = getSample('porch')
 const pass = getSample('pass')
 const shot = getSample('screenshot')
 
+// The person's own photo, drawn with the porch: what the server has found, two of the clues swapped so far.
+const own: FlowCtx['own'] = {
+  scored: true,
+  shares: true,
+  clues: porch.clues.filter((c) => c.rect).map((c) => ({ ...c, changed: c.n < 3 })),
+}
+
 const BOARD = [
-  { n: 1, title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
-  { n: 2, title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', adult: true }) },
-  { n: 3, title: 'Checking', ctx: staticCtx({ sample: porch, step: 'scan', progress: 2 }) },
-  { n: 4, title: 'What gives you away', ctx: staticCtx({ sample: porch, step: 'found' }) },
-  { n: 5, title: 'Fixing quietly', ctx: staticCtx({ sample: porch, step: 'fixing', progress: 1 }) },
-  { n: 6, title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result' }) },
-  { n: 8, title: 'Can’t fix quietly', ctx: staticCtx({ sample: porch, step: 'miss' }) },
-  { n: 9, title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown' }) },
-  { n: 10, title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
-  { n: 11, title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result' }) },
-  { n: 12, title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'found', level: 'max' }) },
+  { title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
+  { title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', adult: true, own }) },
+  { title: 'Fixing your photo', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, own }) },
+  { title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result', own }) },
+  {
+    title: 'Fixed, but not scored',
+    ctx: staticCtx({
+      sample: { ...porch, before: undefined, after: undefined },
+      step: 'unscored',
+      own: { ...own, scored: false, why: UNSCORED.no_location },
+    }),
+  },
+  { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
+  { title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown', own }) },
+  { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', adult: true, level: 'max', own }) },
+  { title: 'A sample, checking', ctx: staticCtx({ sample: porch, step: 'scan' }) },
+  { title: 'A sample, what gives it away', ctx: staticCtx({ sample: porch, step: 'found' }) },
+  { title: 'A sample, fixing quietly', ctx: staticCtx({ sample: porch, step: 'fixing', progress: 1 }) },
+  { title: 'A sample, the AI missed', ctx: staticCtx({ sample: porch, step: 'result' }) },
+  { title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
+  { title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result' }) },
 ]
 
 // screen security, drawn as it looks before the original is held
@@ -66,40 +84,32 @@ export default function Screens() {
         </Button>
       </header>
       <main className="mx-auto grid max-w-[1600px] grid-cols-[repeat(auto-fill,minmax(min(414px,100%),1fr))] gap-x-8 gap-y-14 px-6 pb-24 md:px-12">
-        {BOARD.slice(0, 6).map((b) => (
-          <Board key={b.n} n={b.n} title={b.title}>
+        {BOARD.map((b, i) => (
+          <Board key={b.title} n={i + 1} title={b.title}>
             <PhoneScreen ctx={b.ctx} scale={scale} label={b.title} />
           </Board>
         ))}
-        <Board n={7} title="Share prompt">
-          <SharePromptPhone />
-        </Board>
-        {BOARD.slice(6).map((b) => (
-          <Board key={b.n} n={b.n} title={b.title}>
-            <PhoneScreen ctx={b.ctx} scale={scale} label={b.title} />
-          </Board>
-        ))}
-        <Board n={13} title="Log in">
+        <Board n={15} title="Log in">
           <AuthPhone label="Log in" mode="login" />
         </Board>
-        <Board n={14} title="Check your email">
+        <Board n={16} title="Check your email">
           <AuthPhone label="Check your email" mode="login" initial={{ step: 'code', email: 'you@example.com', code: '4821' }} />
         </Board>
-        <Board n={15} title="Create an account">
+        <Board n={17} title="Create an account">
           <AuthPhone label="Create an account" mode="signup" initial={{ email: 'you@example.com' }} />
         </Board>
-        <Board n={16} title="Save to your account">
+        <Board n={18} title="Save to your account">
           <SavePromptPhone />
         </Board>
-        <Board n={17} title="Saved photos">
+        <Board n={19} title="Saved photos">
           <AccountPhone label="Saved photos">
             <SavedScreen items={SAVED} loggedIn onOpen={() => {}} />
           </AccountPhone>
         </Board>
-        <Board n={18} title="A saved photo">
+        <Board n={20} title="A saved photo">
           <ViewerPhone />
         </Board>
-        <Board n={19} title="Settings">
+        <Board n={21} title="Settings">
           <AccountPhone label="Settings">
             <SettingsScreen
               session={{ email: 'you@example.com' }}
@@ -113,17 +123,20 @@ export default function Screens() {
             />
           </AccountPhone>
         </Board>
-        <Board n={20} title="Screen security on">
+        <Board n={22} title="Screen security on">
           <GuardContext.Provider value={GUARDED}>
             <PhoneScreen ctx={staticCtx({ sample: porch, step: 'found' })} scale={scale} label="Screen security on" />
           </GuardContext.Provider>
         </Board>
-        <Board n={21} title="Holding to see the original">
+        <Board n={23} title="Holding to see the original">
           <GuardContext.Provider value={{ ...GUARDED, shown: true }}>
             <PhoneScreen ctx={staticCtx({ sample: porch, step: 'found' })} scale={scale} label="Holding to see the original" />
           </GuardContext.Provider>
         </Board>
-        <Board n={22} title="Phone app, while recording (planned)">
+        <Board n={24} title="Phone app, sharing the original (planned)">
+          <SharePromptPhone />
+        </Board>
+        <Board n={25} title="Phone app, while recording (planned)">
           <RecordingPhone />
         </Board>
       </main>
@@ -143,12 +156,15 @@ function Board({ n, title, children }: { n: number; title: string; children: Rea
   )
 }
 
-/* The share prompt drawn in place (the live one is a Vaul drawer), over the result screen. */
+/*
+  The phone app, planned: a photo comes in from the share sheet and has to go out again, so asking for
+  the original gets one question first. Drawn over the result screen.
+*/
 function SharePromptPhone() {
-  const ctx = staticCtx({ sample: porch, step: 'result' })
+  const ctx = staticCtx({ sample: porch, step: 'result', own })
   const scale = useBoardScale()
   return (
-    <PhoneFrame scale={scale} label="Share prompt">
+    <PhoneFrame scale={scale} label="Phone app, sharing the original (planned)">
       <CompactContext.Provider value={true}>
         <StatusBar />
         <AppBar title="Ready to post" />
@@ -240,7 +256,7 @@ function PhoneHeader() {
 
 /* The save prompt, logged out, drawn in place over the result (the live one is a drawer). */
 function SavePromptPhone() {
-  const ctx = staticCtx({ sample: porch, step: 'result' })
+  const ctx = staticCtx({ sample: porch, step: 'result', own })
   const scale = useBoardScale()
   const { flow, body } = useSaveAuth(() => {}, {})
   return (

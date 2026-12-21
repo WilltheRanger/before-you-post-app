@@ -3,19 +3,17 @@ import { flushSync } from 'react-dom'
 import { Link, useSearch } from 'wouter'
 import { toast } from 'sonner'
 import { X } from 'lucide-react'
-import { BAND_LABEL, Wordmark } from '@/components/brand/band'
+import { Wordmark } from '@/components/brand/band'
 import {
   CompactContext,
   PageHeadingContext,
   Panel,
   Stage,
   StartScreen,
-  WhichOneGoesOut,
   isEnding,
   type FlowCtx,
   type StepId,
 } from '@/components/product/flow'
-import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { FIX_STEPS, LIVE_STEPS, SCAN_STEPS, getSample, type Clue, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
@@ -46,7 +44,9 @@ function softly(update: () => void) {
   document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }
 
-const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unscored', 'unknown']
+// The steps a link can open on. Consent and "not scored" need a photo of the person's own: a sample
+// sends nothing, so there is nothing to agree to.
+const STEPS: StepId[] = ['start', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
 
 /*
@@ -61,10 +61,9 @@ export default function Check() {
     : 'start'
 
   const [sample, setSample] = React.useState<Sample>(initialSample)
-  const [step, setStep] = React.useState<StepId>(
-    params.get('sample') && initialStep === 'start' ? 'consent' : initialStep,
-  )
-  const [progress, setProgress] = React.useState(initialStep === 'scan' || initialStep === 'fixing' ? 0 : 2)
+  // a link to a sample plays it right away
+  const [step, setStep] = React.useState<StepId>(params.get('sample') && initialStep === 'start' ? 'scan' : initialStep)
+  const [progress, setProgress] = React.useState(0)
   const [adult, setAdult] = React.useState(false)
   // a level on the link wins; otherwise the one picked in Settings for new photos
   const [level, setLevel] = React.useState<Level>(() => {
@@ -72,7 +71,6 @@ export default function Check() {
     return isLevel(asked) ? asked : readPrefs().level
   })
   const [hovered, setHovered] = React.useState<number | null>(null)
-  const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
   const [capturing, setCapturing] = React.useState(false)
   const onBand = step === 'start' && desktop && !capturing
@@ -121,11 +119,7 @@ export default function Check() {
     const t = window.setTimeout(
       () => {
         if (progress < total) setProgress((p) => p + 1)
-        else
-          softly(() => {
-            setProgress(2)
-            setStep(step === 'scan' ? 'found' : 'result')
-          })
+        else softly(() => setStep(step === 'scan' ? 'found' : 'result'))
       },
       progress === total ? 500 : TICK,
     )
@@ -225,7 +219,7 @@ export default function Check() {
   const shares =
     !!copy && matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [copy] })
   const shareFixed = () => {
-    if (!copy) return void toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+    if (!copy) return
     if (shares)
       return void navigator.share({ files: [copy] }).catch((e: unknown) => {
         if (!(e instanceof DOMException && e.name === 'AbortError')) toast('We couldn’t open the share sheet. Try again.')
@@ -247,15 +241,19 @@ export default function Check() {
     hovered,
     setHovered,
     go,
-    pick: (id) => {
-      sequence.current++
-      setUpload(null)
-      setCopy(null)
-      setSample(getSample(id))
-      go('consent')
-    },
+    // A sample sends nothing, so it plays at once. The next one is set in the same step, so its answer
+    // never shows first.
+    pick: (id) =>
+      softly(() => {
+        sequence.current++
+        setUpload(null)
+        setCopy(null)
+        setSample(getSample(id))
+        setProgress(0)
+        setStep('scan')
+        window.scrollTo({ top: 0 })
+      }),
     share: shareFixed,
-    shareOriginal: () => setSheet(true),
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
     own: upload ? { scored: upload.scored, clues, shares, demo, why } : undefined,
@@ -342,27 +340,6 @@ export default function Check() {
             if (f) void onPhoto(f)
           }}
         />
-
-        {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}
-        <ResponsiveSheet
-          open={sheet}
-          onOpenChange={setSheet}
-          title="Which one goes out?"
-          description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before ?? 'block'].toLowerCase()}.`}
-          width={600}
-        >
-          <WhichOneGoesOut
-            sample={sample}
-            onShareFixed={() => {
-              setSheet(false)
-              shareFixed()
-            }}
-            onShareOriginal={() => {
-              setSheet(false)
-              toast('Original shared')
-            }}
-          />
-        </ResponsiveSheet>
       </GuardProvider>
     </div>
   )

@@ -36,12 +36,12 @@ export type FlowCtx = {
   setHovered: (n: number | null) => void
   go: (s: StepId) => void
   pick: (id: Sample['id']) => void
-  share: () => void // share the fixed photo
-  shareOriginal: () => void // one light prompt first
+  share: () => void // share or save the fixed copy of their own photo
   compact?: boolean // inside a phone frame
   onPhoto?: (file: File) => void // a photo of the user's own, fixed on the server (api.ts)
   choose?: (camera: boolean) => void // opens the camera or the photo library
-  /** Set for the person's own photo. A sample plays prepared steps; here everything comes from the server. */
+  /** Set for the person's own photo, where everything comes from the server. Without it this is a sample:
+      a made-up photo with prepared answers. Nothing is sent, and the screens say so. */
   own?: {
     scored: boolean // taken where they may be standing now, so the fixed copy can get a score
     clues: Clue[] // what the server has found and changed so far
@@ -49,7 +49,7 @@ export type FlowCtx = {
     demo?: boolean // the server gives example answers
     why?: string // why the check didn't finish, or why there is no score
   }
-  /** what "Save to your account" keeps: the fixed copy only. Samples default to their own picture. */
+  /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
 }
 
@@ -296,7 +296,10 @@ function CropList({ sample, clues }: { sample: Sample; clues: Clue[] }) {
 
 /*
   The prompt before the original goes out: the two photos side by side, the fixed one ringed as the
-  one to send, each with its answer in the corner. The buttons do the choosing.
+  one to send, each with its answer in the corner. The buttons do the choosing. Planned for the phone
+  app, where a photo comes in from the share sheet and has to go out again. On the web the original
+  never leaves the person's gallery, so only the screens board draws it (it used to open from a
+  sample, where neither button could share anything).
 */
 export function WhichOneGoesOut({
   sample,
@@ -522,13 +525,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { sample, step, own } = ctx
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
-  // Names only, like a model's effort picker. Max warns before it runs, as the plan asks.
-  const picker = (
-    <div className="flex flex-col gap-2">
-      <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} />
-      {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
-    </div>
-  )
+  const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
   const another = (className = 'w-full') => (
     <Button size="tall" variant="ghost" className={className} onClick={() => ctx.go('start')}>
       Choose another photo
@@ -559,6 +556,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           </div>
         </PanelShell>
       )
+    // only the person's own photo gets here
     case 'consent':
       return (
         <PanelShell
@@ -570,7 +568,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 <span className="text-body text-ink-1">I’m 18 or older</span>
               </label>
               <Button size="tall" className="w-full" disabled={!ctx.adult} onClick={() => ctx.go('scan')}>
-                {own ? 'Agree and fix' : 'Agree and check'}
+                Agree and fix
               </Button>
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Not now
@@ -580,7 +578,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         >
           <ul className="flex flex-col gap-4">
             <Fact icon={Server}>
-              {sample.clues.some((c) => c.group === 'Hidden data') && own
+              {sample.clues.some((c) => c.group === 'Hidden data')
                 ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
                 : 'Our server gets a copy of the picture, without the details saved in the file.'}
             </Fact>
@@ -592,12 +590,15 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </Fact>
             <Fact icon={Trash2}>We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
           </ul>
-          {own ? (
-            <div>
-              <p className="mb-2 text-small text-ink-3">Privacy level</p>
-              {picker}
+          {/* Names only, like a model's effort picker. Max warns before it runs, as the plan asks. A sample has
+              no picker: it has one fixed picture, which no level would change. */}
+          <div>
+            <p className="mb-2 text-small text-ink-3">Privacy level</p>
+            <div className="flex flex-col gap-2">
+              <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} />
+              {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
             </div>
-          ) : null}
+          </div>
         </PanelShell>
       )
     case 'scan':
@@ -607,48 +608,39 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           <Findings clues={own.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
         </PanelShell>
       ) : (
-        <PanelShell title="Checking your photo" lead="Each step lights up as it finishes">
+        <PanelShell title={`Checking a sample ${word}`} lead={`The ${word} is made up and its answers are prepared, so nothing is sent`}>
           <StepList steps={SCAN_STEPS} active={ctx.progress} />
         </PanelShell>
       )
+    // only a sample stops here: their own photo is found, fixed and checked again in one go
     case 'found': {
       const n = sample.clues.filter((c) => c.rect).length
       const fix = (
         <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-          {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
+          Fix quietly
         </Button>
       )
       return (
         <PanelShell
-          title={
-            sample.before === 'block'
-              ? 'This photo shows your block'
-              : sample.before === 'town'
-                ? 'This photo shows your town'
-                : 'The AI was far off, but it found clues'
-          }
+          title={`This ${word} shows your ${sample.before}`}
           lead={
             compact
-              ? `An AI placed it from these ${n} clues` // short on phones so every clue fits above the actions
-              : `An AI placed it from ${n} clues. Each one can be swapped for a believable stand-in.`
+              ? `An AI could place it from these ${n} clues` // short on phones so every clue fits above the actions
+              : `An AI could place it from ${n} clues. Each one can be swapped for a believable stand-in.`
           }
           actions={
-            <>
-              {/* Right above the button it sets, on phones too: under the clues it fell below the fold
-                  (audit, Dec 20). On phones the two buttons share a row, so the bar stays short. */}
-              <div className={compact ? 'mb-1' : 'mb-2'}>{picker}</div>
-              {compact ? (
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-                  {another('px-3')}
-                  {fix}
-                </div>
-              ) : (
-                <>
-                  {fix}
-                  {another()}
-                </>
-              )}
-            </>
+            compact ? (
+              // on phones the two buttons share a row, so the bar stays short
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                {another('px-3')}
+                {fix}
+              </div>
+            ) : (
+              <>
+                {fix}
+                {another()}
+              </>
+            )
           }
         >
           <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
@@ -657,10 +649,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     }
     case 'fixing':
       return (
-        <PanelShell
-          title={ctx.level === 'max' ? 'Fixing with Max' : 'Fixing quietly'}
-          lead={ctx.level === 'max' ? 'Max changes more of the photo, so it takes longer' : 'Only the pixels inside each clue change'}
-        >
+        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change">
           <StepList steps={FIX_STEPS} active={ctx.progress} />
         </PanelShell>
       )
@@ -669,10 +658,11 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       const proof = [
         sample.before && `First try: ${BAND_LABEL[sample.before].toLowerCase()}.`,
         sample.clues.every(kept) ? 'We found nothing to swap.' : sample.after && `After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`,
+        !own && 'These answers were prepared, not checked live.',
       ]
         .filter(Boolean)
         .join(' ')
-      const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
+      const next = SAMPLES[(SAMPLES.findIndex((s) => s.id === sample.id) + 1) % SAMPLES.length]
       return (
         <PanelShell
           title={step === 'unscored' ? 'Fixed, but not scored' : sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
@@ -684,28 +674,36 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 : proof
           }
           actions={
-            <>
-              <Button size="tall" className="w-full" onClick={ctx.share}>
-                {own && !own.shares ? 'Save' : 'Share'} fixed {word}
-              </Button>
-              {own ? (
-                another()
-              ) : (
-                <Button size="tall" variant="ghost" className="w-full" onClick={ctx.shareOriginal}>
-                  Share original anyway
+            own ? (
+              <>
+                <Button size="tall" className="w-full" onClick={ctx.share}>
+                  {own.shares ? 'Share' : 'Save'} fixed {word}
                 </Button>
-              )}
-            </>
+                {another()}
+              </>
+            ) : (
+              // a made-up photo is nothing to share or save, so a sample leads on to their own
+              <>
+                <Button size="tall" className="w-full" onClick={() => ctx.go('start')}>
+                  Fix your own photo
+                </Button>
+                <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.pick(next.id)}>
+                  Try another sample
+                </Button>
+              </>
+            )
           }
         >
-          <SaveToAccount
-            input={
-              ctx.saveInput ??
-              (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
-            }
-          />
+          {own ? (
+            <SaveToAccount
+              input={
+                ctx.saveInput ??
+                (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
+              }
+            />
+          ) : null}
           {sample.clues.length ? <CropList sample={sample} clues={sample.clues} /> : null}
-          <MapCredits />
+          {own ? <MapCredits /> : null}
         </PanelShell>
       )
     }
