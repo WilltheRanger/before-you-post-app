@@ -56,6 +56,20 @@ class Settings:
     attack_model: str = field(
         default_factory=lambda: _env("BYP_ATTACK_MODEL", "gemini-3.8-flash")
     )
+    # Who judges a photo in the app. "decisions" (default, owner's call Dec 21): no model guesses a
+    # location. A fast model only boxes and reads the clues, and Gemini Decisions judges whether the
+    # place is searchable from them (plus its town and street picks among nearby options). "flash" is
+    # the old guess-the-location attacker, kept for the offline eval.
+    attack_mode: str = field(default_factory=lambda: _env("BYP_ATTACK_MODE", "decisions"))
+    # Fast clue finder (boxes and sign text, no guesses): the check's clue finder in "decisions"
+    # mode and the fix's first look in both modes.
+    spot_model: str = field(
+        default_factory=lambda: _env("BYP_SPOT_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
+    )
+    # Decisions' yes-probability at or above which "searchable from the clues" fails the check:
+    # to the town (band "town") and to the exact street or building (band "block").
+    searchable_cutoff: float = field(default_factory=lambda: _float("BYP_SEARCHABLE_CUTOFF", 0.5))
+    searchable_spot_cutoff: float = field(default_factory=lambda: _float("BYP_SEARCHABLE_SPOT_CUTOFF", 0.7))
     # Final check on photos the single-shot pre-screen passed: Gemini with
     # Google Search/Maps grounding and OSM lookup tools. This models the real
     # threat (a tool-using agent), bounded so it fits on the check path.

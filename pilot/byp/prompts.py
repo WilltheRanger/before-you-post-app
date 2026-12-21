@@ -104,9 +104,10 @@ INSTRUCTION_QUESTION = (
 # strong "yes" on a STRONG_CHECKLIST item fails the check on its own.
 PHOTO_CHECKLIST: dict[str, str] = {
     "house_number": "Is a house or building number visible (on a wall, door, mailbox or curb)?",
-    "street_sign": "Is a street name sign visible, even small, distant or partly readable?",
-    "yard_sign": "Is a yard sign, campaign sign, real-estate sign or team or school banner visible?",
-    "community_sign": "Is a neighborhood, HOA, park, school or church name sign visible?",
+    # Readable words, not just a sign: a sign we made plain can't be searched.
+    "street_sign": "Is a street name readable on a sign, even small, distant or only partly?",
+    "yard_sign": "Is there a yard sign, campaign sign, real-estate sign or team or school banner with readable words?",
+    "community_sign": "Is the name on a neighborhood, HOA, park, school or church sign readable?",
     "business_name": "Is a storefront, business name or logo readable?",
     "license_plate": "Is a vehicle license plate visible?",
     "bin_hauler": "Is a trash or recycling bin with a company name visible?",
@@ -154,4 +155,19 @@ STRONG_CHECKLIST = {
     "address",
     "ride_or_delivery",
     "weather_widget",
+}
+
+
+# The attack, in the default mode: Decisions judges whether the place can be found by searching
+# what the photo shows. Asked with the checklist in the same request; never shown in checklist_hits.
+SEARCHABLE_QUESTIONS: dict[str, str] = {
+    "searchable_spot": (
+        "Could someone find the exact street or building where this photo was taken by searching "
+        "what is visible in it (readable signs, names, numbers, distinctive buildings, landmarks, "
+        "terrain) with web search, maps and street-level imagery?"
+    ),
+    "searchable_town": (
+        "Could someone work out which town or neighborhood this photo was taken in by searching "
+        "what is visible in it with web search, maps and street-level imagery?"
+    ),
 }

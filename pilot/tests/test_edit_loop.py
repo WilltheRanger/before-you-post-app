@@ -66,6 +66,8 @@ class CountingEditor(FakeEditor):
 
 
 def loop(attacks, planner=None, editor=None, reader=None, attacker=None, **overrides) -> tuple[EditLoop, CountingEditor]:
+    # The fix mechanics are driven by scripted location guesses, which only the old "flash" mode reads.
+    overrides.setdefault("attack_mode", "flash")
     s = Settings(providers="fake", **overrides)
     attacker = attacker or SequenceAttacker(attacks)
     check = CheckPipeline(settings=s, attacker=attacker, scorer=FakeScorer(0.0), osm=FakeOsm(set()))
@@ -114,7 +116,8 @@ async def test_editor_refusal_or_block_stops_and_never_passes():
     for status in (Status.REFUSED, Status.BLOCKED, Status.ERROR):
         lp, ed = loop([sign_attack()], editor=CountingEditor(EditResult(status=status)))
         out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
-        assert ed.calls == 1 and out.stopped == f"editor_{status.value}"
+        # The stand-in and the checked twin's plain sign are asked for at once.
+        assert ed.calls == 2 and out.stopped == f"editor_{status.value}"
         assert not out.after.verdict.passed and out.fixes == []
 
 
@@ -358,6 +361,8 @@ class Unreachable(FakeOsm):
 
 
 def standin_loop(attacks, osm, reader=None, attacker=None, **overrides):
+    # The fix mechanics are driven by scripted location guesses, which only the old "flash" mode reads.
+    overrides.setdefault("attack_mode", "flash")
     s = Settings(providers="fake", **overrides)
     attacker = attacker or SequenceAttacker(attacks)
     check = CheckPipeline(settings=s, attacker=attacker, scorer=FakeScorer(0.0), osm=osm)
@@ -432,13 +437,13 @@ async def test_the_check_sees_plain_plates_and_never_our_text():
         assert _box_std(handed_back, w.box) > _box_std(checked, w.box) + 5.0
 
 
-async def test_a_stand_in_the_reader_cannot_confirm_is_blanked():
+async def test_a_stand_in_the_reader_cannot_read_is_retried_once_then_made_plain():
     from byp.providers.reader import FakeReader
 
     spy = SpyAttacker([two_clues(), AttackResult(Status.OK, guesses=FAR)])
     lp, writes = standin_loop([], FakeOsm(set()), reader=FakeReader(ok=False), attacker=spy)
     out = await lp.run(make_jpeg(seed=23), lat=LAT, lon=LON)
-    assert len(writes) == 2 and {f.action for f in out.fixes} == {"filled"}
+    assert len(writes) == 4 and {f.action for f in out.fixes} == {"filled"} and out.made_plain == 2
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     checked = spy.images[-1]
     for w in writes:

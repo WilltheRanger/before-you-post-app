@@ -90,6 +90,8 @@ def busy_photo(boxes, size=(640, 480)) -> bytes:
 
 
 def fixer(regions, attacks, osm=None, **overrides) -> FixPipeline:
+    # The fix mechanics are driven by scripted location guesses, which only the old "flash" mode reads.
+    overrides.setdefault("attack_mode", "flash")
     s = Settings(providers="fake", **overrides)
     check = CheckPipeline(settings=s, attacker=SequenceAttacker(attacks), scorer=FakeScorer(0.0), osm=osm or FakeOsm())
     return FixPipeline(

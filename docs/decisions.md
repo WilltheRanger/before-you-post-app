@@ -21,7 +21,12 @@ record; this is the short list. Newest first within each section.
   request-level caching off for users' photos where an API offers it.
 - **Gemini Decision 2 is the main scorer** (owner, Dec 15), GLiDE v1.3 second, OpenAI Decisions an
   optional third check.
-- **Gemini 3.8 Flash stays the in-app attacker by default.** `gemini-helium` is used as the
+- **Gemini Decisions is the attack in the app; no model guesses a location** (owner, Dec 21:
+  "just say if it's searchable from the clues or not"). A fast model (`BYP_SPOT_MODEL`, Flash) only
+  boxes and reads the clues; Decision 2 answers "searchable from these clues?" (to the town, and
+  to the exact street or building) alongside its town and street picks and the checklist, and
+  `rules.decide_searchable` sets the band. The guess-the-location attacker (`BYP_ATTACK_MODE=flash`)
+  and the tool-using searcher run in the offline eval only. `gemini-helium` is used as the
   attacker **for tests only**, through `BYP_ATTACK_MODEL` (owner, Dec 20).
 - **Offline judges** (Opus 5.5, Gemini 3.1 Pro, Gemini 4 Carbon) never run in the app.
 - Decision 2's cutoffs come from its own outputs on pilot photos, never carried over from
@@ -34,9 +39,12 @@ record; this is the short list. Newest first within each section.
 - **Sign rules are hard blocks.** A readable street sign, house number or address text fails the
   check on its own, whatever the guess distance or town score. A strong checklist "yes" (>= 0.8)
   on searchable signage (yard, campaign, community, business signs and similar) also fails.
-- **The deep check is opt-in.** The tool-using Gemini searcher is too slow and too weak for the
-  interactive path (see live-testing). It runs only when the user asks, or in the eval. The fast
-  path relies on the hard text rules.
+- **The deep check is eval-only now** (owner, Dec 21). The tool-using Gemini searcher was too slow
+  and too weak for the interactive path (see live-testing). The app relies on the hard text rules
+  and Decisions' searchable judgment.
+- **The fix is fast by default** (owner, Dec 21): a quick clue spot, one Decisions plan, every
+  edit at once on small crops, no checks in between, one final check, and one more round only if
+  that fails. `/v1/fix` can stream its progress (`stream=true`).
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
 - **The app never shows the guess or a distance**, only a band in words, and never calls a photo
   "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft
