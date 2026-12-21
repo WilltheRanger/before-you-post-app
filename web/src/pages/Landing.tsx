@@ -205,7 +205,8 @@ const pass = getSample('pass')
   The second check (option B "Dusk bookend", the owner's pick, Dec 20): one before-and-after slider
   of the boarding pass, flanked by what each side means. Each answer is a label in its own photo's
   corner, like everywhere else on the page (beside the slider they read as buttons), and the divider
-  starts at 30%, so the fixed pass, swapped name and route included, is what you see first.
+  starts at 30%, so the fixed pass, swapped name and route included, is what you see first. The
+  lines under each side say what changed and name no AI model or provider (owner, Dec 20).
 */
 function SecondCheck() {
   return (
@@ -234,7 +235,7 @@ function SecondCheck() {
         />
         <div className="order-3 flex flex-col items-start gap-1">
           <span className="text-body font-medium text-ink-1">After the fix, same AI</span>
-          <p className="max-w-[15rem] text-small text-ink-3">Tested against Gemini 3.8 Flash</p>
+          <p className="max-w-[15rem] text-small text-ink-3">Name, route and barcode swapped</p>
         </div>
       </Reveal>
     </section>
