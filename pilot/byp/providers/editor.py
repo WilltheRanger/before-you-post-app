@@ -56,6 +56,7 @@ KIND_WORDS = {
     "qr_code": "a QR code or barcode",
     "reflection": "a reflection",
     "skyline": "a skyline or distant hills",
+    "road_marking": "words or symbols painted on the road",
     "other": "something that hints at the place",
 }
 
@@ -70,6 +71,8 @@ class Write:
     also: str = ""  # a second sign in the same box (a cross street), lettered with this
     # Any other sign (no-parking, yard, business...): reword it with made-up wording, no set text.
     generic: bool = False
+    # Repaint a street sign's blade in the plain style used everywhere (no city emblem or shape).
+    restyle: bool = False
 
 
 @dataclass
@@ -121,6 +124,15 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
                 f'exactly "{w.text}"; if this area also holds a second sign (a cross street), letter that one '
                 f'exactly "{w.also}"'
             )
+        if w.restyle and w.kind == "street_sign":
+            lines.append(
+                f"{i}. {_box_1000(w)}: {what}. A city's own sign style gives the place away, so repaint each "
+                "sign blade in this area in the plain style used all over the country: a flat green "
+                "rectangle with a thin white border and white capital letters. Take off any emblem, crest, "
+                f"logo, decorative or arched top and any small numbers. Letter it {to}. Keep the post, angle, "
+                "size, position and the photo's light, focus and grain."
+            )
+            continue
         lines.append(
             f"{i}. {_box_1000(w)}: {what}. Keep the {what[2:]} itself exactly as it is (same plate, colour, "
             "design, frame, "

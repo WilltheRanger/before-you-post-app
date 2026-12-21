@@ -22,12 +22,14 @@ STREET_ABSENT_RADIUS_M = 25 * 1609.344
 # Whole, ordinary street-name words (one word each, so nothing comes out mashed together like
 # "Walnutjuniper"). A name is still only used once the map says no street with it lies within
 # 25 miles of the user.
+# Only names that are common all over the country (Dec 21 red-team: a rare decoy like "Ashby" was
+# searched, and finding no such corner anywhere told the attacker the signs had been changed).
+# A common pair turns up in hundreds of towns, so it narrows nothing down.
 _NAMES = (
-    "Alder", "Ashby", "Aspen", "Bayberry", "Birch", "Bramble", "Briar", "Cedar", "Clover", "Cobble",
-    "Coventry", "Dogwood", "Fairview", "Fernwood", "Foxglove", "Garnet", "Hawthorn", "Hazel", "Heather",
-    "Hollis", "Juniper", "Kestrel", "Larkspur", "Laurel", "Linden", "Marigold", "Meadowlark", "Primrose",
-    "Quarry", "Rosemary", "Sorrel", "Spruce", "Sterling", "Sumac", "Tamarack", "Thistle", "Trillium",
-    "Whitlock", "Wildrose", "Yarrow",
+    "Oak", "Maple", "Pine", "Cedar", "Elm", "Walnut", "Willow", "Birch", "Spruce", "Chestnut",
+    "Hickory", "Magnolia", "Park", "Lake", "Hill", "Ridge", "Valley", "Meadow", "Forest", "Spring",
+    "Sunset", "Highland", "Lincoln", "Washington", "Jefferson", "Madison", "Jackson", "Franklin",
+    "Church", "Center", "Mill", "School", "River", "Prospect", "Cherry", "Laurel",
 )
 _SUFFIXES = ("St", "Ave", "Ln", "Dr", "Ct", "Rd", "Way", "Pl")
 # For a second try on a small sign: short words letter more cleanly.

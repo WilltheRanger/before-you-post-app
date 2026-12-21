@@ -123,6 +123,7 @@ const KIND: Record<string, [string, string]> = {
   landmark: ['Landmark', 'Landmarks'],
   skyline: ['Skyline', 'Landmarks'],
   reflection: ['Reflection', 'Landmarks'],
+  road_marking: ['Road paint', 'Scene'],
   other: ['Scene detail', 'Scene'],
 }
 

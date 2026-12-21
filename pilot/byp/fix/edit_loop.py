@@ -37,7 +37,7 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable
 
 import numpy as np
@@ -472,6 +472,8 @@ class EditLoop:
                 if c.box and (c.kind in SIGN_KINDS or c.text) and c.kind not in WARNING_KINDS:
                     if not any(overlap(c.box, e.box) > 0.5 for e in planned):
                         planned.append(EditStep(c.kind, c.box, "blank", 1.0))
+            # Road paint is worn off, never re-lettered (a painted word is a regional habit).
+            planned = [EditStep(e.kind, e.box, "remove", e.leak) if e.kind == "road_marking" else e for e in planned]
             edits, letters, rewipe = [], [], []
             for e in planned:
                 hit = next((b for b in lettered if overlap(e.box, b) > 0.3), None)
@@ -489,7 +491,7 @@ class EditLoop:
                 if s.edit_standins and e.kind in STAND_IN_KINDS and e.action != "remove":
                     pick = await self._stand_in(e.kind, e.box, seen, lat, lon)
                 if pick:
-                    letters.append(Write(e.kind, e.box, pick[0], pick[1]))
+                    letters.append(Write(e.kind, e.box, pick[0], pick[1], restyle=lv.every_clue))
                 elif s.edit_standins and e.action != "remove" and e.kind not in STAND_IN_KINDS and self._has_writing(e, seen):
                     # (A street sign the map can't vouch a made-up name for stays plain.)
                     letters.append(Write(e.kind, e.box, "", generic=True))
@@ -555,7 +557,7 @@ class EditLoop:
                         continue
                     pick = await self._stand_in(w.kind, w.box, seen, lat, lon, short=True)
                     if pick:
-                        again.append(Write(w.kind, w.box, pick[0], pick[1]))
+                        again.append(Write(w.kind, w.box, pick[0], pick[1], restyle=w.restyle))
                 redo = await self._edit_crops(new_photo, [], again, None)
                 cost += redo.cost_usd
                 redone = [w for w in again if w.box in redo.boxes]
@@ -624,8 +626,16 @@ class EditLoop:
         # Lettering gets its own tight crops (enlarged by the editor), never one shared with a big scene
         # edit, where a small sign would be a few pixels high.
         w_, h_ = rgb.shape[1], rgb.shape[0]
-        # Scene edits share one call so neighbouring parts come from the same picture (no patchwork).
-        jobs = crop_jobs(w_, h_, [e.box for e in edits], max_calls=1) + crop_jobs(w_, h_, [x.box for x in letters])
+        # Big scene edits (trees, hills, towers, houses) share one call of their own, so neighbouring
+        # parts come from the same picture and the model isn't juggling them with small fixes; small
+        # objects get another; lettering gets tight crops of its own.
+        scene = [e.box for e in edits if e.kind in WARNING_KINDS or area(e.box) >= SCENE_AREA]
+        small = [e.box for e in edits if e.box not in scene]
+        jobs = (
+            crop_jobs(w_, h_, scene, max_calls=1)
+            + crop_jobs(w_, h_, small, max_calls=2)
+            + crop_jobs(w_, h_, [x.box for x in letters])
+        )
         if not jobs:
             return CropEdits(Status.OK, rgb, [], 0.0)
 
@@ -635,7 +645,7 @@ class EditLoop:
             sub = np.ascontiguousarray(rgb[y0:y1, x0:x1])
             rel = lambda b: _relative(b, crop)  # noqa: E731
             es = [EditStep(e.kind, rel(e.box), e.action, e.leak) for e in edits if e.box in boxes]
-            ls = [Write(l.kind, rel(l.box), l.text, l.also) for l in letters if l.box in boxes]
+            ls = [replace(l, box=rel(l.box)) for l in letters if l.box in boxes]  # keeps generic/restyle
             res = await self.editor.edit(sub, es, decoy, ls)
             ok = (
                 res.status is Status.OK
@@ -674,6 +684,7 @@ class CropEdits:
 
 
 MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
+SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery
 CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side
 CROP_MIN_PX = 384
 

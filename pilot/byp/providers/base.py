@@ -31,6 +31,7 @@ CLUE_KINDS = (
     "qr_code",
     "reflection",
     "skyline",
+    "road_marking",
     "other",
 )
 
@@ -138,6 +139,7 @@ class Scorer(Protocol):
 _KIND_SYNONYMS = (
     (("campaign", "yard", "real_estate", "realtor", "election", "banner"), "yard_sign"),
     (("street_sign", "street_name", "road_sign_name"), "street_sign"),
+    (("road_marking", "road_paint", "pavement", "painted"), "road_marking"),
     (("house_number", "address_number", "door_number", "curb_number", "mailbox"), "house_number"),
     (("plate",), "license_plate"),
     (("hoa", "neighborhood", "neighbourhood", "community", "school", "park", "church"), "community_sign"),

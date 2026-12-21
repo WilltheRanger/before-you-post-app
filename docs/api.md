@@ -159,7 +159,10 @@ house numbers and plates get made-up text; other signs (no-parking, yard, busine
 wording. Lettering is done on its own enlarged crop. A misspelled or garbled decoy is kept; it is
 only rejected when the read-back is the real text, close to it, unreadable to judge, or (for street
 signs) a street that exists within 25 miles. A rejected one is retried once with a shorter name,
-and only then made plain.
+and only then made plain. Decoy street names come from names common all over the country, so a
+search for the pair returns hundreds of towns. At Strong and Max the sign blade is also repainted in
+the plain green style used everywhere (a city's own sign shape or emblem gives it away), and words
+painted on the road are worn off.
 
 Street signs and house numbers get made-up stand-ins in the same edit that fixes the rest: the
 image model re-letters the original sign, so the plate, light and typeface stay the photo's own.
