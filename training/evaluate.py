@@ -107,10 +107,14 @@ def phone(path: Path, images, *, wasm=False, paint=None):
         if shape not in {(1, 5, 64, 64), (1, 6, 64, 64)}:
             raise ValueError("Unexpected recognition channels")
         command.append("--containers" if shape[1] == 6 else "--recognition")
+        command.append("--rgb")
 
     def predict(image):
         x = image.transpose(2, 0, 1)[None].astype(np.float32) / 255
-        return [scores[0] for scores in model.run(outputs, {"image": x})]
+        predictions = [scores[0] for scores in model.run(outputs, {"image": x})]
+        if "recognition" in outputs:
+            predictions.append(x[0])
+        return predictions
 
     def flush():
         data = subprocess.run(

@@ -2,7 +2,8 @@ import type { Box, Hit } from './regions.ts'
 
 // The segmenter emits six 64x64 planes. Only a connected, high-confidence
 // component may drive a colour change, never its entire bounding rectangle.
-export const side = 64,
+export const inputSide = 256,
+  side = 64,
   count = side * side
 export const kinds = ['bin', 'mailbox', 'meter', 'sign', 'signal'] as const
 export const maxEdit = 0.12

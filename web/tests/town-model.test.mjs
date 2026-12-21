@@ -37,10 +37,11 @@ test('the bundled model runs in single-threaded WebAssembly, rejects sky and out
   const session = await ort.InferenceSession.create(graph, { executionProviders: ['wasm'] })
   try {
     async function detect(signal) {
-      const { masks, patch, local, scene, recognition } = await session.run({ image: example(signal) })
+      const image = example(signal)
+      const { masks, patch, local, scene, recognition } = await session.run({ image })
       for (const output of [masks, patch, local, recognition]) assert.deepEqual(output?.dims, [1, 6, 64, 64])
       assert.deepEqual(scene.dims, [1, 5])
-      return contextual(masks.data, patch.data, local.data, scene.data, recognition.data)
+      return contextual(masks.data, patch.data, local.data, scene.data, recognition.data, image.data)
     }
     assert.deepEqual(await detect(false), [])
     const hits = await detect(true)

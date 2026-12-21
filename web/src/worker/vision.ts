@@ -5,6 +5,7 @@ import { prepareZXingModule, readBarcodes } from 'zxing-wasm'
 import { canvas, draw, read } from './canvas.ts'
 import { bounds, classify, unique, type Box, type Hit, type Point } from './regions.ts'
 import { components, contextual, townWindows } from './town.ts'
+import { inputSide } from './town-masks.ts'
 import { visualCodes } from './codes.ts'
 
 export const dummyCode = 'DEMO ONLY - LOCATION WITHHELD'
@@ -98,20 +99,20 @@ export async function loadVision(base: string) {
   }
 
   async function town(image: ImageData) {
-    const input = canvas(256, 256)
+    const input = canvas(inputSide, inputSide)
     const { width: w, height: h } = image
     const src = draw(image).canvas
     input.imageSmoothingQuality = 'high'
     const session = await ort.InferenceSession.create(new URL('town.onnx', base).href, {
       executionProviders: ['wasm'],
     })
-    const plane = 256 * 256,
+    const plane = inputSide ** 2,
       rgb = new Float32Array(3 * plane)
     async function predict([l, t, r, b]: Box) {
-      input.drawImage(src, l * w, t * h, (r - l) * w, (b - t) * h, 0, 0, 256, 256)
+      input.drawImage(src, l * w, t * h, (r - l) * w, (b - t) * h, 0, 0, inputSide, inputSide)
       const pixels = read(input).data
       for (let j = 0; j < plane; j++) for (let k = 0; k < 3; k++) rgb[k * plane + j] = pixels[4 * j + k] / 255
-      return session.run({ image: new ort.Tensor('float32', rgb, [1, 3, 256, 256]) })
+      return session.run({ image: new ort.Tensor('float32', rgb, [1, 3, inputSide, inputSide]) })
     }
     function planeData(tensor: ort.Tensor, channels = 6) {
       if (tensor?.dims.join(',') !== `1,${channels},64,64` || !(tensor.data instanceof Float32Array))
@@ -126,7 +127,14 @@ export async function loadVision(base: string) {
           throw new Error('Invalid town model')
         const recognition =
           result.recognition && planeData(result.recognition, result.recognition.dims[1] === 5 ? 5 : 6)
-        return contextual(first, planeData(result.patch), planeData(result.local), result.scene.data, recognition)
+        return contextual(
+          first,
+          planeData(result.patch),
+          planeData(result.local),
+          result.scene.data,
+          recognition,
+          rgb,
+        )
       }
       if (!first.subarray(64 * 64).some((p) => p > 0.6)) return []
       const windows = []

@@ -1,5 +1,6 @@
+import { litLamp } from './town-lenses.ts'
 import { area, intersect, type Hit } from './regions.ts'
-import { classify, count, fringe, islands, kinds, maxEdit, outline, type Region } from './town-masks.ts'
+import { classify, count, fringe, inputSide, islands, kinds, maxEdit, outline, type Region } from './town-masks.ts'
 
 function evidence({ k, cells }: Pick<Region, 'k' | 'cells'>, scores: Float32Array) {
   let first = 0,
@@ -149,9 +150,8 @@ type Candidate = {
 
 type Evidence = ReturnType<typeof evidence>
 
-// A second roadside object can be much smaller than the one that set the
-// scene score. For these borderline cases, require agreement across its
-// entire outline, not a single hot spot from the classifier.
+// For borderline objects require class support across the whole
+// outline. An uncertain bin or tiny sign can only appear on its own.
 function roadside(
   region: Region,
   main: Evidence,
@@ -162,7 +162,15 @@ function roadside(
   maps: Float32Array,
 ) {
   const { cells, k } = region
-  if ((k !== 4 && k !== 5) || cells.length < 11 || cells.length > maxMask) return
+  if (cells.length < 11 || cells.length > maxMask) return
+  if (k === 1) {
+    if (main.peak < 0.5 || patch.peak < 0.9 || patch.mean < 0.7 || local.peak < 0.1) return
+    const scores = kinds.map((_, channel) => evidence({ k: channel, cells }, maps).mean)
+    if (scores[0] >= 0.25 && leads(scores, 0, 0.075))
+      return { region, alone: true, alongside: false, score: scores[0] }
+    return
+  }
+  if (k !== 4 && k !== 5) return
   const standalone =
     support >= 0.83 &&
     Math.min(main.peak, patch.peak) >= 0.9 &&
@@ -176,11 +184,19 @@ function roadside(
     patch.peak >= 0.9 &&
     main.peak >= 0.7 &&
     Math.min(main.mean, patch.mean) >= 0.5
-  if (!standalone && !companion && !distant) return
+  const tinySign =
+    k === 4 &&
+    cells.length <= 32 &&
+    scene >= 0.5 &&
+    Math.min(main.peak, patch.peak) >= 0.6 &&
+    local.peak >= 0.4 &&
+    Math.min(main.mean, patch.mean) >= 0.4
+  if (!standalone && !companion && !distant && !tinySign) return
   const scores = kinds.map((_, channel) => evidence({ k: channel, cells }, maps).mean)
   const score = scores[k - 1]
   const alone =
-    score >= 0.35 && ((standalone && leads(scores, k - 1, 0.075)) || (distant && leads(scores, k - 1, 0)))
+    (tinySign && score >= 0.4 && leads(scores, k - 1, 0.125)) ||
+    (score >= 0.35 && ((standalone && leads(scores, k - 1, 0.075)) || (distant && leads(scores, k - 1, 0))))
   const alongside = companion && score >= 0.5 && leads(scores, k - 1, 0.15)
   if (alone || alongside) return { region, alone, alongside, score }
 }
@@ -233,6 +249,38 @@ function separate(
   return best
 }
 
+// A distant signal can be smaller than a single encoder patch. A weak
+// segmentation needs strong local structure and corroborating context.
+function smallSignal(
+  whole: Float32Array,
+  patch: Float32Array,
+  local: Float32Array,
+  scene: Float32Array,
+  merged: Float32Array,
+  maps: Float32Array,
+  rgb: Float32Array,
+) {
+  if (scene[4] < 0.6 || !leads(Array.from(scene), 4, 0.2)) return
+  const labels = classify(merged, 0.1)
+  let best: Region | undefined
+  let strength = 0.55
+  for (const region of islands(labels)) {
+    const { k, cells } = region
+    if (k !== 5 || cells.length < 6 || cells.length > 48) continue
+    const detail = evidence(region, local).peak
+    if (detail < 0.5) continue
+    const scores = kinds.map((_, k) => evidence({ k, cells }, maps).mean)
+    if (scores[4] < 0.3 || !leads(scores, 4, 0.025)) continue
+    const score =
+      0.5 * detail + 0.2 * (evidence(region, whole).peak + evidence(region, patch).peak) + 0.1 * scene[4]
+    if (score >= strength && litLamp(region, rgb)) {
+      strength = score
+      best = region
+    }
+  }
+  if (best) return outline(best, true, false)
+}
+
 // One pass produces fused, context-only and local-only maps, plus class
 // presence in the wider scene. An object can anchor its kind only after
 // passing the area and shape checks itself.
@@ -242,9 +290,11 @@ export function contextual(
   local: Float32Array,
   scene: Float32Array,
   recognition?: Float32Array,
+  rgb?: Float32Array,
 ) {
   for (const view of [whole, patch, local]) check(view, count * 6)
   check(scene, kinds.length)
+  if (rgb !== undefined) check(rgb, 3 * inputSide ** 2)
   if (recognition !== undefined) {
     const hints = recognition.length === kinds.length * count ? kinds.length : kinds.length + 1
     check(recognition, hints * count)
@@ -335,6 +385,14 @@ export function contextual(
       added.add(parent.k)
     }
   }
-  if (recognition) recognise(hits, merged, recognition)
+  if (recognition) {
+    recognise(hits, merged, recognition)
+    // Only recover an unresolved light. A signal outline that already
+    // failed the ordinary checks must not get a second, weaker route in.
+    if (rgb && !hits.length && !parents.some((r) => r.k === 5)) {
+      const hint = smallSignal(whole, patch, local, scene, merged, recognition, rgb)
+      if (hint) hits.push(hint)
+    }
+  }
   return hits.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
 }

@@ -17,7 +17,9 @@ const floats = size * classes.length
 const kinds = classes.length - 1
 const hints = process.argv.includes('--containers') ? kinds + 1 : process.argv.includes('--recognition') ? kinds : 0
 const hintOffset = floats * views + (context ? kinds : 0)
-const bytes = wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (hintOffset + hints * size) * 4
+const rgbOffset = hintOffset + hints * size
+const withRGB = process.argv.includes('--rgb')
+const bytes = wasm >= 0 ? pixels * 3 * (context ? 1 : views) : (rgbOffset + (withRGB ? pixels * 3 : 0)) * 4
 if (!data.length || data.length % bytes) throw new Error('Truncated town evaluation batch')
 
 function labels(hits) {
@@ -96,7 +98,7 @@ async function runGraph(path) {
       const { masks, patch, local, scene, recognition } = await predict(i)
       process.stdout.write(raw(masks.data))
       let hits
-      if (context) hits = contextual(masks.data, patch.data, local.data, scene.data, recognition?.data)
+      if (context) hits = contextual(masks.data, patch.data, local.data, scene.data, recognition?.data, rgb)
       else {
         const windows = []
         if (masks.data.subarray(size).some((p) => p > 0.6))
@@ -126,6 +128,7 @@ else {
           tiles[1],
           new Float32Array(data.buffer, offset + 3 * floats * 4, classes.length - 1),
           hints ? new Float32Array(data.buffer, offset + 4 * hintOffset, hints * size) : undefined,
+          withRGB ? new Float32Array(data.buffer, offset + 4 * rgbOffset, pixels * 3) : undefined,
         )
       : components(base, tiles)
     process.stdout.write(labels(hits))

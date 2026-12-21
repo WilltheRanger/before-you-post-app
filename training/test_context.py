@@ -33,6 +33,41 @@ def test_runtime_runner_accepts_only_reduced_pixels_and_complete_results(tmp_pat
         evaluate.wasm_phone(model, [example, example], context=True)
 
 
+def test_native_comparison_reuses_the_same_normalised_rgb_for_lamp_checks(monkeypatch):
+    from types import SimpleNamespace
+
+    import evaluate
+
+    name_order = ("masks", "patch", "local", "scene", "recognition")
+    images = [np.zeros((256, 256, 3), dtype=np.uint8) for _ in range(2)]
+    images[0][31, 4] = [10, 246, 218]
+    images[1][125, 210] = [250, 22, 12]
+    plane = np.zeros((1, 6, 64, 64), dtype=np.float32)
+    scores = [plane, plane, plane, np.zeros((1, 5), dtype=np.float32), plane]
+    original = []
+
+    class Session:
+        def get_outputs(self):
+            return [SimpleNamespace(name=k, shape=v.shape) for k, v in zip(name_order, scores, strict=True)]
+
+        def run(self, names, feed):
+            assert tuple(names) == name_order
+            original.append(feed["image"].tobytes())
+            return scores
+
+    def respond(args, *, input, stdout, check):
+        prefix = b"".join(output.tobytes() for output in scores)
+        assert "--rgb" in args
+        assert input == b"".join(prefix + pixels for pixels in original)
+        return evaluate.subprocess.CompletedProcess(args, 0, bytes(2 * 64 * 64))
+
+    monkeypatch.setattr(evaluate.ort, "InferenceSession", lambda *a, **kw: Session())
+    monkeypatch.setattr(evaluate.subprocess, "run", respond)
+    _, predictions = evaluate.phone("unused", images)
+    assert original == [(img.transpose(2, 0, 1).astype(np.float32) / 255).tobytes() for img in images]
+    assert predictions.shape == (2, 64, 64)
+
+
 def test_paint_audit_counts_only_actual_changes_and_never_sends_labels(tmp_path, monkeypatch):
     import evaluate
     from street import paint_summary

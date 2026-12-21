@@ -1,3 +1,4 @@
+import { inputSide, side, type Region } from './town-masks.ts'
 import type { Box } from './regions.ts'
 
 type Row = { x: number; y: number; step: number; vertical: boolean }
@@ -82,4 +83,61 @@ export function coversLenses(row: Row, box: Box, w: number, h: number, single: b
     if (x >= l && x <= r && y >= t && y <= b) centres++
   }
   return centres >= 2
+}
+
+// Look for one compact red or green emitter on the exact RGB input to
+// the detector. The 64 × 64 mask is too coarse to check a lamp directly.
+export function litLamp({ cells, box }: Region, rgb: Float32Array) {
+  const plane = inputSide ** 2
+  const step = inputSide / side
+  const colours = new Uint8Array(plane)
+  function light(i: number) {
+    const r = rgb[i],
+      g = rgb[i + plane],
+      b = rgb[i + 2 * plane]
+    if (r >= 0.7 && r - Math.max(g, b) >= 0.6) return 1
+    if (g >= 0.7 && g - r >= 0.6 && g >= b - 0.1) return 2
+    return 0
+  }
+  let lit = 0,
+    clipped = 0,
+    highlight = false
+  for (const cell of cells) {
+    const left = (cell % side) * step,
+      top = Math.floor(cell / side) * step
+    for (let y = top; y < top + step; y++) {
+      for (let x = left; x < left + step; x++) {
+        const i = y * inputSide + x
+        const r = rgb[i],
+          g = rgb[i + plane]
+        if (Math.max(r, g) > 0.8 && Math.min(r, g) > 0.6) highlight = true
+        colours[i] = light(i)
+        if (colours[i]) {
+          lit++
+          if (Math.max(r, g) >= 0.98) clipped++
+        }
+      }
+    }
+  }
+  // The emitter should have a highlight and some tonal variation.
+  // A coloured surface or blown-out glow alone cannot qualify.
+  if (!highlight || lit < 9 || 2 * clipped >= lit || 2 * lit > cells.length * step ** 2) return false
+  const [l, t, r, b] = box.map((v) => v * inputSide)
+  const margin = 2 * step
+  const neighbours = [-inputSide - 1, -inputSide, -inputSide + 1, -1, 1, inputSide - 1, inputSide, inputSide + 1]
+  let outside = 0,
+    found = false
+  // Require a solid 3 × 3 core and fewer similar pixels in the
+  // immediate surroundings. Strings of lights often spill outside.
+  for (let y = Math.max(0, t - margin); y < Math.min(b + margin, inputSide); y++) {
+    for (let x = Math.max(0, l - margin); x < Math.min(r + margin, inputSide); x++) {
+      const i = y * inputSide + x
+      if (!colours[i]) {
+        if (light(i) && ++outside >= lit) return false
+      } else if (x > 0 && x + 1 < inputSide && neighbours.every((d) => colours[i + d] === colours[i])) {
+        found = true
+      }
+    }
+  }
+  return found
 }

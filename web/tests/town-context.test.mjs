@@ -166,6 +166,42 @@ test('a competing container excludes only the bin outline that overlaps it', () 
   )
 })
 
+test('an unclear bin needs a consistent outline and a clear class lead to reach review', () => {
+  const [whole, patch, local] = maps()
+  const recognition = new Float32Array(6 * plane)
+  const scene = new Float32Array(5)
+  const bin = (view, k, value) => put(view, k, 12, 5, 8, 9, value)
+  const detect = () => contextual(whole, patch, local, scene, recognition)
+  bin(whole, 1, 0.65)
+  bin(patch, 1, 0.96)
+  bin(recognition, 0, 0.34)
+  assert.deepEqual(detect(), [])
+  bin(local, 1, 0.25)
+  bin(recognition, 1, 0.3)
+  assert.deepEqual(detect(), [])
+  bin(recognition, 1, 0.12)
+  bin(recognition, 5, 1)
+  assert.deepEqual(detect(), [])
+  bin(recognition, 5, 0)
+  const [hit] = detect()
+  assert.equal(hit?.kind, 'bin')
+  assert.equal(hit.reviewOnly, true)
+  assert.equal(townAction(hit, true, 0.25), 'remaining')
+  assert.equal(townAction(hit, false, 0.25), 'remaining')
+  // An isolated high patch score is insufficient. The new outline
+  // cannot lend its confidence to a second, ambiguous shape.
+  bin(patch, 1, 0.5)
+  put(patch, 1, 12, 5, 2, 2, 0.96)
+  assert.deepEqual(detect(), [])
+  bin(patch, 1, 0.96)
+  for (const view of [whole, patch, local]) put(view, 1, 42, 18, 5, 6, 0.84)
+  assert.equal(detect().length, 1)
+  for (const view of [whole, patch, local]) put(view, 1, 42, 18, 5, 6, 1)
+  const hits = detect()
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].box[0], 42 / 64)
+})
+
 test('malformed recognition outputs do not silently disable the extra check', () => {
   for (const invalid of [
     new Float32Array(5),
@@ -215,6 +251,26 @@ test('a large sign does not hide a distant, independently supported sign', () =>
   assert.equal(hits[1].canErase, false)
   assert.equal(townAction(hits[1], true, 0.25), 'remaining')
   assert.equal(townAction(hits[1], false, 0.25), 'remaining')
+})
+
+test('a small sign with a weak outline needs a clear class lead and local detail', () => {
+  const [whole, patch, local] = maps()
+  const recognition = new Float32Array(6 * plane)
+  const scene = new Float32Array([0, 0, 0, 0.6, 0])
+  const detect = () => contextual(whole, patch, local, scene, recognition)
+  for (const view of [whole, patch]) put(view, 4, 25, 11, 4, 6, 0.67)
+  put(recognition, 3, 25, 11, 4, 6, 0.47)
+  assert.deepEqual(detect(), [])
+  put(local, 4, 25, 11, 4, 6, 0.6)
+  put(recognition, 4, 25, 11, 4, 6, 0.4)
+  assert.deepEqual(detect(), [])
+  put(recognition, 4, 25, 11, 4, 6, 0.24)
+  const [hit] = detect()
+  assert.equal(hit?.kind, 'sign')
+  assert.equal(hit.reviewOnly, true)
+  assert.equal(townAction(hit, true, 0.25), 'remaining')
+  scene[3] = 0.25
+  assert.deepEqual(detect(), [])
 })
 
 test('a compact sign needs both scene-independent detail and category support to reach review', () => {
@@ -409,6 +465,76 @@ test('a distant signal with a clear scene and category can reach review but cann
   assert.equal(townAction(hits[0], false, 1), 'remaining')
   put(scores, 3, 10, 20, 4, 8, 0.66)
   assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+})
+
+test('a distant lamp needs a compact coloured centre and a highlight in the same faint outline', () => {
+  const [whole, patch, local] = maps()
+  const recognition = new Float32Array(6 * plane)
+  const scene = new Float32Array([0, 0, 0, 0.1, 0.76])
+  const photo = new Float32Array(3 * 256 * 256)
+  const detect = () => contextual(whole, patch, local, scene, recognition, photo)
+  const mark = (x, y, w, h, colour) => {
+    for (let j = y; j < y + h; j++)
+      colour.forEach((v, c) => {
+        const i = c * 256 * 256 + j * 256 + x
+        photo.fill(v, i, i + w)
+      })
+  }
+  put(whole, 5, 10, 10, 3, 4, 0.26)
+  put(patch, 5, 10, 10, 3, 4, 0.32)
+  put(local, 5, 10, 10, 3, 4, 0.85)
+  put(recognition, 4, 10, 10, 3, 4, 0.42)
+  assert.deepEqual(detect(), [])
+  for (const colour of [
+    [0.94, 0.12, 0.04],
+    [0.04, 0.9, 0.85],
+  ]) {
+    photo.fill(0)
+    mark(42, 42, 5, 5, colour)
+    assert.deepEqual(detect(), [])
+    mark(45, 47, 3, 2, [1, 1, 0.94])
+    const [hit] = detect()
+    assert.equal(hit?.kind, 'signal')
+    assert.equal(hit.reviewOnly, true)
+    assert.equal(hit.canErase, false)
+    assert.equal(townAction(hit, false, 0.25), 'remaining')
+    assert.equal(townAction(hit, true, 0.25), 'remaining')
+    assert.deepEqual(contextual(whole, patch, local, scene, recognition), [])
+    mark(34, 40, 5, 6, colour)
+    assert.deepEqual(detect(), [])
+  }
+  photo.fill(0)
+  mark(42, 42, 2, 2, [0, 1, 0])
+  mark(45, 47, 3, 2, [1, 1, 1])
+  assert.deepEqual(detect(), [])
+  mark(42, 42, 5, 5, [0, 1, 0])
+  assert.deepEqual(detect(), [])
+  mark(42, 42, 5, 5, [0, 0.9, 0.5])
+  assert.equal(detect().length, 1)
+  // A resolved shape rejected by the ordinary checks cannot be
+  // reintroduced as a distant light.
+  put(whole, 5, 10, 10, 3, 4, 0.65)
+  assert.deepEqual(detect(), [])
+  put(whole, 5, 10, 10, 3, 4, 0.26)
+  put(recognition, 3, 10, 10, 3, 4, 0.44)
+  assert.deepEqual(detect(), [])
+  recognition.fill(0)
+  put(recognition, 4, 10, 10, 3, 4, 0.42)
+  scene[4] = 0.2
+  assert.deepEqual(detect(), [])
+  scene[4] = 0.8
+  put(local, 5, 10, 10, 3, 4, 0.2)
+  assert.deepEqual(detect(), [])
+})
+
+test('lamp evidence must use the same three colour planes as the model', () => {
+  for (const invalid of [
+    new Float32Array(3 * 64 * 64),
+    new Float32Array(3 * 256 * 256).fill(NaN),
+    new Float32Array(3 * 256 * 256).fill(255),
+  ]) {
+    assert.throws(() => contextual(...maps(), present, new Float32Array(6 * plane), invalid), /Invalid town/)
+  }
 })
 
 test('an oversized silhouette needs local and scene support in addition to a strong centre', () => {
