@@ -526,10 +526,10 @@ def create_app(
                 turnstile_token,
                 checks=(1 if compare else 0) + edit_rounds,
                 scored=shown,
-                extra_calls=1 + edit_rounds * (2 + 3 * MAX_EDIT_CALLS)
+                extra_calls=1 + edit_rounds * (3 + 3 * MAX_EDIT_CALLS)  # +1: a firmer scene retry
                 + (2 * settings.search_max_steps * (edit_rounds - 1) if deep else 0),
                 # Usually two to five crop edits a round; the cap is a bound, not the typical cost.
-                extra_usd=edit_rounds * 2 * MAX_EDIT_CALLS * EST_COST_PER_EDIT_USD
+                extra_usd=edit_rounds * (2 * MAX_EDIT_CALLS + 1) * EST_COST_PER_EDIT_USD
                 + (settings.search_max_cost_usd * (edit_rounds - 1) if deep else 0),
                 deep=deep,
             )

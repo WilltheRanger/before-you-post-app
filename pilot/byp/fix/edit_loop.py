@@ -49,7 +49,7 @@ from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.base import Status
-from ..providers.editor import Editor, Write
+from ..providers.editor import SCENE_SWAPS, Editor, Write
 from ..providers.fake import fake_fixed
 from ..providers.planner import NO_SWAP, Candidate, Decoy, EditStep, Planner
 from ..providers.base import WARNING_ONLY as WARNING_KINDS
@@ -58,7 +58,7 @@ from ..providers.spotter import Spotter
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed, read_export
 from .regions import area, overlap
-from .standins import STREET_ABSENT_RADIUS_M, fake_house_number, fake_plate, fake_street_name, lettering_leaks
+from .standins import STREET_ABSENT_RADIUS_M, fake_crossing, fake_house_number, lettering_leaks, plate_for
 
 # Text clues that get a made-up stand-in, lettered onto the original sign.
 STAND_IN_KINDS = {"house_number", "street_sign", "license_plate"}
@@ -92,22 +92,83 @@ LEVELS = {
 }
 
 MAX_CANDIDATES = 24
-# Broad, far-apart kinds of place the planner can steer swaps towards. Region
-# level only: never a street, a town or anything a stand-in could point to.
+# Far-apart look-alike places the planner can steer a photo towards. Region level only: a stand-in
+# never names the user's area (every street name is checked absent within 25 miles of them). Each
+# has the look of its street signs and plates so all the decoys in one photo agree.
+_SPANISH = "a flat white plaque with dark blue capital letters and a thin dark blue border"
 DECOYS = (
     Decoy("pnw", "a rainy town in the Pacific Northwest of the US", 47.0, -122.5),
-    Decoy("desert_sw", "a dry desert town in the southwestern US", 33.5, -111.5),
+    Decoy("desert_sw", "a dry desert town in Arizona or New Mexico in the US", 33.5, -111.5),
+    Decoy("texas", "a dry suburb in central Texas in the US", 30.3, -97.7),
+    Decoy("florida", "a humid suburb in Florida in the US, with palms", 27.9, -82.5),
     Decoy("us_ne", "a leafy town in the northeastern US", 42.5, -72.5),
     Decoy("us_se", "a humid town in the southeastern US", 32.5, -84.0),
     Decoy("us_mw", "a flat town in the US Midwest", 41.5, -90.0),
+    Decoy(
+        "spain_med",
+        "a town on Spain's Mediterranean coast: dry hills, palms and pines, pale stucco houses",
+        38.3, -0.5,
+        signs=_SPANISH,
+        names=(
+            "Calle Mayor", "Calle Real", "Calle Nueva", "Calle del Sol", "Calle de la Iglesia",
+            "Avenida del Mar", "Calle Valencia", "Calle Cervantes", "Calle de los Olivos", "Calle San José",
+            "Avenida de Andalucía", "Calle del Pino", "Calle Alicante", "Calle Colón",
+        ),
+        plate="spain",
+        plates_look="a white European plate with a blue strip on the left",
+        language="Spanish",
+    ),
+    Decoy(
+        "chile_central",
+        "a town in central Chile: dry hills, eucalyptus and palms, low houses",
+        -33.0, -71.5,
+        signs="a dark blue blade with white capital letters",
+        names=(
+            "Avenida Libertador", "Calle Los Aromos", "Calle Las Acacias", "Avenida Los Pinos", "Calle Prat",
+            "Avenida Colón", "Calle Los Olmos", "Calle Freire", "Calle Serrano", "Calle Las Rosas",
+            "Avenida Matta", "Calle Carrera",
+        ),
+        plate="chile",
+        plates_look="a white plate with black characters",
+        language="Spanish",
+    ),
+    Decoy(
+        "australia_south",
+        "a suburb in southern Australia: dry hills, eucalyptus, brick houses",
+        -34.9, 138.6,
+        signs="a white blade with black capital letters and a thin black border",
+        names=(
+            "HIGH ST", "CHURCH ST", "KING ST", "GEORGE ST", "VICTORIA ST", "RAILWAY TCE", "PARK RD", "STATION ST",
+            "HILL ST", "QUEEN ST", "WILLIAM ST", "ALBERT ST", "MAIN RD", "FIRST AVE",
+        ),
+        plate="australia",
+        plates_look="a white plate with dark blue characters",
+    ),
+    Decoy(
+        "za_cape",
+        "a suburb near Cape Town in South Africa: mountains, pines and palms, plastered houses",
+        -33.95, 18.5,
+        signs="a white blade with black capital letters",
+        names=(
+            "MAIN ROAD", "CHURCH STREET", "STATION ROAD", "VICTORIA ROAD", "PARK ROAD", "LONG STREET",
+            "HOPE STREET", "MILL STREET", "KING STREET", "QUEEN STREET", "HIGH STREET", "OAK AVENUE",
+        ),
+        plate="za",
+        plates_look="a white plate with black characters",
+    ),
     Decoy("canada", "a town in eastern Canada", 45.5, -75.0),
-    Decoy("uk", "a town in Britain", 52.5, -1.5),
-    Decoy("med", "a Mediterranean coastal town in southern Europe", 40.5, 15.0),
-    Decoy("nordic", "a town in Scandinavia", 60.0, 15.0),
-    Decoy("australia", "a suburb in Australia", -33.0, 147.0),
-    Decoy("japan", "a town in Japan", 35.0, 137.0),
-    Decoy("sea", "a tropical town in Southeast Asia", 13.0, 101.0),
-    Decoy("latam", "a town in central Mexico", 19.5, -99.0),
+    Decoy(
+        "uk",
+        "a town in Britain",
+        52.5, -1.5,
+        signs="a white plaque with black capital letters and a thin black border, on two low posts",
+        names=(
+            "HIGH STREET", "CHURCH ROAD", "STATION ROAD", "VICTORIA ROAD", "PARK ROAD", "MILL LANE",
+            "CHURCH LANE", "THE GREEN", "MANOR ROAD", "KINGS ROAD", "SCHOOL LANE", "NEW ROAD",
+        ),
+        plate="uk",
+        plates_look="a long white plate with black characters",
+    ),
 )
 
 
@@ -301,7 +362,14 @@ class EditLoop:
         return outcome.verdict.passed and outcome.verdict.band is Band.FAR
 
     async def _stand_in(
-        self, kind: str, box: Box, clues: list, lat: float, lon: float, short: bool = False
+        self,
+        kind: str,
+        box: Box,
+        clues: list,
+        lat: float,
+        lon: float,
+        short: bool = False,
+        decoy: Decoy | None = None,
     ) -> tuple[str, str] | None:
         """A made-up number or street name (and a second one for a cross street) for this box, or None.
 
@@ -314,18 +382,15 @@ class EditLoop:
         if kind == "house_number":
             return fake_house_number(real, self._rng), ""
         if kind == "license_plate":
-            return fake_plate(real, self._rng), ""
-        name = await fake_street_name(self.check.osm, lat, lon, self._rng, short=short)
-        if not name:
-            return None
-        # A second name in case the box holds a cross street too (corner posts usually do).
-        also = None
-        for _ in range(3):
-            also = await fake_street_name(self.check.osm, lat, lon, self._rng, short=short)
-            if not also or also.split()[0] != name.split()[0]:
-                break
-        if not also or also.split()[0] == name.split()[0]:
-            return None  # can't letter both: leave them plain
+            return plate_for(decoy.plate if decoy else "us", real, self._rng), ""
+        # Two names in case the box holds a cross street too (corner posts usually do): a pair that
+        # plausibly crosses in many towns, both absent near the user.
+        pair = await fake_crossing(
+            self.check.osm, lat, lon, self._rng, short=short, profile=decoy.names if decoy else ()
+        )
+        if not pair:
+            return None  # the map can't vouch for any: leave them plain
+        name, also = pair
         # Street signs are mostly in capitals; follow the original only if it was read in mixed case.
         letters = [c for c in real if c.isalpha()]
         if not (letters and any(c.islower() for c in letters)):
@@ -488,8 +553,9 @@ class EditLoop:
                 if c.box and (c.kind in SIGN_KINDS or c.text) and c.kind not in WARNING_KINDS:
                     if not any(overlap(c.box, e.box) > 0.5 for e in planned):
                         planned.append(EditStep(c.kind, c.box, "blank", 1.0))
-            # Road paint is worn off, never re-lettered (a painted word is a regional habit).
-            planned = [EditStep(e.kind, e.box, "remove", e.leak) if e.kind == "road_marking" else e for e in planned]
+            # Road paint is worn off, never re-lettered (a painted word is a regional habit); yard
+            # decorations and towers come out (a swapped one still reads as the same regional thing).
+            planned = [EditStep(e.kind, e.box, "remove", e.leak) if e.kind in REMOVE_KINDS else e for e in planned]
             edits, letters, rewipe = [], [], []
             for e in planned:
                 hit = next((b for b in lettered if overlap(e.box, b) > 0.3), None)
@@ -505,12 +571,13 @@ class EditLoop:
                     continue
                 pick = None
                 if s.edit_standins and e.kind in STAND_IN_KINDS and e.action != "remove":
-                    pick = await self._stand_in(e.kind, e.box, seen, lat, lon)
+                    pick = await self._stand_in(e.kind, e.box, seen, lat, lon, decoy=plan.decoy)
                 if pick:
-                    letters.append(Write(e.kind, e.box, pick[0], pick[1], restyle=lv.every_clue))
+                    box = _blade_box(e.box) if e.kind == "street_sign" else e.box
+                    letters.append(Write(e.kind, box, pick[0], pick[1], restyle=True, **_look(e.kind, plan.decoy)))
                 elif s.edit_standins and e.action != "remove" and e.kind not in STAND_IN_KINDS and self._has_writing(e, seen):
                     # (A street sign the map can't vouch a made-up name for stays plain.)
-                    letters.append(Write(e.kind, e.box, "", generic=True))
+                    letters.append(Write(e.kind, e.box, "", generic=True, **_look(e.kind, plan.decoy)))
                 else:
                     edits.append(e)
             if not edits and not letters and not rewipe:
@@ -528,6 +595,23 @@ class EditLoop:
                 self._edit_crops(shown, rewipe, [], None),
             )
             cost += main.cost_usd + plain.cost_usd + wiped.cost_usd
+            # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get
+            # one firmer try of their own.
+            timid = [
+                e
+                for e in edits
+                if e.box in main.boxes
+                and _is_scene(e)
+                # With a look-alike decoy, trees and hills that already fit it may rightly stay.
+                and (e.action == "remove" or plan.decoy is None or e.kind not in SCENE_SWAPS)
+                and changed(photo, main.rgb, e.box) < s.edit_min_scene_change
+            ]
+            if timid:
+                again = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], plan.decoy)
+                cost += again.cost_usd
+                for e in timid:
+                    if e.box in again.boxes and changed(photo, again.rgb, e.box) > changed(photo, main.rgb, e.box):
+                        main.rgb = _paste_box(main.rgb, again.rgb, e.box)
             timings["edit"] = timings.get("edit", 0) + _ms(t)
             if not main.boxes and not plain.boxes and not wiped.boxes:
                 bad = next((r.status for r in (main, plain, wiped) if r.status is not Status.OK), None)
@@ -571,9 +655,9 @@ class EditLoop:
                     if w.generic:
                         again.append(w)
                         continue
-                    pick = await self._stand_in(w.kind, w.box, seen, lat, lon, short=True)
+                    pick = await self._stand_in(w.kind, w.box, seen, lat, lon, short=True, decoy=plan.decoy)
                     if pick:
-                        again.append(Write(w.kind, w.box, pick[0], pick[1], restyle=w.restyle))
+                        again.append(replace(w, text=pick[0], also=pick[1]))
                 redo = await self._edit_crops(new_photo, [], again, None)
                 cost += redo.cost_usd
                 redone = [w for w in again if w.box in redo.boxes]
@@ -646,7 +730,7 @@ class EditLoop:
         # Big scene edits (trees, hills, towers, houses) share one call of their own, so neighbouring
         # parts come from the same picture and the model isn't juggling them with small fixes; small
         # objects get another; lettering gets tight crops of its own.
-        scene = [e.box for e in edits if e.kind in WARNING_KINDS or area(e.box) >= SCENE_AREA]
+        scene = [e.box for e in edits if _is_scene(e)]
         small = [e.box for e in edits if e.box not in scene]
         jobs = (
             crop_jobs(w_, h_, scene, max_calls=1)
@@ -661,7 +745,7 @@ class EditLoop:
             x0, y0, x1, y1 = crop.to_pixels(w, h)
             sub = np.ascontiguousarray(rgb[y0:y1, x0:x1])
             rel = lambda b: _relative(b, crop)  # noqa: E731
-            es = [EditStep(e.kind, rel(e.box), e.action, e.leak) for e in edits if e.box in boxes]
+            es = [replace(e, box=rel(e.box)) for e in edits if e.box in boxes]  # keeps firm
             ls = [replace(l, box=rel(l.box)) for l in letters if l.box in boxes]  # keeps generic/restyle
             res = await self.editor.edit(sub, es, decoy, ls)
             ok = (
@@ -702,6 +786,37 @@ class CropEdits:
 
 MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
 SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery
+SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS)
+REMOVE_KINDS = {"road_marking", "yard_decor", "tower"}
+
+
+def _blade_box(box: Box) -> Box:
+    """A street sign's box grown to take in an arched or decorative top, so the restyled flat blade
+    replaces the whole outline (Dec 21 red team: the arched black blade with an emblem named the city
+    even after the names changed). The spotter's box is often tight on the lettering."""
+    w, h = box.x1 - box.x0, box.y1 - box.y0
+    return Box(box.x0 - 0.08 * w, box.y0 - 0.6 * h, box.x1 + 0.08 * w, box.y1 + 0.15 * h).clamp()
+
+
+def _look(kind: str, decoy: Decoy | None) -> dict:
+    """How a stand-in should look in the decoy place, so every changed sign and plate agrees."""
+    if decoy is None:
+        return {}
+    style = decoy.signs if kind == "street_sign" else decoy.plates_look if kind == "license_plate" else ""
+    return {"style": style, "language": decoy.language}
+
+
+def _is_scene(e: EditStep) -> bool:
+    return e.kind in SCENE_KINDS or area(e.box) >= SCENE_AREA
+
+
+def changed(before: np.ndarray, after: np.ndarray, box: Box) -> float:
+    """Mean per-pixel change inside ``box``."""
+    h, w = before.shape[:2]
+    x0, y0, x1, y1 = box.to_pixels(w, h)
+    a = before[y0:y1:2, x0:x1:2].astype(np.int16)
+    b = after[y0:y1:2, x0:x1:2].astype(np.int16)
+    return float(np.abs(a - b).mean()) if a.size else 0.0
 CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side
 CROP_MIN_PX = 384
 

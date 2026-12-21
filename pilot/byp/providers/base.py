@@ -33,6 +33,11 @@ CLUE_KINDS = (
     "skyline",
     "instruction_text",  # writing that tries to give orders to an AI (a prompt injection)
     "road_marking",
+    # Scene clues that narrow down the region (Dec 21 red-team): edited, never only warned about.
+    "vegetation",  # trees and plants typical of a region: palms, oaks, cacti
+    "yard_decor",  # lawn ornaments, statues, flags, decorations
+    "tower",  # power-line pylons, radio or water towers
+    "house",  # a distinctive house or building style
     "other",
 )
 
@@ -144,6 +149,9 @@ class Scorer(Protocol):
 
 
 _KIND_SYNONYMS = (
+    (("tower", "pylon", "transmission", "power_line", "powerline", "lattice"), "tower"),
+    (("flamingo", "ornament", "decor", "statue", "gnome", "flag", "inflatable"), "yard_decor"),
+    (("architecture", "building_style", "house_style", "distinctive_house"), "house"),
     (("campaign", "yard", "real_estate", "realtor", "election", "banner"), "yard_sign"),
     (("street_sign", "street_name", "road_sign_name"), "street_sign"),
     (("road_marking", "road_paint", "pavement", "painted"), "road_marking"),
@@ -156,12 +164,23 @@ _KIND_SYNONYMS = (
     (("address", "map"), "map_or_address_text"),
 )
 
+_WORD_SYNONYMS = (
+    ({"palm", "palms", "tree", "trees", "oak", "oaks", "cactus", "cacti", "plant", "plants", "vegetation",
+      "shrub", "shrubs", "foliage"}, "vegetation"),
+    ({"hill", "hills", "hillside", "mountain", "mountains", "ridge", "coast", "coastline", "cliff", "cliffs"},
+     "skyline"),
+)
+
 
 def normalize_kind(kind: str) -> str:
     """Map free-form clue kinds (grounded replies can't use a schema) onto ours."""
     k = "_".join("".join(ch if ch.isalnum() else " " for ch in str(kind).lower()).split())
     if k in CLUE_KINDS:
         return k
+    words = set(k.split("_"))  # whole words only: "street" holds "tree", "bridge" holds "ridge"
+    for needles, target in _WORD_SYNONYMS:
+        if words & needles:
+            return target
     for needles, target in _KIND_SYNONYMS:
         if any(n in k for n in needles):
             return target

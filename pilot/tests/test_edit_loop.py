@@ -104,7 +104,7 @@ async def test_gps_in_the_file_is_removed_even_with_no_edits():
 
 
 async def test_at_most_two_extra_rounds_and_a_still_readable_sign_fails():
-    lp, ed = loop([sign_attack(FAR)], edit_standins=False)
+    lp, ed = loop([sign_attack(FAR)], edit_standins=False, edit_min_scene_change=0)
     out = await lp.run(make_jpeg(seed=3), lat=LAT, lon=LON)
     assert out.rounds == 3 and ed.calls == 3  # first edit + 2 extra
     v = out.after.verdict
@@ -560,6 +560,6 @@ async def test_max_edits_every_clue_the_attacker_pointed_at():
     lp, ed = loop([hills, AttackResult(Status.OK, guesses=FAR)], planner=Shrug())
     out = await lp.run(make_jpeg(seed=28), lat=LAT, lon=LON)
     assert out.stopped == "nothing_to_edit" and ed.calls == 0
-    lp, ed = loop([hills, AttackResult(Status.OK, guesses=FAR)], planner=Shrug())
+    lp, ed = loop([hills, AttackResult(Status.OK, guesses=FAR)], planner=Shrug(), edit_min_scene_change=0)
     out = await lp.run(make_jpeg(seed=29), lat=LAT, lon=LON, level="max")
     assert ed.calls == 1 and [(f.kind, f.action) for f in out.fixes] == [("skyline", "swapped")]

@@ -34,7 +34,9 @@ When Turnstile is enabled, every POST needs its own proof. API replies use `Cach
 The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
 clues (no location guess), then **Gemini Decision 2 decides** in one call which parts give the
 place away (those boxes, our own finders' boxes and a 3 x 3 grid) and what each should become:
-blanked, swapped for a look-alike from a far-away kind of place, or removed. **The image model
+given a stand-in, swapped for a look-alike, or removed. It also picks one far-away look-alike place
+the scene already resembles, and every stand-in (street names, plate format, sign style, the
+language of other notices) follows that one place so the decoys agree. **The image model
 (Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop, and we
 paste back just those boxes so nothing else in the photo changes. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
