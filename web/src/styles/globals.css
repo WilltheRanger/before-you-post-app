@@ -723,3 +723,131 @@ html.theme-swap::view-transition-new(root) {
   filter: drop-shadow(0 0 0 rgb(4 8 15 / 0));
   animation: clue-shadow 1700ms ease both;
 }
+
+/*
+  The signpost (signpost.tsx). One em of the drawing is --em; plates stand 1.3em either side of the
+  pole's middle. Faces are lit from --front and --back, which follow the turn, and a band of light
+  crosses them as they go round.
+*/
+@font-face {
+  font-family: 'Overpass Signs';
+  src: url('../assets/fonts/overpass-signs.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+.signpost {
+  container-type: inline-size;
+}
+.signpost-post {
+  font-size: min(12px, 2.12cqw, 1.16svh);
+  width: 48em;
+  perspective: 118em;
+  perspective-origin: 50% 46%;
+}
+.signpost-pole {
+  position: absolute;
+  left: calc(50% - 1em);
+  top: 1.6em;
+  bottom: 0;
+  width: 2em;
+  background: linear-gradient(90deg, #56646f, #b9c5cd 24%, #eef3f6 38%, #a7b4bd 58%, #5f6d78 86%, #45525c);
+}
+.signpost-cap {
+  position: absolute;
+  left: calc(50% - 1.35em);
+  top: 0.7em;
+  width: 2.7em;
+  height: 1.7em;
+  border-radius: 1.35em 1.35em 0.3em 0.3em;
+  background: linear-gradient(90deg, #4b5964, #aebbc4 26%, #f3f7f9 38%, #96a4ae 62%, #46545e);
+}
+.signpost-head {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+.signpost-plate {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: translateZ(1.35em);
+}
+.signpost-plate[data-side='back'] {
+  transform: rotateY(180deg) translateZ(1.35em);
+}
+.signpost-face,
+.signpost-metal {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 1.1em;
+  backface-visibility: hidden;
+}
+.signpost-metal {
+  transform: translateZ(-0.12em) rotateY(180deg);
+  background: linear-gradient(180deg, #c3cdd5, #93a1ac 55%, #7b8994);
+}
+.signpost-face {
+  display: grid;
+  place-items: center;
+  color: #f3f9f6;
+  background: linear-gradient(180deg, #0d7f5f, #03644a 52%, #02553f);
+  box-shadow:
+    inset 0 0 0 0.12em #cfd9d5,
+    inset 0 0 0 0.62em #046a4f,
+    inset 0 0 0 0.9em #f3f9f6;
+}
+.signpost-face[data-look='blue'] {
+  background: linear-gradient(180deg, #2f55d8, #1f3fb4 55%, #1a3599);
+  box-shadow:
+    inset 0 0 0 0.12em #cdd6ee,
+    inset 0 0 0 0.62em #2346c2,
+    inset 0 0 0 0.95em #f4f7ff;
+}
+.signpost-face[data-look='white'] {
+  color: #14202b;
+  background: linear-gradient(180deg, #fdfcf8, #f1eee5 60%, #e6e2d6);
+  box-shadow:
+    inset 0 0 0 0.12em #b9b5a8,
+    inset 0 0 0 0.62em #f6f3ea,
+    inset 0 0 0 0.86em #14202b;
+}
+.signpost-name {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.24em;
+  font-family: 'Overpass Signs', var(--font-sans);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.012em;
+  white-space: nowrap;
+  transform: translateY(0.055em) scaleX(0.84);
+}
+.signpost-face:not([data-look='green']) .signpost-name {
+  transform: translateY(0.09em) scaleX(0.84);
+}
+.signpost-suffix {
+  font-size: 0.56em;
+  line-height: 1.02;
+}
+.signpost-light {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.34) 50%, transparent 62%) var(--sheen, 0%) 0 / 300% 100%;
+}
+.signpost-dark {
+  position: absolute;
+  inset: 0;
+  background: #03101c;
+  opacity: var(--front, 0);
+}
+.signpost-plate[data-side='back'] .signpost-dark {
+  opacity: var(--back, 0);
+}
+.signpost-shadow {
+  position: absolute;
+  border-radius: 1em;
+  background: #0a2540;
+  opacity: 0.17;
+  filter: blur(1.5em);
+}
