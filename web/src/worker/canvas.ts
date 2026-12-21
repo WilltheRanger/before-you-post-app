@@ -1,4 +1,5 @@
-import type { Box } from './regions.ts'
+import type { Box, Point } from './regions.ts'
+import { noticeSize, noticeText } from './notice.ts'
 
 export function canvas(w: number, h: number) {
   const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })
@@ -43,19 +44,20 @@ export function crop(image: ImageData, [l, t, r, b]: Box) {
   return draw(image).getImageData(x, y, Math.floor(image.width * r) - x, Math.floor(image.height * b) - y)
 }
 
-export function encode(image: ImageData, notice: boolean, mask?: Uint8Array) {
+export function encode(image: ImageData, notice: boolean, mask?: Uint8Array, position?: Point) {
   const ctx = draw(image)
   if (notice) {
     const { width: w, height: h, data } = image
-    const size = Math.min(w * 0.036, h * 0.039, Math.max(10, Math.round(Math.min(w, h) * 0.019)))
-    const at = (Math.max(0, Math.floor(h - 1.5 * size)) * w + Math.max(0, Math.floor(w - 4 * size))) * 4
+    const size = noticeSize(w, h)
+    const [x, y] = position ?? [w - size, h - size]
+    const at = (Math.max(0, Math.floor(y - 0.5 * size)) * w + Math.max(0, Math.floor(x - 3 * size))) * 4
     ctx.font = '500 ' + size + 'px sans-serif'
     ctx.textAlign = 'right'
     ctx.fillStyle = data[at] + data[at + 1] + data[at + 2] > 400 ? 'rgba(0,0,0,.26)' : 'rgba(255,255,255,.30)'
-    ctx.fillText('location withheld', w - size, h - size)
+    ctx.fillText(noticeText, x, y)
     if (mask) {
-      const l = Math.max(0, Math.floor(w - size * 12)),
-        t = Math.max(0, Math.floor(h - size * 2.5))
+      const l = Math.max(0, Math.floor(x - size * 11)),
+        t = Math.max(0, Math.floor(y - size * 1.5))
       const patch = ctx.getImageData(l, t, w - l, h - t).data
       for (let y = t; y < h; y++)
         for (let x = l; x < w; x++) {

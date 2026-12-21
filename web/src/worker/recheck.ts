@@ -1,4 +1,5 @@
 import { area, hard, intersect, type Change, type Hit, type Box } from './regions.ts'
+import { noticeText } from './notice.ts'
 
 const samePlace = (a: Box, b: Box) => intersect(a, b) > 0.6 * Math.min(area(a), area(b))
 const normal = (s?: string) => s?.normalize('NFKC').toUpperCase().replace(/\s/g, '')
@@ -34,7 +35,7 @@ export function paintBuffer(
 // Match a misread character or two in our own faint footer. This exception
 // is only for an opted-in, bottom-right notice with no digits or address.
 function isNotice(text: string) {
-  const word = 'LOCATIONWITHHELD'
+  const word = normal(noticeText)!
   if (text === word) return true
   if (Math.abs(text.length - word.length) > 2 || /\d/.test(text)) return false
   let row = Array.from({ length: word.length + 1 }, (_, i) => i)

@@ -9,9 +9,11 @@
     <div id="images"></div>
     <script type="module">
       import { prepareZXingModule, readBarcodes, writeBarcode } from 'zxing-wasm'
+      import { curb } from './curb.mjs'
       const mode = new URL(location.href).searchParams.get('mode')
       const max = new URL(location.href).searchParams.has('max')
       const town = ['town', 'sky', 'junction', 'off', 'amber', 'night', 'mono'].includes(mode)
+      const roadside = ['bin', 'meter', 'parcel', 'mailbox'].includes(mode)
       const result = document.getElementById('result'),
         images = document.getElementById('images')
       const canvas = document.createElement('canvas')
@@ -143,6 +145,7 @@
           ctx.fillText('TEST STREET', 165, 270)
         }
       }
+      if (roadside) curb(ctx, mode)
       let fixture
       if (mode === 'paint' || mode === 'ticket' || mode === 'crossing') {
         const example =
@@ -186,12 +189,17 @@
           data.width === dimensions[0] &&
           data.height === dimensions[1] &&
           data.changes.every((c) => !('text' in c)) &&
-          (town || (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number'))) &&
-          (town || types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign')) &&
+          (roadside || town || (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number'))) &&
+          (roadside || town || types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign')) &&
           !JSON.stringify(data).includes('8072') &&
           !JSON.stringify(data).includes('TEST STREET') &&
           data.status === 'local' &&
           trace.join(',') === '1,2,3,4'
+        if (mode === 'texture' || mode === 'paint') {
+          // No text exists here before the faint footer is rendered.
+          // Avoid both false warnings and an unnecessary second fill.
+          success = success && !data.changes.some((c) => c.box[0] > 0.6 && c.box[1] > 0.88)
+        }
         if (mode === 'qr' || mode === 'ticket') {
           const codes = await readBarcodes(data.jpeg)
           success =
@@ -199,14 +207,14 @@
             codes.length === (mode === 'ticket' ? 2 : 1) &&
             codes.every((c) => c.text === 'DEMO ONLY - LOCATION WITHHELD')
         }
-        if (fixture || town || mode === 'panel') {
+        if (fixture || town || roadside || mode === 'panel') {
           await img.decode()
           const reader = document.createElement('canvas')
           reader.width = data.width
           reader.height = data.height
           const surface = reader.getContext('2d')
           surface.drawImage(img, 0, 0)
-          if (town) {
+          if (town || roadside) {
             function sample(context, x, y) {
               const block = context.getImageData(x - 5, y - 5, 10, 10).data
               const sums = [0, 0, 0]
@@ -218,7 +226,30 @@
               return Math.max(...sample(surface, x, y).map((c, i) => Math.abs(c - before[i])))
             }
             success = success && !data.submitted && shift(90, 190) < 5 && shift(635, 368) < 5
-            if (mode === 'sky') success = success && !types.length
+            if (mode === 'sky' || mode === 'parcel') success = success && !types.length
+            else if (mode === 'mailbox') {
+              // A known miss. The non-regression here is that a confused
+              // reading cannot turn the post into a meter or a signal.
+              success = success && data.changes.every((c) => c.kind === 'mailbox')
+              if (!types.length) types.push('mailbox missed, no false edit')
+            } else if (roadside) {
+              success =
+                success &&
+                data.changes.some((c) => c.kind === mode && c.action === 'recoloured') &&
+                data.changes.every((c) => c.kind === mode ||
+                  (mode === 'meter' && c.kind === 'house_number' && c.action === 'remaining')) &&
+                shift(625, 296) < 5 && shift(480, 520) < 5
+              if (mode === 'bin') success = success && shift(453, 349) >= 12 && shift(453, 349) <= 40
+              else {
+                const dial = surface.getImageData(455, 222, 42, 34).data
+                const source = ctx.getImageData(455, 222, 42, 34).data
+                let change = 0
+                for (let i=0;i<dial.length;i+=4) {
+                  for (let k=0;k<3;k++) change += [0.2126,0.7152,0.0722][k] * Math.abs(dial[i+k]-source[i+k])
+                }
+                success = success && shift(476, 349) < 5 && change / (42*34) < 8
+              }
+            }
             else {
               // Inactive lenses can appear to be digits or short words.
               // Any such reading must stay in review, including on retry.
