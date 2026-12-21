@@ -136,6 +136,33 @@ def margin(outputs, y, ids):
     return 0.095 * penalty + 0.20 * rare
 
 
+def rank_margin(outputs, y, ids):
+    """Use the phone score at strong labels only. Uncertain boxes never count as empty."""
+    main, scene, patch, _ = outputs
+    truth = (y[:, None] == ids[None, :, None, None]).float()
+    n = truth.flatten(2).sum(2)
+    m = main.softmax(1)[:, 1:].contiguous()
+    p = patch.softmax(1)[:, 1:].contiguous()
+
+    def score(a, b):
+        def peak(x):
+            return x.flatten(2).topk(4, 2).values.mean(2)
+
+        return 0.70 * peak(a) + 0.20 * peak(b) + 0.10 * scene.sigmoid()
+
+    good = score(m * truth, p * truth)
+    bad = score(m, p).amax(1)
+    positive = (n >= 5).float()
+    empty = (y.flatten(1).amax(1) == 0).float()
+
+    def avg(a, mask):
+        return (a * mask).sum() / mask.sum().clamp_min(1)
+
+    pos = avg(F.relu(0.97 - good) ** 2, positive)
+    neg = avg(F.relu(bad - 0.48) ** 2, empty)
+    return 0.21 * pos + 0.24 * neg
+
+
 class Phone(nn.Module):
     def __init__(self, model):
         super().__init__()

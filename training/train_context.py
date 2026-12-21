@@ -9,7 +9,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import torch
-from context import Town, export, margin, objective
+from context import Town, export, margin, objective, rank_margin
 from evaluate import report
 from fetch_streets import DATA, MORE
 from street import OUTPUT, blend, example, groups
@@ -21,6 +21,7 @@ BATCH = 8
 GRID = 28
 CONTEXT_SEED = 51746
 REFINE_SEED = 92347
+ROBUST_SEED = 86178
 
 
 def lights(image, rng):
@@ -223,9 +224,11 @@ def pools():
     return [a + b for a, b in zip(original, extended, strict=True)]
 
 
-def batches(objects, refine):
+def batches(objects, refine, *, seed=None):
     """Sample the same four training groups in both stages. Never sample development files."""
-    rng = np.random.default_rng(REFINE_SEED if refine else CONTEXT_SEED)
+    if seed is None:
+        seed = REFINE_SEED if refine else CONTEXT_SEED
+    rng = np.random.default_rng(seed)
     data = pools()
     read = lru_cache(maxsize=768 if refine else 896)(read_weak if refine else example)
     backgrounds = illustration_crops("train")
@@ -281,16 +284,79 @@ def batches(objects, refine):
     return batch
 
 
-def train(model, steps, device, checkpoint, *, refine=False, save_step=None):
+def recompress(x, rng):
+    """Model the resampling and JPEG loss of a shared photo."""
+    size = int(rng.integers(131, 253))
+    scaled = cv2.resize(x, (size, size), interpolation=cv2.INTER_AREA)
+    quality = int(rng.integers(48, 95))
+    ok, buf = cv2.imencode(".jpg", scaled[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, quality])
+    if not ok:
+        raise ValueError("JPEG encoding failed")
+    out = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+    return cv2.resize(out, (256, 256), interpolation=cv2.INTER_LINEAR)[:, :, ::-1].copy()
+
+
+def everyday(objects, seed):
+    """Mix distant foregrounds and hard household negatives into the refinement stream."""
+    regular = batches(objects, True, seed=seed + 1)
+    rng = np.random.default_rng(seed)
+    household = comparisons("train", household=True)
+    small = []
+    # A class-balanced stream of actual distant clues, independent of model predictions.
+    for k, group in zip((1, 4, 5), pools()[:3], strict=True):
+        small.append([p for p in group if 7 <= (example(p)[1][2::4, 2::4] == k).sum() <= 200])
+    get = lru_cache(maxsize=208)(read_weak)
+    display = lru_cache(maxsize=128)(rgb_only)
+
+    def select(group):
+        return group[rng.integers(len(group))]
+
+    def natural(x, y):
+        if rng.random() < 0.61:
+            return view(x, y, rng)
+        if rng.integers(2):
+            x, y = x[:, ::-1], y[:, ::-1]
+        if rng.random() < 0.5:
+            x = cv2.convertScaleAbs(x, alpha=float(rng.uniform(0.8, 1.14)), beta=float(rng.uniform(-16, 18)))
+        return np.ascontiguousarray(x), y[2::4, 2::4]
+
+    def negative():
+        rgb = display(select(household))
+        return natural(rgb, np.zeros((256, 256), np.uint8))
+
+    def batch(step):
+        arr = regular(step)
+        # Keep the first three annotated street photos and at least one SAM composite.
+        i = step % 4
+        if i:
+            arr[3 if i == 1 else 4] = negative()
+        if i != 1:
+            idx = (step // 4 + i) % 3
+            arr[6 if i else 4] = natural(*get(select(small[idx])))
+        elif rng.random() < 0.33:
+            arr[6] = negative()
+        return [(recompress(x, rng) if rng.random() < 0.28 else x, y) for x, y in arr]
+
+    return batch
+
+
+def train(model, steps, device, checkpoint, *, refine=False, robust=False, save_step=None):
     if save_step is not None and not 0 < save_step <= steps:
         raise ValueError("Saved step must fall inside the training schedule")
-    rates = (0.000019, 0.000074, 0.00048) if refine else (0.000047, 0.00015, 0.00125)
+    if robust:
+        rates = (0.000011, 0.000051, 0.00030)
+        weights = [1, 2.65, 2.8, 3.35, 2.2, 3.15]
+    elif refine:
+        rates = (0.000019, 0.000074, 0.00048)
+        weights = [1, 2.65, 2.8, 3.1, 2.20, 3.25]
+    else:
+        rates = (0.000047, 0.00015, 0.00125)
+        weights = [1, 2.7, 3.0, 3.0, 2.4, 3.5]
     opt, schedule = optimizer(model.head, steps, rates)
     objects, dev_masks, _ = masks(ROOT)
-    batch = batches(objects, refine)
+    batch = everyday(objects, ROBUST_SEED) if robust else batches(objects, refine)
     photos, samples = validation(model, device, dev_masks)
     ids = torch.arange(1, 6, device=device)
-    weights = [1, 2.65, 2.8, 3.1, 2.20, 3.25] if refine else [1, 2.7, 3.0, 3.0, 2.4, 3.5]
     weights = torch.tensor(weights, device=device)
     best = -1
     for step in range(1, steps + 1):
@@ -299,10 +365,14 @@ def train(model, steps, device, checkpoint, *, refine=False, save_step=None):
         y = torch.from_numpy(np.stack(targets)).to(device).long()
         opt.zero_grad(set_to_none=True)
         outputs = model(pixels(images, device))
-        loss = objective(outputs, y, ids, weights, weak=refine)
-        if refine:
+        loss = objective(outputs, y, ids, weights, weak=refine or robust)
+        if robust:
+            loss = loss + rank_margin(outputs, y, ids)
+        elif refine:
             loss = loss + margin(outputs, y, ids)
         loss.backward()
+        if robust:
+            torch.nn.utils.clip_grad_norm_(model.head.parameters(), 2.5, error_if_nonfinite=True)
         opt.step()
         schedule.step()
         if step == save_step:
@@ -311,7 +381,7 @@ def train(model, steps, device, checkpoint, *, refine=False, save_step=None):
         if step % 200 == 0 or step == steps:
             real, recall = photos.score(model.head)
             synthetic, _ = samples.score(model.head)
-            weight = 0.43 if refine else 0.45
+            weight = 0.43 if refine or robust else 0.45
             score = weight * real[[0, 3, 4]].mean() + 0.36 * recall + (0.64 - weight) * synthetic.mean()
             print("Step", step, "development score", round(score, 5), flush=True)
             if save_step is None and score > best:
@@ -328,19 +398,21 @@ if __name__ == "__main__":
     parser.add_argument("--device", default="mps" if torch.backends.mps.is_available() else "cpu")
     parser.add_argument("--steps", type=int)
     parser.add_argument("--save-step", type=int, help="Replay a checkpoint using the full rate schedule")
-    parser.add_argument("--refine", type=Path, help="Start from this context head and add box supervision")
+    stage = parser.add_mutually_exclusive_group()
+    stage.add_argument("--refine", type=Path, help="Start from this context head and add box supervision")
+    stage.add_argument("--robust", type=Path, help="Adapt this refined head to small clues and recompression")
     parser.add_argument("--output", type=Path, default=OUTPUT / "context.onnx")
     parser.add_argument("--export-only", action="store_true")
     args = parser.parse_args()
-    torch.manual_seed(REFINE_SEED if args.refine else CONTEXT_SEED)
-    torch.set_num_threads(3)
+    torch.manual_seed(ROBUST_SEED if args.robust else (REFINE_SEED if args.refine else CONTEXT_SEED))
+    torch.set_num_threads(2 if args.robust else 3)
     cv2.setNumThreads(1)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     checkpoint = args.output.with_suffix(".pt")
     if not args.export_only:
         model = Town(OUTPUT, GRID)
-        if args.refine:
-            model.head.load_state_dict(read_state(args.refine))
+        if args.refine or args.robust:
+            model.head.load_state_dict(read_state(args.refine or args.robust))
         else:
             model.head.local.load_state_dict(
                 blend(read_state(OUTPUT / "adapted.ce.pt"), read_state(OUTPUT / "adapted.dice.pt"))
@@ -350,10 +422,11 @@ if __name__ == "__main__":
             model.encoder.half()
         train(
             model,
-            args.steps or (3200 if args.refine else 3800),
+            args.steps or (2200 if args.robust else (3200 if args.refine else 3800)),
             args.device,
             checkpoint,
             refine=args.refine is not None,
+            robust=args.robust is not None,
             save_step=args.save_step,
         )
         del model
