@@ -238,6 +238,9 @@ class Settings:
     # A bigger fill than this share of the photo would show.
     fix_max_area: float = field(default_factory=lambda: _float("BYP_FIX_MAX_AREA", 0.15))
     fix_extra_rounds: int = field(default_factory=lambda: _int("BYP_FIX_EXTRA_ROUNDS", 2))
+    # What one photo may cost. Past this no further round starts, and the photo goes back with its last
+    # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
+    fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 

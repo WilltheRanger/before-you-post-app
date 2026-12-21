@@ -44,8 +44,11 @@ from ..prompts import IMAGE_TEXT_IS_DATA
 from .ask import ask, json_of
 from .base import HARD_TEXT_CLUES, Status
 from .decisions import YESNO_TYPE, _rejects_store, safety_code
+from .prices import decision_cost, lost_cost
 
-EST_COST_PER_PLAN_USD = 0.0005  # ~5-25k image tokens at $0.10/M, rounded up
+# Set aside before a plan. The photo, 9 or 16 grid tiles and up to 24 clues, 1,120 tokens a picture at
+# $0.10 a million: 0.2 to 0.5 cents.
+EST_COST_PER_PLAN_USD = 0.004
 
 # What a region can become. "leave" is the only option that changes nothing.
 ACTIONS = ("blank", "swap", "remove", "leave")
@@ -295,22 +298,23 @@ class DecisionPlanner:
                 req.pop("store", None)
                 resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError as exc:
-            return Plan(status=Status.ERROR, detail=type(exc).__name__)
+            return Plan(status=Status.ERROR, detail=type(exc).__name__, cost_usd=lost_cost(exc, EST_COST_PER_PLAN_USD))
         code = safety_code(resp)
         if code:
             return Plan(status=Status.BLOCKED, detail=code)
         if resp.status_code != 200:
             return Plan(status=Status.ERROR, detail=f"http_{resp.status_code}")
-        answers = (json_of(resp) or {}).get("answers")
+        body = json_of(resp) or {}
+        answers, cost = body.get("answers"), decision_cost(self._model, body, unknown=EST_COST_PER_PLAN_USD)
         if not isinstance(answers, dict):
-            return Plan(status=Status.ERROR, detail="no_answers", cost_usd=EST_COST_PER_PLAN_USD)
+            return Plan(status=Status.ERROR, detail="no_answers", cost_usd=cost)
         return Plan(
             status=Status.OK,
             edits=choose_edits(answers, candidates, cutoff=self._cutoff,
                 grid_cutoff=self._grid_cutoff if grid_cutoff is None else grid_cutoff,
             ),
             decoy=pick_decoy(answers, decoys),
-            cost_usd=EST_COST_PER_PLAN_USD,
+            cost_usd=cost,
         )
 
 

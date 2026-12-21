@@ -3,7 +3,8 @@
 One request carries everything for a round: the town choice and the street
 choice, each asked twice with the options in a different shuffled order
 (option order sways decision models), plus the yes/no clue checklist. The
-request is billed once, so this costs about 0.03 cents.
+photo is billed once however many questions are asked, so this costs about
+0.04 cents.
 
 Request shape follows public write-ups of the Decisions API
 (POST {base}/decisions with model, input and questions). Verify field names
@@ -31,11 +32,12 @@ import httpx
 from ..prompts import IMAGE_TEXT_IS_DATA, ocr_evidence_block
 from .ask import ask, json_of
 from .base import ChoiceScore, Option, ScoreResult, Status
+from .prices import decision_cost, lost_cost
 
 # The Decisions API's yes/no question type, as named in the public write-ups.
 YESNO_TYPE = "noul"
 SAFETY_CODES = {"safety", "prohibited_content", "blocklist", "image_safety", "content_blocked"}
-EST_COST_PER_REQUEST_USD = 0.0003
+EST_COST_PER_REQUEST_USD = 0.0005  # set aside before one: about 4,000 tokens at $0.10 a million, rounded up
 
 TOWN_INSTRUCTIONS = (
     "Which of these places was this photo most likely taken in? Judge only from "
@@ -240,7 +242,9 @@ class DecisionScorer:
                 req.pop("store", None)
                 resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError as exc:
-            return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
+            return ScoreResult(
+                status=Status.ERROR, detail=type(exc).__name__, cost_usd=lost_cost(exc, EST_COST_PER_REQUEST_USD)
+            )
         code = safety_code(resp)
         if code:
             return ScoreResult(status=Status.BLOCKED, detail=code)
@@ -257,7 +261,7 @@ class DecisionScorer:
             true_street=true_street,
             checklist=checklist,
         )
-        result.cost_usd = EST_COST_PER_REQUEST_USD
+        result.cost_usd = decision_cost(self._model, body, unknown=EST_COST_PER_REQUEST_USD)
         return result
 
 

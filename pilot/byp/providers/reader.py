@@ -25,10 +25,11 @@ import httpx
 import numpy as np
 from PIL import Image
 
-from .ask import ask
+from .ask import ask, json_of
 from .base import Status
+from .prices import lost_cost, reply_cost
 
-# One small Flash call with a few crops, rounded up.
+# Set aside before one small Flash call with a few crops.
 EST_COST_PER_READ_USD = 0.005
 
 READ_SCHEMA = {
@@ -139,20 +140,21 @@ class GeminiReader:
         req = await asyncio.to_thread(self.build_request, rgb, boxes)
         try:
             resp = await ask(self._client, self._url, req, self._api_key)
-        except httpx.HTTPError:
-            return Status.ERROR, fail, 0.0
+        except httpx.HTTPError as exc:
+            return Status.ERROR, fail, lost_cost(exc, EST_COST_PER_READ_USD)
         if resp.status_code != 200:
             return Status.ERROR, fail, 0.0
+        body = json_of(resp) or {}
+        cost = reply_cost(self.name, body.get("usageMetadata"), unknown=EST_COST_PER_READ_USD)
         try:
-            body = resp.json()
             text = "".join(
                 p.get("text", "") for p in body["candidates"][0]["content"]["parts"] if not p.get("thought")
             )
             items = json.loads(text)["items"]
             read = {int(it["n"]): str(it["text"]) for it in items}
         except (AttributeError, KeyError, IndexError, TypeError, ValueError, RecursionError):
-            return Status.ERROR, fail, EST_COST_PER_READ_USD
-        return Status.OK, [read.get(i) for i in range(1, len(boxes) + 1)], EST_COST_PER_READ_USD
+            return Status.ERROR, fail, cost
+        return Status.OK, [read.get(i) for i in range(1, len(boxes) + 1)], cost
 
 
 class FakeReader:

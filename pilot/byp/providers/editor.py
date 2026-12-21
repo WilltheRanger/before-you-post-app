@@ -33,14 +33,15 @@ from ..images import Box, decode_safely
 from .base import Status
 from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety
 from .planner import Decoy, EditStep
+from .prices import lost_cost, reply_cost
 
 # Small crops are enlarged to at least this long edge before editing: at a few hundred pixels the
 # model reframes the picture and lettering on a small sign lands off its box (Dec 21, corner photo).
 MIN_EDIT_PX = 1024
 
-# Third-party price for one ~1-2K Nano Banana 3 edit (Dec 2026), rounded up.
-# Check Google's pricing page.
-EST_COST_PER_EDIT_USD = 0.06
+# Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default);
+# the photo and prompt we send and the model's thinking add about a cent.
+EST_COST_PER_EDIT_USD = 0.045
 
 KIND_WORDS = {
     "house_number": "a house number",
@@ -332,28 +333,31 @@ class NanoBananaEditor:
                             status=Status.ERROR, detail="oversize", cost_usd=EST_COST_PER_EDIT_USD
                         )
         except httpx.HTTPError as exc:
-            return EditResult(status=Status.ERROR, detail=type(exc).__name__, cost_usd=EST_COST_PER_EDIT_USD)
-        if resp.status_code == 400 and _looks_like_safety(httpx.Response(400, content=bytes(raw))):
-            return EditResult(status=Status.BLOCKED, detail="http_400_safety", cost_usd=EST_COST_PER_EDIT_USD)
-        if resp.status_code != 200:
             return EditResult(
-                status=Status.ERROR, detail=f"http_{resp.status_code}", cost_usd=EST_COST_PER_EDIT_USD
+                status=Status.ERROR, detail=type(exc).__name__, cost_usd=lost_cost(exc, EST_COST_PER_EDIT_USD)
             )
+        # Google bills nothing for a request that ends in an HTTP error.
+        if resp.status_code == 400 and _looks_like_safety(httpx.Response(400, content=bytes(raw))):
+            return EditResult(status=Status.BLOCKED, detail="http_400_safety")
+        if resp.status_code != 200:
+            return EditResult(status=Status.ERROR, detail=f"http_{resp.status_code}")
         try:
-            status, data, detail = parse_image(json.loads(raw))
+            body = json.loads(raw)
+            status, data, detail = parse_image(body)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
             return EditResult(status=Status.ERROR, detail="bad_reply", cost_usd=EST_COST_PER_EDIT_USD)
+        cost = reply_cost(self.name, body.get("usageMetadata"), unknown=EST_COST_PER_EDIT_USD)
         if status is not Status.OK or data is None:
-            return EditResult(status=status, detail=detail, cost_usd=EST_COST_PER_EDIT_USD)
+            return EditResult(status=status, detail=detail, cost_usd=cost)
         try:
             im = decode_safely(data, max_bytes=16 * 1024 * 1024, max_pixels=4096**2)
             h, w = rgb.shape[:2]
             if abs(im.width * h / (im.height * w) - 1) > 0.04:
-                return EditResult(status=Status.ERROR, detail="wrong_aspect", cost_usd=EST_COST_PER_EDIT_USD)
+                return EditResult(status=Status.ERROR, detail="wrong_aspect", cost_usd=cost)
             out = im.resize((w, h), Image.LANCZOS)
         except Exception:  # noqa: BLE001 - any undecodable output is an error, never a pass
-            return EditResult(status=Status.ERROR, detail="bad_image", cost_usd=EST_COST_PER_EDIT_USD)
-        return EditResult(status=Status.OK, rgb=np.asarray(out), cost_usd=EST_COST_PER_EDIT_USD)
+            return EditResult(status=Status.ERROR, detail="bad_image", cost_usd=cost)
+        return EditResult(status=Status.OK, rgb=np.asarray(out), cost_usd=cost)
 
 
 class FakeEditor:

@@ -33,7 +33,7 @@ import asyncio
 import time
 import unicodedata
 from collections.abc import Awaitable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .business import BusinessChecks, Match, OfflineBusinesses, name_key
 from .config import Settings
@@ -439,6 +439,17 @@ class CheckPipeline:
             tested_against=tested,
             hidden_data=hidden,
         )
+
+    def judge(
+        self, out: CheckOutcome, lat: float | None, lon: float | None, mode: str, hidden: list[HiddenData]
+    ) -> CheckOutcome:
+        """The same answers, for a copy of the same picture whose file holds ``hidden``: a file with GPS in it
+        fails whatever the picture shows. Nothing is asked again."""
+        gps = any(h.kind == "gps" for h in hidden)
+        verdict = self._decide(
+            out.attack, out.score, out.verdict.clues, lat, lon, gps, require_street=mode == "photo"
+        )
+        return replace(out, verdict=verdict, hidden_data=hidden)
 
     def _decide(
         self,
