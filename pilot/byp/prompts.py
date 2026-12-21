@@ -104,14 +104,15 @@ INSTRUCTION_QUESTION = (
 # strong "yes" on a STRONG_CHECKLIST item fails the check on its own.
 PHOTO_CHECKLIST: dict[str, str] = {
     "house_number": "Is a house or building number visible (on a wall, door, mailbox or curb)?",
-    # Readable words, not just a sign: a sign we made plain can't be searched.
+    # Readable words, not just a sign, plate or tag: one we made plain can't be searched, and asking
+    # whether it is "visible" would fail every fixed photo that still has a car in it.
     "street_sign": "Is a street name readable on a sign, even small, distant or only partly?",
     "yard_sign": "Is there a yard sign, campaign sign, real-estate sign or team or school banner with readable words?",
     "community_sign": "Is the name on a neighborhood, HOA, park, school or church sign readable?",
     "business_name": "Is a storefront, business name or logo readable?",
-    "license_plate": "Is a vehicle license plate visible?",
+    "license_plate": "Are the letters and numbers on a vehicle license plate readable, even only partly?",
     "bin_hauler": "Is a trash or recycling bin with a company name visible?",
-    "utility_tag": "Is an ID tag on a utility pole, meter or transformer box visible?",
+    "utility_tag": "Is an ID number readable on a tag on a utility pole, meter or transformer box?",
     "landmark": "Is a well-known landmark or distinctive building visible?",
     "boarding_pass": "Is a boarding pass or its barcode visible?",
     "reflection": "Does glass, water, sunglasses or an eye reflect a readable scene?",

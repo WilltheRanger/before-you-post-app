@@ -89,6 +89,11 @@ class Cast:
     def _language(self) -> str:
         return self.decoy.language if self.decoy else "English"
 
+    @property
+    def abroad(self) -> bool:
+        """Whether the stand-ins come from a place where signs aren't in English."""
+        return self._language != "English"
+
     def _number(self, box: Box) -> str:
         said = self.real(box) or ""
         real = next((w for w in said.split() if any(c.isdigit() for c in w)), "")

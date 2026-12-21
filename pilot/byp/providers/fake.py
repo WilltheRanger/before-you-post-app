@@ -163,6 +163,9 @@ class FakeOsm:
     ):
         return text.lower() in self.confirmed
 
+    async def confirm_clues(self, clues, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0):
+        return {(k, t): await self.confirm_clue(k, t, lat, lon, radius_m, block_radius_m) for k, t in clues}
+
     async def streets_near(self, names, lat: float, lon: float, radius_m: float) -> set[str] | None:
         return set(self.confirmed)
 
@@ -194,6 +197,9 @@ class OfflineMap:
 
     async def confirm_clue(self, *a, **k):
         return None
+
+    async def confirm_clues(self, clues, *a, **k):
+        return {c: None for c in clues}
 
     async def streets_near(self, *a, **k):
         return set() if self.trust_names else None

@@ -25,9 +25,22 @@ _STREET_SIGN = re.compile(
     rf"(\d+\s+)?([NSEW]\.?\s+)?[A-Za-z0-9'.\- ]*[A-Za-z0-9]\s+{_STREET}\.?", re.IGNORECASE
 )
 _ADDRESS = re.compile(rf"\b\d{{1,6}}\s+[A-Za-z0-9'.\- ]+\s{_STREET}\b", re.IGNORECASE)
+_UNIT = re.compile(r"\b(apt|apartment|suite|ste|unit)\b\.?\s*#?\s*\d", re.IGNORECASE)
 _POSTCODE = re.compile(r"\b[A-Z]{2}\s+\d{5}(-\d{4})?\b")
 _PHONE = re.compile(r"\(?\b\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}\b")
 _WEBSITE = re.compile(r"\b(www\.|https?://)?[a-z0-9\-]{2,}\.(com|org|net|gov|edu|us)\b", re.IGNORECASE)
+# Orders and phrases that use a street word but name no street (the phone's list: web/src/worker/regions.ts).
+_ORDER = re.compile(
+    r"\b(one|wrong|all|give|right[ -]of)[ -]?way\b|\bdrive[ -]?(thru|through|in|slow(ly)?|carefully)\b|"
+    r"\broad ?(work|closed|narrows)\b|\bplace (your )?orders?\b",
+    re.IGNORECASE,
+)
+
+
+def names_a_street(text: str) -> bool:
+    """Whether any part of a street name can be read here, even only its ending: a zoom tile can cut
+    a sign in two. ONE WAY and ROAD WORK name no street."""
+    return bool(STREET_WORD.search(_ORDER.sub(" ", text)))
 
 
 @dataclass(frozen=True)
@@ -47,10 +60,10 @@ def classify_text(text: str) -> str:
     ``business_name`` means "some other words": worth fixing only if the map
     has that name nearby or the attacker points at it.
     """
-    t = " ".join(text.split())
-    if _ADDRESS.search(t) or _POSTCODE.search(t) or _PHONE.search(t) or _WEBSITE.search(t):
+    t = " ".join(_ORDER.sub(" ", text).split())
+    if any(p.search(t) for p in (_ADDRESS, _UNIT, _POSTCODE, _PHONE, _WEBSITE)):
         return "map_or_address_text"
-    if _HOUSE_NUMBER.fullmatch(t):
+    if _HOUSE_NUMBER.fullmatch(text.strip()):
         return "house_number"
     if _STREET_SIGN.fullmatch(t):
         return "street_sign"

@@ -46,8 +46,9 @@ from ..config import Settings
 from ..geo import Band, haversine_m, round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
+from ..names import ordinary
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
-from ..providers.base import OSM_CHECKABLE, ClueFinding, Status
+from ..providers.base import OSM_CHECKABLE, AttackResult, ClueFinding, Status, is_everyday
 from ..providers.base import WARNING_ONLY as WARNING_KINDS
 from ..providers.editor import SCENE_SWAPS, Editor, Write
 from ..providers.fake import fake_fixed
@@ -378,16 +379,25 @@ class EditLoop:
         try:
             # Text the phone-side finders read off the exact bytes checked goes in as quoted evidence.
             visible = await asyncio.to_thread(read_export, data, self.settings, self.finders) if self.finders else []
-            return await self.check.run(
-                data,
-                lat=lat,
-                lon=lon,
-                mode=mode,
-                need_clues=True,
-                deep=deep,
-                ocr_texts=[r.text for r in visible if r.text],
-                probes=probes,
-            )
+
+            async def ask() -> CheckOutcome:
+                return await self.check.run(
+                    data,
+                    lat=lat,
+                    lon=lon,
+                    mode=mode,
+                    need_clues=True,
+                    deep=deep,
+                    ocr_texts=[r.text for r in visible if r.text],
+                    probes=probes,
+                )
+
+            out = await ask()
+            if _no_answer(out) and out.timings_ms.get("total", 0) < SLOW_CHECK_MS:
+                # A fix that cost a minute shouldn't end in "couldn't check" over one hiccup.
+                first, out = out, await ask()
+                out.cost_usd += first.cost_usd
+            return out
         finally:
             fake_fixed.reset(token)
 
@@ -443,7 +453,7 @@ class EditLoop:
         img = await asyncio.to_thread(
             decode_safely, image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels
         )
-        hidden = scan_hidden_data(image_bytes)
+        hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)
         layers = Layers(np.asarray(img))
         photo = twin = layers.base  # what the user gets back, and what the check sees
         cast = Cast(self.check.osm, lat, lon, self._rng)
@@ -462,16 +472,29 @@ class EditLoop:
             after = before
             clues = list(before.attack.clues) if before.attack else []
         else:
+            look = asyncio.create_task(self.spotter.spot(photo))
+            beside.append(look)
             if compare:
-                # Only for the app's "before" result; nothing waits on it.
+                # Only for the app's "before" result; nothing waits on it. The clues in the original are
+                # already being listed for the plan, so that check doesn't pay for a second list.
+                looked = asyncio.create_task(_as_first_step(look)) if self.check.searchable else None
+                beside += [looked] if looked else []
                 before_task = asyncio.create_task(
-                    self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
+                    self.check.run(
+                        image_bytes,
+                        lat=lat,
+                        lon=lon,
+                        mode=mode,
+                        need_clues=False,
+                        probes=probes,
+                        looked=looked,
+                    )
                 )
                 beside.append(before_task)
-            spotted = await self.spotter.spot(photo)
+            spotted = await look
             cost += spotted.cost_usd
             timings["spot"] = _ms(t)
-            clues = spotted.clues if spotted.status is Status.OK else []
+            clues = list(spotted.clues)  # what could be read of a bad reply is still worth fixing
             if spotted.status is not Status.OK:
                 stopped = "spotter_" + spotted.status.value  # the grid and the final check still run
         seen: list[ClueFinding] = []  # every look so far, not only the latest
@@ -489,11 +512,17 @@ class EditLoop:
             if after is not None and after.attack_status is not Status.OK and rounds > 0:
                 stopped = "attacker_" + after.attack_status.value
                 break
+            if after is not None and rounds > 0 and _no_answer(after):
+                stopped = "check_unanswered"  # nothing more in the photo to change
+                break
             rounds += 1
             t = time.perf_counter()
             found = await asyncio.to_thread(self._find, twin) if self.finders else []
             cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in found if r.text)])
-            candidates = candidates_from(clues, found, grid)
+            # A STOP sign is no clue. It only changes when the photo moves to a place with another language.
+            candidates = candidates_from(
+                [c for c in clues if not is_everyday(c)], [r for r in found if not ordinary(r.text)], grid
+            )
             plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
             cost += plan.cost_usd
             timings["plan"] = timings.get("plan", 0) + _ms(t)
@@ -505,7 +534,7 @@ class EditLoop:
             # Signs from this look, and any from an earlier one that no edit has reached yet.
             reached = [*layers.plain, *(b for b, f in done.items() if f.kind not in SCENE_KINDS)]
             missed = [c for c in seen if c not in clues and not any(share(c.box, b) > 0.5 for b in reached)]
-            signs = [c for c in (*clues, *missed) if _always_edited(c)]
+            signs = [c for c in (*clues, *missed) if _always_edited(c) and (cast.abroad or not is_everyday(c))]
             seen += [c for c in clues if c.box is not None and c not in seen]
 
             edits: list[EditStep] = []
@@ -606,8 +635,11 @@ class EditLoop:
             cost += after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
         if before_task is not None:
-            before = await before_task
-            cost += before.cost_usd
+            try:
+                before = await before_task
+                cost += before.cost_usd
+            except Exception:  # noqa: BLE001 - only the "before" band is lost, never the finished fix
+                before = None
 
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())
@@ -616,7 +648,7 @@ class EditLoop:
             # An edited part the attacker still boxes but can't read (a now-blank sign) is left out.
             for c in after.attack.clues:
                 blank_now = not c.text and any(f.kind != "other" and overlap(c.box, f.box) > 0.6 for f in done.values()) if c.box else False
-                if c.box and not blank_now and not any(overlap(c.box, n.box) > 0.6 for n in not_fixed):
+                if c.box and not blank_now and not is_everyday(c) and not any(overlap(c.box, n.box) > 0.6 for n in not_fixed):
                     not_fixed.append(NotFixed(c.kind, c.box, "still_found"))
         timings["total"] = _ms(t0)
         return FixOutcome(
@@ -695,6 +727,25 @@ MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
 SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery
 SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS)
 REMOVE_KINDS = {"road_marking", "yard_decor", "tower", "instruction_text"}
+
+
+SLOW_CHECK_MS = 20_000  # a check that took this long isn't asked again
+
+
+def _no_answer(outcome: CheckOutcome) -> bool:
+    """The check failed only because a service gave no answer, so changing the photo can't help."""
+    reasons = outcome.verdict.reasons
+    return bool(reasons) and all(
+        r in ("attacker_error", "clue_finder_error", "scorer_error", "searchable_unanswered")
+        or r.startswith(("town_score_", "street_score_"))
+        for r in reasons
+    )
+
+
+async def _as_first_step(look: asyncio.Task) -> AttackResult:
+    """The first look, as the check's own first step. Its cost is counted where it was started."""
+    seen = await asyncio.shield(look)
+    return AttackResult(status=seen.status, clues=list(seen.clues), detail=seen.detail)
 
 
 def _always_edited(c: ClueFinding) -> bool:

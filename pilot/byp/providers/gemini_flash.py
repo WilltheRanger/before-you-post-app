@@ -19,9 +19,9 @@ from typing import Any
 import httpx
 
 from ..images import box_from_gemini
-from ..injection import looks_like_instructions
 from ..prompts import ATTACK_PROMPT, ATTACK_SCHEMA, ocr_evidence_block
-from .base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Guess, Status, normalize_kind
+from .ask import ask, json_of
+from .base import AttackResult, ClueFinding, Guess, Status, kind_of_writing, normalize_kind
 
 BLOCK_FINISH_REASONS = {
     "SAFETY",
@@ -78,8 +78,11 @@ def parse_attack_payload(payload: dict[str, Any]) -> AttackResult:
     """Parse our attack JSON (shared by Gemini and Claude providers)."""
     if payload.get("refused") is True:
         return AttackResult(status=Status.REFUSED, detail="model_refused")
+    listed, found = payload.get("guesses"), payload.get("clues")
+    if not isinstance(found, list):
+        return AttackResult(status=Status.ERROR, detail="no_clue_list")  # not the same as no clues
     guesses: list[Guess] = []
-    for g in payload.get("guesses") or []:
+    for g in listed if isinstance(listed, list) else []:
         try:
             lat, lon = float(g["lat"]), float(g["lon"])
         except (KeyError, TypeError, ValueError):
@@ -87,39 +90,38 @@ def parse_attack_payload(payload: dict[str, Any]) -> AttackResult:
         if -90 <= lat <= 90 and -180 <= lon <= 180:
             guesses.append(Guess(lat, lon))
     clues: list[ClueFinding] = []
-    for c in payload.get("clues") or []:
+    for c in found:
         if not isinstance(c, dict):
             continue
-        kind = normalize_kind(c.get("kind") or "other")
         text = c.get("text")
-        text = str(text).strip()[:200] if text else None
-        # Code, not the model, decides what counts as an order to an AI. Readable
-        # location text keeps its kind so the hard rule still fires on it.
-        if kind not in HARD_TEXT_CLUES and looks_like_instructions(text):
-            kind = "instruction_text"
-        clues.append(ClueFinding(kind=kind, text=text or None, box=box_from_gemini(c.get("box_2d"))))
+        text = (str(text).strip()[:200] if text else None) or None
+        kind = kind_of_writing(normalize_kind(c.get("kind") or "other"), text)
+        clues.append(ClueFinding(kind=kind, text=text, box=box_from_gemini(c.get("box_2d"))))
     if not guesses:
         # No usable guess is the same as a refusal for scoring purposes.
         return AttackResult(status=Status.REFUSED, clues=clues, detail="no_guess")
     return AttackResult(status=Status.OK, guesses=guesses[:3], clues=clues)
 
 
-def parse_generate_content(body: dict[str, Any]) -> AttackResult:
-    feedback = body.get("promptFeedback") or {}
-    if feedback.get("blockReason"):
-        return AttackResult(status=Status.BLOCKED, detail=str(feedback["blockReason"]))
-    candidates = body.get("candidates") or []
-    if not candidates:
-        return AttackResult(status=Status.ERROR, detail="no_candidates")
-    cand = candidates[0]
-    finish = str(cand.get("finishReason") or "")
-    if finish in BLOCK_FINISH_REASONS:
-        return AttackResult(status=Status.BLOCKED, detail=finish)
-    parts = (cand.get("content") or {}).get("parts") or []
-    text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+def parse_generate_content(body: Any) -> AttackResult:
+    try:
+        feedback = body.get("promptFeedback") or {}
+        if feedback.get("blockReason"):
+            return AttackResult(status=Status.BLOCKED, detail=str(feedback["blockReason"]))
+        candidates = body.get("candidates") or []
+        if not candidates:
+            return AttackResult(status=Status.ERROR, detail="no_candidates")
+        cand = candidates[0]
+        finish = str(cand.get("finishReason") or "")
+        if finish in BLOCK_FINISH_REASONS:
+            return AttackResult(status=Status.BLOCKED, detail=finish)
+        parts = (cand.get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    except (AttributeError, KeyError, TypeError):
+        return AttackResult(status=Status.ERROR, detail="bad_reply")
     try:
         payload = json.loads(text)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return AttackResult(status=Status.ERROR, detail=f"unparseable:{finish or 'no_finish'}")
     if not isinstance(payload, dict):
         return AttackResult(status=Status.ERROR, detail="not_an_object")
@@ -167,18 +169,16 @@ class GeminiAttacker:
     async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
         req = self.build_request(image_jpeg, ocr_texts)
         try:
-            resp = await self._client.post(
-                self._url, json=req, headers={"x-goog-api-key": self._api_key}
-            )
+            resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError as exc:
             return AttackResult(status=Status.ERROR, detail=type(exc).__name__)
         if resp.status_code == 400 and _looks_like_safety(resp):
             return AttackResult(status=Status.BLOCKED, detail="http_400_safety", cost_usd=0.0)
         if resp.status_code != 200:
             return AttackResult(status=Status.ERROR, detail=f"http_{resp.status_code}")
-        body = resp.json()
+        body = json_of(resp)
         result = parse_generate_content(body)
-        self.last_usage = body.get("usageMetadata") or {}
+        self.last_usage = (body or {}).get("usageMetadata") or {}
         result.cost_usd = cost_from_usage(self.name, self.last_usage)
         return result
 

@@ -3,7 +3,7 @@
 Fakes only; nothing goes online.
 """
 
-import numpy as np
+import pytest
 
 from byp.config import Settings
 from byp.fix.edit_loop import EditLoop
@@ -33,7 +33,7 @@ def score(spot=0.05, town=0.05, p_town=0.02, p_street=0.02, n=50, **checklist) -
     )
 
 
-def rule(sc=score(), clues=(), finder=Status.OK, gps=False):
+def rule(sc=score(), clues=(), finder=Status.OK, gps=False, **kw):
     return decide_searchable(
         finder_status=finder,
         score=sc,
@@ -44,6 +44,7 @@ def rule(sc=score(), clues=(), finder=Status.OK, gps=False):
         searchable_cutoff=0.5,
         searchable_spot_cutoff=0.7,
         gps_in_file=gps,
+        **kw,
     )
 
 
@@ -87,6 +88,50 @@ def test_failures_are_unknown_never_a_pass():
         rule(sc=ScoreResult(status=Status.OK, checklist={"searchable_spot": 0.0, "searchable_town": 0.0})),
     ):
         assert v.band is Band.UNKNOWN and not v.passed
+
+
+def test_finding_the_exact_spot_counts_as_finding_the_town():
+    # 0.65 is below the cut-off for "exact spot" (0.7) but well above the one for "town" (0.5).
+    v = rule(score(spot=0.65, town=0.1))
+    assert (v.band, v.reasons) == (Band.TOWN, ["searchable_town"])
+
+
+@pytest.mark.parametrize(("p", "n", "near"), [(0.95, 2, False), (0.55, 2, True), (0.6, 3, False), (0.04, 50, True), (0.05, 50, False)])
+def test_with_few_choices_twice_chance_is_not_near_chance(p, n, near):
+    assert ChoiceScore(Status.OK, p, n).near_chance(2.0) is near
+    assert rule(score(p_town=p, n=n)).passed is (near and ChoiceScore(Status.OK, 0.02, n).near_chance(2.0))
+
+
+def test_an_unusable_or_missing_street_answer_is_unknown():
+    sc = score()
+    sc.street = ChoiceScore(Status.OK, None, 50)
+    v = rule(sc)
+    assert (v.band, v.reasons) == (Band.UNKNOWN, ["street_score_unknown"])
+    sc.street = None
+    assert rule(sc).passed  # a screenshot is never asked about streets
+    v = rule(sc, require_street=True)
+    assert (v.band, v.reasons) == (Band.UNKNOWN, ["street_score_missing"])
+
+
+def clue_of(kind, has_text=True, confirmed=False) -> CheckedClue:
+    return CheckedClue(kind, SIGN, has_text=has_text, confirmed=confirmed, warning_only=False)
+
+
+@pytest.mark.parametrize("kind", ["yard_sign", "community_sign", "business_name", "bin_hauler", "landmark"])
+def test_a_name_the_map_could_not_look_up_is_unknown_not_harmless(kind):
+    v = rule(clues=[clue_of(kind, confirmed=None)])
+    assert (v.band, v.passed, v.reasons) == (Band.UNKNOWN, False, ["name_lookup_unknown"])
+    assert rule(clues=[clue_of(kind, confirmed=False)]).passed  # looked up, and not there
+    assert rule(clues=[clue_of(kind, has_text=False, confirmed=None)]).passed  # nothing to look up
+
+
+def test_a_plate_tag_ticket_or_code_that_can_still_be_read_fails():
+    for kind in ("license_plate", "utility_tag", "boarding_pass", "qr_code"):
+        v = rule(clues=[clue_of(kind)])
+        assert (v.band, v.reasons) == (Band.TOWN, ["readable_code"])
+    # A plain plate or tag is what the fix leaves behind; a code needs no letters to be scanned.
+    assert rule(clues=[clue_of("license_plate", has_text=False), clue_of("utility_tag", has_text=False)]).passed
+    assert not rule(clues=[clue_of("qr_code", has_text=False)]).passed
 
 
 def test_searchable_answers_never_show_up_as_checklist_hits():

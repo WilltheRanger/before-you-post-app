@@ -28,6 +28,7 @@ from typing import Any
 
 import httpx
 
+from .config import TOWN_RADIUS_M
 from .geo import haversine_m
 from .names import coarse_filter, same_place, street, street_on_map, words
 from .providers.base import OSM_CHECKABLE, Option
@@ -39,6 +40,9 @@ _STREET_KINDS = {"street_sign", "map_or_address_text"}
 # Worth one more try: too many requests, or the server is busy.
 _BUSY = {429, 502, 503, 504}
 RETRY_WAIT_S = 2.0
+# At most this share of the town choices lies inside the town band. In a big city the 50 nearest names
+# are all within 3 miles: whichever one Decision 2 picked, it would have found the user.
+NEXT_DOOR_SHARE = 0.2
 
 
 def _house_number(text: str) -> str | None:
@@ -161,7 +165,8 @@ class OsmClient:
 
     async def nearby_towns(
         self, lat: float, lon: float, n: int, radius_m: float
-    ) -> tuple[list[Option], str | None]:
+    ) -> tuple[list[Option] | None, str | None]:
+        """Up to ``n`` towns, nearest first, and which one the user is in. None: couldn't ask."""
         ql = (
             "[out:json][timeout:25];"
             f"is_in({lat:.6f},{lon:.6f})->.a;"
@@ -171,22 +176,18 @@ class OsmClient:
             "out body;"
         )
         elements = await self._query(ql)
-        if not elements:
-            return [], None
-        return pick_towns(elements, lat, lon, n)
+        return (None, None) if elements is None else pick_towns(elements, lat, lon, n)
 
     async def nearby_streets(
         self, lat: float, lon: float, n: int, radius_m: float
-    ) -> tuple[list[Option], str | None]:
+    ) -> tuple[list[Option] | None, str | None]:
         ql = (
             "[out:json][timeout:25];"
             f'way["highway"]["name"]{_around(radius_m, lat, lon)};'
             "out tags geom;"
         )
         elements = await self._query(ql)
-        if not elements:
-            return [], None
-        return pick_streets(elements, lat, lon, n)
+        return (None, None) if elements is None else pick_streets(elements, lat, lon, n)
 
     async def confirm_clue(
         self, kind: str, text: str, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0
@@ -287,7 +288,9 @@ def pick_towns(
         return [], None
     ranked = sorted(by_name.items(), key=lambda kv: kv[1][0])
     true_name = next((nm for nm, _ in ranked if nm in city_names), ranked[0][0])
-    chosen = [kv for kv in ranked[:n]]
+    inside = [kv for kv in ranked if kv[1][0] <= TOWN_RADIUS_M]
+    outside = ranked[len(inside) :]
+    chosen = (inside[: max(1, int(n * NEXT_DOOR_SHARE), n - len(outside))] + outside)[:n]
     if true_name not in {nm for nm, _ in chosen}:
         chosen[-1] = (true_name, by_name[true_name])
     options = [

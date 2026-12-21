@@ -28,30 +28,53 @@ from __future__ import annotations
 import asyncio
 import time
 import unicodedata
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
 
 from .business import BusinessChecks, Match, OfflineBusinesses, name_key
 from .config import Settings
-from .fix.regions import STREET_WORD, classify_text
-from .geo import round_location
+from .fix.regions import classify_text, names_a_street
+from .geo import haversine_m, round_location
 from .images import decode_safely, social_compress
 from .injection import looks_like_instructions
 from .metadata import HiddenData, scan_hidden_data
+from .names import ordinary
 from .prompts import SEARCHABLE_QUESTIONS, checklist_for
 from .providers.base import (
+    CODE_CLUES,
     HARD_TEXT_CLUES,
     Attacker,
     AttackResult,
+    ChoiceScore,
+    ClueFinding,
     Option,
     Scorer,
     ScoreResult,
     Status,
+    is_everyday,
 )
 from .providers.fake import fake_location
 from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide, decide_searchable
 
-MAX_CLUES_TO_CHECK = 8
+# Names one photo may look up on the map. They go in one request, so this only bounds its size; the
+# app sends at most 60 texts. A name past it stays "couldn't look up", never "not found".
+MAX_NAMES = 80
 MAX_BUSINESSES = 3
+# Fewer choices than this say little about whether the place shows, so the search widens once.
+FEW_OPTIONS = 10
+WIDER_TOWNS_M = 150_000.0
+WIDER_STREETS_M = 10_000.0
+# Streets this close count as the user's own. The location is rounded to 100 m, so the nearest one
+# on the map may well be the next street over.
+NEXT_DOOR_M = 150.0
+
+
+# Numbers on these are never a house number: they have rules of their own.
+NOT_AN_ADDRESS = CODE_CLUES | {"road_marking"}
+
+
+def _name_key(kind: str, text: str) -> tuple[str, str]:
+    return kind, text.strip().casefold()
 
 
 def classify_ocr(text: str) -> str:
@@ -61,9 +84,28 @@ def classify_ocr(text: str) -> str:
     if looks_like_instructions(text.strip()):
         return "instruction_text"
     kind = classify_text(text)
-    if kind == "business_name" and STREET_WORD.search(text):
+    if kind == "business_name" and names_a_street(text):
         return "map_or_address_text" if any(c.isdigit() for c in text) else "street_sign"
     return kind
+
+
+def _count_next_door(
+    choice: ChoiceScore | None, options: list[Option], true_key: str | None, lat: float, lon: float, radius_m: float
+) -> None:
+    """Add up what the scorer put on the user's own place and everything beside it."""
+    if choice is None or not choice.probs or true_key not in choice.probs:
+        return
+    near = {o.key for o in options if haversine_m(lat, lon, o.lat, o.lon) <= radius_m} | {true_key}
+    choice.p_near = sum(choice.probs.get(k, 0.0) for k in near)
+    choice.n_near = len(near)
+
+
+def _kind_by_text(clue: ClueFinding) -> str:
+    if clue.text and clue.kind not in HARD_TEXT_CLUES | NOT_AN_ADDRESS:
+        inferred = classify_ocr(clue.text)
+        if inferred in HARD_TEXT_CLUES:
+            return inferred
+    return clue.kind
 
 
 @dataclass
@@ -71,7 +113,8 @@ class Probes:
     """Request-local budgets shared by the first attack and the searcher."""
 
     businesses: dict[str, Match] = field(default_factory=dict)
-    names: dict[tuple[str, str], bool | None] = field(default_factory=dict)
+    # Only what the map answered. A lookup that failed isn't here, so the next round asks again.
+    names: dict[tuple[str, str], bool] = field(default_factory=dict)
 
 
 @dataclass
@@ -115,11 +158,34 @@ class CheckPipeline:
         img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
         return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
 
+    def _copies(self, image_bytes: bytes) -> tuple[bytes, bytes]:
+        """What the models look at: a social-app copy for the scorer, and one for the clue finder.
+
+        The finder's is sharper. Small signs vanish from a 1,080 px copy, but not from the photo the
+        user posts, and some apps keep 2,000 px and more.
+        """
+        s = self.settings
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
+        jpeg = social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
+        if not self.searchable:
+            return jpeg, jpeg
+        return jpeg, social_compress(img, long_edge=s.finder_long_edge, quality=s.finder_jpeg_quality)
+
     async def _options(self, lat: float, lon: float) -> tuple[list[Option], str | None, list[Option], str | None]:
         s = self.settings
+
+        async def ask(search, n: int, radius_m: float, wider_m: float) -> tuple[list[Option], str | None]:
+            options, true = await search(lat, lon, n, radius_m)
+            # None: the map couldn't answer, and a bigger question won't help.
+            if options is not None and len(options) < min(n, FEW_OPTIONS) and radius_m < wider_m:
+                more, more_true = await search(lat, lon, n, wider_m)
+                if more:
+                    options, true = more, more_true
+            return options or [], true
+
         (towns, true_town), (streets, true_street) = await asyncio.gather(
-            self.osm.nearby_towns(lat, lon, s.town_options, s.town_search_radius_m),
-            self.osm.nearby_streets(lat, lon, s.street_options, s.street_search_radius_m),
+            ask(self.osm.nearby_towns, s.town_options, s.town_search_radius_m, WIDER_TOWNS_M),
+            ask(self.osm.nearby_streets, s.street_options, s.street_search_radius_m, WIDER_STREETS_M),
         )
         return towns, true_town, streets, true_street
 
@@ -129,7 +195,7 @@ class CheckPipeline:
         towns, true_town, streets, true_street = await self._options(lat, lon)
         if not towns:
             return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
-        return await self.scorer.score(
+        score = await self.scorer.score(
             jpeg,
             towns=towns,
             true_town=true_town,
@@ -138,6 +204,9 @@ class CheckPipeline:
             checklist=self._questions(mode),
             ocr_texts=ocr,
         )
+        _count_next_door(score.town, towns, true_town, lat, lon, self.settings.town_radius_m)
+        _count_next_door(score.street, streets, true_street, lat, lon, NEXT_DOOR_M)
+        return score
 
     @property
     def searchable(self) -> bool:
@@ -149,24 +218,42 @@ class CheckPipeline:
         if self.searchable:
             q.update(SEARCHABLE_QUESTIONS)
         return q
+
+    async def ask_map(
+        self, wanted: list[tuple[str, str | None]], lat: float, lon: float, probes: Probes
+    ) -> None:
+        """Look up every new (kind, text) at once and remember what the map said."""
+        s = self.settings
+        new: dict[tuple[str, str], tuple[str, str]] = {}
+        for kind, text in wanted:
+            if not text or not text.strip() or kind == "instruction_text":
+                continue
+            key = _name_key(kind, text)
+            if key not in probes.names and len(probes.names) + len(new) < MAX_NAMES:
+                new.setdefault(key, (kind, text))
+        if not new:
+            return
+        found = await self.osm.confirm_clues(new.values(), lat, lon, s.town_radius_m, s.block_radius_m)
+        for key, clue in new.items():
+            if found.get(clue) is not None:
+                probes.names[key] = found[clue]
+
     async def lookup(
         self, kind: str, text: str | None, lat: float, lon: float, probes: Probes
     ) -> tuple[bool | None, Match | None]:
-        """Share a bounded cache for one photograph, including every editor round."""
+        """Share a bounded cache for one photograph, including every editor round.
+
+        Call ``ask_map`` first: this only reads what the map said (None: it couldn't say) and asks
+        about businesses.
+        """
         if not text or not text.strip():
             return None, None
-        s = self.settings
-        key = (kind, text.strip().casefold())
-        if key not in probes.names and len(probes.names) < MAX_CLUES_TO_CHECK:
-            probes.names[key] = await self.osm.confirm_clue(
-                kind, text, lat, lon, s.town_radius_m, s.block_radius_m
-            )
-        confirmed = probes.names.get(key)
+        confirmed = probes.names.get(_name_key(kind, text))
         match = None
         if kind == "business_name" and self.business is not None:
             label = name_key(text)
             if label not in probes.businesses and len(probes.businesses) < MAX_BUSINESSES:
-                probes.businesses[label] = await self.business.check(text, lat, lon, s.town_radius_m)
+                probes.businesses[label] = await self.business.check(text, lat, lon, self.settings.town_radius_m)
             match = probes.businesses.get(label, Match.UNKNOWN)
             if match is Match.NEAR:
                 confirmed = True
@@ -182,16 +269,18 @@ class CheckPipeline:
         """
         out: list[CheckedClue] = []
         seen: set[tuple[str, str]] = set()
-        for clue in attack.clues:
+        # A storefront can include a complete street address: the words decide, not the label. And a STOP
+        # sign is no clue at all, whatever it was called.
+        listed = [(c, _kind_by_text(c)) for c in attack.clues if not is_everyday(c)]
+        read = [(classify_ocr(text), text) for text in ocr_texts if not ordinary(text)]
+        await self.ask_map(
+            [*((c.kind, c.text) for c, _ in listed), *((kind, c.text) for c, kind in listed), *read], lat, lon, probes
+        )
+        for clue, kind in listed:
             confirmed, match = await self.lookup(clue.kind, clue.text, lat, lon, probes)
-            # A storefront can include a complete street address. Still run
-            # the name probes, but never let the label weaken the text rule.
-            kind = clue.kind
-            if clue.text and kind not in HARD_TEXT_CLUES:
-                inferred = classify_ocr(clue.text)
-                if inferred in HARD_TEXT_CLUES:
-                    kind = inferred
-            seen.add((kind, (clue.text or "").strip().casefold()))
+            if kind != clue.kind and not confirmed:
+                confirmed, _ = await self.lookup(kind, clue.text, lat, lon, probes)
+            seen.add(_name_key(kind, clue.text or ""))
             out.append(
                 CheckedClue(
                     kind=kind,
@@ -203,9 +292,8 @@ class CheckPipeline:
                     instructions=kind == "instruction_text" or looks_like_instructions(clue.text),
                 )
             )
-        for text in ocr_texts:
-            kind = classify_ocr(text)
-            key = (kind, text.strip().casefold())
+        for kind, text in read:
+            key = _name_key(kind, text)
             if key in seen or not text.strip():
                 continue
             seen.add(key)
@@ -213,7 +301,7 @@ class CheckPipeline:
                 confirmed, match = None, None
             else:
                 confirmed, match = await self.lookup(kind, text, lat, lon, probes)
-            if kind == "business_name" and not confirmed and match in (Match.MISS, None):
+            if kind == "business_name" and confirmed is False and match in (Match.MISS, None):
                 continue  # free text only counts when it names something nearby
             out.append(
                 CheckedClue(
@@ -240,8 +328,13 @@ class CheckPipeline:
         need_clues: bool = False,
         verify_geo: Attacker | None = None,
         probes: Probes | None = None,
+        looked: Awaitable[AttackResult] | None = None,
     ) -> CheckOutcome:
-        """``need_clues`` skips the free local model, which can't say what gave the place away."""
+        """``need_clues`` skips the free local model, which can't say what gave the place away.
+
+        ``looked``: somebody is already listing the clues in this very photo, so don't pay twice.
+        Only for the default mode, where the first step lists clues and guesses nothing.
+        """
         s = self.settings
         ocr = ocr_texts or []
         probes = probes or Probes()
@@ -249,8 +342,8 @@ class CheckPipeline:
         timings: dict[str, int] = {}
 
         t0 = time.perf_counter()
-        jpeg = self.prepare(image_bytes)
-        hidden = scan_hidden_data(image_bytes)  # models only ever get the clean copy
+        jpeg, sharp = await asyncio.to_thread(self._copies, image_bytes)
+        hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)  # models only get the clean copy
         timings["prepare"] = _ms(t0)
 
         if verify_geo is not None or (self.local is not None and not need_clues and not self.searchable):
@@ -281,9 +374,10 @@ class CheckPipeline:
         token = fake_location.set((lat, lon))
         try:
             t1 = time.perf_counter()
-            attack_task = asyncio.create_task(self.attacker.attack(jpeg, ocr_texts=ocr))
-            score_task = asyncio.create_task(self._score(jpeg, lat, lon, mode, ocr))
-            attack, score = await asyncio.gather(attack_task, score_task)
+            attack, score = await asyncio.gather(
+                looked if looked is not None and self.searchable else self.attacker.attack(sharp, ocr_texts=ocr),
+                self._score(jpeg, lat, lon, mode, ocr),
+            )
             timings["attack_and_score"] = _ms(t1)
 
             t2 = time.perf_counter()
@@ -303,7 +397,7 @@ class CheckPipeline:
             t3 = time.perf_counter()
             token = fake_location.set((lat, lon))
             try:
-                big = self.prepare(image_bytes, long_edge=self.settings.search_long_edge)
+                big = await asyncio.to_thread(self.prepare, image_bytes, self.settings.search_long_edge)
                 search = await self.searcher.attack(big, ocr_texts=ocr)
             finally:
                 fake_location.reset(token)
@@ -356,6 +450,7 @@ class CheckPipeline:
                 searchable_cutoff=s.searchable_cutoff,
                 searchable_spot_cutoff=s.searchable_spot_cutoff,
                 gps_in_file=gps_in_file,
+                require_street=require_street,
             )
         return decide(
             attack=attack,
@@ -385,7 +480,7 @@ class CheckPipeline:
     ) -> tuple[ScoreResult | None, float]:
         """A cheap loop round: Decision 2 only (about 0.03 cents, ~0.25 s)."""
         lat, lon = round_location(lat, lon, self.settings.round_location_m)
-        jpeg = self.prepare(image_bytes)
+        jpeg = await asyncio.to_thread(self.prepare, image_bytes)
         score = await self._score(jpeg, lat, lon, mode, ocr_texts or [])
         return score, (score.cost_usd if score else 0.0)
 

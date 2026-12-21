@@ -227,6 +227,58 @@ def telling_words(text: str) -> list[str]:
     return [w for w in words(text) if _telling(w)]
 
 
+# --- words found in every town ----------------------------------------------------
+
+# Road orders, doors, warnings and greetings read the same in any English-speaking town. They don't
+# narrow a place down, and changing them is what makes a fix look fake (a red octagon that says OPEN).
+# The phone skips the same ones: keep this list in step with web/src/worker/common.ts. Left out on
+# purpose: names, trades, kinds of place, anything a map or a listing could be searched for (dead end,
+# for sale), and other languages, which point to a country.
+_ORDINARY = """
+  stop, yield, give way, slow, slow down, one way, all way, wrong way, do not enter, no entry, keep left, keep right,
+  no left turn, no right turn, no u turn, no turn on red, no parking, no stopping, no standing, parking, speed limit,
+  speed, limit, road work ahead, road closed, road closed ahead, detour, walk, don't walk, police, ambulance, taxi,
+  open, closed, come in, come back soon, enter, entrance, exit, exit only, fire exit, emergency exit, push, pull,
+  sale, welcome, hello, hi, home, home sweet home, please, please knock, ring bell,
+  caution, warning, danger, keep out, private, private property, no trespassing, no smoking, wet floor, beware of dog,
+  beware of the dog, no soliciting, fragile, do not touch,
+  happy, birthday, happy birthday, merry, christmas, merry christmas, happy holidays, new year, happy new year,
+  halloween, happy halloween, easter, happy easter, anniversary, happy anniversary, congrats, congratulations,
+  just married, thank you, thanks, love, i love you, love you, good luck, best wishes, get well soon, mom, mum, dad
+"""
+
+
+def _bare(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKC", text).upper() if c.isalnum())
+
+
+ORDINARY = frozenset(_bare(phrase) for phrase in _ORDINARY.split(","))
+_ROAD_NUMBER = re.compile(r"[234]WAY|(SPEED)?LIMIT\d{1,2}")
+# OCR reads ST0P and EX1T. Undone only to compare with the list above.
+_LOOKALIKES = str.maketrans("015", "OIS")
+_LONGEST = 5  # words in the longest phrase above, and then some
+
+
+def _ordinary_phrase(bare: str) -> bool:
+    if bare in ORDINARY or _ROAD_NUMBER.fullmatch(bare):
+        return True
+    return bool(re.search(r"[^\W\d_]{2}", bare)) and bare.translate(_LOOKALIKES) in ORDINARY
+
+
+def ordinary(text: str | None) -> bool:
+    """Whether every word on a sign is one found on signs in any town: "STOP", "STOP ALL WAY".
+
+    A bare number never is: 25 can be a house.
+    """
+    parts = [b for b in (_bare(w) for w in (text or "").split()) if b]
+    fits = [True] + [False] * len(parts)  # fits[i]: the first i words are all ordinary phrases
+    for end in range(1, len(parts) + 1):
+        fits[end] = any(
+            fits[start] and _ordinary_phrase("".join(parts[start:end])) for start in range(max(0, end - _LONGEST), end)
+        )
+    return bool(parts) and fits[-1]
+
+
 # --- the map server's coarse filter ---------------------------------------------
 
 _ACCENTED = {"a": "áàâäãåā", "e": "éèêëē", "i": "íìîïī", "o": "óòôöõøō", "u": "úùûüū", "n": "ñ", "c": "ç", "y": "ýÿ", "s": "š", "z": "ž"}

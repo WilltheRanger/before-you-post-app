@@ -49,10 +49,14 @@ real nearby ones. The band comes from that evidence:
 
 | Band | When |
 |---|---|
-| `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street above chance; or Decisions says the exact street or building is searchable |
-| `town` | Decisions picks your town above chance or says the town is searchable; a strong yes on searchable signage; readable address text the map can't place near you |
+| `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street, or one right beside it, above chance; or Decisions says the exact street or building is searchable |
+| `town` | Decisions picks your town, or a neighbour within 3 miles, above chance, or says the town is searchable; a strong yes on searchable signage; a number plate, pole tag, ticket or QR code that can still be read; readable address text the map can't place near you |
 | `far` | none of the above |
-| `unknown` | the clue finder or Decisions failed: never a pass |
+| `unknown` | the clue finder, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
+
+Signs whose words are the same in every town (STOP, ONE WAY, NO PARKING, HAPPY BIRTHDAY) are not
+clues: they are not listed, looked up or changed. The phone skips the same list
+(`byp/names.py` and `web/src/worker/common.ts` have to agree).
 
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
@@ -120,7 +124,9 @@ carry clue kinds and boxes only, never text:
 {"type": "result", "request_id": "...", "photo": "...", "...": "the fields above"}
 ```
 
-An error after streaming started ends with `{"type": "error", "detail": "..."}`.
+An error after streaming started ends with `{"type": "error", "detail": "..."}`. The image model can
+be quiet for a minute, so the server sends an empty line every 10 seconds to keep the connection
+open: skip those. If the phone disconnects, the fix stops and what it didn't spend is given back.
 
 ## `POST /v1/check`: check an already-fixed photo
 
@@ -131,8 +137,11 @@ top three guesses on the exact upload and [three social re-encodes](photo-fixer.
 with `tested_against=local`. A pass still requires the normal check.
 
 `business_searchable` means the blind Maps probe cited the name. `confirmed_clue` covers a
-nearby match. `business_lookup_unknown` means the name checks were inconclusive. None of these
-reasons permits a pass. Missing guesses, incomplete town or street distributions and partial
+nearby match. `business_lookup_unknown` means the name checks were inconclusive, and
+`name_lookup_unknown` that the map couldn't be asked about a name in the photo. `readable_code` is a
+number plate, pole tag, ticket or QR code that can still be read. None of these
+reasons permits a pass. Missing guesses, incomplete town or street distributions
+(`town_score_*`, `street_score_*`) and partial
 checklists cannot pass either. See [business checks](photo-fixer.md#business-names).
 
 ## `POST /v1/enhance`
@@ -174,7 +183,7 @@ server doesn't send either.
 | 404 | Requested edit or server fixer is disabled |
 | 422 | Invalid fields. The error never echoes submitted values. |
 | 429 | hourly or weekly limit reached |
-| 503 | Budget exhausted, provider unavailable or output could not be verified. Keep the local copy without awarding a pass. |
+| 503 | Budget exhausted, provider or bot check unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
 
 ## Running the app against the server
 
@@ -194,17 +203,23 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 No blanks (owner, Dec 21): every sign and plate the clue finder sees gets a decoy. Street signs,
 house numbers and plates get made-up text; other signs (no-parking, yard, business) get made-up
 wording. Lettering is done on its own enlarged crop. A misspelled or garbled decoy is kept; it is
-only rejected when the read-back is the real text, close to it, unreadable to judge, or (for street
-signs) a street that exists within 25 miles. A rejected one is retried once with a shorter name,
-and only then made plain. Decoy street names come from names common all over the country, so a
-search for the pair returns hundreds of towns. At Strong and Max the sign blade is also repainted in
-the plain green style used everywhere (a city's own sign shape or emblem gives it away), and words
+only rejected when the read-back is the real text, any one name of it, close to it, unreadable to
+judge, or (for street signs) a street that exists within 25 miles. A rejected one is retried once
+with a shorter name, and only then made plain. Decoy street names come from names common all over the
+country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
+the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
 painted on the road are worn off.
 
-Street signs and house numbers get made-up stand-ins in the same edit that fixes the rest: the
-image model re-letters the original sign, so the plate, light and typeface stay the photo's own.
-A small vision call then reads each lettered box back; anything that isn't exactly our text is
-made plain instead. Because the rules fail any readable sign, ours included, the check runs on a
+One photo keeps one cast of decoys (`fix/cast.py`): the same real street, number or plate becomes the
+same made-up one everywhere in it, two real streets never become one, and each sign on a corner post
+knows its neighbour's name. Clues that disagree would tell an attacker which of them were changed.
+Street names are picked from all the free ones with equal odds, and when the map can't say
+which are free the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
+
+The image model re-letters the original sign in the same edit that fixes the rest, so the plate,
+light and typeface stay the photo's own. Every edit is kept on its own layer (`fix/layers.py`):
+scenery first, signs on top, so a sign in front of repainted trees no longer undoes them.
+Because the rules fail any readable sign, ours included, the check runs on a
 twin of the photo in which those signs are plain. The photo handed back differs from the checked
 twin only by made-up text that points nowhere: random house numbers, and street names the map
-says don't exist within 25 miles (if the map can't say, the sign stays plain).
+says don't exist within 25 miles.

@@ -14,6 +14,7 @@ transcription, and the answer is matched against our own text, never obeyed.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -24,6 +25,7 @@ import httpx
 import numpy as np
 from PIL import Image
 
+from .ask import ask
 from .base import Status
 
 # One small Flash call with a few crops, rounded up.
@@ -77,7 +79,9 @@ def _crop_b64(rgb: np.ndarray, box, pad: float = 0.15, long_edge: int = 768) -> 
     h, w = rgb.shape[:2]
     x0, y0, x1, y1 = box.to_pixels(w, h)
     mx, my = round(pad * (x1 - x0)), round(pad * (y1 - y0))
-    crop = Image.fromarray(rgb[max(0, y0 - my) : min(h, y1 + my), max(0, x0 - mx) : min(w, x1 + mx)])
+    # At least one pixel: a sliver of a box at the very edge must not break the read.
+    top, left = min(max(0, y0 - my), h - 1), min(max(0, x0 - mx), w - 1)
+    crop = Image.fromarray(rgb[top : max(top + 1, min(h, y1 + my)), left : max(left + 1, min(w, x1 + mx))])
     crop.thumbnail((long_edge, long_edge), Image.LANCZOS)
     buf = io.BytesIO()
     crop.save(buf, "JPEG", quality=90)
@@ -132,10 +136,9 @@ class GeminiReader:
         if not boxes:
             return Status.OK, [], 0.0
         fail: list[str | None] = [None] * len(boxes)
+        req = await asyncio.to_thread(self.build_request, rgb, boxes)
         try:
-            resp = await self._client.post(
-                self._url, json=self.build_request(rgb, boxes), headers={"x-goog-api-key": self._api_key}
-            )
+            resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError:
             return Status.ERROR, fail, 0.0
         if resp.status_code != 200:
@@ -147,7 +150,7 @@ class GeminiReader:
             )
             items = json.loads(text)["items"]
             read = {int(it["n"]): str(it["text"]) for it in items}
-        except (KeyError, IndexError, TypeError, ValueError):
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError, RecursionError):
             return Status.ERROR, fail, EST_COST_PER_READ_USD
         return Status.OK, [read.get(i) for i in range(1, len(boxes) + 1)], EST_COST_PER_READ_USD
 

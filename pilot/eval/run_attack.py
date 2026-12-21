@@ -213,9 +213,9 @@ async def run_leak(args: argparse.Namespace, versions: list[dict], truth: dict) 
         streets, true_street = await osm.nearby_streets(lat, lon, s.street_options, s.street_search_radius_m)
         res = await scorer.score(
             prepare(v["path"]),
-            towns=towns,
+            towns=towns or [],
             true_town=true_town,
-            streets=streets,
+            streets=streets or [],
             true_street=true_street,
             checklist=PHOTO_CHECKLIST,
             ocr_texts=[],
