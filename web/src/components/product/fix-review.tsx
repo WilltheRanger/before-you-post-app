@@ -27,6 +27,7 @@ const names: Record<Kind, string> = {
   license_plate: 'Licence plate',
   utility_tag: 'Utility label',
   boarding_pass: 'Ticket code',
+  paper_mark: 'Printed details',
   qr_code: 'Scannable code',
   landmark: 'Landmark',
   reflection: 'Reflection',

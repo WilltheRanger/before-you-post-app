@@ -81,8 +81,14 @@
         ctx.fillText('8072', 2570, 1715)
       }
       let fixture
-      if (mode === 'paint') {
-        fixture = await (await fetch(new URL('../src/assets/photos/sign-before.webp', import.meta.url))).blob()
+      if (mode === 'paint' || mode === 'ticket') {
+        const example =
+          mode === 'paint'
+            ? new URL('../src/assets/photos/sign-before.webp', import.meta.url)
+            : new URL('../src/assets/photos/row/ferry-tickets.webp', import.meta.url)
+        if (mode === 'ticket')
+          prepareZXingModule({ overrides: { locateFile: () => location.origin + '/models/zxing_full.wasm' } })
+        fixture = await (await fetch(example)).blob()
         const bitmap = await createImageBitmap(fixture)
         canvas.width = bitmap.width
         canvas.height = bitmap.height
@@ -115,37 +121,48 @@
           data.width === dimensions[0] &&
           data.height === dimensions[1] &&
           data.changes.every((c) => !('text' in c)) &&
-          (mode === 'texture' ? data.neural : mode === 'paint' || types.includes('house_number')) &&
-          types.includes('street_sign') &&
+          (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number')) &&
+          types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign') &&
           !JSON.stringify(data).includes('8072') &&
           !JSON.stringify(data).includes('TEST STREET') &&
           data.status === 'local' &&
           trace.join(',') === '1,2,3,4'
-        if (mode === 'qr') {
+        if (mode === 'qr' || mode === 'ticket') {
           const codes = await readBarcodes(data.jpeg)
-          success = success && codes.length === 1 && codes[0].text === 'DEMO ONLY - LOCATION WITHHELD'
+          success =
+            success &&
+            codes.length === (mode === 'ticket' ? 2 : 1) &&
+            codes.every((c) => c.text === 'DEMO ONLY - LOCATION WITHHELD')
         }
-        if (mode === 'paint') {
-          // On this sign the edges of the old lettering used to reappear
-          // under high contrast. Check the encoded JPEG across the word,
-          // away from the frame, screws and post.
+        if (fixture) {
           await img.decode()
           const reader = document.createElement('canvas')
           reader.width = data.width
           reader.height = data.height
           const surface = reader.getContext('2d')
           surface.drawImage(img, 0, 0)
-          const { data: rgba, width, height } = surface.getImageData(64, 54, 465, 66)
-          let ripple = 0
-          for (let v = 0; v < height; v++)
-            for (let u = 20; u < width; u++) {
-              const j = 4 * (v * width + u) + 1
-              ripple += Math.abs(rgba[j] - rgba[j - 80])
-            }
-          success =
-            success &&
-            ripple / ((width - 20) * height) < 1.5 &&
-            data.changes.filter((c) => c.kind === 'street_sign' && c.action === 'filled').length >= 2
+          if (mode === 'ticket') {
+            // The small coloured stamp is readable even when OCR sees no line.
+            const stamp = surface.getImageData(570, 230, 66, 44).data
+            let ink = 0
+            for (let i = 0; i < stamp.length; i += 4) if (stamp[i] - stamp[i + 1] > 18) ink++
+            success = success && ink < 10
+          } else {
+            // On this sign the edges of the old lettering used to reappear
+            // under high contrast. Check the encoded JPEG across the word,
+            // away from the frame, screws and post.
+            const { data: rgba, width, height } = surface.getImageData(64, 54, 465, 66)
+            let ripple = 0
+            for (let v = 0; v < height; v++)
+              for (let u = 20; u < width; u++) {
+                const j = 4 * (v * width + u) + 1
+                ripple += Math.abs(rgba[j] - rgba[j - 80])
+              }
+            success =
+              success &&
+              ripple / ((width - 20) * height) < 1.5 &&
+              data.changes.filter((c) => c.kind === 'street_sign' && c.action === 'filled').length >= 2
+          }
         }
         result.textContent =
           (success ? 'PASS ' : 'FAIL ') +

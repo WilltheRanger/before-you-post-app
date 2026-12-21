@@ -12,6 +12,7 @@ export const types = [
   'yard_sign',
   'license_plate',
   'boarding_pass',
+  'paper_mark',
   'qr_code',
   'landmark',
   'reflection',

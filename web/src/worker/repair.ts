@@ -6,6 +6,7 @@ import { dummyCode } from './vision.ts'
 import { inpaint } from './neural.ts'
 import { paper, restore, margin } from './surface.ts'
 import { symbolFormat } from './codes.ts'
+import { finishPage } from './document.ts'
 import { recolour, silhouette, townAction } from './town.ts'
 
 export type Preferences = {
@@ -223,6 +224,10 @@ export async function repair(
   }
   if (patches.length || restored.length) {
     mask = combine(mask, inkMask)
+    if (document && !strong) {
+      const box = finishPage(source.data, image.data, w, h, patches.concat(restored), mask)
+      if (box) changes.push({ kind: 'paper_mark', box, action: 'filled' })
+    }
     if (grain) for (let j = 0; j < mask.length; j++) grain[j] |= mask[j]
     topUp(image.data, w, h, grain ?? mask)
     const ctx = draw(image)
