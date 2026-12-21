@@ -5,7 +5,6 @@ import { X } from 'lucide-react'
 import { AppHeader } from '@/components/account/app-header'
 import { AuthLayout, useAuthFlow, type AuthMode } from '@/components/account/auth'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
-import { StartBand } from '@/components/product/start-band'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/lib/account'
 import { navigate } from '@/lib/hash-location'
@@ -43,7 +42,6 @@ export default function Login({ mode }: { mode: AuthMode }) {
   return (
     <div className="isolate flex min-h-dvh flex-col overflow-x-clip bg-page">
       <AppHeader
-        onBand
         right={
           <Button asChild variant="ghost" size="sm" className="px-3 text-ink-1">
             <Link href="/">
@@ -57,7 +55,6 @@ export default function Login({ mode }: { mode: AuthMode }) {
           <PageHeadingContext.Provider value={true}>
             <AuthLayout
               flow={flow}
-              band={<StartBand gap={-40} />}
               switcher={
                 flow.step === 'email' ? (
                   mode === 'login' ? (

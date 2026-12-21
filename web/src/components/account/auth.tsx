@@ -251,43 +251,34 @@ function TextButton({ className, ...props }: React.ButtonHTMLAttributes<HTMLButt
 }
 
 /*
-  The pages' layout. On a desktop the heading sits on the grain band, like the app's start, and the
-  white card straddles the band's edge. On a phone the heading sits at the foot of the band and the
-  fields follow on the page, so the keyboard never covers the button.
+  The pages' layout: plain paper, like the app's other pages, one column with the heading and its
+  lead over the form, and no card. The grain band is the start screen's alone. The column starts at
+  a set height rather than in the middle of the window, so it stays put when the steps change
+  length; on a phone the fields follow the words closely, so the keyboard never covers the button.
 */
-export function AuthLayout({ flow, switcher, band }: { flow: AuthFlow; switcher?: React.ReactNode; band?: React.ReactNode }) {
+export function AuthLayout({ flow, switcher }: { flow: AuthFlow; switcher?: React.ReactNode }) {
   const compact = React.useContext(CompactContext)
   const Heading = React.useContext(PageHeadingContext) ? 'h1' : 'h2'
-  if (compact)
-    return (
-      <div className="flex flex-1 flex-col px-4 [--gutter:16px]">
-        <div className="scheme-night relative isolate flex flex-col justify-end gap-2 pb-[73px] pt-8">
-          <div
-            aria-hidden
-            className="grain pointer-events-none absolute bottom-0 left-[calc(-1*var(--gutter,16px))] right-[calc(-1*var(--gutter,16px))] top-[-240px] -z-10 [--grain:0.3]"
-            style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 41px), 0 100%)' }}
-          />
-          <Heading className="text-[34px] font-semibold leading-[40px] tracking-[-0.02em] text-ink-1">{flow.title}</Heading>
-          <p className="break-words text-lead text-ink-1">{flow.lead}</p>
-        </div>
-        <div className="pt-2">{flow.form}</div>
-        {switcher ? <p className="mt-8 pb-10 text-body text-ink-2">{switcher}</p> : null}
-      </div>
-    )
   return (
-    <div className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col items-center justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-8 [@media(max-height:860px)]:pt-4">
-      <div className="flex w-full max-w-[440px] flex-col">
-        {/* the words may run 40px wider than the card, so a lead fits one line or breaks evenly */}
-        <div className="scheme-night -mx-10 text-center">
-          <Heading className="text-[44px] font-semibold leading-[52px] tracking-[-0.02em] text-ink-1">{flow.title}</Heading>
-          <p className="mt-3 text-balance break-words text-lead text-ink-1">{flow.lead}</p>
-        </div>
-        <div className="relative mt-10 [@media(max-height:860px)]:mt-8">
-          {band}
-          <div className="rounded-2xl bg-surface p-8 shadow-[var(--shadow-card),0_0_0_1px_var(--hairline)]">{flow.form}</div>
-        </div>
-        {switcher ? <p className="mt-8 text-center text-body text-ink-2">{switcher}</p> : null}
+    <div
+      className={cn(
+        'mx-auto flex w-full flex-1 flex-col px-4 pb-10 pt-8',
+        !compact && 'md:max-w-[448px] md:px-6 md:pb-16 md:pt-[clamp(48px,14vh,128px)]',
+      )}
+    >
+      <div className="flex flex-col gap-2">
+        <Heading
+          className={cn(
+            'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
+            !compact && 'md:text-section md:leading-[44px] md:tracking-[-0.02em]',
+          )}
+        >
+          {flow.title}
+        </Heading>
+        <p className="text-balance break-words text-body text-ink-2">{flow.lead}</p>
       </div>
+      <div className="mt-8">{flow.form}</div>
+      {switcher ? <p className="mt-8 text-body text-ink-2">{switcher}</p> : null}
     </div>
   )
 }

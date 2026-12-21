@@ -35,8 +35,8 @@ export function PhotoSlot({
   /** A crop of the photo or the drawn screenshot, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
   view?: { x: number; y: number; w: number; h: number; W: number; H: number }
   /** With screen security on, an original is drawn only while held (guard.tsx). Until then the
-      frame stays empty, with any marks still on it: before the fix there is nothing else to show.
-      'fixed' lets the fixed copy stand in, where one exists and nothing beside it shows it already. */
+      frame stays empty, without its marks: before the fix there is nothing else to show. 'fixed'
+      lets the fixed copy stand in, where one exists and nothing beside it shows it already. */
   hiddenAs?: 'fixed' | 'empty'
 }) {
   const guard = useGuard()
@@ -95,7 +95,9 @@ export function PhotoSlot({
           <ScreenShot version={shown} />
         )
       ) : null}
-      {children}
+      {/* an empty frame standing in for a hidden original carries no marks: boxes over nothing read as
+          a broken picture, and the list beside it names the clues */}
+      {hidden && !shown ? null : children}
     </div>
   )
 }

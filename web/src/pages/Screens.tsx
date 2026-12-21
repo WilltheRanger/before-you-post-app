@@ -170,7 +170,7 @@ function SharePromptPhone() {
 
 /* ---------- accounts and screen security ---------- */
 
-/* The log in screens: the heading on the grain band under the status bar, the fields on the page. */
+/* The log in screens: plain paper under the status bar, the words over the fields. */
 function AuthPhone({
   label,
   mode,
@@ -185,11 +185,9 @@ function AuthPhone({
   return (
     <PhoneFrame scale={scale} label={label}>
       <CompactContext.Provider value={true}>
-        <div className="scheme-night absolute inset-x-0 top-0 z-10">
-          <StatusBar />
-          <AppBar />
-        </div>
-        <div className="flex flex-1 flex-col overflow-y-auto pt-[98px] [scrollbar-width:none]">
+        <StatusBar />
+        <AppBar />
+        <div className="flex flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
           <AuthLayout
             flow={flow}
             switcher={
@@ -292,8 +290,9 @@ function ViewerPhone() {
 
 /*
   The phone app, planned: a browser can't tell a page that the screen is being recorded, but iPhone
-  tells an app (sceneCaptureState), and Android 15 does too. While it records, a calm line says so
-  and the fixed copy stands in for the original, with no hold button until recording stops.
+  tells an app (sceneCaptureState), and Android 15 does too. While it records, a calm line says so,
+  the original's frame stays empty with a short note in place of the hold button, and the fixed copy
+  stands in wherever there is one, until recording stops.
 */
 function RecordingPhone() {
   const ctx = staticCtx({ sample: porch, step: 'found' })

@@ -198,8 +198,9 @@ export function PhotoFixer({
                   onContextMenu={!url && guard.on ? (e) => e.preventDefault() : undefined}
                 />
               )}
-              {running && <ScanSweep />}
-              {!url && original && !previewError ? <HoldToSee /> : null}
+              {/* an empty frame carries no marks (photo-slot.tsx), the sweep included */}
+              {running && !originalHidden && <ScanSweep />}
+              {!url && original && !previewError ? <HoldToSee place="center" /> : null}
             </div>
           </div>
           <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">

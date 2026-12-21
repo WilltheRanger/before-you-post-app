@@ -20,8 +20,9 @@ const ratio = (aspect: string) => {
 
 /*
   A saved fixed copy. A photo fills its frame; the ride screenshot, drawn in code, keeps its phone
-  shape on a sunken ground, as it does in the app's endings. The band of the copy's own check sits
-  flush in the corner, like everywhere else; a copy fixed on the device alone has none.
+  shape on a sunken ground, as it does in the app's endings. Opened, the band of the copy's own check
+  sits flush in the corner, like everywhere else (a copy fixed on the device alone has none). The
+  grid's tiles leave it off: saved copies mostly share one answer, and a label on every tile is noise.
 */
 function SavedPicture({ item, tile = false }: { item: SavedPhoto; tile?: boolean }) {
   const url = useSavedUrl(item)
@@ -42,7 +43,7 @@ function SavedPicture({ item, tile = false }: { item: SavedPhoto; tile?: boolean
       ) : url ? (
         <img src={url} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full select-none object-cover" />
       ) : null}
-      {item.after ? (
+      {item.after && !tile ? (
         <VerdictChip state={item.after} live={false} corner="bl" radius="xl" className="pointer-events-none absolute bottom-0 left-0" />
       ) : null}
     </div>

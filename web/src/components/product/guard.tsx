@@ -1,13 +1,13 @@
 import * as React from 'react'
-import { Eye } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { usePrefs } from '@/lib/preferences'
 import { cn } from '@/lib/utils'
 
 /*
   Screen security, the web's version of a screenshot and recording block. A browser can't stop a
   screenshot or a screen recording, or tell a page that one has started, so with the setting on the
-  original simply isn't on screen: the fixed copy stands in for it (or an empty frame, before there
-  is one), and the original shows only while the person presses and holds. Letting go, switching
+  original simply isn't on screen: the fixed copy stands in for it once there is one (before that the
+  frame stays empty), and the original shows only while the person presses and holds. Letting go, switching
   away or leaving the page hides it again. Nothing is blurred or covered: it is either the original
   or the fixed copy, whole.
 
@@ -58,38 +58,97 @@ const CORNER = {
 }
 
 /*
-  Press and hold to see the original. It sits flush in the photo's top left corner, like the
-  verdict label sits in the bottom one, in ink: a control, not an answer. A pointer holds it with
-  pointer capture, so sliding a finger off doesn't leave the original up; the keyboard holds it with
-  Space or Enter. No long-press menu, so the original can't be saved from here.
+  Press and hold to see the original. Over the fixed copy it sits flush in the photo's top left
+  corner, like the verdict label sits in the bottom one, in ink: a control, not an answer. Over an
+  empty frame (before the fix, or when the check couldn't run) it is the frame's one thing: the
+  whole frame is the button, with an eye and its words in the middle, which step away while held so
+  the original shows whole. A pointer holds it with pointer capture, so sliding a finger off
+  doesn't leave the original up; a finger waits a beat first, so a scroll that starts on the frame
+  lets go before anything shows. The keyboard holds it with Space or Enter. No long-press menu, so
+  the original can't be saved from here. While the planned phone app sees a recording (locked),
+  the empty frame says why it stays empty instead.
 */
-export function HoldToSee({ radius = 'xl', className }: { radius?: keyof typeof CORNER; className?: string }) {
+export function HoldToSee({
+  radius = 'xl',
+  place = 'corner',
+  className,
+}: {
+  radius?: keyof typeof CORNER
+  /** corner: over the fixed copy; center: over an empty frame, which it fills */
+  place?: 'corner' | 'center'
+  className?: string
+}) {
   const g = useGuard()
-  if (!g.on || g.locked) return null
-  const release = () => g.setShown(false)
+  const wait = React.useRef<number | undefined>(undefined)
+  React.useEffect(() => () => window.clearTimeout(wait.current), [])
+  if (!g.on) return null
+  if (g.locked)
+    return place === 'center' ? (
+      <div className={cn('pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 p-3', className)}>
+        <EyeOff aria-hidden className="size-6 text-ink-2" strokeWidth={1.75} />
+        <span className="text-balance text-center text-small text-ink-2">Hidden while recording</span>
+      </div>
+    ) : null
+  const release = () => {
+    window.clearTimeout(wait.current)
+    g.setShown(false)
+  }
+  const hold = {
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      window.clearTimeout(wait.current)
+      // a finger on the whole frame may be starting a scroll, which cancels the pointer: wait a beat
+      if (place === 'center' && e.pointerType === 'touch') wait.current = window.setTimeout(() => g.setShown(true), 120)
+      else g.setShown(true)
+    },
+    onPointerUp: release,
+    onPointerCancel: release,
+    onLostPointerCapture: release,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+        e.preventDefault()
+        g.setShown(true)
+      }
+    },
+    onKeyUp: (e: React.KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Enter') release()
+    },
+    onBlur: release,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  }
+  if (place === 'center')
+    return (
+      <button
+        type="button"
+        aria-pressed={g.shown}
+        {...hold}
+        className={cn(
+          // a vertical swipe still scrolls the page (and lets go); a still press holds
+          'absolute inset-0 z-10 flex touch-pan-y select-none items-center justify-center p-3 outline-none [-webkit-touch-callout:none]',
+          'focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]',
+          radius === 'xl' ? 'rounded-xl' : undefined,
+          className,
+        )}
+      >
+        <span
+          className={cn(
+            'flex flex-col items-center gap-2.5 transition-opacity duration-[var(--dur-press)]',
+            g.shown && 'opacity-0',
+          )}
+        >
+          <span className="grid size-12 place-items-center rounded-full bg-ink-1 text-page">
+            <Eye aria-hidden className="size-5" strokeWidth={1.75} />
+          </span>
+          <span className="text-balance text-center text-small font-medium text-ink-1">Hold to see original</span>
+        </span>
+      </button>
+    )
   return (
     <button
       type="button"
       aria-pressed={g.shown}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        g.setShown(true)
-      }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
-      onKeyDown={(e) => {
-        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-          e.preventDefault()
-          g.setShown(true)
-        }
-      }}
-      onKeyUp={(e) => {
-        if (e.key === ' ' || e.key === 'Enter') release()
-      }}
-      onBlur={release}
-      onContextMenu={(e) => e.preventDefault()}
+      {...hold}
       className={cn(
         'absolute left-0 top-0 z-10 inline-flex min-h-9 touch-none select-none items-center gap-1.5 px-3 text-[13px] font-semibold leading-[18px] tracking-[-0.005em] [-webkit-touch-callout:none]',
         'bg-ink-1 text-page outline-none transition-colors duration-[var(--dur-press)] focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]',

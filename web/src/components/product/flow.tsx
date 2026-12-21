@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Camera, ChevronRight, EyeOff, Locate, Server, Trash2 } from 'lucide-react'
+import { Camera, ChevronRight, EyeOff, FileIcon, Locate, Server, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BAND_LABEL } from '@/components/brand/band'
@@ -16,7 +16,6 @@ import { PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
 import { MapCredits } from './check-consent'
 import { CompactContext, PageHeadingContext } from './layout-context'
-import { StartBand } from './start-band'
 import { HoldToSee, useGuard, useOriginalHidden } from './guard'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
@@ -117,7 +116,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
             : null}
         </PhotoSlot>
         {/* screen security: the original shows only while this is held (guard.tsx) */}
-        {step !== 'fixing' ? <HoldToSee /> : null}
+        {step !== 'fixing' ? <HoldToSee place="center" /> : null}
         {chip ? (
           <VerdictChip
             state={chip}
@@ -185,7 +184,7 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
             ? sample.clues.filter((c) => c.rect && kept(c)).map((c) => <ClueOutline key={c.n} rect={pad(c.rect!)} tone="clue" label="Still shows" />)
             : null}
         </PhotoSlot>
-        {step === 'unknown' ? <HoldToSee radius={screenshot ? 'xl' : 'none'} /> : null}
+        {step === 'unknown' ? <HoldToSee place="center" radius={screenshot ? 'xl' : 'none'} /> : null}
         {label}
       </div>
     )
@@ -251,8 +250,10 @@ function CropPair({ sample, c }: { sample: Sample; c: Clue }) {
             />
           ))
         ) : (
-          <div className="grid h-[42px] w-full place-items-center rounded-md text-small text-ink-3 shadow-[inset_0_0_0_1px_var(--hairline-strong)]">
-            File data
+          // a clue in the file, not the picture: a plain tile the size of one crop, with the file mark the clue
+          // list uses (an outlined box across the pair read as a disabled button)
+          <div aria-hidden className="grid aspect-[2/1] w-1/2 place-items-center rounded-md bg-slot text-ink-3">
+            <FileIcon className="size-4" strokeWidth={1.5} />
           </div>
         )}
       </div>
@@ -320,6 +321,8 @@ export function WhichOneGoesOut({
                   ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} tone="clue" /> : null))
                   : null}
               </PhotoSlot>
+              {/* screen security: the original's frame is empty until held (guard.tsx) */}
+              {name === 'Original' ? <HoldToSee place="center" className="inset-[3px]" /> : null}
               <VerdictChip state={band} corner="bl" radius="xl" className="pointer-events-none absolute bottom-[3px] left-[3px]" />
             </div>
             <figcaption className={cn('mt-2 text-body', picked ? 'font-semibold text-ink-1' : 'text-ink-2')}>{name}</figcaption>
@@ -360,6 +363,43 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
       <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10">Or try a sample</p>
       <SampleList ctx={ctx} center className="mt-5 w-[640px] gap-6" />
     </div>
+  )
+}
+
+/*
+  The start's band, the owner's grain pick (Dec 20): navy to the brand blue at 160 degrees with
+  film grain, from the top of the page down to an edge that rises 6 degrees across the page, like
+  the landing's bands. The edge crosses the middle of the page 24 px under the drop card, so it
+  passes behind the card's lower right corner and stays clear of "Or try a sample" at any width.
+  It is placed from the card, so the top is measured: the band starts at the top of the page
+  whatever sits above the card.
+*/
+function StartBand() {
+  const ref = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const band = ref.current
+    const anchor = band?.parentElement
+    const column = anchor?.parentElement
+    if (!band || !anchor || !column) return
+    const place = () => {
+      band.style.top = `${-Math.round(anchor.getBoundingClientRect().top + window.scrollY)}px`
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(column)
+    window.addEventListener('resize', place)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [])
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.3]"
+      style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 10.51vw), 0 100%)' }}
+    />
   )
 }
 
@@ -445,7 +485,7 @@ function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: 
                 : label}
             </PhotoSlot>
             {/* beside the picture, not in it: a role="img" can't hold a button */}
-            {side === 'original' ? <HoldToSee /> : null}
+            {side === 'original' ? <HoldToSee place="center" /> : null}
           </div>
           {/* ink-2: the pair sits on the sunken ground, where ink-3 fell to 4.4:1 */}
           <figcaption className="text-small text-ink-2">{side === 'original' ? 'Original' : 'Fixed'}</figcaption>
@@ -590,7 +630,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         </PanelShell>
       )
     case 'result': {
-      const proof = `Second try, after the fix: ${BAND_LABEL[sample.after].toLowerCase()}. First try: ${BAND_LABEL[sample.before].toLowerCase()}.`
+      const proof = `First try: ${BAND_LABEL[sample.before].toLowerCase()}. After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`
       return (
         <PanelShell
           title={sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
