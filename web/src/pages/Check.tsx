@@ -11,7 +11,7 @@ import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
-import { fixPhoto, liveChecks, liveLocation, photoSize, resultSample, uploadSample } from '@/lib/api'
+import { ApiError, fixPhoto, liveChecks, liveLocation, photoSize, resultSample, uploadSample } from '@/lib/api'
 
 type Live = ReturnType<typeof resultSample>
 
@@ -110,7 +110,11 @@ export default function Check() {
       .catch((e: Error) => {
         if (ctrl.signal.aborted) return
         toast(e.message)
-        go('consent')
+        // The user can fix these (location off, photo type, 18+, the hourly limit): back to the start of
+        // the check. Anything else from the server (down, timeout, out of checks, a provider error) is
+        // "couldn't check", never a quiet return: unknown is never a pass, and the user should see it.
+        if (!(e instanceof ApiError) || [400, 403, 429].includes(e.status)) return go('consent')
+        go('unknown')
       })
     return () => {
       // leaving the step (Close, another photo) drops the answer
