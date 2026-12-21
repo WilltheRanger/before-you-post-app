@@ -77,6 +77,26 @@ test('a weak bridge between objects is excluded from both silhouettes', () => {
   }
 })
 
+test('a large sign does not hide a distant, independently supported sign', () => {
+  const [whole, patch, local] = maps()
+  for (const view of [whole, patch, local]) put(view, 4, 3, 2, 21, 17, 0.998)
+  for (const view of [whole, patch]) {
+    put(view, 4, 42, 10, 4, 4, 0.96)
+    put(view, 4, 42, 21, 4, 4, 0.89)
+    put(view, 4, 42, 30, 3, 3, 0.99)
+  }
+  // A nearby object must not lend its confidence to a one-view response.
+  put(whole, 4, 42, 40, 4, 4, 0.998)
+  put(patch, 4, 42, 40, 4, 4, 0.86)
+  const hits = contextual(whole, patch, local, present)
+  assert.equal(hits.length, 2)
+  assert.deepEqual(hits[1].box, [42 / 64, 10 / 64, 46 / 64, 14 / 64])
+  assert.equal(hits[1].reviewOnly, true)
+  assert.equal(hits[1].canErase, false)
+  assert.equal(townAction(hits[1], true, 0.25), 'remaining')
+  assert.equal(townAction(hits[1], false, 0.25), 'remaining')
+})
+
 test('a real sign cannot lend its confidence to fragments in other parts of the photo', () => {
   const views = maps()
   for (const view of views) {

@@ -194,6 +194,7 @@ type Candidate = {
   strength: number
   rank: number
   agreement: boolean
+  independent: boolean
   reviewOnly: boolean
   canErase: boolean
 }
@@ -229,7 +230,9 @@ export function contextual(whole: Float32Array, patch: Float32Array, local: Floa
       if (main.peak < 0.65 || main.mean < 0.4 || Math.max(context.mean, detail.mean) < 0.35) continue
       // Measure confidence *after* cutting weak bridges. A neighbouring
       // peak might belong to a completely different, rejected silhouette.
-      const anchor = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1] >= 0.87
+      const support = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1]
+      const anchor = support >= 0.87
+      const independent = support >= 0.94 && Math.min(main.peak, context.peak) >= 0.9
       const strength = 0.55 * main.peak + 0.25 * context.peak + 0.1 * (main.mean + context.mean)
       const rank = strength + 0.05 * Math.log(Math.min(maxEdit * count, cells.length))
       if (anchor) best[k] = Math.max(best[k], rank)
@@ -246,20 +249,30 @@ export function contextual(whole: Float32Array, patch: Float32Array, local: Floa
         main.mean >= 0.86 &&
         context.mean >= 0.7 &&
         detail.mean >= 0.7
-      proposals.push({ region: child, anchor, strength, rank, agreement, reviewOnly, canErase })
+      proposals.push({ region: child, anchor, strength, rank, agreement, independent, reviewOnly, canErase })
     }
   }
   const hits: Hit[] = []
-  for (const { region, anchor, strength, rank, agreement, reviewOnly, canErase } of proposals) {
+  for (const { region, anchor, strength, rank, agreement, independent, reviewOnly, canErase } of proposals) {
     const { k, box, cells } = region
     if (!best[k]) continue
     // Secondary objects need their own substantial, well-supported core.
     const primary = anchor && rank === best[k]
-    if (!primary && (cells.length < 11 || (!agreement && (strength < 0.82 || rank < 0.9 * best[k])))) continue
+    if (!primary && cells.length < 11) continue
+    // A large nearby object has an advantage in the area-weighted ranking.
+    // Let a distant object with two strong peaks through for review only.
+    const distant = !primary && !agreement && (strength < 0.82 || rank < 0.9 * best[k])
+    if (distant && !independent) continue
     const mask = new Uint8Array(count)
     for (const c of cells) mask[c] = 1
-    const hit: Hit = { kind: kinds[k - 1], box, mask, canErase, reviewOnly }
-    if (canErase) hit.fringe = fringe(hit, whole, local)
+    const hit: Hit = {
+      kind: kinds[k - 1],
+      box,
+      mask,
+      canErase: canErase && !distant,
+      reviewOnly: reviewOnly || distant,
+    }
+    if (hit.canErase) hit.fringe = fringe(hit, whole, local)
     hits.push(hit)
   }
   return hits.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
