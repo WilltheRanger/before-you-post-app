@@ -331,6 +331,59 @@ test('a group keeps both well-defined objects for review without authorising an 
   }
 })
 
+test('a large group can retain one separate outline beyond the locally familiar object', () => {
+  const [whole, patch, local] = maps()
+  const scores = new Float32Array(5 * plane)
+  for (const v of [whole, patch, local]) put(v, 1, 3, 4, 22, 28, 0.997)
+  for (const v of [whole, patch]) {
+    put(v, 1, 25, 13, 6, 3, 0.4)
+    put(v, 1, 31, 10, 6, 8, 0.95)
+    put(v, 1, 13, 32, 4, 3, 0.49)
+    put(v, 1, 12, 35, 5, 4, 0.79)
+  }
+  const hits = contextual(whole, patch, local, present, scores)
+  assert.equal(hits.length, 2)
+  assert.equal(hits[1].kind, 'bin')
+  assert.deepEqual(hits[1].box, [31 / 64, 10 / 64, 37 / 64, 18 / 64])
+  for (const h of hits) {
+    assert.equal(h.reviewOnly, true)
+    assert.equal(h.canErase, false)
+    assert.equal(townAction(h, true, 1), 'remaining')
+    assert.equal(h.mask[14 * 64 + 28], 0)
+    assert.equal(h.mask[36 * 64 + 13], 0)
+  }
+  local.fill(0)
+  assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+})
+
+test('a confident outer rim of an object must not create duplicate review boxes', () => {
+  const [whole, patch, local] = maps()
+  for (const v of [whole, patch]) put(v, 4, 8, 8, 31, 28, 0.95)
+  put(local, 4, 13, 13, 21, 18, 0.995)
+  const hits = contextual(whole, patch, local, present, new Float32Array(5 * plane))
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].mask[14 * 64 + 15], 1)
+  assert.equal(hits[0].reviewOnly, true)
+})
+
+test('a distant signal with a clear scene and category can reach review but cannot become an anchor', () => {
+  const [whole, patch, local] = maps()
+  const scores = new Float32Array(5 * plane)
+  put(whole, 5, 10, 20, 4, 8, 0.75)
+  put(patch, 5, 10, 20, 4, 8, 0.95)
+  for (const v of [whole, patch, local]) put(v, 5, 40, 11, 8, 9, 0.81)
+  assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+  put(scores, 4, 10, 20, 4, 8, 0.5)
+  assert.deepEqual(contextual(whole, patch, local, new Float32Array(5).fill(0.3), scores), [])
+  const hits = contextual(whole, patch, local, present, scores)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].kind, 'signal')
+  assert.equal(hits[0].canErase, false)
+  assert.equal(townAction(hits[0], false, 1), 'remaining')
+  put(scores, 3, 10, 20, 4, 8, 0.66)
+  assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+})
+
 test('an oversized silhouette needs local and scene support in addition to a strong centre', () => {
   const views = maps()
   for (const view of views) put(view, 4, 10, 12, 32, 30, 0.999)

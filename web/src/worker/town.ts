@@ -88,6 +88,12 @@ function classify(probabilities: Float32Array, threshold: number) {
 
 type Region = { k: number; cells: number[]; box: Box }
 
+function outline({ k, cells, box }: Region, reviewOnly: boolean, canErase: boolean): Hit {
+  const mask = new Uint8Array(count)
+  for (const i of cells) mask[i] = 1
+  return { kind: kinds[k - 1], box, mask, reviewOnly, canErase }
+}
+
 // Consume each cell once, using four-connected neighbours. A second pass
 // may be restricted to just the cells of one component.
 function islands(labels: Uint8Array, subset?: number[]) {
@@ -255,9 +261,7 @@ function recognise(hits: Hit[], merged: Float32Array, maps: Float32Array) {
     }
   }
   if (!best) return
-  const mask = new Uint8Array(count)
-  for (const i of best.cells) mask[i] = 1
-  hits.push({ kind: kinds[kind], box: best.box, mask, reviewOnly: true, canErase: false })
+  hits.push(outline(best, true, false))
 }
 
 type Candidate = {
@@ -282,6 +286,7 @@ function roadside(
   patch: Evidence,
   local: Evidence,
   support: number,
+  scene: number,
   maps: Float32Array,
 ) {
   const { cells, k } = region
@@ -293,12 +298,55 @@ function roadside(
     local.peak >= 0.5
   const companion =
     cells.length >= 24 && main.mean >= 0.5 && main.peak >= 0.6 && Math.min(patch.peak, local.peak) >= floor
-  if (!standalone && !companion) return
+  const distant =
+    cells.length <= 160 &&
+    scene >= 0.8 &&
+    patch.peak >= 0.9 &&
+    main.peak >= 0.7 &&
+    Math.min(main.mean, patch.mean) >= 0.5
+  if (!standalone && !companion && !distant) return
   const scores = kinds.map((_, channel) => evidence({ k: channel, cells }, maps).mean)
   const score = scores[k - 1]
-  const alone = standalone && score >= 0.35 && leads(scores, k - 1, 0.075)
+  const alone =
+    score >= 0.35 && ((standalone && leads(scores, k - 1, 0.075)) || (distant && leads(scores, k - 1, 0)))
   const alongside = companion && score >= 0.5 && leads(scores, k - 1, 0.15)
   if (alone || alongside) return { region, alone, alongside, score }
+}
+
+// A tight group can lose its smaller members when the local shape model
+// recognises only the closest one. Check the space left beyond that core.
+function separate(
+  parent: Region,
+  hits: Hit[],
+  whole: Float32Array,
+  patch: Float32Array,
+  scene: Float32Array,
+  merged: Float32Array,
+) {
+  const { k, cells } = parent
+  if (cells.length <= maxMask || (k !== 1 && k !== 4 && k !== 5) || scene[k - 1] < 0.7) return
+  const known = hits.filter((hit) => hit.kind === kinds[k - 1] && cells.some((i) => hit.mask![i]))
+  if (!known.length) return
+  const labels = new Uint8Array(count)
+  // Keep existing cores connected. Cutting them out first can turn an
+  // otherwise continuous surface into spurious objects around its rim.
+  for (const i of cells) if (merged[k * count + i] >= 0.65) labels[i] = k
+  let best: Region | undefined
+  let highest = 0.9
+  for (const part of islands(labels, cells)) {
+    if (part.cells.length < 11 || part.cells.length > maxMask) continue
+    if (known.some((hit) => part.cells.some((i) => hit.mask![i]))) continue
+    if (known.some(({ box }) => intersect(part.box, box) > 0.25 * Math.min(area(part.box), area(box)))) continue
+    const main = evidence(part, whole)
+    const context = evidence(part, patch)
+    if (Math.min(main.mean, context.mean) < 0.65 || Math.min(main.peak, context.peak) < 0.8) continue
+    const score = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1]
+    if (score >= highest) {
+      highest = score
+      best = part
+    }
+  }
+  return best
 }
 
 // One pass produces fused, context-only and local-only maps, plus class
@@ -336,7 +384,7 @@ export function contextual(
       // Compute confidence on the component after cutting any weak bridges.
       const support = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1]
       if (recognition) {
-        const hint = roadside(child, main, context, detail, support, recognition)
+        const hint = roadside(child, main, context, detail, support, scene[k - 1], recognition)
         if (hint) uncertain.push(hint)
       }
       if (
@@ -369,7 +417,7 @@ export function contextual(
   const hits: Hit[] = []
   const accepted = new Set<Region>()
   for (const { region, anchor, strength, rank, agreement, independent, reviewOnly, canErase } of proposals) {
-    const { k, box, cells } = region
+    const { k, cells } = region
     if (!best[k]) continue
     // Secondary objects need their own substantial, well-supported core.
     const primary = anchor && rank === best[k]
@@ -378,15 +426,7 @@ export function contextual(
     // Let a distant object with two strong peaks through for review only.
     const distant = !primary && !agreement && (strength < 0.82 || rank < 0.9 * best[k])
     if (distant && !independent) continue
-    const mask = new Uint8Array(count)
-    for (const c of cells) mask[c] = 1
-    const hit: Hit = {
-      kind: kinds[k - 1],
-      box,
-      mask,
-      canErase: canErase && !distant,
-      reviewOnly: reviewOnly || distant,
-    }
+    const hit = outline(region, reviewOnly || distant, canErase && !distant)
     if (hit.canErase) hit.fringe = fringe(hit, whole, local)
     hits.push(hit)
     accepted.add(region)
@@ -395,12 +435,18 @@ export function contextual(
   // another proposal or authorises either kind of automatic edit.
   const added = new Set<number>()
   for (const { region, alone, alongside } of uncertain.sort((a, b) => b.score - a.score)) {
-    const { k, cells, box } = region
+    const { k } = region
     if (accepted.has(region) || added.has(k) || !(best[k] ? alongside : alone)) continue
-    const mask = new Uint8Array(count)
-    for (const i of cells) mask[i] = 1
-    hits.push({ kind: kinds[k - 1], box, mask, canErase: false, reviewOnly: true })
+    hits.push(outline(region, true, false))
     added.add(k)
+  }
+  for (const parent of parents) {
+    if (!best[parent.k] || added.has(parent.k)) continue
+    const extra = separate(parent, hits, whole, patch, scene, merged)
+    if (extra) {
+      hits.push(outline(extra, true, false))
+      added.add(parent.k)
+    }
   }
   if (recognition) recognise(hits, merged, recognition)
   return hits.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
