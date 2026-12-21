@@ -190,6 +190,53 @@ test('a large sign does not hide a distant, independently supported sign', () =>
   assert.equal(townAction(hits[1], false, 0.25), 'remaining')
 })
 
+test('a compact sign needs both scene-independent detail and category support to reach review', () => {
+  const [whole, patch, local] = maps()
+  const scene = new Float32Array(5)
+  const scores = new Float32Array(5 * plane)
+  for (const v of [whole, patch]) put(v, 4, 10, 14, 7, 4, 0.94)
+  put(scores, 3, 10, 14, 7, 4, 0.41)
+  assert.deepEqual(contextual(whole, patch, local, scene, scores), [])
+  put(local, 4, 10, 14, 7, 4, 0.65)
+  assert.deepEqual(contextual(whole, patch, local, scene), [])
+  put(scores, 4, 10, 14, 7, 4, 0.4)
+  assert.deepEqual(contextual(whole, patch, local, scene, scores), [])
+  scores.fill(0)
+  put(scores, 3, 10, 14, 7, 4, 0.41)
+  put(whole, 4, 25, 12, 8, 8, 0.81)
+  put(patch, 4, 25, 12, 8, 8, 0.81)
+  put(local, 4, 25, 12, 8, 8, 0.81)
+  const hits = contextual(whole, patch, local, scene, scores)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].kind, 'sign')
+  assert.equal(hits[0].canErase, false)
+  assert.equal(townAction(hits[0], false, 1), 'remaining')
+  assert.equal(townAction(hits[0], true, 1), 'remaining')
+})
+
+test('a second sign needs category support across its outline and cannot trigger an edit', () => {
+  const [whole, patch, local] = maps()
+  const scores = new Float32Array(5 * plane)
+  for (const x of [6, 18, 30]) {
+    put(whole, 4, x, 7, 6, 5, 0.66)
+    put(patch, 4, x, 7, 6, 5, 0.45)
+    put(local, 4, x, 7, 6, 5, 0.52)
+  }
+  put(scores, 3, 6, 7, 6, 5, 0.68)
+  put(scores, 3, 18, 7, 2, 2, 0.99)
+  put(scores, 3, 30, 7, 6, 5, 0.61)
+  put(scores, 0, 30, 7, 6, 5, 0.55)
+  assert.deepEqual(contextual(whole, patch, local, present, scores), [])
+  for (const v of [whole, patch, local]) put(v, 4, 12, 22, 10, 9, 0.997)
+  const hits = contextual(whole, patch, local, present, scores)
+  assert.equal(hits.length, 2)
+  assert.equal(hits[0].mask[7 * 64 + 6], 1)
+  assert.equal(hits[0].canErase, false)
+  assert.equal(townAction(hits[0], true, 1), 'remaining')
+  assert.equal(townAction(hits[0], false, 1), 'remaining')
+  assert.equal(townAction(hits[1], true, 1), 'filled')
+})
+
 test('a real sign cannot lend its confidence to fragments in other parts of the photo', () => {
   const views = maps()
   for (const view of views) {

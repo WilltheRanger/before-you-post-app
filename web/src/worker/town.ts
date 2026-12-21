@@ -271,6 +271,36 @@ type Candidate = {
   canErase: boolean
 }
 
+type Evidence = ReturnType<typeof evidence>
+
+// A second roadside object can be much smaller than the one that set the
+// scene score. For these borderline cases, require agreement across its
+// entire outline, not a single hot spot from the classifier.
+function roadside(
+  region: Region,
+  main: Evidence,
+  patch: Evidence,
+  local: Evidence,
+  support: number,
+  maps: Float32Array,
+) {
+  const { cells, k } = region
+  if ((k !== 4 && k !== 5) || cells.length < 11 || cells.length > maxMask) return
+  const standalone =
+    support >= 0.83 &&
+    Math.min(main.peak, patch.peak) >= 0.9 &&
+    Math.min(main.mean, patch.mean) >= 0.7 &&
+    local.peak >= 0.5
+  const companion =
+    cells.length >= 24 && main.mean >= 0.5 && main.peak >= 0.6 && Math.min(patch.peak, local.peak) >= floor
+  if (!standalone && !companion) return
+  const scores = kinds.map((_, channel) => evidence({ k: channel, cells }, maps).mean)
+  const score = scores[k - 1]
+  const alone = standalone && score >= 0.35 && leads(scores, k - 1, 0.075)
+  const alongside = companion && score >= 0.5 && leads(scores, k - 1, 0.15)
+  if (alone || alongside) return { region, alone, alongside, score }
+}
+
 // One pass produces fused, context-only and local-only maps, plus class
 // presence in the wider scene. An object can anchor its kind only after
 // passing the area and shape checks itself.
@@ -289,6 +319,7 @@ export function contextual(
   const cores = new Uint8Array(count)
   const best = new Float64Array(kinds.length + 1)
   const proposals: Candidate[] = []
+  const uncertain: NonNullable<ReturnType<typeof roadside>>[] = []
   for (const parent of parents) {
     const { k } = parent
     const peak = evidence(parent, whole).peak
@@ -302,15 +333,18 @@ export function contextual(
       const context = evidence(child, patch)
       const detail = evidence(child, local)
       if (k === 3 && recognition && detail.peak < 0.4 && !meterIdentity(cells, recognition)) continue
+      // Compute confidence on the component after cutting any weak bridges.
+      const support = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1]
+      if (recognition) {
+        const hint = roadside(child, main, context, detail, support, recognition)
+        if (hint) uncertain.push(hint)
+      }
       if (
         cells.length > maxMask &&
         (main.mean < 0.8 || context.mean < 0.6 || main.peak < 0.96 || scene[k - 1] < 0.6)
       )
         continue
       if (main.peak < 0.65 || main.mean < 0.4 || Math.max(context.mean, detail.mean) < 0.35) continue
-      // Measure confidence *after* cutting weak bridges. A neighbouring
-      // peak might belong to a completely different, rejected silhouette.
-      const support = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1]
       const anchor = support >= 0.87
       const independent = support >= 0.94 && Math.min(main.peak, context.peak) >= 0.9
       const strength = 0.55 * main.peak + 0.25 * context.peak + 0.1 * (main.mean + context.mean)
@@ -333,6 +367,7 @@ export function contextual(
     }
   }
   const hits: Hit[] = []
+  const accepted = new Set<Region>()
   for (const { region, anchor, strength, rank, agreement, independent, reviewOnly, canErase } of proposals) {
     const { k, box, cells } = region
     if (!best[k]) continue
@@ -354,6 +389,18 @@ export function contextual(
     }
     if (hit.canErase) hit.fringe = fringe(hit, whole, local)
     hits.push(hit)
+    accepted.add(region)
+  }
+  // At most one extra outline per class. A review hint never anchors
+  // another proposal or authorises either kind of automatic edit.
+  const added = new Set<number>()
+  for (const { region, alone, alongside } of uncertain.sort((a, b) => b.score - a.score)) {
+    const { k, cells, box } = region
+    if (accepted.has(region) || added.has(k) || !(best[k] ? alongside : alone)) continue
+    const mask = new Uint8Array(count)
+    for (const i of cells) mask[i] = 1
+    hits.push({ kind: kinds[k - 1], box, mask, canErase: false, reviewOnly: true })
+    added.add(k)
   }
   if (recognition) recognise(hits, merged, recognition)
   return hits.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
