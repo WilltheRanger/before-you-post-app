@@ -200,9 +200,10 @@ class DecisionPlanner:
             questions[f"leak_{i}"] = {
                 "type": YESNO_TYPE,
                 "instructions": (
-                    f"Look at region {i}. Could someone use what is in it (readable text or numbers, a logo, "
-                    "a distinctive building, landmark, plant, sign style, road marking or skyline) to work out "
-                    "where this photo was taken?"
+                    f"Look at region {i}. Could someone use what is in it to narrow down where this photo was "
+                    "taken, even just the region? Count readable text or numbers, logos, sign styles, and also "
+                    "scene clues: trees or plants typical of an area (like palms or oaks), hills, mountains or "
+                    "coast, power-line towers, the style of a house or its yard decorations, and road markings."
                 ),
             }
             questions[f"plan_{i}"] = {

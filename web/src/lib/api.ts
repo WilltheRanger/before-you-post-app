@@ -25,6 +25,12 @@ export type FixResponse = {
   after: { band: ApiBand; passed: boolean; reasons: string[] }
 }
 
+/* Progress while the server works: clue kinds and boxes only, never text. */
+export type FixProgress =
+  | { type: 'found'; clues: { kind: string; box: Box }[] }
+  | { type: 'fixed'; kind: string; box: Box }
+  | { type: 'checking' }
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -47,6 +53,7 @@ export async function fixPhoto(
   where: { lat: number; lon: number },
   level: 'normal' | 'strong' | 'max' = 'normal',
   signal?: AbortSignal,
+  onProgress?: (p: FixProgress) => void,
 ): Promise<FixResponse> {
   const form = new FormData()
   form.set('image', file)
@@ -54,7 +61,7 @@ export async function fixPhoto(
   form.set('lat', String(where.lat))
   form.set('lon', String(where.lon))
   // The consent step covers sending this unfixed photo; compare shows the band before the fix.
-  for (const k of ['consent', 'consent_original', 'age_18_plus', 'compare']) form.set(k, 'true')
+  for (const k of ['consent', 'consent_original', 'age_18_plus', 'compare', 'stream']) form.set(k, 'true')
   let res: Response
   try {
     res = await fetch(`${API_BASE}/v1/fix`, { method: 'POST', body: form, signal })
@@ -62,7 +69,31 @@ export async function fixPhoto(
     throw new ApiError('We couldn’t reach the checker. Check your connection and try again.', 0)
   }
   if (!res.ok) throw new ApiError(SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.', res.status)
-  return (await res.json()) as FixResponse
+  if (!res.body || !(res.headers.get('content-type') ?? '').includes('ndjson')) return (await res.json()) as FixResponse
+  // Streamed: one JSON object a line, progress first, the result last.
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buf = ''
+  for (;;) {
+    let chunk: ReadableStreamReadResult<string>
+    try {
+      chunk = await reader.read()
+    } catch {
+      throw new ApiError('We lost the connection to the checker. Try again.', 0)
+    }
+    if (chunk.done) break
+    buf += chunk.value
+    let nl: number
+    while ((nl = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, nl).trim()
+      buf = buf.slice(nl + 1)
+      if (!line) continue
+      const ev = JSON.parse(line) as FixProgress | ({ type: 'result' } & FixResponse) | { type: 'error' }
+      if (ev.type === 'result') return ev
+      if (ev.type === 'error') throw new ApiError(SAY[503], 503)
+      onProgress?.(ev)
+    }
+  }
+  throw new ApiError('We lost the connection to the checker. Try again.', 0)
 }
 
 /* The phone's live location, read once for this check. Never typed in, never kept. */
@@ -93,6 +124,7 @@ const KIND: Record<string, [string, string]> = {
   skyline: ['Skyline', 'Landmarks'],
   reflection: ['Reflection', 'Landmarks'],
   instruction_text: ['Note aimed at AI checkers', 'Signs'],
+  road_marking: ['Road paint', 'Scene'],
   other: ['Scene detail', 'Scene'],
 }
 

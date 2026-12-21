@@ -103,10 +103,10 @@ winners beat a baseline on real data and showed where they lost. We do both, and
                         + OCR text (as untrusted evidence)
                                    │
                                    ▼
-                        Decision 2: leak score + clue checklist
-                        Gemini Flash: open-ended attack, 3 guesses, clue boxes
+                        Decision 2: searchable from the clues? + leak score + checklist
+                        Gemini Flash: clue boxes only (no location guess)
                         OpenStreetMap: confirm each named clue near the user
-                        rules.py: band + pass/fail   (guess stays here)
+                        rules.py: band + pass/fail
                                    │
    ◄────────── band, reasons, clue boxes (no guess, no distance, no clue text)
    │
@@ -117,19 +117,22 @@ winners beat a baseline on real data and showed where they lost. We do both, and
 
 ### The bands
 
-The attacker returns three guesses. Code takes the **closest** one and sets the band:
+Since Dec 21 (owner's call) no model guesses where the photo is in the app. **Decision 2 is the
+attack**: it judges whether the place is searchable from the photo's clues, and code sets the band
+from that evidence:
 
 | Band | Meaning | Rule |
 |---|---|---|
-| `block` | An AI could find your block | closest guess within 1,850 ft, a named clue confirmed on the map near you, or GPS still saved in the file |
-| `town` | An AI could find your town | closest guess within 3 miles, or a strong checklist "yes" on searchable signage |
-| `far` | The AI was far off | closest guess beyond the margin |
-| `unknown` | We couldn't check | the model refused, was safety-blocked or errored. **Never** treated as a pass |
+| `block` | An AI could find your block | readable street sign, house number or address text, a named clue confirmed on the map near you, GPS still saved in the file, Decision 2 picking your street above chance, or Decision 2 saying the exact street or building is searchable |
+| `town` | An AI could find your town | Decision 2 picking your town above chance or saying the town is searchable, or a strong checklist "yes" on searchable signage |
+| `far` | The AI was far off | none of the above |
+| `unknown` | We couldn't check | a model refused, was safety-blocked or errored. **Never** treated as a pass |
 
-A photo **passes** only when: the file has no GPS saved in it, no clue checks out on the map, no readable street sign, house number
-or address text is left (these fail **on their own**, whatever the guess), the closest guess is
-beyond the safety margin (3 miles to start, tuned by the eval), and Decision 2's confidence on the
-true town and street is near chance (at most 2x chance to start).
+A photo **passes** only when none of those fire: the file has no GPS saved in it, no clue checks out
+on the map, no readable street sign, house number or address text is left (these fail **on their
+own**), Decision 2 says it isn't searchable, and its confidence on the true town and street is near
+chance (at most 2x chance to start). The old guess-distance rule (`BYP_ATTACK_MODE=flash`) is kept
+for the offline eval.
 
 "Passed" means *passed our check*. The app never calls a photo "safe".
 
@@ -139,8 +142,10 @@ true town and street is near chance (at most 2x chance to start).
   confidences. It gives the **leak score** (which of ~50 nearby towns, and ~50 nearby streets, is
   this?) and the **clue checklist** (is a house number visible? a yard sign? a bin hauler's name?).
   About 0.03 cents a round, so the fix loop can use it between fixes.
-- **Gemini Flash** (`gemini-3.8-flash`) is the open-ended attacker: it returns clue boxes and
-  three location guesses.
+  It also answers the attack question: could someone find this place, to the town or to the exact
+  street, by searching the clues in the photo?
+- **Gemini Flash** (`gemini-3.8-flash`) only boxes and reads the clues (no location guess). The
+  three-guess attacker it used to be runs in the offline eval.
 
 Code, not either model, decides the result.
 
