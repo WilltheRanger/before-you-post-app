@@ -4,6 +4,31 @@ const side = 64
 const sample = (w: number, h: number, x: number, y: number) =>
   4 * (Math.floor(((y + 0.5) * h) / side) * w + Math.floor(((x + 0.5) * w) / side))
 
+// A post or bracket can fall between every coarse sample. Scan two
+// parallel lines outside each edge at photo resolution before erasing.
+function crossesEdge(p: Uint8ClampedArray, w: number, h: number, hit: Hit) {
+  const [l, t, r, b] = hit.box
+  function rail(horizontal: boolean, start: number, end: number, edge: number, direction: number) {
+    const length = horizontal ? w : h
+    const depth = horizontal ? h : w
+    const stride = Math.max(1, Math.round(length / 256))
+    for (const offset of [1.5, 2.5]) {
+      const row = Math.floor((edge + (direction * offset) / side) * depth)
+      let crossing = false
+      for (let u = Math.floor(start * length) + stride; u < end * length; u++) {
+        const j = horizontal ? row * w + u : u * w + row
+        if (distance(p, 4 * j, p, 4 * (j - stride * (horizontal ? 1 : w))) > 44 ** 2) {
+          crossing = true
+          break
+        }
+      }
+      if (!crossing) return false
+    }
+    return true
+  }
+  return rail(true, l, r, t, -1) || rail(true, l, r, b, 1) || rail(false, t, b, l, -1) || rail(false, t, b, r, 1)
+}
+
 // Only fill against a fairly even background. A missing rim, a strong
 // horizon or a change of material makes the reconstruction conspicuous.
 export function quietBackground(p: Uint8ClampedArray, w: number, h: number, hit: Hit) {
@@ -23,11 +48,43 @@ export function quietBackground(p: Uint8ClampedArray, w: number, h: number, hit:
       n++
     }
   const variance = (squares / n - sums.reduce((sum, value) => sum + (value / n) ** 2, 0)) / 3
-  return variance < 24 ** 2
+  return variance < 24 ** 2 && !crossesEdge(p, w, h, hit)
 }
 
 function distance(p: Uint8ClampedArray, i: number, q: Uint8ClampedArray, j: number) {
   return (p[i] - q[j]) ** 2 + (p[i + 1] - q[j + 1]) ** 2 + (p[i + 2] - q[j + 2]) ** 2
+}
+
+function room(value: number, delta: number) {
+  return delta > 0 ? (255 - value) / delta : delta < 0 ? -value / delta : 1
+}
+
+// A boundary in the prediction sometimes cuts straight across a uniform
+// surface. Fade inwards from those cells, leaving a genuine colour edge
+// crisp. No colour is carried beyond the original silhouette.
+function falloff(mask: Uint8Array, guide: Uint8ClampedArray) {
+  const alpha = new Float32Array(mask)
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue
+    const x = i % side,
+      y = Math.floor(i / side)
+    let nearest = Infinity
+    for (const j of [x ? i - 1 : -1, x < side - 1 ? i + 1 : -1, i - side, i + side]) {
+      if (mask[j] === 0) nearest = Math.min(nearest, distance(guide, 4 * i, guide, 4 * j))
+    }
+    if (nearest >= 70 ** 2) continue
+    const contrast = clamp((Math.sqrt(nearest) - 24) / 46)
+    for (let v = Math.max(0, y - 2); v <= Math.min(side - 1, y + 2); v++) {
+      for (let u = Math.max(0, x - 2); u <= Math.min(side - 1, x + 2); u++) {
+        const k = v * side + u
+        const d = Math.hypot(u - x, v - y)
+        const tint = clamp((d + 0.5) / 3.5)
+        const opacity = tint * tint * (3 - 2 * tint)
+        alpha[k] = Math.min(alpha[k], opacity + contrast * (1 - opacity))
+      }
+    }
+  }
+  return alpha
 }
 
 export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, changed?: Uint8Array) {
@@ -41,10 +98,15 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
   const guide = new Uint8ClampedArray(mask.length * 4)
   const inside = new Int16Array(mask.length),
     outside = new Int16Array(mask.length).fill(-1)
+  let colourSamples = 0
   for (let k = 0; k < mask.length; k++) {
     const i = sample(w, h, k % side, Math.floor(k / side))
     for (let c = 0; c < 3; c++) guide[4 * k + c] = p[i + c]
+    if (Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) > 5) colourSamples++
   }
+  if (colourSamples < 4) return 0
+  const opacity = falloff(mask, guide)
+  const strength = (x: number, y: number) => opacity[cell(x, y)]
   let blueBias = 0
   for (let k = 0; k < mask.length; k++) {
     if (!mask[k]) continue
@@ -61,15 +123,26 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       outside[k] = z
     }
   }
-  let count = 0
-  for (let y = Math.floor(t * h); y < Math.ceil(b * h); y++)
-    for (let x = Math.floor(l * w); x < Math.ceil(r * w); x++) {
+  // Stage this small patch until we know the change reaches more than
+  // rounding noise or a few stray pixels in an otherwise protected object.
+  const left = Math.floor(l * w),
+    top = Math.floor(t * h)
+  const right = Math.ceil(r * w),
+    bottom = Math.ceil(b * h)
+  const width = right - left
+  const pending = new Uint8ClampedArray(4 * width * (bottom - top))
+  let count = 0,
+    total = 0,
+    visible = 0
+  for (let y = top; y < bottom; y++)
+    for (let x = left; x < right; x++) {
       const u = ((x + 0.5) / w) * side - 0.5,
         v = ((y + 0.5) / h) * side - 0.5
       const k = Math.round(v) * side + Math.round(u)
       const j = y * w + x,
         i = 4 * j
       if (!mask[k] || changed?.[j]) continue
+      total++
       const red = p[i],
         green = p[i + 1],
         blue = p[i + 2]
@@ -95,23 +168,60 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
         mix += (1 - mix) * clamp((support - 0.8) / 0.17) * clamp(far / 3600)
         mix *= clamp((support - 0.1) / 0.45)
       }
+      // Interpolate the falloff at output resolution. Thin housings need
+      // a gentler taper or the whole object would be lost.
+      const taper =
+        (strength(a, c) * (1 - dx) + strength(a + 1, c) * dx) * (1 - dy) +
+        (strength(a, c + 1) * (1 - dx) + strength(a + 1, c + 1) * dx) * dy
+      // Normalize by the in-mask sample weight so a sharp real edge can
+      // still get full-strength colour right up to the material change.
+      const fraction = taper / coverage
+      mix *= hit.kind === 'signal' ? Math.sqrt(fraction) : fraction
       if (!mix) continue
       // Muted paint, with a single undertone per object. Solve for green to
       // keep the original luminance at each pixel, including fine texture.
       const light = 0.2126 * red + 0.7152 * green + 0.0722 * blue
       const shade = Math.min(46, 10 + 0.3 * saturation, light, 255 - light)
-      const dr = shade * (blueBias > 0 ? -0.3 : -0.86)
-      const db = shade * (blueBias > 0 ? -0.85 : 0.92)
-      const rr = light + dr - red,
-        gg = light - (0.2126 * dr + 0.0722 * db) / 0.7152 - green
-      const bb = light + db - blue
-      mix *= Math.min(0.72, 60 / Math.max(1, Math.abs(rr), Math.abs(gg), Math.abs(bb)))
-      p[i] += rr * mix
-      p[i + 1] += gg * mix
-      p[i + 2] += bb * mix
-      if (p[i] === red && p[i + 1] === green && p[i + 2] === blue) continue
-      if (changed) changed[j] = 1
+      let rr = light - 0.86 * shade - red
+      let bb = light + 0.92 * shade - blue
+      if (blueBias > 0) {
+        rr = 0.12 * (light - red) - 0.3 * shade
+        bb = 0.21 * (light - blue) - 0.55 * shade
+      } else if (red > Math.max(green, blue) + 24) {
+        rr = 0.18 * (light - red) - 0.18 * shade
+        bb = 0.15 * (light - blue) + 0.16 * shade
+      }
+      const gg = -(0.2126 * rr + 0.0722 * bb) / 0.7152
+      const limit = hit.kind === 'sign' ? 22 : 38
+      mix *= Math.min(
+        0.72,
+        limit / Math.max(1, Math.abs(rr), Math.abs(gg), Math.abs(bb)),
+        room(red, rr),
+        room(green, gg),
+        room(blue, bb),
+      )
+      const o = 4 * ((y - top) * width + x - left)
+      pending[o] = red + rr * mix
+      pending[o + 1] = green + gg * mix
+      pending[o + 2] = blue + bb * mix
+      const delta = Math.max(
+        Math.abs(pending[o] - red),
+        Math.abs(pending[o + 1] - green),
+        Math.abs(pending[o + 2] - blue),
+      )
+      if (!delta) continue
+      if (delta >= 3) visible++
+      pending[o + 3] = 1
       count++
+    }
+  if (visible < Math.max(3, 0.01 * total)) return 0
+  for (let y = top; y < bottom; y++)
+    for (let x = left; x < right; x++) {
+      const o = 4 * ((y - top) * width + x - left)
+      if (!pending[o + 3]) continue
+      const j = y * w + x
+      for (let c = 0; c < 3; c++) p[4 * j + c] = pending[o + c]
+      if (changed) changed[j] = 1
     }
   return count
 }

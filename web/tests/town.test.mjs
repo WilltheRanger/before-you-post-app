@@ -51,6 +51,25 @@ test('a contrasting sliver of background inside a coarse boundary cell stays unt
   assert.notDeepEqual(read(27, 31), green)
 })
 
+test('a mask ending across continuous paint fades over several cells without a hard step', () => {
+  for (const [kind, base, limit] of [
+    ['bin', [31, 96, 219], 38],
+    ['bin', [219, 21, 48], 38],
+    ['sign', [231, 201, 46], 22],
+  ]) {
+    const { pixels, hit, w, h, read } = object(kind, base)
+    town.recolour(pixels, w, h, hit)
+    const values = Array.from({ length: 52 }, (_, i) => read(19 + i / 8, 30))
+    assert.ok(distance(values.at(-1), base) >= 12)
+    assert.ok(distance(values.at(-1), base) <= limit)
+    assert.ok(distance(values[15], base) < distance(values.at(-1), base) * 0.3)
+    for (let i = 1; i < values.length; i++) {
+      assert.ok(distance(values[i - 1], values[i]) <= 4)
+      assert.ok(Math.abs(light(values[i]) - light(base)) < 0.51)
+    }
+  }
+})
+
 test('traffic lights keep the lit colours, white glare and black shadows', () => {
   const { pixels, hit, w, h, read, paint, index } = object('signal', [105, 114, 130])
   const colours = [
@@ -75,6 +94,30 @@ test('a region containing only protected pixels cannot be credited as fixed', ()
   const copy = pixels.slice()
   assert.equal(town.recolour(pixels, w, h, hit), 0)
   assert.deepEqual(pixels, copy)
+})
+
+test('a monochrome photo gains no isolated colour patch', () => {
+  const { pixels, hit, w, h, paint } = object('sign', [148, 148, 148])
+  for (let y = 20; y < 40; y += 0.25) paint(24, y, [18, 18, 18])
+  const original = pixels.slice()
+  const mask = new Uint8Array(w * h)
+  assert.equal(town.recolour(pixels, w, h, hit, mask), 0)
+  assert.deepEqual(pixels, original)
+  assert.equal(mask.some(Boolean), false)
+})
+
+test('a lone editable speck in a protected light is left for review, with no stray pixels', () => {
+  const { pixels, hit, w, h, paint } = object('signal', [212, 44, 15])
+  paint(24, 30, [88, 91, 94])
+  const original = pixels.slice()
+  const mask = new Uint8Array(w * h)
+  mask[1] = 1
+  assert.equal(town.recolour(pixels, w, h, hit, mask), 0)
+  assert.deepEqual(pixels, original)
+  assert.equal(
+    mask.reduce((a, b) => a + b),
+    1,
+  )
 })
 
 test('a painted edge follows the original colour break without an inset strip', () => {
@@ -106,4 +149,20 @@ test('Max falls back to paint beside strong edges or an incomplete view', () => 
   for (let y = 0; y < h; y++) for (let x = 0; x < w * 0.4; x++) pixels.set([12, 49, 81], 4 * (y * w + x))
   assert.equal(town.quietBackground(pixels, w, h, hit), false)
   assert.equal(town.quietBackground(pixels, w, h, { ...hit, box: [0, 0, 0.1, 0.2] }), false)
+})
+
+test('Max keeps a sign with a thin pole or rail that would be left hanging', () => {
+  for (const orientation of ['post', 'rail']) {
+    const { pixels, hit, w, h } = object('sign', [185, 186, 184], 512, 512)
+    assert.equal(town.quietBackground(pixels, w, h, hit), true)
+    // Only two pixels wide and halfway between two mask-cell sample points.
+    for (let v = 0; v < 44; v++) {
+      for (const u of [0, 1]) {
+        const x = orientation === 'post' ? 200 + u : 240 + v
+        const y = orientation === 'post' ? 320 + v : 240 + u
+        pixels.set([78, 83, 84], 4 * (y * w + x))
+      }
+    }
+    assert.equal(town.quietBackground(pixels, w, h, hit), false)
+  }
 })
