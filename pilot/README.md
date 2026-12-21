@@ -158,9 +158,13 @@ Per device: 6 checks an hour. Per photo: 2 scored checks a week, keyed by a
 salted HMAC of a perceptual hash. Global: a daily spend kill switch (default
 $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
 before every call. When either runs out, people are told to try again
-tomorrow, and a check caught halfway is `unknown`, never a pass. All in
-memory, one Modal container. They move to Supabase before a public link goes
-out.
+tomorrow, and a check caught halfway is `unknown`, never a pass. With
+`SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
+Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
+if Supabase can't answer, the check is refused for now rather than run without
+its limit. The server also adds each result to Supabase's daily band counts
+(no per-check rows). Without those vars, and for the other limits, everything
+is in memory in one Modal container.
 
 ## Eval workflow
 

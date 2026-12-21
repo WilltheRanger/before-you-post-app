@@ -1,0 +1,103 @@
+"""The only things the server keeps, in Supabase (tables in ``supabase/migrations``).
+
+1. The weekly photo limit: salted photo fingerprints, kept 7 days, through the
+   ``take_photo_slot`` RPC. It holds across containers and restarts, which the
+   in-memory limiter in ``limits.py`` can't.
+2. Daily counts per band, through the ``count_check`` RPC. No per-check rows.
+
+Nothing else is sent: no photos, locations, guesses, distances, model text or
+OCR text. The service key comes from ``SUPABASE_SECRET_KEY`` and is never
+logged.
+
+Without ``SUPABASE_URL`` and ``SUPABASE_SECRET_KEY`` the server falls back to
+the in-memory limiter and keeps no counts (local runs and tests). With them
+set, a Supabase outage fails the photo limit closed: the check is refused for
+now rather than run without its limit. Counts are best effort and never block
+a check.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Protocol
+
+import httpx
+
+from .limits import SlidingWindowLimiter
+
+log = logging.getLogger("byp")
+
+BANDS = {"block", "town", "far", "unknown"}
+
+
+class PhotoSlots(Protocol):
+    async def take(self, fp: str, uses: int) -> bool | None:
+        """True if this photo may have ``uses`` more scored checks this week (and takes them),
+        False if it hit its limit, None if the store couldn't answer."""
+
+
+class MemoryPhotoSlots:
+    """The in-memory limiter, for runs without Supabase."""
+
+    def __init__(self, limiter: SlidingWindowLimiter) -> None:
+        self.limiter = limiter
+
+    async def take(self, fp: str, uses: int) -> bool | None:
+        return self.limiter.allow(fp, uses)
+
+
+class SupabaseStore:
+    def __init__(
+        self,
+        *,
+        url: str,
+        key: str,
+        per_week: int,
+        client: httpx.AsyncClient | None = None,
+        timeout_s: float = 5.0,
+    ) -> None:
+        if not url or not key:
+            raise ValueError("SUPABASE_URL and SUPABASE_SECRET_KEY are both needed")
+        self._rpc = f"{url.rstrip('/')}/rest/v1/rpc"
+        self._headers = {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        self.per_week = per_week
+        self._client = client or httpx.AsyncClient(timeout=timeout_s)
+
+    async def _call(self, fn: str, body: dict) -> httpx.Response | None:
+        try:
+            resp = await self._client.post(f"{self._rpc}/{fn}", json=body, headers=self._headers)
+        except httpx.HTTPError as exc:
+            log.warning("store fn=%s error=%s", fn, type(exc).__name__)
+            return None
+        if resp.status_code >= 300:
+            log.warning("store fn=%s status=%s", fn, resp.status_code)
+            return None
+        return resp
+
+    async def take(self, fp: str, uses: int) -> bool | None:
+        """All or none: a comparison takes two slots, so the first must leave room for the second."""
+        for i in range(uses):
+            # The i-th slot needs (uses - i - 1) more free after it.
+            resp = await self._call("take_photo_slot", {"p_fp": fp, "p_limit": self.per_week - (uses - i - 1)})
+            if resp is None:
+                return None
+            try:
+                ok = resp.json()
+            except ValueError:
+                return None
+            if ok is not True:
+                return False
+        return True
+
+    async def count(self, band: str, passed: bool, after_fix: bool) -> None:
+        if band not in BANDS:
+            return
+        # The table refuses a pass that isn't far; the rules never make one, but don't send it.
+        await self._call(
+            "count_check", {"p_band": band, "p_passed": bool(passed and band == "far"), "p_after_fix": after_fix}
+        )
+
+
+class NoCounts:
+    async def count(self, band: str, passed: bool, after_fix: bool) -> None:
+        return None
