@@ -183,7 +183,8 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
         if w.style and w.kind == "license_plate":
             lines.append(
                 f"{i}. {_box_1000(w)}: {what}. Repaint the plate as {w.style}, the same size, angle, dirt "
-                f"and light as now, with the characters {to} in that place's plate typeface. No other marks."
+                f"and light as now, with the characters {to} in that place's plate typeface. No other marks. "
+                "A frame around it stays, but loses any dealer's or town's name."
             )
             continue
         lines.append(

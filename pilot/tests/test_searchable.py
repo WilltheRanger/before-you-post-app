@@ -277,12 +277,13 @@ def test_garbled_decoys_are_kept_but_the_real_text_never_is():
     assert lettering_leaks("license_plate", "8ABC123", "8ABC123")
 
 
-def test_fake_plates_keep_the_shape_and_never_the_real_one():
+def test_fake_plates_copy_neither_the_real_one_nor_its_pattern():
     import random
 
-    from byp.fix.standins import fake_plate
+    from byp.fix.standins import plate_for
 
+    # One digit, three letters, three digits is California's pattern and nobody else's.
     rng = random.Random(1)
     for _ in range(50):
-        p = fake_plate("8ABC123", rng)
-        assert len(p) == 7 and p[0].isdigit() and p[1:4].isalpha() and p != "8ABC123"
+        p = plate_for("us", "8ABC123", rng)
+        assert p[:3].isalpha() and p[3] == " " and p[4:].isdigit() and len(p) == 8
