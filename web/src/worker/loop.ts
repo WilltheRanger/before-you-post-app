@@ -39,14 +39,17 @@ export function verdict(raw: unknown, deep = false): Verdict {
   for (const item of clues) {
     if (
       !isRecord(item) ||
-      !types.includes(item.kind as Kind) ||
+      typeof item.kind !== 'string' ||
       typeof item.warning_only !== 'boolean' ||
       (item.confirmed !== null && typeof item.confirmed !== 'boolean') ||
       (item.box !== null && !validBox(item.box))
     )
       return unknown
-    const kind = item.kind as Kind
-    if (passed && (hard(kind) || item.confirmed)) return unknown
+    // A newer server may name a kind this app doesn't know. That never counts as a pass,
+    // and a failure still says where to look.
+    const known = types.includes(item.kind as Kind)
+    const kind = known ? (item.kind as Kind) : 'other'
+    if (passed && (!known || hard(kind) || kind === 'instruction_text' || item.confirmed)) return unknown
     if (item.box) hits.push({ kind, box: item.box })
   }
   if (

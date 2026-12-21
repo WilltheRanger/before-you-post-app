@@ -17,6 +17,12 @@ export const types = [
   'landmark',
   'reflection',
   'skyline',
+  'road_marking',
+  'vegetation',
+  'yard_decor',
+  'tower',
+  'house',
+  'instruction_text',
   'other',
   'bin',
   'sign',
@@ -95,7 +101,19 @@ export function classify(text: string): Kind {
   return 'business_name'
 }
 export const hard = (kind: Kind) => ['house_number', 'street_sign', 'map_or_address_text'].includes(kind)
-export const scene = (kind: Kind) => ['landmark', 'reflection', 'skyline', 'other'].includes(kind)
+// Parts of the view, not marks on a thing: the phone points these out and leaves the edit to the server.
+const views: Kind[] = [
+  'landmark',
+  'reflection',
+  'skyline',
+  'road_marking',
+  'vegetation',
+  'yard_decor',
+  'tower',
+  'house',
+  'other',
+]
+export const scene = (kind: Kind) => views.includes(kind)
 
 // Avoid inventing a real street or merchant. No street substitution without
 // confirmed absence within 25 miles. Even random numbers must survive a re-read.
