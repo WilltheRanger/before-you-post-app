@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import * as ort from 'onnxruntime-web/wasm'
-import { contextual } from '../src/worker/town.ts'
+import { contextual } from './town.ts'
 
 const side = 256
 const area = side * side
@@ -30,22 +29,9 @@ function example(signal) {
   return new ort.Tensor('float32', data, [1, 3, side, side])
 }
 
-test('a new graph changes the worker cache key and its integrity check together', async () => {
-  const { default: configure } = await import('../vite.config.ts')
-  const graph = await readFile(new URL('../public/town.onnx', import.meta.url))
-  const digest = createHash('sha256').update(graph).digest('base64')
-  const build = configure({ mode: 'test' })
-  assert.equal(build.define['import.meta.env.TOWN_SHA256'], JSON.stringify(digest))
-  const headers = await readFile(new URL('../public/_headers', import.meta.url), 'utf8')
-  const rule = headers.split('\n/town.onnx\n')[1]?.split('\n/')[0]
-  assert.match(rule ?? '', /Cache-Control: public, max-age=604800/)
-})
-
-test('the bundled model runs in single-threaded WebAssembly, rejects sky and outlines a traffic light', async () => {
-  const graph = await readFile(new URL('../public/town.onnx', import.meta.url))
-  assert.ok(graph.length < 25 * 1024 * 1024)
+test('the model runs in single-threaded WebAssembly, rejects sky and outlines a traffic light', async () => {
+  const graph = await readFile(new URL('../town.onnx', import.meta.url))
   ort.env.wasm.numThreads = 1
-  ort.env.wasm.wasmPaths = new URL('../public/models/', import.meta.url).href
   const session = await ort.InferenceSession.create(graph, { executionProviders: ['wasm'] })
   try {
     async function detect(signal) {

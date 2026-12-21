@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { contextual, townAction } from '../src/worker/town.ts'
+import { contextual, townAction } from './town.ts'
 
 const plane = 64 * 64
 const present = new Float32Array(5).fill(1)

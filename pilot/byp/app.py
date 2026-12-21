@@ -721,12 +721,11 @@ def create_app(
 
         class WebFiles(StaticFiles):
             async def get_response(self, path, scope):
-                # Match the static host, including revalidated worker scripts on WebKit.
+                # Match the static host (web/public/_headers).
                 response = await super().get_response(path, scope)
                 response.headers.update(
                     {
                         "Cross-Origin-Opener-Policy": "same-origin",
-                        "Cross-Origin-Embedder-Policy": "require-corp",
                         "Referrer-Policy": "no-referrer",
                         "X-Content-Type-Options": "nosniff",
                     }

@@ -1,8 +1,10 @@
 # Town detail detector
 
-The phone looks for five kinds of objects whose design or colour can give away a place. The network segments bins, mailboxes, parking meters, signs and traffic signals. It does not predict a town. A separate OCR pass handles readable lettering.
+A detector for five kinds of objects whose design or colour can give away a place. The network segments bins, mailboxes, parking meters, signs and traffic signals. It does not predict a town, and it does not read lettering.
 
-The worker uses one view of the full frame. It combines evidence from nearby pixels, the wider scene and the predicted object outline. Thin bridges between objects are cut before each shape has to pass its own checks. Older single-output graphs still use the four extra crops. [Browser tests](../docs/photo-fixer.md#verification) check the local repair and JPEG recheck separately from the model benchmarks here.
+**Not in the app today.** It ran on the phone until Dec 21, when the owner moved every fix to the server ([decisions](../docs/decisions.md)). The model, its filter and its tests stay here, ready to be a second pair of eyes for the server's clue finder. "The phone" and "the worker" below are where it ran when we measured it.
+
+The worker uses one view of the full frame. It combines evidence from nearby pixels, the wider scene and the predicted object outline. Thin bridges between objects are cut before each shape has to pass its own checks. Older single-output graphs still use the four extra crops.
 
 Some clues are worth pointing out even when the edge is too uncertain to edit. For a faint bin or small sign, the category has to lead across its outline and the local shape must support it. A distant traffic light needs a distinct scene response, a compact lit core, a highlight and some tonal variation in the original 256 × 256 input. This last check runs only when there are no detections and no resolved signal contour. These hints never enable a fill or tint.
 
@@ -10,7 +12,7 @@ Recolouring follows the original surface and fades inwards where a mask cuts acr
 
 ## Model and data
 
-[web/public/town.onnx](../web/public/town.onnx) is a 23.3 MiB ONNX graph (opset 17), up from 2.5 MiB. We store large weights as signed bytes with a scale per output channel. Activations stay in floating point. The graph includes normalization and runs once on the Web Worker.
+[town.onnx](town.onnx) is a 23.3 MiB ONNX graph (opset 17), up from 2.5 MiB. We store large weights as signed bytes with a scale per output channel. Activations stay in floating point. The graph includes normalization and runs once a photo.
 
 | Tensor | Shape | Contents |
 |---|---|---|
@@ -43,7 +45,7 @@ No stage uses user photos, location guesses, private evaluation images or the se
 
 ## Reproduce
 
-Run from the repository root with Python 3.11 and Node 24. Install the web dependencies in `web/` first. Tests run offline after setup. Data preparation transfers several GiB. The fetchers verify large public annotation files as they stream them. DuckDB uses its httpfs extension for the pinned Parquet files. Generated masks, checkpoints and intermediate graphs stay in ignored directories.
+Run from the repository root with Python 3.11 and Node 24. Run `npm ci` in `training/` first: the filter in `filter/` is TypeScript that Node runs as it is, and `npm test` there checks it and the graph without Python. Tests run offline after setup. Data preparation transfers several GiB. The fetchers verify large public annotation files as they stream them. DuckDB uses its httpfs extension for the pinned Parquet files. Generated masks, checkpoints and intermediate graphs stay in ignored directories.
 
 ```sh
 python3.11 -m venv .venv
@@ -76,19 +78,19 @@ Use `--device cpu` or `--device cuda` on other hardware. The first stage uses se
 
 Stages 3, 4 and 5 each use batches of eight, seeds 51746, 92347 and 86178, and learning rate schedules of 3,800, 3,200 and 2,200 steps respectively. Use `--save-step` to stop at the selected step within the original schedule. Shortening the schedule changes the training run. With the head and pinned encoder already on disk, `python training/train_context.py --export-only --output out/robust.onnx` rebuilds the graph.
 
-The development comparisons above run the bundled WebAssembly runtime and the worker's TypeScript filter through Node. The `--messaging` option mirrors each development photo, shrinks it to 192 pixels and saves a quality 65 JPEG before restoring the normal input size. We reflect predictions back to the original grid so the eligible set stays identical.
+The development comparisons above run the graph in WebAssembly and the TypeScript filter through Node. The `--messaging` option mirrors each development photo, shrinks it to 192 pixels and saves a quality 65 JPEG before restoring the normal input size. We reflect predictions back to the original grid so the eligible set stays identical.
 
 The `glare` comparison takes development photos without target masks, including household objects and screen lookalikes. It adds simulated tail lights, illuminated windows or bulbs, changes exposure and runs a JPEG round trip. The same seed recreates each scene. This stress test reuses the same controls and does not increase the number of independent photos.
 
 With `--paint`, the benchmark runs the same recolouring code and 25% budget as the worker. It counts review-only detections separately from masks that actually caused edits. It also measures changes at full input resolution, before any subsequent JPEG encoding. A sharp transition is a new jump of at least 12 in a colour channel across neighbours that originally differed by at most 6 in every channel. The benchmark omits OCR, document exclusions and neural filling. Max fill counts are proposals only.
 
-Review development results before copying a candidate to `web/public/town.onnx`. Freeze the graph and filter before running these audit commands. Keep these splits out of model selection and threshold tuning.
+Review development results before copying a candidate to `training/town.onnx`. Freeze the graph and filter before running these audit commands. Keep these splits out of model selection and threshold tuning.
 
 ```sh
-python training/street.py --compare review --paint --output web/public/town.onnx
-python training/street.py --compare extra-audit --paint --output web/public/town.onnx
-python training/evaluate.py --wasm --split audit --model web/public/town.onnx
-python training/verified.py --split audit --wasm --model web/public/town.onnx
+python training/street.py --compare review --paint --output training/town.onnx
+python training/street.py --compare extra-audit --paint --output training/town.onnx
+python training/evaluate.py --wasm --split audit --model training/town.onnx
+python training/verified.py --split audit --wasm --model training/town.onnx
 ```
 
 ## What was measured
@@ -157,7 +159,7 @@ On 384 synthetic composites with held-out SAM 3 training silhouettes, mean foreg
 | Sign | 0.8452 | 0.9595 | 0.8765 |
 | Traffic signal | 0.8960 | 0.9628 | 0.9281 |
 
-A class or shape label does not establish whether the object uniquely identifies a town. Keep the before/after review and manual touch-up available.
+A class or shape label does not establish whether the object uniquely identifies a town.
 
 ## Use and licensing
 
@@ -165,4 +167,4 @@ This is a research prototype. The published SAM 3 mask card does not list a sepa
 
 [Open Images](https://storage.googleapis.com/openimages/web/factsfigures_v7.html) annotations © Google LLC, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), were filtered, resized and grouped into the classes above. The project lists individual photos under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Confirm each photographer's terms before reuse. See Kuznetsova et al., *The Open Images Dataset V4* (IJCV, 2020) and Benenson, Popov and Ferrari, *Large-scale interactive object segmentation with human annotators* (CVPR, 2019).
 
-[DINOv2](https://github.com/facebookresearch/dinov2) is under Apache-2.0. We adapt the patch positions, select classifier rows, compress its weights and train the segmentation heads. The web build includes the Apache licence and attribution in `models/NOTICE.txt`. Training tools include PyTorch, TorchVision, HTTPX and NumPy (BSD-3-Clause), Pillow (HPND), OpenCV, [safetensors](https://github.com/huggingface/safetensors) and ONNX (Apache-2.0), DuckDB, ONNX Runtime and pytest (MIT).
+[DINOv2](https://github.com/facebookresearch/dinov2) is under Apache-2.0. We adapt the patch positions, select classifier rows, compress its weights and train the segmentation heads. The Apache licence and attribution are in [NOTICE.txt](NOTICE.txt). Training tools include PyTorch, TorchVision, HTTPX and NumPy (BSD-3-Clause), Pillow (HPND), OpenCV, [safetensors](https://github.com/huggingface/safetensors) and ONNX (Apache-2.0), DuckDB, ONNX Runtime and pytest (MIT).

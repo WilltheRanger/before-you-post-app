@@ -1,5 +1,5 @@
 import { litLamp } from './town-lenses.ts'
-import { area, intersect, type Hit } from './regions.ts'
+import { area, intersect, type Hit } from './boxes.ts'
 import { classify, count, fringe, inputSide, islands, kinds, maxEdit, outline, type Region } from './town-masks.ts'
 
 function evidence({ k, cells }: Pick<Region, 'k' | 'cells'>, scores: Float32Array) {

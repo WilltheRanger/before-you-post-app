@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as town from '../src/worker/town.ts'
+import * as town from './town.ts'
 
 function object(kind, colour, w = 512, h = 256) {
   const mask = new Uint8Array(64 * 64)
@@ -395,24 +395,4 @@ test('near-black signal details cannot acquire a blue cast when their lenses are
       end = offset(153, y)
     assert.deepEqual(p.slice(start, end), source.data.slice(start, end))
   }
-})
-
-test('an overlapping OCR line cannot displace a skipped object before the final zoom', async () => {
-  const { unique, hard } = await import('../src/worker/regions.ts')
-  const { residual, review } = await import('../src/worker/recheck.ts')
-  const { source, signal, read, box } = lamps()
-  const text = read('business_name', 'OOO', box(97, 40, 159, 199))
-  const number = read('house_number', '0', box(110, 150, 145, 186))
-  for (const reading of [text, number]) {
-    const final = unique([reading, signal])
-    assert.equal(final.length, 2)
-    assert.ok(final.some((h) => h.kind === 'signal' && h.mask === signal.mask))
-    assert.ok(final.some((h) => h.kind === reading.kind && h.quad === reading.quad))
-  }
-  const remaining = town.protectLamps(source, [number], [signal])
-  assert.equal(remaining[0].reviewOnly, true)
-  const blocking = residual(remaining, [], true, false)
-  assert.equal(blocking.length, 1)
-  assert.equal(hard(blocking[0].kind), true)
-  assert.deepEqual(review([], blocking), [{ kind: 'house_number', box: number.box, action: 'remaining' }])
 })

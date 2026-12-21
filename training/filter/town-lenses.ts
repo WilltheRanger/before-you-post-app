@@ -1,5 +1,5 @@
 import { inputSide, side, type Region } from './town-masks.ts'
-import type { Box } from './regions.ts'
+import type { Box } from './boxes.ts'
 
 type Row = { x: number; y: number; step: number; vertical: boolean }
 const directions = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)])

@@ -1,4 +1,4 @@
-import { clamp, type Hit } from './regions.ts'
+import { clamp, type Hit } from './boxes.ts'
 import { side } from './town-masks.ts'
 import { lensRow, onLens } from './town-lenses.ts'
 

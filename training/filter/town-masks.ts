@@ -1,4 +1,4 @@
-import type { Box, Hit } from './regions.ts'
+import type { Box, Hit } from './boxes.ts'
 
 // The segmenter emits six 64x64 planes. Only a connected, high-confidence
 // component may drive a colour change, never its entire bounding rectangle.

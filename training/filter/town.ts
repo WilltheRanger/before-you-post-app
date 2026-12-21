@@ -1,4 +1,4 @@
-import { area, intersect, type Box, type Hit } from './regions.ts'
+import { area, intersect, type Box, type Hit } from './boxes.ts'
 import { quietBackground, recolour } from './town-paint.ts'
 import { coversLenses, lensRow } from './town-lenses.ts'
 
