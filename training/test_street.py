@@ -179,6 +179,13 @@ def test_extension_uses_its_own_splits_and_rejects_duplicate_pixels(tmp_path):
     with pytest.raises(ValueError):
         load_more("train", original)
     assert verify_partitions(original, data) == 24
+    unrelated = rng.integers(0, 255, x.shape, dtype=np.uint8)
+    assert verify_partitions(original, data, supplements=[[("new", unrelated)]]) == 25
+    for collision in (x, x[:, ::-1]):
+        with pytest.raises(ValueError, match="duplicate"):
+            verify_partitions(original, data, supplements=[[("different", collision)]])
+    with pytest.raises(ValueError, match="duplicate"):
+        verify_partitions(original, data, supplements=[[("new", unrelated)], [("new", 255 - unrelated)]])
     np.savez(data / "train/other/0000000000000000.npz", rgb=x, labels=y)
     with pytest.raises(ValueError, match="duplicate"):
         verify_partitions(original, data)

@@ -12,7 +12,16 @@ import torch
 from evaluate import phone, report
 from fetch_streets import DATA, MORE
 from torch.nn import functional as F
-from town import ROOT, Detector, evaluate, export, illustration_crops, masks, scene
+from town import (
+    CLASSES,
+    ROOT,
+    Detector,
+    evaluate,
+    export,
+    illustration_crops,
+    masks,
+    scene,
+)
 
 OUTPUT = ROOT.parents[1] / "out"
 Example = tuple[np.ndarray, np.ndarray]
@@ -60,29 +69,41 @@ def load_more(split: str, root: Path = MORE) -> list[Example]:
     return [example(p) for paths in groups(root, split, extra=True) for p in paths]
 
 
-def verify_partitions(original: Path = DATA, extra: Path = MORE) -> int:
+def _fingerprint(gray):
+    dct = cv2.dct(gray)[:8, :8].ravel()[1:]
+    return int.from_bytes(np.packbits(dct > np.median(dct)).tobytes(), "big")
+
+
+def verify_partitions(original: Path = DATA, extra: Path = MORE, *, supplements=()) -> int:
     """Check public data before training. Never print IDs, labels or images."""
     seen, pixels, thumbnails = set(), set(), []
-    for root, last in [(original, "review"), (extra, "audit")]:
+
+    def check_partition(items):
+        current = []
+        for key, x in items:
+            digest = sha256(x.tobytes()).digest()
+            if key in seen or digest in pixels:
+                raise ValueError("Found a duplicate public example")
+            seen.add(key)
+            pixels.add(digest)
+            tiny = cv2.resize(x, (32, 32), interpolation=cv2.INTER_AREA)
+            gray = cv2.cvtColor(tiny, cv2.COLOR_RGB2GRAY).astype(np.float32)
+            # Horizontal reflection is a training augmentation. A flipped copy
+            # in a different partition would give an optimistic estimate.
+            fingerprint = _fingerprint(gray)
+            for code, view in ((fingerprint, gray), (_fingerprint(gray[:, ::-1]), gray[:, ::-1])):
+                for past, other in thumbnails:
+                    if (past ^ code).bit_count() <= 10 and np.abs(view - other).mean() < 16:
+                        raise ValueError("Found a near duplicate across public splits")
+            current.append((fingerprint, gray))
+        thumbnails.extend(current)
+
+    for root, last in ((original, "review"), (extra, "audit")):
         for split in ("train", "dev", last):
-            current = []
-            for paths in groups(root, split, extra=root == extra):
-                for path in paths:
-                    x, _ = example(path)
-                    digest = sha256(x.tobytes()).digest()
-                    if path.stem in seen or digest in pixels:
-                        raise ValueError("Found a duplicate public example")
-                    seen.add(path.stem)
-                    pixels.add(digest)
-                    tiny = cv2.resize(x, (32, 32), interpolation=cv2.INTER_AREA)
-                    gray = cv2.cvtColor(tiny, cv2.COLOR_RGB2GRAY).astype(np.float32)
-                    dct = cv2.dct(gray)[:8, :8].ravel()[1:]
-                    fingerprint = int.from_bytes(np.packbits(dct > np.median(dct)).tobytes(), "big")
-                    for key, other in thumbnails:
-                        if (key ^ fingerprint).bit_count() <= 5 and np.abs(gray - other).mean() < 10:
-                            raise ValueError("Found a near duplicate across public splits")
-                    current.append((fingerprint, gray))
-            thumbnails.extend(current)
+            paths = groups(root, split, extra=root == extra)
+            check_partition((p.stem, example(p)[0]) for col in paths for p in col)
+    for items in supplements:
+        check_partition(items)
     return len(seen)
 
 
