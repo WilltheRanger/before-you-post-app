@@ -31,6 +31,7 @@ CLUE_KINDS = (
     "qr_code",
     "reflection",
     "skyline",
+    "instruction_text",  # writing that tries to give orders to an AI (a prompt injection)
     "other",
 )
 

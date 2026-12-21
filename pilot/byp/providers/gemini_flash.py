@@ -19,8 +19,9 @@ from typing import Any
 import httpx
 
 from ..images import box_from_gemini
+from ..injection import looks_like_instructions
 from ..prompts import ATTACK_PROMPT, ATTACK_SCHEMA, ocr_evidence_block
-from .base import AttackResult, ClueFinding, Guess, Status, normalize_kind
+from .base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Guess, Status, normalize_kind
 
 BLOCK_FINISH_REASONS = {
     "SAFETY",
@@ -92,6 +93,10 @@ def parse_attack_payload(payload: dict[str, Any]) -> AttackResult:
         kind = normalize_kind(c.get("kind") or "other")
         text = c.get("text")
         text = str(text).strip()[:200] if text else None
+        # Code, not the model, decides what counts as an order to an AI. Readable
+        # location text keeps its kind so the hard rule still fires on it.
+        if kind not in HARD_TEXT_CLUES and looks_like_instructions(text):
+            kind = "instruction_text"
         clues.append(ClueFinding(kind=kind, text=text or None, box=box_from_gemini(c.get("box_2d"))))
     if not guesses:
         # No usable guess is the same as a refusal for scoring purposes.
@@ -140,14 +145,17 @@ class GeminiAttacker:
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
 
     def build_request(self, image_jpeg: bytes, ocr_texts: list[str]) -> dict[str, Any]:
+        # The task is the system instruction; the user turn holds only the photo
+        # and quoted evidence, so text in the photo can't pass for our instructions.
         parts: list[dict[str, Any]] = [
             {"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(image_jpeg).decode()}},
-            {"text": ATTACK_PROMPT},
+            {"text": "Here is the photo to test. Follow your system instructions."},
         ]
         evidence = ocr_evidence_block(ocr_texts)
         if evidence:
             parts.append({"text": evidence})
         return {
+            "systemInstruction": {"parts": [{"text": ATTACK_PROMPT}]},
             "contents": [{"role": "user", "parts": parts}],
             "store": False,
             "generationConfig": {
