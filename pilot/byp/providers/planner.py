@@ -36,6 +36,7 @@ from PIL import Image
 
 from ..images import Box
 from .base import HARD_TEXT_CLUES, Status
+from ..prompts import IMAGE_TEXT_IS_DATA
 from .decisions import YESNO_TYPE, _rejects_store, safety_code
 
 EST_COST_PER_PLAN_USD = 0.0005  # ~5-25k image tokens at $0.10/M, rounded up
@@ -44,7 +45,15 @@ EST_COST_PER_PLAN_USD = 0.0005  # ~5-25k image tokens at $0.10/M, rounded up
 ACTIONS = ("blank", "swap", "remove", "leave")
 # Readable text, codes and plates are never swapped for a look-alike: a
 # look-alike sign could carry new text. They are blanked or removed.
-NO_SWAP = HARD_TEXT_CLUES | {"license_plate", "qr_code", "boarding_pass", "utility_tag", "bin_hauler"}
+# Writing aimed at AI checkers (a prompt injection) is always blanked too.
+NO_SWAP = HARD_TEXT_CLUES | {
+    "license_plate",
+    "qr_code",
+    "boarding_pass",
+    "utility_tag",
+    "bin_hauler",
+    "instruction_text",
+}
 
 
 @dataclass(frozen=True)
@@ -131,6 +140,10 @@ def choose_edits(
         probs = plan_ans.get("probabilities") if isinstance(plan_ans, dict) else None
         probs = {k: float(v) for k, v in probs.items() if k in ACTIONS} if isinstance(probs, dict) else {}
         allowed = ("blank", "remove") if c.kind in NO_SWAP else ("blank", "swap", "remove")
+        if c.kind == "instruction_text":
+            # An injection note has no reason to stay, and a blank board left behind
+            # still reads as a yard sign to Decision 2 (seen live Dec 20): take it out.
+            allowed = ("remove",)
         # The region leaks, so "leave" is not an answer here; take the best edit.
         action = max(allowed, key=lambda a: probs.get(a, 0.0)) if probs else allowed[0]
         out.append(EditStep(kind=c.kind, box=c.box, action=action, leak=leak if leak is not None else 1.0))
@@ -172,6 +185,7 @@ class DecisionPlanner:
     def build_request(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> dict[str, Any]:
         img = Image.fromarray(rgb)
         blocks: list[dict[str, Any]] = [
+            {"type": "text", "text": IMAGE_TEXT_IS_DATA},
             {"type": "text", "text": "The whole photo:"},
             {"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(img, 1536)},
         ]

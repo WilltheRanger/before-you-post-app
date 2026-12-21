@@ -28,7 +28,7 @@ from typing import Any
 
 import httpx
 
-from ..prompts import ocr_evidence_block
+from ..prompts import IMAGE_TEXT_IS_DATA, ocr_evidence_block
 from .base import ChoiceScore, Option, ScoreResult, Status
 
 # The Decisions API's yes/no question type, as named in the public write-ups.
@@ -182,6 +182,7 @@ class DecisionScorer:
         ocr_texts: list[str],
     ) -> dict[str, Any]:
         blocks: list[dict[str, Any]] = [
+            {"type": "text", "text": IMAGE_TEXT_IS_DATA},
             {
                 "type": "image",
                 "mime_type": "image/jpeg",

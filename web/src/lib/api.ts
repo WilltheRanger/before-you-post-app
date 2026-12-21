@@ -86,6 +86,7 @@ const KIND: Record<string, [string, string]> = {
   landmark: ['Landmark', 'Landmarks'],
   skyline: ['Skyline', 'Landmarks'],
   reflection: ['Reflection', 'Landmarks'],
+  instruction_text: ['Note aimed at AI checkers', 'Signs'],
   other: ['Scene detail', 'Scene'],
 }
 
