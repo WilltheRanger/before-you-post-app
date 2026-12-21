@@ -70,7 +70,7 @@ const notices = [
   'Before You Post • on-device photo tools',
   'PaddleOCR.js and PP-OCRv5 mobile models • PaddlePaddle Authors\nOpenCV.js and the TechStark distribution\nZXing-C++ (included in zxing-wasm)',
   'DINOv2 ViT-S/14 • Meta AI, Apache License 2.0 • https://github.com/facebookresearch/dinov2',
-  'The town model adapts DINOv2 Small from https://huggingface.co/facebook/dinov2-small with fixed input positions, compressed weights, five rows of its ImageNet classifier and a custom segmentation head.',
+  'The town model adapts DINOv2 Small from https://huggingface.co/facebook/dinov2-small with fixed input positions, compressed weights, selected rows of its ImageNet classifier and a custom segmentation head.',
   await license('@techstark/opencv-js'),
   'exifr',
   await license('exifr'),
