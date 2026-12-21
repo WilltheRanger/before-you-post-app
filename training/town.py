@@ -92,21 +92,24 @@ class Detector(nn.Module):
         for name, values in (("mean", [0.485, 0.456, 0.406]), ("std", [0.229, 0.224, 0.225])):
             self.register_buffer(name, torch.tensor(values).view(1, 3, 1, 1))
 
-    def forward(self, image):
-        a = self.low((image - self.mean) / self.std)
+    def features(self, image):
+        normalized = (image - self.mean) / self.std
+        a = self.low(normalized)
         b = self.mid(a)
         c = self.high(b)
-        return self.head(
-            torch.cat(
-                (
-                    a,
-                    F.interpolate(b, scale_factor=2),
-                    F.interpolate(c, scale_factor=4),
-                    F.interpolate(self.context(c), scale_factor=8),
-                ),
-                1,
-            )
+        combined = torch.cat(
+            (
+                a,
+                F.interpolate(b, scale_factor=2),
+                F.interpolate(c, scale_factor=4),
+                F.interpolate(self.context(c), scale_factor=8),
+            ),
+            1,
         )
+        return normalized, a, combined
+
+    def forward(self, image):
+        return self.head(self.features(image)[-1])
 
 
 def illustration_crops(split: str) -> list[np.ndarray]:

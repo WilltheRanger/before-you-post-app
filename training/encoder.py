@@ -1,0 +1,118 @@
+"""Frozen DINOv2-S/14 image features for the town segmenter.
+
+Use the published tensor file directly. No remote code or external image
+processing service runs during export or when a photo is checked.
+"""
+
+from hashlib import sha256
+from pathlib import Path
+
+import httpx
+import torch
+from safetensors.torch import load_file
+from torch import nn
+from torch.nn import functional as F
+
+REVISION = "ed25f3a31f01632728cabb09d1542f84ab7b0056"
+DIGEST = "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1"
+WIDTH = 384
+
+
+def checkpoint(folder: Path):
+    path = folder / "dinov2-small.safetensors"
+    folder.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        if sha256(path.read_bytes()).hexdigest() != DIGEST:
+            raise ValueError("Unexpected encoder digest")
+        return path
+    url = f"https://huggingface.co/facebook/dinov2-small/resolve/{REVISION}/model.safetensors"
+    with httpx.stream("GET", url, follow_redirects=True, timeout=90) as response:
+        response.raise_for_status()
+        weights = response.read()
+    if sha256(weights).hexdigest() != DIGEST:
+        raise ValueError("Unexpected encoder digest")
+    path.write_bytes(weights)
+    return path
+
+
+class Block(nn.Module):
+    """One pre-normalized attention block, packing all heads into a single projection."""
+
+    @torch.no_grad()
+    def __init__(self, weights, index):
+        super().__init__()
+        self.norm1 = nn.LayerNorm(WIDTH, eps=1e-6)
+        self.norm2 = nn.LayerNorm(WIDTH, eps=1e-6)
+        self.qkv = nn.Linear(WIDTH, WIDTH * 3)
+        self.proj = nn.Linear(WIDTH, WIDTH)
+        self.ff1 = nn.Linear(WIDTH, 4 * WIDTH)
+        self.ff2 = nn.Linear(4 * WIDTH, WIDTH)
+        prefix = f"encoder.layer.{index}."
+        for part in ("weight", "bias"):
+            for layer, key in (
+                (self.norm1, "norm1"),
+                (self.norm2, "norm2"),
+                (self.proj, "attention.output.dense"),
+                (self.ff1, "mlp.fc1"),
+                (self.ff2, "mlp.fc2"),
+            ):
+                getattr(layer, part).copy_(weights[f"{prefix}{key}.{part}"])
+            qkv = [weights[f"{prefix}attention.attention.{key}.{part}"] for key in ("query", "key", "value")]
+            getattr(self.qkv, part).copy_(torch.cat(qkv))
+        self.register_buffer("a", weights[prefix + "layer_scale1.lambda1"])
+        self.register_buffer("b", weights[prefix + "layer_scale2.lambda1"])
+
+    def forward(self, x):
+        batch, length, channels = x.shape
+        qkv = self.qkv(self.norm1(x)).reshape(batch, length, 3, 6, 64)
+        q, k, v = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+        attended = F.scaled_dot_product_attention(q, k, v)
+        x = x + self.a * self.proj(attended.transpose(1, 2).reshape(batch, length, channels))
+        return x + self.b * self.ff2(F.gelu(self.ff1(self.norm2(x))))
+
+
+class Encoder(nn.Module):
+    @torch.no_grad()
+    def __init__(self, folder: Path, grid: int = 28):
+        super().__init__()
+        self.grid = grid
+        weights = load_file(str(checkpoint(folder)))
+        self.conv = nn.Conv2d(3, WIDTH, 14, stride=14)
+        self.norm = nn.LayerNorm(WIDTH, eps=1e-6)
+        for key in ("weight", "bias"):
+            getattr(self.conv, key).copy_(weights[f"embeddings.patch_embeddings.projection.{key}"])
+            getattr(self.norm, key).copy_(weights[f"layernorm.{key}"])
+        self.blocks = nn.ModuleList([Block(weights, i) for i in range(12)])
+
+        # Compute the fixed-size position table once. There is no bicubic
+        # position interpolation in the phone graph.
+        pos = weights["embeddings.position_embeddings"]
+        patches = pos[:, 1:].reshape(1, 37, 37, WIDTH).permute(0, 3, 1, 2)
+        loc = F.interpolate(patches, size=(grid, grid), mode="bicubic", align_corners=False)
+        self.register_buffer("pos", loc.flatten(2).transpose(1, 2).contiguous())
+        self.register_buffer("cls", pos[:, :1] + weights["embeddings.cls_token"])
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+        # Train the head on the same rounded features that the app will use.
+        for layer in self.modules():
+            if isinstance(layer, (nn.Linear, nn.Conv2d)):
+                w = layer.weight
+                dims = tuple(range(1, w.ndim))
+                step = w.abs().amax(dims, keepdim=True).clamp_min(1e-8) / 127
+                w.copy_((w / step).round().clamp(-127, 127) * step)
+        self.eval().requires_grad_(False)
+
+    def forward(self, image):
+        length = self.grid * 14
+        x = F.interpolate(
+            (image - self.mean) / self.std, (length, length), mode="bilinear", align_corners=False
+        )
+        patches = self.conv(x).flatten(2).transpose(1, 2) + self.pos
+        x = torch.cat([self.cls.expand(image.shape[0], -1, -1), patches], dim=1)
+        for i, block in enumerate(self.blocks):
+            x = block(x)
+            if i == 7:
+                detail = F.layer_norm(x[:, 1:], (WIDTH,), eps=1e-6)
+        x = self.norm(x)
+        fused = torch.cat([x[:, 1:], detail], dim=-1).transpose(1, 2)
+        return fused.reshape(image.shape[0], 2 * WIDTH, self.grid, self.grid), x[:, 0]
