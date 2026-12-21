@@ -32,7 +32,7 @@ When Turnstile is enabled, every POST needs its own proof. API replies use `Cach
 ## `POST /v1/fix`: one photo end to end
 
 The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
-clues (no location guess), then **Gemini Decision 2 decides** in one call which parts give the
+clues (no location guess) in the whole photo and in four close-ups of it, then **Gemini Decision 2 decides** in one call which parts give the
 place away (those boxes, our own finders' boxes and a 3 x 3 grid) and what each should become:
 given a stand-in, swapped for a look-alike, or removed. It also picks one far-away look-alike place
 the scene already resembles, and every stand-in (street names, plate format, sign style, the
@@ -53,6 +53,12 @@ real nearby ones. The band comes from that evidence:
 | `town` | Decisions picks your town, or a neighbour within 3 miles, above chance, or says the town is searchable; a strong yes on searchable signage; a number plate, pole tag, ticket or QR code that can still be read; readable address text the map can't place near you |
 | `far` | none of the above |
 | `unknown` | the clue finder, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
+
+The check zooms in, as an attacker would (`byp/providers/zoom.py`). A model spends the same number of
+tokens on any picture, so a sign across the road is easily lost in one look at a whole photo. All five
+looks run at the same time and all have to answer, or the photo is `unknown`. `BYP_ZOOM=0` goes back
+to one look. The photo handed back is at most 2,048 px on its longer side (`BYP_EXPORT_LONG_EDGE`),
+the size that was checked: a sharper copy could show what we never saw.
 
 Signs whose words are the same in every town (STOP, ONE WAY, NO PARKING, HAPPY BIRTHDAY) are not
 clues: they are not listed, looked up or changed. The phone skips the same list

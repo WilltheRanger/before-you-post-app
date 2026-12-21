@@ -57,10 +57,11 @@ from .providers.budget import (
 from .providers.decisions import DecisionScorer
 from .providers.editor import EST_COST_PER_EDIT_USD, FakeEditor, NanoBananaEditor
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
-from .providers.gemini_flash import GeminiAttacker
+from .providers.gemini_flash import EST_COST_PER_CALL_USD, GeminiAttacker
 from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.reader import FakeReader, GeminiReader
-from .providers.spotter import AttackSpotter, GeminiSpotter, SpotAttacker
+from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, GeminiSpotter, SpotAttacker, Spotter
+from .providers.zoom import ZoomSpotter
 
 log = logging.getLogger("byp")
 
@@ -68,8 +69,8 @@ MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
 OUR_FAULT = "Something went wrong on our side. Please try again."
-# Rough worst case for one check (the searching attacker is capped separately by
-# BYP_SEARCH_MAX_COST_USD).
+# Rough worst case for one check that looks at the photo once. Each close-up adds a call, and the
+# searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
 CHECK_USD = 0.02
 # Image edits in a typical round of the fix. A fix sets one such round aside; a busier photo or a
 # further round draws more as it goes (limits.Reservation), so the daily cap holds for every call
@@ -88,8 +89,25 @@ def build_local_attacker(settings: Settings):
     raise ValueError(f"unknown BYP_LOCAL_ATTACKER={settings.local_attacker!r}")
 
 
-def build_spotter(settings: Settings) -> GeminiSpotter:
-    return GeminiSpotter(api_key=settings.gemini_api_key, model=settings.spot_model, base_url=settings.gemini_base_url)
+def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
+    """The clue finder: the whole photo and, unless BYP_ZOOM turns them off, close-ups of its parts.
+    Every look is paid for on its own."""
+
+    def look(prompt: str) -> BudgetedSpotter:
+        return BudgetedSpotter(
+            GeminiSpotter(
+                api_key=settings.gemini_api_key,
+                model=settings.spot_model,
+                base_url=settings.gemini_base_url,
+                prompt=prompt,
+                long_edge=settings.finder_long_edge,
+            ),
+            calls,
+        )
+
+    if settings.looks == 1:
+        return look(SPOT_PROMPT)
+    return ZoomSpotter(look(SPOT_PROMPT), look(CLOSE_UP_PROMPT), settings.zoom)
 
 
 def build_pipeline(
@@ -102,12 +120,15 @@ def build_pipeline(
     if settings.providers == "live":
         if settings.attack_mode == "decisions":
             # No model guesses a location: the fast model only boxes and reads the clues.
-            attacker = SpotAttacker(build_spotter(settings))
+            attacker = SpotAttacker(build_spotter(settings, calls))
         else:
-            attacker = GeminiAttacker(
-                api_key=settings.gemini_api_key,
-                model=settings.attack_model,
-                base_url=settings.gemini_base_url,
+            attacker = BudgetedAttacker(
+                GeminiAttacker(
+                    api_key=settings.gemini_api_key,
+                    model=settings.attack_model,
+                    base_url=settings.gemini_base_url,
+                ),
+                calls,
             )
         scorer = DecisionScorer(
             api_key=settings.gemini_api_key,
@@ -145,7 +166,7 @@ def build_pipeline(
             )
         return CheckPipeline(
             settings=settings,
-            attacker=BudgetedAttacker(attacker, calls),
+            attacker=attacker,
             scorer=BudgetedScorer(scorer, calls),
             osm=osm,
             searcher=searcher,
@@ -172,7 +193,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
             planner, editor, reader = FakePlanner(), FakeEditor(), FakeReader()
             spotter = AttackSpotter(pipeline.attacker)
         else:
-            spotter = BudgetedSpotter(build_spotter(settings), calls)
+            spotter = build_spotter(settings, calls)
             planner = DecisionPlanner(
                 api_key=settings.gemini_api_key,
                 model=settings.plan_model,
@@ -283,6 +304,7 @@ def create_app(
         )
 
     working: set[asyncio.Task] = set()  # streamed fixes in progress; the event loop alone may forget a task
+    looks = settings.looks if settings.providers == "live" and settings.attack_mode == "decisions" else 1
     per_client = client_limiter(settings.checks_per_client_per_hour)
     per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
     if store is None and settings.supabase_url and settings.supabase_secret_key:
@@ -372,11 +394,12 @@ def create_app(
     ) -> Reservation:
         """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
         await admit(request, turnstile_token)
-        estimate = CHECK_USD * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
+        check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
+        estimate = check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
         if not spend.can_spend(estimate):
             raise HTTPException(503, TRY_LATER)
-        # Two model calls a check; a deep check can add two per step.
-        if calls.left() < 2 * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
+        # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
+        if calls.left() < (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
             raise HTTPException(503, TRY_LATER)
         slot = await photo_slots.take(await asyncio.to_thread(fingerprint, image_bytes), scored)
         if slot is None:
@@ -553,7 +576,7 @@ def create_app(
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
-            # One look for clues, then a round of plan, edits (stand-ins and scene edits on the photo,
+            # A look for clues, then a round of plan, edits (stand-ins and scene edits on the photo,
             # plain signs for the checked twin), proofread and check. Later rounds, re-wipes and
             # retries come out of the same daily limits, call by call.
             deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
@@ -563,7 +586,7 @@ def create_app(
                 turnstile_token,
                 checks=2 if compare else 1,
                 scored=shown,
-                extra_calls=3 + TYPICAL_EDITS,
+                extra_calls=looks + 2 + TYPICAL_EDITS,
                 extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
                 deep=deep,
             )
