@@ -160,7 +160,7 @@ function useSky(
 }
 
 /*
-  One loop, about 11 seconds, only while on screen. Beats in ms: found 2600 · the clues come out of
+  One loop, about 10 seconds, only while on screen. Beats in ms: found 2600 · the clues come out of
   the photo, turn over and go back in 1900 · far off, hold 3200 · back to the original 700 ·
   checking 700 · the clues 550 (both signs at once), 650.
   It opens on "found" so the first look already shows the clues, and it rests on the fixed photo with
