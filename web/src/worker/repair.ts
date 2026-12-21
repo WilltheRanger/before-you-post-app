@@ -166,7 +166,9 @@ export async function repair(
       budget -= count / (w * h)
       continue
     }
-    if (cost > 0.16 || cost > budget) {
+    // If the angled plate has no reliable paint samples, a generic
+    // patch could also remove the supporting pole or the other blade.
+    if (hit.oblique || cost > 0.16 || cost > budget) {
       skipped.push(hit)
       continue
     }

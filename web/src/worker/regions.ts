@@ -36,6 +36,7 @@ export type Hit = {
   fringe?: number[]
   canErase?: boolean
   reviewOnly?: boolean
+  oblique?: boolean
 }
 export type Change = { kind: Kind; box: Box; action: 'filled' | 'swapped' | 'recoloured' | 'remaining' }
 export type Position = { latitude: number; longitude: number }
@@ -70,6 +71,12 @@ export function intersect(a: Box, b: Box) {
 // Keep in sync with the server's STREET_WORD for partial and compound names.
 const suffix =
   /\b(st|street|rd|road|ave|avenue|blvd|boulevard|dr|drive|ln|lane|ct|court|pl|place|pkwy|parkway|way|cir|circle|ter|terrace|hwy|highway|trl|trail|rue|chemin|calle|avenida|rua|strada|vicolo|piazza)\b|(?:straat|straße|strasse|gasse|laan|plein)\b|[路街巷道町]([0-9０-９号番地段弄丁目]|$)/iu
+// A suffix alone is enough to warn. Automatically repairing a second
+// sign from an oblique reading needs evidence of a name as well.
+export function namedStreet(text: string) {
+  const t = text.normalize('NFKC')
+  return suffix.test(t) && t.replace(suffix, '').replace(/[^\p{L}]/gu, '').length >= 2
+}
 export function classify(text: string): Kind {
   const t = text.normalize('NFKC').trim()
   if (/^#?\s*\d{1,6}[a-z]?$/i.test(t)) return 'house_number'
@@ -98,6 +105,15 @@ export function standIn(kind: Kind, text: string, used: ReadonlySet<string> = ne
   return words.find((w) => !text.toUpperCase().includes(w) && !used.has(w)) ?? null
 }
 
+function wordFragment(word: string, part: string) {
+  if (part.length < 2 || part.length >= word.length || !/^\p{L}+$/u.test(part)) return false
+  const whole = word.toUpperCase(),
+    cut = part.toUpperCase()
+  if (whole.includes(cut)) return true
+  // Four matching letters plus one clipped character at a tile edge.
+  return cut.length >= 5 && (whole.includes(cut.slice(1)) || whole.includes(cut.slice(0, -1)))
+}
+
 // Project a second quadrilateral onto the axes of the first line. Axis-aligned
 // bounding boxes alone collapse separate rows of text on a rotated document.
 function overlap(a: Hit, b: Hit): Hit | null {
@@ -119,6 +135,21 @@ function overlap(a: Hit, b: Hit): Hit | null {
     const common = intersect(rect, [0, 0, 1, 1])
     if (common < 0.72 * Math.min(1, area(rect))) return null
     if (common >= 0.97 * area(rect)) return a
+    // A tile that starts midway down a known word may extend into the
+    // bracket below it. Keep the complete reading when this is just a
+    // substring with no new horizontal extent. Always retain new evidence.
+    if (
+      a.kind === 'business_name' &&
+      b.kind === a.kind &&
+      a.text &&
+      b.text &&
+      rect[0] >= 0 &&
+      rect[2] <= 1 &&
+      rect[3] - rect[1] <= 0.85 &&
+      common >= 0.85 * area(rect) &&
+      wordFragment(a.text, b.text)
+    )
+      return a
     const l = Math.min(0, rect[0]),
       top = Math.min(0, rect[1]),
       right = Math.max(1, rect[2]),

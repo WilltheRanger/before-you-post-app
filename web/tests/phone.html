@@ -10,6 +10,7 @@
     <script type="module">
       import { prepareZXingModule, readBarcodes, writeBarcode } from 'zxing-wasm'
       const mode = new URL(location.href).searchParams.get('mode')
+      const max = new URL(location.href).searchParams.has('max')
       const town = ['town', 'sky', 'junction', 'off', 'amber', 'night', 'mono'].includes(mode)
       const result = document.getElementById('result'),
         images = document.getElementById('images')
@@ -38,6 +39,20 @@
       ctx.fillStyle = '#1d1d22'
       ctx.font = 'bold 70px sans-serif'
       ctx.fillText('8072', 210, 502)
+      if (mode === 'panel') {
+        // The lower panel is a sign. Matching paint and glare alone
+        // cannot justify a second text reading or a repair on it.
+        ctx.save()
+        ctx.transform(1, -0.58, 0, 1, 387, 372)
+        ctx.fillStyle = '#1a6752'
+        ctx.fillRect(0, 0, 161, 90)
+        ctx.lineWidth = 3
+        ctx.strokeStyle = '#abc2ba'
+        ctx.strokeRect(0, 0, 161, 90)
+        ctx.fillStyle = '#2c7964'
+        ctx.fillRect(4, 23, 153, 16)
+        ctx.restore()
+      }
       if (mode === 'qr') {
         prepareZXingModule({ overrides: { locateFile: () => location.origin + '/models/zxing_full.wasm' } })
         const { image } = await writeBarcode('SYNTHETIC TEST DATA', { format: 'QRCode', scale: 6 })
@@ -129,11 +144,13 @@
         }
       }
       let fixture
-      if (mode === 'paint' || mode === 'ticket') {
+      if (mode === 'paint' || mode === 'ticket' || mode === 'crossing') {
         const example =
-          mode === 'paint'
-            ? new URL('../src/assets/photos/sign-before.webp', import.meta.url)
-            : new URL('../src/assets/photos/row/ferry-tickets.webp', import.meta.url)
+          mode === 'crossing'
+            ? new URL('../src/assets/photos/porch.webp', import.meta.url)
+            : mode === 'paint'
+              ? new URL('../src/assets/photos/sign-before.webp', import.meta.url)
+              : new URL('../src/assets/photos/row/ferry-tickets.webp', import.meta.url)
         if (mode === 'ticket')
           prepareZXingModule({ overrides: { locateFile: () => location.origin + '/models/zxing_full.wasm' } })
         fixture = await (await fetch(example)).blob()
@@ -182,7 +199,7 @@
             codes.length === (mode === 'ticket' ? 2 : 1) &&
             codes.every((c) => c.text === 'DEMO ONLY - LOCATION WITHHELD')
         }
-        if (fixture || town) {
+        if (fixture || town || mode === 'panel') {
           await img.decode()
           const reader = document.createElement('canvas')
           reader.width = data.width
@@ -216,6 +233,42 @@
                 (mode !== 'junction' || data.changes.some((c) => c.kind === 'street_sign' && c.action === 'filled')) &&
                 [186, 270, 354].every((y) => shift(384, y) < 7)
             }
+          } else if (mode === 'panel') {
+            const below = data.changes.filter((c) => c.box[1] * data.height > 270 && c.box[0] * data.width > 340)
+            const reflection = surface.getImageData(462, 355, 8, 4).data
+            let green = 0
+            for (let i = 1; i < reflection.length; i += 4) green += reflection[i]
+            success =
+              success &&
+              below.length === 1 &&
+              below[0].kind === 'sign' &&
+              below[0].action === 'remaining' &&
+              Math.abs(green / 32 - 121) < 5 &&
+              data.changes.some((c) => c.kind === 'street_sign' && c.action === 'filled')
+          } else if (mode === 'crossing') {
+            // The second blade is almost edge-on. Its lettering used to
+            // survive the full-frame and tiled reads at every strength.
+            const side = surface.getImageData(152, 308, 60, 96).data
+            const suffix = surface.getImageData(296, 250, 39, 34).data
+            let dots = 0
+            for (let i = 0; i < suffix.length; i += 4) if (suffix[i] > 55) dots++
+            let remaining = 0
+            for (let x = 0; x < 60; x++) {
+              const top = Math.round(0.72 * x)
+              for (let y = top + 4; y < top + 49; y++)
+                if (side[4 * (y * 60 + x)] > 53) remaining++
+            }
+            success =
+              success &&
+              dots < 4 &&
+              remaining < 35 &&
+              data.changes.some(
+                (c) =>
+                  c.kind === 'street_sign' &&
+                  c.action === 'filled' &&
+                  c.box[1] * data.height < 346 &&
+                  c.box[3] * data.height > 368,
+              )
           } else if (mode === 'ticket') {
             // The small coloured stamp is readable even when OCR sees no line.
             const stamp = surface.getImageData(570, 230, 66, 44).data
@@ -268,7 +321,8 @@
           standIns: true,
           town: true,
           neural: true,
-          zoomFirst: mode === 'large' || mode === 'junction',
+          zoomFirst: max || mode === 'large' || mode === 'junction',
+          erase: max,
         },
       })
     </script>

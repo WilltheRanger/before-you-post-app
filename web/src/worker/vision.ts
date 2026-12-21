@@ -3,10 +3,11 @@ import cv from '@techstark/opencv-js'
 import * as ort from 'onnxruntime-web'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm'
 import { canvas, draw, read } from './canvas.ts'
-import { bounds, classify, unique, type Box, type Hit, type Point } from './regions.ts'
+import { bounds, classify, hard, unique, type Box, type Hit, type Point } from './regions.ts'
 import { components, contextual, townWindows } from './town.ts'
 import { inputSide } from './town-masks.ts'
 import { townWeights } from './model-cache.ts'
+import { crossing, recheckSide, sideReading } from './crossing.ts'
 import { visualCodes } from './codes.ts'
 
 export const dummyCode = 'DEMO ONLY - LOCATION WITHHELD'
@@ -41,7 +42,7 @@ export async function loadVision(base: string) {
     worker: false,
   })
 
-  async function recognize(image: ImageData, [l, t, r, b]: Box) {
+  async function recognize(image: ImageData, [l, t, r, b]: Box, threshold = 0.43) {
     const input = cv.matFromArray(image.height, image.width, cv.CV_8UC4, image.data)
     try {
       const [result] = await reader.predict(input, {
@@ -49,7 +50,7 @@ export async function loadVision(base: string) {
         textDetLimitSideLen: 960,
         textDetBoxThresh: 0.48,
         textDetUnclipRatio: 1.55,
-        textRecScoreThresh: 0.43,
+        textRecScoreThresh: threshold,
       })
       return result.items.flatMap(({ text, poly }): Hit[] => {
         if (!text.trim() || poly.length !== 4 || /^[A-Za-z\p{P}\p{S}]$/u.test(text.trim())) return []
@@ -64,6 +65,9 @@ export async function loadVision(base: string) {
     }
   }
 
+  // One worker handles a single original and at most one crop. Remember
+  // only the view geometry to repeat the same read on the final JPEG.
+  const views = new Map<string, Point[]>()
   async function scan(image: ImageData, zoom: boolean) {
     const { width: w, height: h } = image
     const codes = await readBarcodes(image, { tryHarder: true, maxNumberOfSymbols: 24 })
@@ -96,7 +100,26 @@ export async function loadVision(base: string) {
       (hits.length >= 6 || hits.some((h) => /boarding|flight|passenger|ticket|seat|gate/i.test(h.text ?? '')))
     )
       hits.push(...visualCodes(image))
-    return unique(hits)
+    const lines = unique(hits)
+    const key = w + 'x' + h
+    const known = views.get(key)
+    if (known) {
+      const more = await recognize(straighten(image, known), whole)
+      return unique([...lines, ...recheckSide(known, more)])
+    }
+    if (!codes.length && lines.length < 6) {
+      const view = crossing(image, lines)
+      if (view) {
+        const words = await recognize(straighten(image, view), whole, 0.65)
+        const side = sideReading(view, words)
+        if (side || words.some((r) => hard(r.kind))) {
+          views.set(key, view)
+          if (side) lines.push(side)
+          else lines.push(...recheckSide(view, words))
+        }
+      }
+    }
+    return lines
   }
 
   async function town(image: ImageData) {
@@ -150,3 +173,28 @@ export async function loadVision(base: string) {
   return { scan, town }
 }
 export type Vision = Awaited<ReturnType<typeof loadVision>>
+
+// Invert the two axes of the sign. Stretch the foreshortened horizontal
+// axis for recognition only. Edits always use the original pixels.
+function straighten(image: ImageData, view: Point[]) {
+  const [a, b, , d] = view.map(([x, y]) => [x * image.width, y * image.height])
+  const ux = b[0] - a[0],
+    uy = b[1] - a[1],
+    vx = d[0] - a[0],
+    vy = d[1] - a[1]
+  const det = ux * vy - uy * vx
+  const height = 96,
+    width = Math.min(640, Math.max(96, Math.round((2.5 * height * det) / (vx * vx + vy * vy))))
+  const ctx = canvas(width, height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.setTransform(
+    (width * vy) / det,
+    (-height * uy) / det,
+    (-width * vx) / det,
+    (height * ux) / det,
+    (width * (vx * a[1] - vy * a[0])) / det,
+    (height * (uy * a[0] - ux * a[1])) / det,
+  )
+  ctx.drawImage(draw(image).canvas, 0, 0)
+  return read(ctx)
+}

@@ -1,4 +1,5 @@
 import { clamp, type Hit, type Box } from './regions.ts'
+import { clippedInk, reflectedLight } from './sign-paint.ts'
 
 // The axis-aligned envelope of one tilted line can be as big as the page.
 // Measure across the actual line so growing the mask never consumes that page.
@@ -340,22 +341,36 @@ export function restore(
   // most of the rectangle. Require strong one-sided contrast in that case.
   const thickPlate = painted && contrast >= 80 && Math.min(dark, light) < n * 0.08
   if (strokes < count * 0.02 || strokes > count * (thickPlate ? 0.72 : 0.59)) return false
+  function sample(u: number, v: number) {
+    const x = Math.floor(a[0] + ux * u + vx * v)
+    const y = Math.floor(a[1] + uy * u + vy * v)
+    return x >= 0 && x < w && y >= 0 && y < h ? y * w + x : -1
+  }
+  const lighting = hit.oblique && reflectedLight(p, length, height, sample, background)
+  if (hit.oblique && !lighting) return false
+  const across = (j: number) => (ux * (Math.floor(j / w) + 0.5 - a[1]) - uy * ((j % w) + 0.5 - a[0])) / det
+  const extra =
+    hit.kind === 'street_sign' && !hit.oblique && hit.text.length <= 4
+      ? clippedInk(length, height, sample, (j) => (sign * delta(4 * j)) / contrast)
+      : undefined
   // The stroke halo can cross a bracket or another sign in front.
   // Follow either rim in line coordinates. Full-strength ink must still
   // be removed even where the boundary runs through a letter.
   const hardware = 2
-  if (hit.kind === 'street_sign' && height >= 36 && contrast >= 48) {
+  if (hit.kind === 'street_sign' && height >= 36 && (lighting || contrast >= 48)) {
     const cols = Math.ceil(length)
-    const faint = (i: number) => sign * delta(i) < 0.7 * contrast
+    // With foreshortening, the sky and a bright metal lip can cross the
+    // outer corners. Follow a different hue from the outside in. Neither
+    // neutral ink nor a brighter reflection on the same paint qualifies.
+    const hi = background.indexOf(Math.max(...background))
+    const edge = (i: number) =>
+      lighting ? Math.max(p[i], p[i + 1], p[i + 2]) > p[i + hi] + 4 : sign * delta(i) < 0.7 * contrast
     for (const end of [0, 1]) {
       const outline = edgeProfile(cols, height, (t, dist) => {
         const u = (t + 0.5) / cols
         const v = end + ((end ? -1 : 1) * (dist + 0.5)) / height
-        const x = Math.floor(a[0] + ux * u + vx * v)
-        const y = Math.floor(a[1] + uy * u + vy * v)
-        if (x < 0 || x >= w || y < 0 || y >= h) return false
-        const i = 4 * (y * w + x)
-        return !near(i, background, 15) && faint(i)
+        const j = sample(u, v)
+        return j >= 0 && !near(4 * j, background, 15) && edge(4 * j)
       })
       if (!outline) continue
       for (let k = 0; k < count; k++) {
@@ -366,12 +381,12 @@ export function restore(
           dy = y + 0.5 - a[1]
         const u = (vy * dx - vx * dy) / det
         const v = (ux * dy - uy * dx) / det
-        if (height * Math.abs(end - v) < outline[Math.min(cols - 1, Math.floor(u * cols))] && faint(4 * j))
+        if (height * Math.abs(end - v) < outline[Math.min(cols - 1, Math.floor(u * cols))] && edge(4 * j))
           pixels[offset(x, y)] = hardware
       }
     }
   }
-  const targets = new Int32Array(count)
+  const targets = new Int32Array(count + (extra?.size ?? 0))
   let used = 0
   // Estimate the changing light across the surface from untouched paint,
   // rejecting the bright sky visible beyond the edges of a thin board.
@@ -386,6 +401,13 @@ export function restore(
       i = j * 4
     const state = pixels[offset(j % w, Math.floor(j / w))]
     if (state === hardware) continue
+    if (lighting) {
+      const value = sign * delta(i)
+      const v = across(j)
+      if ((v < 0.15 || v > 0.85) && (value < -14 || value > contrast * 1.65 + 12)) continue
+      targets[used++] = j
+      continue
+    }
     if (state) {
       if (hit.kind === 'street_sign' && beyondEnd(j % w, Math.floor(j / w))) continue
       targets[used++] = j
@@ -396,6 +418,7 @@ export function restore(
       sums[bin + 3]++
     }
   }
+  if (extra) for (const j of extra) if (across(j) < 0 || across(j) > 1) targets[used++] = j
   if (!used) return false
   // Painting just the letters can leave their silhouette visible under
   // increased contrast. Use one lighting field across the entire line,
@@ -422,11 +445,15 @@ export function restore(
       pos = column(j),
       left = Math.floor(pos),
       right = Math.ceil(pos)
+    const u = lighting ? (((j % w) + 0.5 - a[0]) * vy - (Math.floor(j / w) + 0.5 - a[1]) * vx) / det : 0
+    const v = lighting ? across(j) : 0
     for (let ch = 0; ch < 3; ch++) {
       const c = 3 * k + ch
-      colours[c] = plane
-        ? plane(j, ch)
-        : sums[4 * left + ch] + (pos - left) * (sums[4 * right + ch] - sums[4 * left + ch])
+      colours[c] = lighting
+        ? lighting(u, v, ch)
+        : plane
+          ? plane(j, ch)
+          : sums[4 * left + ch] + (pos - left) * (sums[4 * right + ch] - sums[4 * left + ch])
       levels[k] = Math.max(levels[k], Math.abs(p[4 * j + ch] - colours[c]))
     }
     hist[levels[k]]++
