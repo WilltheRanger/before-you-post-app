@@ -42,7 +42,7 @@ async def test_running_out_halfway_is_never_a_pass(limit):
 
 
 def pipeline(local: AttackResult):
-    s = Settings(providers="fake")
+    s = Settings(providers="fake", attack_mode="flash")  # the local guesser only runs in the eval's mode
     paid = ScriptedAttacker(AttackResult(Status.OK, [Guess(LAT + 5, LON)]))
     return paid, CheckPipeline(
         settings=s, attacker=paid, scorer=FakeScorer(0.0), osm=FakeOsm(), local=ScriptedAttacker(local)
@@ -51,7 +51,7 @@ def pipeline(local: AttackResult):
 
 def test_local_hit_fails_the_photo_without_a_paid_call():
     paid, pipe = pipeline(AttackResult(Status.OK, [Guess(LAT, LON)]))
-    body = post(TestClient(create_app(Settings(providers="fake"), pipe)), make_jpeg(seed=4)).json()
+    body = post(TestClient(create_app(Settings(providers="fake", attack_mode="flash"), pipe)), make_jpeg(seed=4)).json()
     assert (body["band"], body["passed"], body["tested_against"]) == ("block", False, "local")
     assert body["reasons"] == ["guess_inside_margin"] and paid.calls == 0
 

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 
 from .geo import Band, band_for_distance, haversine_m
 from .images import Box
-from .prompts import STRONG_CHECKLIST
+from .prompts import SEARCHABLE_QUESTIONS, STRONG_CHECKLIST
 from .providers.base import HARD_TEXT_CLUES, WARNING_ONLY, AttackResult, ScoreResult, Status
 
 
@@ -148,6 +148,110 @@ def decide(
         town_near_chance=town_nc,
         street_near_chance=street_nc,
         closest_guess_m=dist,
+    )
+
+
+def decide_searchable(
+    *,
+    finder_status: Status,
+    score: ScoreResult | None,
+    clues: list[CheckedClue],
+    near_chance_multiple: float,
+    checklist_yes_cutoff: float,
+    checklist_block_cutoff: float,
+    searchable_cutoff: float,
+    searchable_spot_cutoff: float,
+    gps_in_file: bool = False,
+) -> Verdict:
+    """The default rule: Gemini Decisions is the attack, and no model guesses a location.
+
+    Bands come from evidence, not from how far a guess landed:
+
+    - "block": GPS in the file; readable street sign, house number or address text; a named clue
+      the map confirms near the user; Decisions picking the user's street out of the nearby
+      streets above chance; or Decisions saying the exact street or building is searchable.
+    - "town": Decisions picking the user's town out of nearby towns above chance, saying the town
+      is searchable, or a strong yes on searchable signage; readable address text the map can't
+      place near the user.
+    - "far": the clues were looked at, Decisions answered, and none of the above fired.
+    - "unknown": the clue finder or Decisions failed. Never a pass.
+    """
+    reasons: list[str] = []
+    band = Band.FAR
+    floor: Band | None = None
+
+    def raise_to(b: Band) -> None:
+        nonlocal floor
+        floor = b if floor is None else _worse(floor, b)
+
+    if finder_status is not Status.OK:
+        reasons.append(f"clue_finder_{finder_status.value}")
+        band = Band.UNKNOWN
+
+    if gps_in_file:
+        reasons.append("gps_in_file")
+        raise_to(Band.BLOCK)
+
+    hard = [c for c in clues if c.kind in HARD_TEXT_CLUES and c.has_text]
+    if hard:
+        reasons.append("readable_location_text")
+        raise_to(Band.BLOCK if any(c.confirmed is not False for c in hard) else Band.TOWN)
+
+    if any(c.confirmed and c.kind not in HARD_TEXT_CLUES for c in clues):
+        reasons.append("confirmed_clue")
+        raise_to(Band.BLOCK)
+
+    town_nc = street_nc = None
+    checklist_hits: list[str] = []
+    if score is None or score.status is not Status.OK:
+        reasons.append("scorer_" + (score.status.value if score else "missing"))
+        band = Band.UNKNOWN
+    else:
+        if score.town is not None:
+            town_nc = score.town.near_chance(near_chance_multiple)
+            if town_nc is False:
+                reasons.append("town_leak_above_chance")
+                raise_to(Band.TOWN)
+            elif town_nc is None:
+                reasons.append("town_score_unknown")
+                band = Band.UNKNOWN
+        else:
+            reasons.append("town_score_missing")
+            band = Band.UNKNOWN
+        if score.street is not None:
+            street_nc = score.street.near_chance(near_chance_multiple)
+            if street_nc is False:
+                reasons.append("street_leak_above_chance")
+                raise_to(Band.BLOCK)
+        spot = score.checklist.get("searchable_spot")
+        town = score.checklist.get("searchable_town")
+        if spot is None or town is None:
+            reasons.append("searchable_unanswered")
+            band = Band.UNKNOWN
+        else:
+            if spot >= searchable_spot_cutoff:
+                reasons.append("searchable_spot")
+                raise_to(Band.BLOCK)
+            if town >= searchable_cutoff:
+                reasons.append("searchable_town")
+                raise_to(Band.TOWN)
+        items = {q: p for q, p in score.checklist.items() if q not in SEARCHABLE_QUESTIONS}
+        checklist_hits = sorted(q for q, p in items.items() if p >= checklist_yes_cutoff)
+        strong = sorted(q for q, p in items.items() if q in STRONG_CHECKLIST and p >= checklist_block_cutoff)
+        if strong:
+            reasons.extend(f"checklist_{q}" for q in strong)
+            raise_to(Band.TOWN)
+
+    if floor is not None:
+        band = floor if band is Band.UNKNOWN else _worse(band, floor)
+    return Verdict(
+        band=band,
+        passed=not reasons,
+        reasons=reasons,
+        clues=clues,
+        checklist_hits=checklist_hits,
+        town_near_chance=town_nc,
+        street_near_chance=street_nc,
     )
 
 

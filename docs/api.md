@@ -26,17 +26,31 @@ to reset them.
 
 ## `POST /v1/fix`: one photo end to end
 
-The owner's design (Dec 20): the server fixes the photo. It attacks the photo as sent, then
-**Gemini Decision 2 decides** which parts give the place away (the attacker's clue boxes, our own
-finders' boxes and a 3 x 3 grid) and what each should become: blanked, swapped for a look-alike
-from a far-away kind of place, or removed. **The image model (Nano Banana, `BYP_EDIT_MODEL`) edits
-only those parts**, and we paste back just those boxes so nothing else in the photo changes. Then
-the attacker tries again. It stops when the photo passes as far off, and goes round at most twice
-more (`BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes.
+The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
+clues (no location guess), then **Gemini Decision 2 decides** in one call which parts give the
+place away (those boxes, our own finders' boxes and a 3 x 3 grid) and what each should become:
+blanked, swapped for a look-alike from a far-away kind of place, or removed. **The image model
+(Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop, and we
+paste back just those boxes so nothing else in the photo changes. There are no checks in between:
+one full check runs at the end, and only if it fails does the fix go round again (at most twice
+more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes.
+
+**How the check judges a photo** (default, `BYP_ATTACK_MODE=decisions`): no model guesses where
+the photo is. Decision 2 answers whether the place is searchable from the photo's clues, to the
+town and to the exact street or building, and picks the most likely town and street out of the
+real nearby ones. The band comes from that evidence:
+
+| Band | When |
+|---|---|
+| `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street above chance; or Decisions says the exact street or building is searchable |
+| `town` | Decisions picks your town above chance or says the town is searchable; a strong yes on searchable signage; readable address text the map can't place near you |
+| `far` | none of the above |
+| `unknown` | the clue finder or Decisions failed: never a pass |
 
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
-find-and-fill flow (`fix/flow.py`), which needs no image model. A live run takes about one to two
-minutes and costs roughly 5 to 25 cents.
+find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
+took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up) and costs roughly
+20 to 50 cents (two to six image edits).
 
 To run it live from a cloud container, where OpenStreetMap is blocked, use
 `scripts/dev_server.py` with a fixed town list (see its docstring).
@@ -52,6 +66,7 @@ Multipart form:
 | `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
 | `mode` | `photo` (default) or `screenshot` |
 | `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes scene clues the planner is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
+| `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
 ```js
@@ -85,6 +100,18 @@ const result = await res.json() // on an error: { detail }
   `still_found` (the last attack still pointed there) or, with the fill engine,
   `part_of_the_scene`.
 - `before` is `null` unless `compare` was `true`.
+
+With `stream=true` the answer is one JSON object a line (`application/x-ndjson`). Progress lines
+carry clue kinds and boxes only, never text:
+
+```json
+{"type": "found", "clues": [{"kind": "street_sign", "box": [0.02, 0.21, 0.38, 0.28]}]}
+{"type": "fixed", "kind": "street_sign", "box": [0.02, 0.21, 0.38, 0.28]}
+{"type": "checking"}
+{"type": "result", "request_id": "...", "photo": "...", "...": "the fields above"}
+```
+
+An error after streaming started ends with `{"type": "error", "detail": "..."}`.
 
 ## `POST /v1/check`: check an already-fixed photo
 

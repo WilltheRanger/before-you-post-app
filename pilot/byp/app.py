@@ -14,6 +14,7 @@ words, the clue text, the hidden values or the location.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -25,25 +26,33 @@ import uuid
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from .config import Settings, get_settings
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
-from .fix.edit_loop import LEVELS, EditLoop
+from .fix.edit_loop import LEVELS, MAX_EDIT_CALLS, EditLoop
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, salted_fingerprint
 from .limits import CallBudget, SpendGuard, client_limiter, photo_limiter
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
-from .providers.budget import BudgetedAttacker, BudgetedEditor, BudgetedPlanner, BudgetedReader, BudgetedScorer
+from .providers.budget import (
+    BudgetedAttacker,
+    BudgetedEditor,
+    BudgetedPlanner,
+    BudgetedReader,
+    BudgetedScorer,
+    BudgetedSpotter,
+)
 from .providers.decisions import DecisionScorer
 from .providers.editor import EST_COST_PER_EDIT_USD, FakeEditor, NanoBananaEditor
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
 from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.reader import FakeReader, GeminiReader
 from .providers.gemini_flash import GeminiAttacker
+from .providers.spotter import AttackSpotter, GeminiSpotter, SpotAttacker
 
 log = logging.getLogger("byp")
 
@@ -63,15 +72,23 @@ def build_local_attacker(settings: Settings):
     raise ValueError(f"unknown BYP_LOCAL_ATTACKER={settings.local_attacker!r}")
 
 
+def build_spotter(settings: Settings) -> GeminiSpotter:
+    return GeminiSpotter(api_key=settings.gemini_api_key, model=settings.spot_model, base_url=settings.gemini_base_url)
+
+
 def build_pipeline(settings: Settings, calls: CallBudget | None = None) -> CheckPipeline:
     calls = calls or CallBudget(settings.gemini_daily_max)
     local = build_local_attacker(settings)
     if settings.providers == "live":
-        attacker = GeminiAttacker(
-            api_key=settings.gemini_api_key,
-            model=settings.attack_model,
-            base_url=settings.gemini_base_url,
-        )
+        if settings.attack_mode == "decisions":
+            # No model guesses a location: the fast model only boxes and reads the clues.
+            attacker = SpotAttacker(build_spotter(settings))
+        else:
+            attacker = GeminiAttacker(
+                api_key=settings.gemini_api_key,
+                model=settings.attack_model,
+                base_url=settings.gemini_base_url,
+            )
         scorer = DecisionScorer(
             api_key=settings.gemini_api_key,
             model=settings.decision_model,
@@ -129,7 +146,9 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
         calls = calls or CallBudget(settings.gemini_daily_max)
         if fake:
             planner, editor, reader = FakePlanner(), FakeEditor(), FakeReader()
+            spotter = AttackSpotter(pipeline.attacker)
         else:
+            spotter = BudgetedSpotter(build_spotter(settings), calls)
             planner = DecisionPlanner(
                 api_key=settings.gemini_api_key,
                 model=settings.plan_model,
@@ -153,6 +172,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
             planner=BudgetedPlanner(planner, calls),
             editor=BudgetedEditor(editor, calls),
             reader=BudgetedReader(reader, calls),
+            spotter=spotter,
             finders=make_finders(settings.finders) if settings.finders else [],
         )
     if settings.fix_engine != "fill":
@@ -336,8 +356,14 @@ def create_app(
         turnstile_token: str | None = Form(None),
         compare: bool = Form(False),
         level: str = Form("normal"),
+        stream: bool = Form(False),
     ):
-        """One photo end to end: find clues, fill them, attack the result."""
+        """One photo end to end: find clues, fill them, attack the result.
+
+        With ``stream`` the answer is NDJSON: progress lines (``found`` with clue kinds and boxes,
+        ``fixed`` per region, ``checking``), then one ``result`` line with the usual body. Progress
+        never carries text, guesses or model words.
+        """
         if fixer is None:
             raise HTTPException(404, "fixing on the server is not enabled")
         rid = uuid.uuid4().hex[:12]
@@ -350,7 +376,8 @@ def create_app(
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
-            # First check, then up to 1 + extra rounds of plan + edit + proofread + re-check.
+            # A fast clue spot, then up to 1 + extra rounds of: plan, edits in parallel (stand-ins and
+            # scene edits on the photo, plain signs for the checked twin, re-wipes), proofread, check.
             lv = LEVELS[level]
             edit_rounds = 1 + (settings.fix_extra_rounds if lv.extra_rounds is None else lv.extra_rounds)
             deep = lv.deep and pipeline.searcher is not None
@@ -358,11 +385,12 @@ def create_app(
                 request,
                 data,
                 turnstile_token,
-                checks=1 + edit_rounds,
+                checks=(1 if compare else 0) + edit_rounds,
                 scored=shown,
-                # plan, edit, proofread, a plain twin of the lettered signs and a re-wipe of it per round
-                extra_calls=5 * edit_rounds + (2 * settings.search_max_steps * (edit_rounds - 1) if deep else 0),
-                extra_usd=2 * edit_rounds * EST_COST_PER_EDIT_USD
+                extra_calls=1 + edit_rounds * (2 + 3 * MAX_EDIT_CALLS)
+                + (2 * settings.search_max_steps * (edit_rounds - 1) if deep else 0),
+                # Usually two to five crop edits a round; the cap is a bound, not the typical cost.
+                extra_usd=edit_rounds * 2 * MAX_EDIT_CALLS * EST_COST_PER_EDIT_USD
                 + (settings.search_max_cost_usd * (edit_rounds - 1) if deep else 0),
                 deep=deep,
             )
@@ -370,8 +398,41 @@ def create_app(
             await gate(
                 request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
             )
+        async def finish(data: bytes, on_event=None) -> dict:
+            return await finish_fix(
+                data, rid, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
+            )
+
+        if stream and isinstance(fixer, EditLoop):
+            queue: asyncio.Queue = asyncio.Queue()
+
+            async def on_event(ev: dict) -> None:
+                await queue.put(ev)
+
+            async def work() -> None:
+                try:
+                    await queue.put({"type": "result", **(await finish(data, on_event))})
+                except Exception as exc:  # noqa: BLE001 - the stream must still end
+                    log.warning("fix rid=%s error=%s", rid, type(exc).__name__)
+                    await queue.put({"type": "error", "detail": TRY_LATER})
+
+            async def lines():
+                task = asyncio.create_task(work())
+                try:
+                    while True:
+                        ev = await queue.get()
+                        yield json.dumps(ev) + "\n"
+                        if ev["type"] in ("result", "error"):
+                            break
+                finally:
+                    await task
+
+            return StreamingResponse(lines(), media_type="application/x-ndjson")
+        return await finish(data)
+
+    async def finish_fix(data: bytes, rid: str, *, lat, lon, mode, compare, level, on_event=None) -> dict:
         if isinstance(fixer, EditLoop):
-            out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare, level=level)
+            out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event)
         else:
             out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data

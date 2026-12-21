@@ -63,7 +63,7 @@ export default function Check() {
   const library = React.useRef<HTMLInputElement>(null)
 
   // named steps advance one at a time, then the flow moves on. A live check holds on its last step
-  // until the server answers (about a minute or two).
+  // until the server answers (it streams how far it got, which moves the steps on).
   React.useEffect(() => {
     if (step !== 'scan' && step !== 'fixing') return
     const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
@@ -105,7 +105,13 @@ export default function Check() {
     asked.current = true
     const ctrl = new AbortController()
     liveLocation()
-      .then((where) => fixPhoto(upload.file, where, level, ctrl.signal))
+      .then((where) =>
+        fixPhoto(upload.file, where, level, ctrl.signal, (ev) => {
+          // the server says how far it got: clues found, parts fixed, the final check
+          const at = ev.type === 'found' ? 2 : ev.type === 'fixed' ? 3 : SCAN_STEPS.length - 1
+          setProgress((p) => Math.max(p, Math.min(at, SCAN_STEPS.length - 1)))
+        }),
+      )
       .then((r) => setLive(resultSample(upload.sample, r)))
       .catch((e: Error) => {
         if (ctrl.signal.aborted) return

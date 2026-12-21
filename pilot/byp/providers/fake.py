@@ -104,11 +104,20 @@ class FakeScorer:
         ocr_texts: list[str],
     ) -> ScoreResult:
         p_true = self._p_true
+        searchable = {}
         if p_true is None:
             scene = _dominant(image_jpeg)
             p_true = {"red": 0.6, "blue": None, "other": 0.1}[scene]
+            # Decisions' "searchable from the clues" answers, by scenario.
+            searchable = {
+                "red": {"searchable_spot": 0.9, "searchable_town": 0.95},
+                "other": {"searchable_spot": 0.1, "searchable_town": 0.6},
+            }.get(scene, {})
 
-        def choice(opts: list[Option], true_key: str | None) -> ChoiceScore | None:
+        # "Your town" scenario: the town shows, the street doesn't.
+        street_p = None if searchable and searchable.get("searchable_spot", 1) < 0.5 else p_true
+
+        def choice(opts: list[Option], true_key: str | None, p_true: float | None = p_true) -> ChoiceScore | None:
             if len(opts) < 2 or true_key is None:
                 return None
             p = p_true if p_true is not None else 1.0 / len(opts)
@@ -122,8 +131,8 @@ class FakeScorer:
         return ScoreResult(
             status=Status.OK,
             town=choice(towns, true_town),
-            street=choice(streets, true_street),
-            checklist={q: (0.9 if q in self._yes else 0.05) for q in checklist},
+            street=choice(streets, true_street, street_p),
+            checklist={q: (0.9 if q in self._yes else searchable.get(q, 0.05)) for q in checklist},
         )
 
 

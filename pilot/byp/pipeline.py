@@ -1,5 +1,12 @@
 """One check, end to end, on the server.
 
+By default (``BYP_ATTACK_MODE=decisions``) no model guesses a location: step 2
+only boxes and reads the clues, Decision 2 also answers whether the place is
+searchable from them, and the rules band the photo from that evidence (see
+``rules.decide_searchable``). Step 6 is off in that mode; the searching
+attacker lives in the offline eval. The numbered steps below are the old
+"flash" mode, kept for the eval.
+
 The phone has already scanned and quietly fixed the photo. The server gets
 the fixed photo and the phone's (rounded) live location, then:
 
@@ -27,10 +34,10 @@ from .config import Settings
 from .geo import round_location
 from .images import decode_safely, social_compress
 from .metadata import HiddenData, scan_hidden_data
-from .prompts import checklist_for
+from .prompts import SEARCHABLE_QUESTIONS, checklist_for
 from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
 from .providers.fake import fake_location
-from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide
+from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide, decide_searchable
 
 MAX_CLUES_TO_CHECK = 8
 MAX_OCR_TO_CHECK = 8
@@ -112,9 +119,20 @@ class CheckPipeline:
             true_town=true_town,
             streets=streets if mode == "photo" else [],
             true_street=true_street if mode == "photo" else None,
-            checklist=checklist_for(mode),
+            checklist=self._questions(mode),
             ocr_texts=ocr,
         )
+
+    @property
+    def searchable(self) -> bool:
+        """Decisions is the attack: no location guesses, the deep searcher is off."""
+        return self.settings.attack_mode == "decisions"
+
+    def _questions(self, mode: str) -> dict[str, str]:
+        q = dict(checklist_for(mode))
+        if self.searchable:
+            q.update(SEARCHABLE_QUESTIONS)
+        return q
 
     async def _check_clues(
         self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float
@@ -187,7 +205,7 @@ class CheckPipeline:
         hidden = scan_hidden_data(image_bytes)  # models only ever get the clean copy
         timings["prepare"] = _ms(t0)
 
-        if self.local is not None and not need_clues:
+        if self.local is not None and not need_clues and not self.searchable:
             t1 = time.perf_counter()
             local = await self.local.attack(jpeg, ocr_texts=ocr)
             timings["local"] = _ms(t1)
@@ -229,7 +247,7 @@ class CheckPipeline:
         # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
         search: AttackResult | None = None
         tested = "prescreen"
-        if deep and verdict.passed and self.searcher is not None:
+        if deep and verdict.passed and self.searcher is not None and not self.searchable:
             t3 = time.perf_counter()
             token = fake_location.set((lat, lon))
             try:
@@ -268,6 +286,18 @@ class CheckPipeline:
         require_score: bool = True,
     ) -> Verdict:
         s = self.settings
+        if self.searchable:
+            return decide_searchable(
+                finder_status=attack.status,
+                score=score,
+                clues=clues,
+                near_chance_multiple=s.near_chance_multiple,
+                checklist_yes_cutoff=s.checklist_yes_cutoff,
+                checklist_block_cutoff=s.checklist_block_cutoff,
+                searchable_cutoff=s.searchable_cutoff,
+                searchable_spot_cutoff=s.searchable_spot_cutoff,
+                gps_in_file=gps_in_file,
+            )
         return decide(
             attack=attack,
             score=score,
