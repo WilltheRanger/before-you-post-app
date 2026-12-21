@@ -39,6 +39,11 @@ export default defineConfig(({ mode }) => {
       ],
     },
     worker: { format: 'es' },
+    // The worker first loads after selection. Prepare its imports at startup
+    // so Vite doesn't discover them mid-edit and reload the very first photo.
+    optimizeDeps: {
+      include: ['@paddleocr/paddleocr-js', '@techstark/opencv-js', 'onnxruntime-web/wasm', 'zxing-wasm', 'exifr'],
+    },
     define: {
       // The share preview's picture (index.html) wants a full address: set VITE_SITE_URL, with a
       // trailing slash, once the site has its domain. Unset, the picture is linked from beside the page.
