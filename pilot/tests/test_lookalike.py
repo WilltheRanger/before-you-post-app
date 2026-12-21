@@ -6,8 +6,8 @@ import random
 import numpy as np
 import pytest
 
-from byp.fix.edit_loop import DECOYS, REMOVE_KINDS, EditLoop, changed
-from byp.fix.standins import fake_crossing, plate_for
+from byp.fix.edit_loop import DECOYS, REMOVE_KINDS, changed
+from byp.fix.standins import plate_for
 from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status, normalize_kind
 from byp.providers.editor import EditResult, Write, edit_prompt
@@ -56,30 +56,6 @@ def test_plates_follow_the_decoy_format_and_never_repeat_the_real_one(fmt, shape
         assert not set(p) & set("AEIOUQ")
     assert plate_for("za", "", rng).startswith("CA ")
     assert plate_for("us", "8ABC123", rng) != "8ABC123"
-
-
-async def test_a_decoy_place_supplies_both_cross_street_names():
-    pair = await fake_crossing(FakeOsm(set()), LAT, LON, random.Random(2), profile=SPAIN.names)
-    assert pair and pair[0] != pair[1] and all(n in SPAIN.names for n in pair)
-
-
-async def test_a_name_that_exists_near_the_user_is_never_used():
-    near = {n.lower() for n in SPAIN.names[:-2]}  # all but two are "nearby"
-    pair = await fake_crossing(FakeOsm(near), LAT, LON, random.Random(3), tries=200, profile=SPAIN.names)
-    assert pair and {n.lower() for n in pair} == {n.lower() for n in SPAIN.names[-2:]}
-
-    class Down(FakeOsm):
-        async def street_absent(self, *a):
-            return None
-
-    assert await fake_crossing(Down(), LAT, LON, random.Random(3), profile=SPAIN.names) is None
-
-
-async def test_us_pairs_are_a_common_grid_corner():
-    for seed in range(10):
-        a, b = await fake_crossing(FakeOsm(set()), LAT, LON, random.Random(seed))
-        assert a.split()[-1] in ("St", "Ave") and b.split()[-1] in ("St", "Ave")
-        assert a.split()[0] != b.split()[0]
 
 
 def test_prompt_letters_signs_and_plates_in_the_decoy_style():

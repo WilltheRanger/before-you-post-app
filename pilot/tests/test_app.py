@@ -112,12 +112,18 @@ def test_ocr_street_name_blocks_even_when_attacker_misses_it():
 
 
 def test_score_endpoint():
-    c = client()
+    c = client(score_endpoint=True)
     r = c.post(
         "/v1/score", files={"image": ("p.jpg", make_jpeg((30, 30, 220), seed=11), "image/jpeg")}, data=FORM
     )
     assert r.status_code == 200
     assert r.json()["near_chance"] == {"town": True, "street": True}
+
+
+def test_score_alone_is_off_unless_the_server_turns_it_on():
+    """It has no weekly limit per photo, so it would let anyone try one photo against many places."""
+    files = {"image": ("p.jpg", make_jpeg((30, 30, 220), seed=11), "image/jpeg")}
+    assert client().post("/v1/score", files=files, data=FORM).status_code == 404
 
 
 def test_server_writes_nothing(tmp_path: Path, monkeypatch, caplog):

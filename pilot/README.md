@@ -110,20 +110,30 @@ pixels.
 Boxes are normalised `[x0, y0, x1, y1]`.
 
 `POST /v1/score` takes the same fields and runs Decision 2 only (about
-0.03 cents), for loop rounds between fixes: `{"status", "near_chance", "checklist_hits"}`.
+0.03 cents): `{"status", "near_chance", "checklist_hits"}`. Off unless the server sets
+`BYP_SCORE_ENDPOINT=1`: the app doesn't use it, and without a weekly limit per photo
+it would let someone try a stranger's photo against one place after another.
 
 `GET /healthz`.
 
 ### How a check is decided (`byp/rules.py`)
 
-- Band comes from the attacker's **closest** of 3 guesses: within 1,850 ft
-  is `block`, within 3 miles `town`, else `far`.
+- By default (`BYP_ATTACK_MODE=decisions`) nothing guesses a location: the band
+  comes from the evidence in [docs/api.md](../docs/api.md). In the eval's `flash`
+  mode it comes from the attacker's **closest** of 3 guesses: within 1,850 ft
+  is `block`, within 3 miles `town`, else `far`. The rules below hold in both.
 - **Readable street signs, house numbers and address text fail on their own**,
   whatever the guess or town score (`readable_location_text`). Confirmed nearby
   on the map, or unchecked because the map was down, they mean `block`.
 - GPS still saved in the uploaded file fails and means `block` (`gps_in_file`),
   whatever the photo shows.
-- Any other name that checks out on the map near the user means `block`.
+- Any other name that checks out on the map near the user means `block`. Every name
+  in the photo is looked up, in one request. One the map couldn't answer for
+  means `unknown`, never "not there".
+- A number plate, pole tag, ticket or QR code that can still be read fails and means
+  at least `town` (`readable_code`).
+- Signs with the same words in every town (STOP, ONE WAY, NO PARKING) are not clues
+  (`ordinary()` in `byp/names.py`).
 - A strong checklist "yes" (>= 0.8, `BYP_CHECKLIST_BLOCK_CUTOFF`) for searchable
   signage fails the check (`checklist_<item>`) and means at least `town`.
 - A refusal, safety block or error from the attacker gives `unknown`, never a pass.
@@ -135,8 +145,11 @@ Boxes are normalised `[x0, y0, x1, y1]`.
   about it too. The fix loop always takes such a note out.
 - Pass needs all of the above to be clean, plus: attacker OK, closest guess beyond the
   margin (3 miles to start), and Decision 2's confidence on the true town
-  (and street) at most 2x chance. Town and street choices are each asked
-  twice with shuffled option order and averaged.
+  (and street) at most 2x chance, and never more than 20 points above it. The same
+  limit holds for the true place and its neighbours together (towns within 3 miles,
+  streets within 150 m), because naming the suburb next door finds you too. Town and
+  street choices are each asked twice with shuffled option order and averaged. If
+  fewer than 10 options are nearby, the search widens once.
 
 ### Trying a free model first
 
@@ -153,10 +166,14 @@ it's refilled before Gemini is asked.
 
 ### Limits (`byp/limits.py`)
 
-Per device: 6 checks an hour. Per photo: 2 scored checks a week, keyed by a
+Per device: 6 checks an hour, counted by the address that connected (an IPv6
+home network counts as one). `X-Forwarded-For` is ignored unless
+`BYP_TRUSTED_PROXIES` says how many proxies of ours add to it, since anyone can send
+one. Per photo: 2 scored checks a week, keyed by a
 salted HMAC of a perceptual hash. Global: a daily spend kill switch (default
 $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
-before every call. When either runs out, people are told to try again
+before every call. A request sets a typical amount aside, each call pays from it, and
+what is left goes back however the request ends. When either runs out, people are told to try again
 tomorrow, and a check caught halfway is `unknown`, never a pass. With
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;

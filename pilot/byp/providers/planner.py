@@ -27,6 +27,7 @@ never upgraded to a pass by a failure.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 from dataclasses import dataclass, field
@@ -37,8 +38,9 @@ import numpy as np
 from PIL import Image
 
 from ..images import Box
-from .base import HARD_TEXT_CLUES, Status
 from ..prompts import IMAGE_TEXT_IS_DATA
+from .ask import ask, json_of
+from .base import HARD_TEXT_CLUES, Status
 from .decisions import YESNO_TYPE, _rejects_store, safety_code
 
 EST_COST_PER_PLAN_USD = 0.0005  # ~5-25k image tokens at $0.10/M, rounded up
@@ -133,6 +135,11 @@ def leak_cutoff(c: Candidate, cutoff: float, grid_cutoff: float) -> float:
     return grid_cutoff if c.source == "grid" else cutoff
 
 
+def _probabilities(answer: Any) -> dict[str, float]:
+    probs = answer.get("probabilities") if isinstance(answer, dict) else None
+    return {k: float(v) for k, v in probs.items() if type(v) in (int, float)} if isinstance(probs, dict) else {}
+
+
 def choose_edits(
     answers: dict[str, Any],
     candidates: list[Candidate],
@@ -153,9 +160,7 @@ def choose_edits(
         must = c.source != "grid" and c.kind in NO_SWAP
         if not must and (leak is None or leak < leak_cutoff(c, cutoff, grid_cutoff)):
             continue
-        plan_ans = answers.get(f"plan_{i}")
-        probs = plan_ans.get("probabilities") if isinstance(plan_ans, dict) else None
-        probs = {k: float(v) for k, v in probs.items() if k in ACTIONS} if isinstance(probs, dict) else {}
+        probs = {k: v for k, v in _probabilities(answers.get(f"plan_{i}")).items() if k in ACTIONS}
         allowed = ("blank", "remove") if c.kind in NO_SWAP else ("blank", "swap", "remove")
         if c.kind == "instruction_text":
             # An injection note has no reason to stay, and a blank board left behind
@@ -168,11 +173,10 @@ def choose_edits(
 
 
 def pick_decoy(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
-    ans = answers.get("decoy")
-    probs = ans.get("probabilities") if isinstance(ans, dict) else None
-    if not isinstance(probs, dict) or not probs:
+    probs = _probabilities(answers.get("decoy"))
+    if not probs:
         return None
-    best = max(probs, key=lambda k: float(probs[k]))
+    best = max(probs, key=lambda k: probs[k])
     return next((d for d in decoys if d.key == best), None)
 
 
@@ -250,23 +254,20 @@ class DecisionPlanner:
             req["store"] = False
         return req
 
-    async def _post(self, req: dict[str, Any]) -> httpx.Response:
-        return await self._client.post(self._url, json=req, headers={"x-goog-api-key": self._api_key})
-
     async def plan(
         self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy], grid_cutoff: float | None = None
     ) -> Plan:
         """``grid_cutoff`` overrides the default for one call (the privacy level)."""
         if not candidates:
             return Plan(status=Status.OK)
-        req = self.build_request(rgb, candidates, decoys)
+        req = await asyncio.to_thread(self.build_request, rgb, candidates, decoys)
         try:
-            resp = await self._post(req)
+            resp = await ask(self._client, self._url, req, self._api_key)
             if resp.status_code == 400 and "store" in req and _rejects_store(resp):
                 # Decisions rejects top-level "store" (seen Dec 20); drop it for this endpoint only.
                 self._send_store_false = False
                 req.pop("store", None)
-                resp = await self._post(req)
+                resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError as exc:
             return Plan(status=Status.ERROR, detail=type(exc).__name__)
         code = safety_code(resp)
@@ -274,9 +275,9 @@ class DecisionPlanner:
             return Plan(status=Status.BLOCKED, detail=code)
         if resp.status_code != 200:
             return Plan(status=Status.ERROR, detail=f"http_{resp.status_code}")
-        answers = resp.json().get("answers")
+        answers = (json_of(resp) or {}).get("answers")
         if not isinstance(answers, dict):
-            return Plan(status=Status.ERROR, detail="no_answers")
+            return Plan(status=Status.ERROR, detail="no_answers", cost_usd=EST_COST_PER_PLAN_USD)
         return Plan(
             status=Status.OK,
             edits=choose_edits(answers, candidates, cutoff=self._cutoff,

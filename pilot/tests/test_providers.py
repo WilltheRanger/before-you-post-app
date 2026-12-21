@@ -3,9 +3,9 @@ import json
 
 import httpx
 import pytest
-from byp.osm import OsmClient, name_regex, pick_streets, pick_towns
+from byp.osm import OsmClient, pick_streets, pick_towns
 from byp.prompts import PHOTO_CHECKLIST
-from byp.providers.base import Option, Status
+from byp.providers.base import ChoiceScore, Option, Status
 from byp.providers.decisions import DecisionScorer
 from byp.providers.gemini_flash import GeminiAttacker, to_gemini_schema
 
@@ -149,6 +149,28 @@ def test_pick_towns_prefers_containing_city_and_keeps_it():
     assert next(o for o in opts if o.key == true_key).label == "Example Town"
 
 
+def _town(name: str, metres: float) -> dict:
+    return {"type": "node", "lat": 10.0 + metres / 111_320, "lon": -140.3, "tags": {"name": name}}
+
+
+def test_in_a_big_city_most_town_choices_are_further_than_next_door():
+    # Sixty districts within 3 miles, then sixty towns one by one further out.
+    elements = [_town(f"District {i}", 80 * i) for i in range(60)] + [_town(f"Town {i}", 6000 + 500 * i) for i in range(60)]
+    opts, true_key = pick_towns(elements, 10.0, -140.3, 50)
+    near = [o for o in opts if o.label.startswith("District")]
+    # Before, all fifty were next door: any answer found the user, so none could count as a leak.
+    assert len(opts) == 50 and len(near) == 10 and true_key == opts[0].key
+    # With nothing further out there is no other choice.
+    opts, _ = pick_towns(elements[:60], 10.0, -140.3, 50)
+    assert len(opts) == 50
+
+
+def test_when_every_choice_is_next_door_the_question_says_nothing():
+    even = {f"t{i}": 0.02 for i in range(50)}
+    assert ChoiceScore(Status.OK, 0.02, 50, probs=even, p_near=1.0, n_near=50).near_chance(2.0) is None
+    assert ChoiceScore(Status.OK, 0.02, 50, probs=even, p_near=0.2, n_near=10).near_chance(2.0) is True
+
+
 def test_pick_streets_uses_nearest_vertex():
     elements = [
         {"tags": {"name": "Far Rd"}, "geometry": [{"lat": 10.01, "lon": -140.3}]},
@@ -158,19 +180,12 @@ def test_pick_streets_uses_nearest_vertex():
     assert next(o for o in opts if o.key == true_key).label == "Home St"
 
 
-def test_name_regex_expands_suffixes_and_escapes():
-    rx = name_regex("Example Ave.")
-    assert "av(e(nue)?)?" in rx
-    assert name_regex('a"b') is None or '\\"' in name_regex('ab"cdef')
-    assert name_regex("!!") is None
-
-
 async def test_osm_confirm_and_cache_and_failure():
     calls = []
 
     def handler(req: httpx.Request) -> httpx.Response:
         calls.append(req.content)
-        return httpx.Response(200, json={"elements": [{"type": "node", "id": 1}]})
+        return httpx.Response(200, json={"elements": [{"type": "found0", "id": 1, "tags": {"v0": "Example Avenue"}}]})
 
     osm = OsmClient(
         overpass_url="https://overpass.test/api",

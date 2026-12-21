@@ -271,12 +271,12 @@ def test_fake_house_number_is_never_the_real_one():
     assert "12" not in fakes and all(len(f) == 2 for f in fakes)
 
 
-@pytest.mark.parametrize("absent,ok", [(True, True), (False, False), (None, False)])
-async def test_fake_street_needs_the_map_to_say_it_does_not_exist(absent, ok):
+@pytest.mark.parametrize("near,ok", [("none", True), ("all", False), ("unreachable", False)])
+async def test_fake_street_needs_the_map_to_say_it_does_not_exist(near, ok):
     class Osm:
-        async def street_absent(self, name, lat, lon, radius_m):
+        async def streets_near(self, names, lat, lon, radius_m):
             assert radius_m > 40_000  # 25 miles
-            return absent
+            return {"none": set(), "all": set(names), "unreachable": None}[near]
 
     assert (await fake_street_name(Osm(), LAT, LON, random.Random(0)) is not None) is ok
 

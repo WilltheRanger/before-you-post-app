@@ -48,7 +48,7 @@ record; this is the short list. Newest first within each section.
 - **Decoys, never blanks** (owner, Dec 21). Signs, plates and numbers get believable stand-ins;
   garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
   names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
-  cross.
+  cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
 - **Look-alike decoys** (owner, Dec 21). Decisions picks one far-away place the scene already
   resembles (a dry, Mediterranean-climate hillside could pass for Spain's Mediterranean coast or central
   Chile; a US look-alike when a foreign switch would look forced). Every sign, plate and reworded

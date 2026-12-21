@@ -135,6 +135,8 @@ class FixPipeline:
         s = self.settings
         out = []
         lookups = 0
+        names = [(r.kind, r.text) for r in found if r.kind == "business_name" and r.text]
+        await self.check.ask_map(names[: s.fix_max_name_lookups], lat, lon, probes)
         for r in found:
             if r.kind == "business_name" and r.text:
                 if lookups >= s.fix_max_name_lookups:

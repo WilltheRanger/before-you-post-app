@@ -1,39 +1,92 @@
-"""Believable fakes for house numbers and street signs.
+"""Believable fakes for house numbers, street signs, plates and other signs.
 
-Off unless BYP_STANDINS=1: a readable fake still looks like a readable sign,
-which the rules fail on sight, so using these means letting the check skip
-text this server wrote itself (see ``flow.py``). With them off, clues are
-filled blank.
+The edit loop letters these onto the original signs and always proofreads the result; ``cast.py``
+keeps them the same throughout one photo. The older fill flow (``flow.py``) only uses them with
+BYP_STANDINS=1: a readable fake still looks like a readable sign, which the rules fail on sight.
 
-A street name is a real, common one (owner, Dec 21: "real street names"),
-used only when the map confirms no street with that name within 25 miles. If the map can't be reached, the clue is filled instead.
+A street name is a real, common one (owner, Dec 21: "real street names"), used only when the map
+shows no street with that name within 25 miles of the user.
 """
 
 from __future__ import annotations
 
 import random
+from collections.abc import Iterable
+from difflib import SequenceMatcher
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from ..names import StreetIndex, close, split_streets, streets_in, telling_words, words
 from .regions import Region
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
 # Whole, ordinary street-name words (one word each, so nothing comes out mashed together like
-# "Walnutjuniper"). A name is still only used once the map says no street with it lies within
-# 25 miles of the user.
-# Only names that are common all over the country (Dec 21 red-team: a rare decoy like "Ashby" was
+# "Walnutjuniper"), found in hundreds of towns each (Dec 21 red-team: a rare decoy like "Ashby" was
 # searched, and finding no such corner anywhere told the attacker the signs had been changed).
-# A common pair turns up in hundreds of towns, so it narrows nothing down.
-_NAMES = (
-    "Oak", "Maple", "Pine", "Cedar", "Elm", "Walnut", "Willow", "Birch", "Spruce", "Chestnut",
-    "Hickory", "Magnolia", "Park", "Lake", "Hill", "Ridge", "Valley", "Meadow", "Forest", "Spring",
-    "Sunset", "Highland", "Lincoln", "Washington", "Jefferson", "Madison", "Jackson", "Franklin",
-    "Church", "Center", "Mill", "School", "River", "Prospect", "Cherry", "Laurel",
-)
-_SUFFIXES = ("St", "Ave", "Ln", "Dr", "Ct", "Rd", "Way", "Pl")
-# For a second try on a small sign: short words letter more cleanly.
-_SHORT = tuple(n for n in _NAMES if len(n) <= 5)
+#
+# Every ending is as likely as any other, on purpose. Our code is public, so a stand-in also says
+# "no street of this name within 25 miles of the user". For Main St or 2nd Ave that rules out nearly
+# every town there is, so the few most common names are left out; for Spruce Ter it rules out little.
+_WORDS = (
+    "Oak Maple Pine Cedar Elm Walnut Willow Birch Spruce Chestnut Hickory Magnolia Cherry Laurel Dogwood Poplar "
+    "Sycamore Aspen Locust Holly Juniper Linden Beech Hazel Ivy Rose Lilac "
+    "Washington Lincoln Jefferson Madison Jackson Franklin Adams Monroe Harrison Grant Cleveland Wilson Taylor "
+    "Clinton Marshall Warren Davis Clark Hamilton "
+    "Lake Hill Ridge Valley Meadow Forest Spring River Brook Prospect Highland Sunset Sunrise Summit Woodland "
+    "Garden Orchard Grove Hillside Riverside Fairview Lakeview Pleasant Green "
+    "Park Church Center Mill School College Liberty Union Market Water Cottage Railroad Division Central"
+).split()
+_ENDINGS = "St Ave Dr Rd Ln Ct Way Pl Cir Ter".split()
+US_STREETS = tuple(f"{w} {e}" for w in _WORDS for e in _ENDINGS if (w, e) != ("Park", "Way"))
+
+# Words a street sign can carry that name no street. Nothing to look up, so they work with the map down.
+_NO_STREET = {
+    "Spanish": ("CAMINO PRIVADO", "SIN SALIDA", "PASO PRIVADO"),
+    "English": ("PRIVATE ROAD", "NO THROUGH ROAD", "PRIVATE LANE"),
+    "US": ("PRIVATE ROAD", "NO OUTLET", "DEAD END"),
+}
+# The same for other signs, for when the image model's own wording gave the real sign away.
+_EVERYDAY = {
+    "English": {
+        "business_name": ("OPEN", "CAFE", "MARKET"),
+        "yard_sign": ("YARD SALE", "WELCOME", "WET PAINT"),
+        "community_sign": ("WELCOME", "PRIVATE PROPERTY"),
+        "bin_hauler": ("RECYCLING", "TRASH ONLY"),
+        "utility_tag": ("CAUTION", "NOTICE"),
+        "": ("NOTICE", "WELCOME", "PLEASE KEEP CLEAR"),
+    },
+    "Spanish": {
+        "business_name": ("ABIERTO", "CAFÉ", "MERCADO"),
+        "yard_sign": ("SE VENDE", "BIENVENIDOS"),
+        "community_sign": ("BIENVENIDOS", "PROPIEDAD PRIVADA"),
+        "bin_hauler": ("RECICLAJE",),
+        "utility_tag": ("PRECAUCIÓN", "AVISO"),
+        "": ("AVISO", "BIENVENIDOS"),
+    },
+}
+
+
+def no_street_words(decoy) -> tuple[str, ...]:
+    if decoy is None or not decoy.names:
+        return _NO_STREET["US"]
+    return _NO_STREET.get(decoy.language, _NO_STREET["English"])
+
+
+def everyday_words(kind: str, language: str, rng: random.Random) -> str:
+    """Wording found on signs like this everywhere."""
+    table = _EVERYDAY.get(language, _EVERYDAY["English"])
+    return rng.choice(table.get(kind, table[""]))
+
+
+async def free_street_names(osm, names: Iterable[str], lat: float, lon: float) -> list[str] | None:
+    """The names no street within 25 miles of the user has. None if the map couldn't say: don't guess."""
+    names = list(names)
+    near = await osm.streets_near(names, lat, lon, STREET_ABSENT_RADIUS_M)
+    if near is None:
+        return None
+    taken = StreetIndex(near)
+    return [n for n in names if n not in taken]
 
 
 _PLATE_LETTERS = "BCDFGHJKLMNPRSTVWXYZ"  # no vowels or Q, as on Spanish and Chilean plates
@@ -52,133 +105,97 @@ def plate_for(fmt: str, original: str, rng: random.Random) -> str:
     }.get(fmt)
     if made is None:
         return fake_plate(original, rng)
-    real = "".join(c for c in original.upper() if c.isalnum())
     while True:
         out = made()
-        if "".join(c for c in out if c.isalnum()) != real:
+        if not lettering_leaks("license_plate", out, original):
             return out
 
 
 def fake_plate(original: str, rng: random.Random) -> str:
-    """Same shape as the original plate (letters for letters, digits for digits), never the same."""
-    shape = [c for c in original.upper() if c.isalnum()] or list("1ABC234")
-    shape = shape[:8]
+    """Same shape as the original plate (letters for letters, digits for digits), nothing like it."""
+    shape = ([c for c in original.upper() if c.isalnum()] or list("1ABC234"))[:8]
     while True:
         out = "".join(
             rng.choice("ABCDEFGHJKLMNPRSTUVWXYZ") if c.isalpha() else str(rng.randrange(10)) for c in shape
         )
-        if out != "".join(shape):
+        if not lettering_leaks("license_plate", out, "".join(shape)):
             return out
 
 
-# Words on ordinary signs that point nowhere by themselves.
-_GENERIC = {
-    "STREET", "AVENUE", "ROAD", "DRIVE", "LANE", "COURT", "PLACE", "PARKING", "ANYTIME", "TIME", "TOW",
-    "AWAY", "ZONE", "VEHICLES", "SWEEPING", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
-    "SATURDAY", "SUNDAY", "EXCEPT", "HOURS", "STOP", "SLOW", "SCHOOL", "PRIVATE", "PROPERTY", "SALE",
-    "OPEN", "CLOSED", "WELCOME", "NOTICE", "WARNING", "PERMIT", "ONLY", "LIMIT", "NORTH", "SOUTH",
-    "EAST", "WEST", "WITH", "FROM", "THIS", "THAT", "SIDE",
-}
+def _closed_up(text: str) -> str:
+    return "".join(words(text)).upper()
 
 
-def _words(text: str) -> set[str]:
-    return {w for w in "".join(c if c.isalnum() else " " for c in text.upper()).split() if len(w) >= 4}
+def _shared_run(a: str, b: str) -> int:
+    return SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
 
 
-def lettering_leaks(kind: str, read: str | None, real: str) -> bool:
+def lettering_leaks(kind: str, read: str | None, real: str | None, ours: bool = False) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 
-    Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
-    nothing could be read back to judge, or the read-back is the real text, contains it, or is
-    close to it.
-    """
-    import difflib
+    ``read`` is what a reader sees there now and ``real`` what the sign said before ("" if nothing on
+    it was legible, None if nobody looked). ``ours`` says it reads exactly as the stand-in we asked for.
 
+    Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
+    nothing could be read back to judge, or any one name or number on the real sign is still there,
+    whole, in part or nearly. One name at a time: on a two-sign corner, one right one hides the other.
+    """
     if read is None:
         return True
-    got = "".join(c for c in read.upper() if c.isalnum())
-    if not got:
-        return False  # nothing legible: points nowhere
-    true = "".join(c for c in real.upper() if c.isalnum())
+    got = _closed_up(read)
+    if not got or ours:
+        return False  # nothing legible points nowhere; our own text was picked to be unlike the real one
+    if real is None:
+        return True  # nothing to compare it with, so it could be the real text
+    true = _closed_up(real)
     if not true:
         return False
     if kind in ("house_number", "license_plate"):
-        digits = "".join(c for c in true if c.isdigit())
-        return true in got or (len(digits) >= 2 and digits in "".join(c for c in got if c.isdigit()))
-    if true in got or difflib.SequenceMatcher(None, got, true).ratio() >= 0.6:
+        if kind == "house_number":
+            digits = "".join(c for c in true if c.isdigit())
+            true, got = digits or true, "".join(c for c in got if c.isdigit()) or got
+            enough = len(true) - 1  # 482 left of 4821 is as good as the whole number
+        else:
+            enough = (len(true) + 1) // 2  # half a plate and the car's make is plenty
+        return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, enough))
+    left, now = telling_words(real), telling_words(read)
+    if set(left) & set(now) or close("".join(left), "".join(now)):
         return True
-    return bool((_words(real) - _GENERIC) & _words(read))
+    if kind in ("street_sign", "map_or_address_text"):
+        # Street names can be ordinary words (Park, Church, 2nd), so they are compared as names.
+        mine, theirs = streets_in(real), streets_in(read)
+        return any(close(a.core, b.core) or a.core in words(read) for a in mine for b in theirs)
+    return False
+
+
+def strange_names(read: str, *ours: str) -> list[str]:
+    """The street names in what was read that aren't ours, leaving out cut-off pieces of ours."""
+    mine = _closed_up(" ".join(ours))
+    return [n for n in split_streets(read) if len(_closed_up(n)) > 2 and _closed_up(n) not in mine]
 
 
 def fake_house_number(original: str, rng: random.Random) -> str:
-    """Same length as the original so it fits, and never the same number."""
+    """Same length as the original so it fits, far from it, and with nothing of it left inside.
+
+    Picked freely, 1 in 40 stand-ins for a four-digit number landed within 100 of the real one: a
+    real house a few doors down.
+    """
     real = "".join(c for c in original if c.isdigit())
     n = max(2, min(5, len(real) or 4))
+    low, high = 10 ** (n - 1), 10**n
     while True:
-        s = str(rng.randrange(10 ** (n - 1), 10**n))
-        if s != real:
+        made = rng.randrange(low, high)
+        s = str(made)
+        if not real:
+            return s
+        if abs(made - int(real)) >= low // 2 and real not in s and not lettering_leaks("house_number", s, real):
             return s
 
 
-# Numbered streets are the most common street names in the country; a numbered street crossing a
-# tree or president street is the ordinary grid corner found in hundreds of towns.
-_NUMBERED = ("2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th")
-_GRID_SUFFIXES = (("St", "Ave"), ("Ave", "St"), ("St", "St"), ("Ave", "Ave"))
-
-
-async def fake_crossing(
-    osm,
-    lat: float,
-    lon: float,
-    rng: random.Random,
-    tries: int = 8,
-    short: bool = False,
-    profile: tuple[str, ...] = (),
-) -> tuple[str, str] | None:
-    """Two real, common street names that plausibly cross, each absent within 25 miles of the user.
-
-    The red team on Dec 21 searched a rare decoy pair and learned the signs had been changed; a pair
-    that turns up in hundreds of towns narrows nothing down. Half the time a numbered street meets a
-    named one, otherwise two named streets on a grid (St and Ave).
-    """
-    if profile:
-        # A decoy place's own common street names, whole (they already carry Calle, Road, St...).
-        pool = [n for n in profile if not short or len(n) <= 14] or list(profile)
-        for _ in range(tries):
-            pair = tuple(rng.sample(pool, 2))
-            absent = [await osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in pair]
-            if None in absent:
-                return None
-            if all(absent):
-                return pair
-        return None
-    names = _SHORT if short else _NAMES
-    for _ in range(tries):
-        a, b = rng.choice(_GRID_SUFFIXES)
-        first = rng.choice(_NUMBERED) if rng.random() < 0.5 else rng.choice(names)
-        second = rng.choice([n for n in names if n != first])
-        pair = (f"{first} {a}", f"{second} {b}")
-        if rng.random() < 0.5:
-            pair = pair[::-1]
-        absent = [await osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in pair]
-        if None in absent:
-            return None  # map unreachable: don't guess
-        if all(absent):
-            return pair
-    return None
-
-
-async def fake_street_name(
-    osm, lat: float, lon: float, rng: random.Random, tries: int = 4, short: bool = False
-) -> str | None:
-    for _ in range(tries):
-        name = f"{rng.choice(_SHORT if short else _NAMES)} {rng.choice(_SUFFIXES)}"
-        absent = await osm.street_absent(name, lat, lon, STREET_ABSENT_RADIUS_M)
-        if absent is None:
-            return None  # map unreachable: don't guess
-        if absent:
-            return name
-    return None
+async def fake_street_name(osm, lat: float, lon: float, rng: random.Random) -> str | None:
+    """One name for the fill flow, or None when the map can't be asked or has them all."""
+    free = await free_street_names(osm, US_STREETS, lat, lon)
+    return rng.choice(free) if free else None
 
 
 def text_colour(original: np.ndarray, filled: np.ndarray) -> tuple[int, int, int]:

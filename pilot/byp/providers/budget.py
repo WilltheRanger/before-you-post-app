@@ -1,28 +1,61 @@
-"""Checks the daily call budget right before every paid model call.
+"""Checks the day's limits right before every paid model call.
 
-The endpoints also check it up front so people get a clear message. This is
-the backstop: a check that runs out halfway comes back as an error, which the
-rules treat as "unknown", never as a pass.
+Two limits: how many calls a day, and how much money. The endpoints also check
+both up front so people get a clear message, and set a typical amount aside.
+This is the backstop: each call draws its price from that amount first, and a
+busier photo sets more aside as it goes, so the daily cap holds without every
+fix holding its worst case. A check that runs out halfway comes back as an
+error, which the rules treat as "unknown", never as a pass.
 """
 
 from __future__ import annotations
 
-from ..limits import CallBudget
-from .base import AttackResult, Attacker, Scorer, ScoreResult, Status
+from collections.abc import Awaitable, Callable
+from typing import TypeVar
 
-DETAIL = "daily_call_limit"
+from ..limits import CallBudget, paying
+from .base import Attacker, AttackResult, Scorer, ScoreResult, Status
+from .decisions import EST_COST_PER_REQUEST_USD
+from .editor import EST_COST_PER_EDIT_USD, EditResult
+from .gemini_flash import EST_COST_PER_CALL_USD
+from .planner import EST_COST_PER_PLAN_USD, Plan
+from .reader import EST_COST_PER_READ_USD
+from .spotter import Spotted
+
+DETAIL = "daily_limit"
+T = TypeVar("T")
+
+
+async def paid(
+    budget: CallBudget, usd: float, call: Callable[[], Awaitable[T]], cost: Callable[[T], float], calls: int = 1
+) -> T | None:
+    """Make one paid call if today's limits allow it. None: they don't, and nothing was sent."""
+    tab = paying.get()
+    if budget.left() < calls or (tab is not None and not tab.draw(usd)):
+        return None
+    budget.take(calls)
+    # A call that is cut off keeps its estimate: it may still be billed.
+    out = await call()
+    if tab is not None:
+        tab.correct(cost(out) - usd)
+    return out
 
 
 class BudgetedAttacker:
-    def __init__(self, inner: Attacker, budget: CallBudget, calls: int = 1) -> None:
+    def __init__(self, inner: Attacker, budget: CallBudget, calls: int = 1, usd: float = EST_COST_PER_CALL_USD) -> None:
         self.name = inner.name
         self._inner, self._budget = inner, budget
-        self.calls = calls  # the most model calls one attack can make
+        self.calls, self.usd = calls, usd  # the most one attack can take
 
     async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
-        if not self._budget.take(self.calls):
-            return AttackResult(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.attack(image_jpeg, ocr_texts=ocr_texts)
+        out = await paid(
+            self._budget,
+            self.usd,
+            lambda: self._inner.attack(image_jpeg, ocr_texts=ocr_texts),
+            lambda r: r.cost_usd,
+            self.calls,
+        )
+        return out or AttackResult(status=Status.ERROR, detail=DETAIL)
 
 
 class BudgetedScorer:
@@ -31,9 +64,13 @@ class BudgetedScorer:
         self._inner, self._budget = inner, budget
 
     async def score(self, image_jpeg: bytes, **kwargs) -> ScoreResult:
-        if not self._budget.take():
-            return ScoreResult(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.score(image_jpeg, **kwargs)
+        out = await paid(
+            self._budget,
+            EST_COST_PER_REQUEST_USD,
+            lambda: self._inner.score(image_jpeg, **kwargs),
+            lambda r: r.cost_usd,
+        )
+        return out or ScoreResult(status=Status.ERROR, detail=DETAIL)
 
 
 class BudgetedPlanner:
@@ -41,12 +78,14 @@ class BudgetedPlanner:
         self.name = inner.name
         self._inner, self._budget = inner, budget
 
-    async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
-        from .planner import Plan
-
-        if not self._budget.take():
-            return Plan(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.plan(rgb, candidates, decoys, grid_cutoff=grid_cutoff)
+    async def plan(self, rgb, candidates, decoys, grid_cutoff=None) -> Plan:
+        out = await paid(
+            self._budget,
+            EST_COST_PER_PLAN_USD,
+            lambda: self._inner.plan(rgb, candidates, decoys, grid_cutoff=grid_cutoff),
+            lambda r: r.cost_usd,
+        )
+        return out or Plan(status=Status.ERROR, detail=DETAIL)
 
 
 class BudgetedEditor:
@@ -54,15 +93,19 @@ class BudgetedEditor:
         self.name = inner.name
         self._inner, self._budget = inner, budget
 
-    async def edit(self, rgb, edits, decoy, letters=()):
-        from .editor import EditResult
-
-        if not self._budget.take():
-            return EditResult(status=Status.ERROR, detail=DETAIL)
-        return await self._inner.edit(rgb, edits, decoy, letters)
+    async def edit(self, rgb, edits, decoy, letters=()) -> EditResult:
+        out = await paid(
+            self._budget,
+            EST_COST_PER_EDIT_USD,
+            lambda: self._inner.edit(rgb, edits, decoy, letters),
+            lambda r: r.cost_usd,
+        )
+        return out or EditResult(status=Status.ERROR, detail=DETAIL)
 
 
 class BudgetedReader:
+    """An unread stand-in is never kept: without a reading it is made plain."""
+
     def __init__(self, inner, budget: CallBudget) -> None:
         self.name = inner.name
         self._inner, self._budget = inner, budget
@@ -70,16 +113,16 @@ class BudgetedReader:
     async def confirm(self, rgb, boxes, expected):
         if not boxes:
             return Status.OK, [], 0.0
-        if not self._budget.take():
-            return Status.ERROR, [False] * len(boxes), 0.0  # unread stand-ins are blanked, never kept
-        return await self._inner.confirm(rgb, boxes, expected)
+        call = lambda: self._inner.confirm(rgb, boxes, expected)  # noqa: E731
+        out = await paid(self._budget, EST_COST_PER_READ_USD, call, lambda r: r[2])
+        return out or (Status.ERROR, [False] * len(boxes), 0.0)
 
     async def read(self, rgb, boxes, expected=()):
         if not boxes:
             return Status.OK, [], 0.0
-        if not self._budget.take():
-            return Status.ERROR, [None] * len(boxes), 0.0  # unread stand-ins are made plain, never kept
-        return await self._inner.read(rgb, boxes, expected)
+        call = lambda: self._inner.read(rgb, boxes, expected)  # noqa: E731
+        out = await paid(self._budget, EST_COST_PER_READ_USD, call, lambda r: r[2])
+        return out or (Status.ERROR, [None] * len(boxes), 0.0)
 
 
 class BudgetedSpotter:
@@ -87,9 +130,6 @@ class BudgetedSpotter:
         self.name = inner.name
         self._inner, self._budget = inner, budget
 
-    async def spot(self, rgb):
-        from .spotter import Spotted
-
-        if not self._budget.take():
-            return Spotted(Status.ERROR, detail=DETAIL)
-        return await self._inner.spot(rgb)
+    async def spot(self, rgb) -> Spotted:
+        out = await paid(self._budget, EST_COST_PER_CALL_USD, lambda: self._inner.spot(rgb), lambda r: r.cost_usd)
+        return out or Spotted(Status.ERROR, detail=DETAIL)

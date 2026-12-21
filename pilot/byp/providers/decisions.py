@@ -29,6 +29,7 @@ from typing import Any
 import httpx
 
 from ..prompts import IMAGE_TEXT_IS_DATA, ocr_evidence_block
+from .ask import ask, json_of
 from .base import ChoiceScore, Option, ScoreResult, Status
 
 # The Decisions API's yes/no question type, as named in the public write-ups.
@@ -111,6 +112,7 @@ def _choice_score(
         p_true=avg[true_key],
         n_options=n,
         top1_correct=(top == true_key),
+        probs=avg,
     )
 
 
@@ -230,30 +232,22 @@ class DecisionScorer:
             image_jpeg, towns=towns, streets=streets, checklist=checklist, ocr_texts=ocr_texts
         )
         try:
-            resp = await self._client.post(
-                self._url, json=req, headers={"x-goog-api-key": self._api_key}
-            )
+            resp = await ask(self._client, self._url, req, self._api_key)
+            # Check the request, not the flag: concurrent requests all sent "store", and only the
+            # first rejection flips the flag, so the rest must retry too.
+            if resp.status_code == 400 and "store" in req and _rejects_store(resp):
+                self._send_store_false = False
+                req.pop("store", None)
+                resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError as exc:
             return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
-        # Check the request, not the flag: concurrent requests all sent "store", and only the
-        # first rejection flips the flag, so the rest must retry too.
-        if resp.status_code == 400 and "store" in req and _rejects_store(resp):
-            self._send_store_false = False
-            req.pop("store", None)
-            try:
-                resp = await self._client.post(
-                    self._url, json=req, headers={"x-goog-api-key": self._api_key}
-                )
-            except httpx.HTTPError as exc:
-                return ScoreResult(status=Status.ERROR, detail=type(exc).__name__)
         code = safety_code(resp)
         if code:
             return ScoreResult(status=Status.BLOCKED, detail=code)
         if resp.status_code != 200:
             return ScoreResult(status=Status.ERROR, detail=f"http_{resp.status_code}")
-        try:
-            body = resp.json()
-        except (ValueError, RecursionError):
+        body = json_of(resp)
+        if body is None:
             return ScoreResult(status=Status.ERROR, detail="bad_json", cost_usd=EST_COST_PER_REQUEST_USD)
         result = parse_answers(
             body,

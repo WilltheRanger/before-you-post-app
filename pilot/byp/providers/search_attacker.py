@@ -313,9 +313,11 @@ def osm_tools(osm, nominatim_url: str, user_agent: str, client: httpx.AsyncClien
         }
 
     async def find_named_place(args: dict[str, Any]) -> dict[str, Any]:
-        from ..osm import NAME_KEYS_RE, name_regex
+        from ..names import coarse_filter, same_place, street_on_map
+        from ..osm import NAME_KEYS, NAME_KEYS_RE
 
-        rx = name_regex(str(args.get("name", "")))
+        name = str(args.get("name", ""))[:200]
+        rx = coarse_filter([name])
         if not rx:
             return {"results": []}
         lat, lon = float(args["lat"]), float(args["lon"])
@@ -323,16 +325,17 @@ def osm_tools(osm, nominatim_url: str, user_agent: str, client: httpx.AsyncClien
         ql = (
             "[out:json][timeout:25];"
             f'nwr[~"{NAME_KEYS_RE}"~"{rx}",i](around:{radius:.0f},{lat:.6f},{lon:.6f});'
-            "out tags center 10;"
+            "out tags center 400;"
         )
         elements = await osm._query(ql)
         if elements is None:
             return {"error": "osm_unreachable"}
         out = []
         for e in elements:
-            c = e.get("center") or e
-            if "lat" in c:
-                out.append({"name": (e.get("tags") or {}).get("name"), "lat": c["lat"], "lon": c["lon"]})
-        return {"results": out}
+            c, tags = e.get("center") or e, e.get("tags") or {}
+            found = [tags[k] for k in NAME_KEYS if k in tags]
+            if "lat" in c and (any(same_place(name, f) for f in found) or street_on_map(name, found)):
+                out.append({"name": tags.get("name"), "lat": c["lat"], "lon": c["lon"]})
+        return {"results": out[:10]}
 
     return {"geocode": geocode, "find_named_place": find_named_place}

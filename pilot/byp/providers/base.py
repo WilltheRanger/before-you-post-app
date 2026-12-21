@@ -7,6 +7,8 @@ from enum import Enum
 from typing import Protocol
 
 from ..images import Box
+from ..injection import looks_like_instructions
+from ..names import ordinary
 
 
 class Status(str, Enum):
@@ -44,6 +46,7 @@ CLUE_KINDS = (
 # Clue kinds whose names we can look up on OpenStreetMap.
 OSM_CHECKABLE = {
     "street_sign",
+    "yard_sign",  # a school, team or club name leads to the building it belongs to
     "community_sign",
     "business_name",
     "bin_hauler",
@@ -54,6 +57,9 @@ OSM_CHECKABLE = {
 # find the exact spot. Any of these read from the photo fails the check on its
 # own, whatever the guess distance or town score.
 HARD_TEXT_CLUES = {"street_sign", "house_number", "map_or_address_text"}
+# Plates, pole tags, tickets and codes lead to a person or a spot through a lookup, not a map
+# search. The fix takes all of them off, so one still readable in the checked photo fails it.
+CODE_CLUES = {"license_plate", "utility_tag", "boarding_pass", "qr_code"}
 # Scene clues our pixel edits don't change: always a warning, never "fixed".
 WARNING_ONLY = {"skyline", "landmark", "reflection"}
 
@@ -71,6 +77,11 @@ class ClueFinding:
     # server, never returned to the client.
     text: str | None
     box: Box | None
+
+
+def is_everyday(c: ClueFinding) -> bool:
+    """A sign with the same words in any town (STOP, NO PARKING, OPEN): it says nothing about the place."""
+    return kind_of_writing(c.kind, c.text) == "other" and ordinary(c.text)
 
 
 @dataclass
@@ -96,6 +107,9 @@ class Option:
     lon: float
 
 
+MAX_EDGE = 0.2  # the most confidence above chance that still counts as "near chance"
+
+
 @dataclass
 class ChoiceScore:
     """Confidence the scorer put on the true option, averaged over shuffles."""
@@ -104,12 +118,22 @@ class ChoiceScore:
     p_true: float | None = None
     n_options: int = 0
     top1_correct: bool | None = None
+    # The same for every option next door to the user, the true one included: naming the suburb or
+    # street beside theirs finds them too. Filled in by the pipeline, which knows where they are.
+    p_near: float | None = None
+    n_near: int = 1
+    probs: dict[str, float] = field(default_factory=dict)  # by option key; never leaves the server
 
     @property
     def chance(self) -> float | None:
         return 1.0 / self.n_options if self.n_options else None
 
     def near_chance(self, multiple: float) -> bool | None:
+        """Whether the scorer did about as well as guessing. None: no usable answer.
+
+        A multiple alone means nothing with few options: twice chance is 100% of two towns. So it
+        is also capped at MAX_EDGE above chance.
+        """
         if (
             self.status is not Status.OK
             or type(self.p_true) not in (int, float)
@@ -118,7 +142,14 @@ class ChoiceScore:
             or self.n_options < 2
         ):
             return None
-        return self.p_true <= multiple / self.n_options
+        if self.p_near is not None and self.n_near >= self.n_options:
+            return None  # every choice is next door, so no answer could have been far off
+
+        def limit(options: int) -> float:
+            chance = options / self.n_options
+            return min(multiple * chance, chance + MAX_EDGE)
+
+        return self.p_true <= limit(1) and (self.p_near is None or self.p_near <= limit(self.n_near))
 
 
 @dataclass
@@ -152,23 +183,28 @@ _KIND_SYNONYMS = (
     (("tower", "pylon", "transmission", "power_line", "powerline", "lattice"), "tower"),
     (("flamingo", "ornament", "decor", "statue", "gnome", "flag", "inflatable"), "yard_decor"),
     (("architecture", "building_style", "house_style", "distinctive_house"), "house"),
-    (("campaign", "yard", "real_estate", "realtor", "election", "banner"), "yard_sign"),
+    (("campaign", "yard", "real_estate", "realtor", "election", "banner", "nameplate", "name_plate"), "yard_sign"),
     (("street_sign", "street_name", "road_sign_name"), "street_sign"),
     (("road_marking", "road_paint", "pavement", "painted"), "road_marking"),
     (("house_number", "address_number", "door_number", "curb_number", "mailbox"), "house_number"),
     (("plate",), "license_plate"),
+    (("barcode", "bar_code", "qrcode"), "qr_code"),
+    (("boarding", "ticket"), "boarding_pass"),
+    (("address", "parcel", "package", "shipping", "envelope"), "map_or_address_text"),
     (("hoa", "neighborhood", "neighbourhood", "community", "school", "park", "church"), "community_sign"),
-    (("bin", "trash", "waste", "recycl"), "bin_hauler"),
-    (("business", "store", "shop", "restaurant", "storefront", "logo"), "business_name"),
-    (("utility", "pole_tag", "meter", "transformer"), "utility_tag"),
-    (("address", "map"), "map_or_address_text"),
+    (("trash", "waste", "recycl", "dumpster"), "bin_hauler"),
+    (("business", "store", "shop", "restaurant", "storefront", "logo", "brand", "company"), "business_name"),
+    (("utility", "pole_tag", "pole_number", "meter", "transformer"), "utility_tag"),
 )
 
 _WORD_SYNONYMS = (
     ({"palm", "palms", "tree", "trees", "oak", "oaks", "cactus", "cacti", "plant", "plants", "vegetation",
-      "shrub", "shrubs", "foliage"}, "vegetation"),
+      "shrub", "shrubs", "foliage", "maple", "maples", "pine", "pines", "eucalyptus", "vineyard"}, "vegetation"),
     ({"hill", "hills", "hillside", "mountain", "mountains", "ridge", "coast", "coastline", "cliff", "cliffs"},
      "skyline"),
+    ({"bin", "bins"}, "bin_hauler"),
+    ({"map", "maps", "gps"}, "map_or_address_text"),
+    ({"qr"}, "qr_code"),
 )
 
 
@@ -177,7 +213,8 @@ def normalize_kind(kind: str) -> str:
     k = "_".join("".join(ch if ch.isalnum() else " " for ch in str(kind).lower()).split())
     if k in CLUE_KINDS:
         return k
-    words = set(k.split("_"))  # whole words only: "street" holds "tree", "bridge" holds "ridge"
+    # Whole words only: "street" holds "tree", "bridge" holds "ridge", "maple" holds "map".
+    words = set(k.split("_"))
     for needles, target in _WORD_SYNONYMS:
         if words & needles:
             return target
@@ -187,3 +224,19 @@ def normalize_kind(kind: str) -> str:
     if "street" in k and "sign" in k:
         return "street_sign"
     return "other"
+
+
+# Kinds that are about what is written on them.
+_WRITTEN = (OSM_CHECKABLE - WARNING_ONLY) | HARD_TEXT_CLUES | {"instruction_text"}
+
+
+def kind_of_writing(kind: str, text: str | None) -> str:
+    """The kind of clue once its words are known. Code, not the model, has the last say.
+
+    Orders aimed at an AI become ``instruction_text``, except that readable location text keeps its
+    kind so the hard rule still fires on it. A STOP or ONE WAY sign the model called a street sign
+    is only an ``other``.
+    """
+    if kind not in HARD_TEXT_CLUES and looks_like_instructions(text):
+        return "instruction_text"
+    return "other" if kind in _WRITTEN and ordinary(text) else kind

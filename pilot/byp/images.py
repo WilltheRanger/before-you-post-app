@@ -12,7 +12,8 @@ from dataclasses import dataclass
 
 from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
 
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+# MPO: a JPEG with a second picture behind the first, as many phones save. We keep only the first.
+ALLOWED_FORMATS = {"JPEG", "MPO", "PNG", "WEBP"}
 # iPhone photos. The phone normally converts these; with the "heic" extra
 # installed the server reads them too. Decode only.
 try:
