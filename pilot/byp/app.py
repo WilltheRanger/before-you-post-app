@@ -589,9 +589,10 @@ def create_app(
             raise HTTPException(400, "separate consent is required to send an unfixed photo")
         data = await image.read(settings.max_upload_bytes + 1)
         compare = compare and lat is not None  # without a location there is no result to show
-        # Comparing shows two results for one photo, so it uses both weekly checks. The edit loop asks for
-        # each once it has a result to show, so a photo is fixed whether or not it can still be scored.
-        shown = 0 if anywhere else 2 if compare else 1
+        looked_at = 2 if compare else 1  # the original too
+        # A before and after are about one place, so they count as one of the photo's weekly results. The edit
+        # loop asks for it once it has one to show, so a photo is fixed whether or not it can still be scored.
+        scored = 0 if anywhere else 1
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
@@ -603,15 +604,15 @@ def create_app(
                 request,
                 data,
                 turnstile_token,
-                checks=2 if compare else 1,
-                scored=shown,
+                checks=looked_at,
+                scored=scored,
                 extra_calls=looks + 2 + TYPICAL_EDITS,
                 extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
                 deep=deep,
             )
         else:
             pending, fp = await gate(
-                request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
+                request, data, turnstile_token, checks=looked_at + settings.fix_extra_rounds, scored=scored
             )
 
         async def claim() -> str:

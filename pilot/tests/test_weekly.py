@@ -190,13 +190,15 @@ async def test_once_refused_no_later_round_asks_about_the_place():
     assert (out.rounds, scorer.asked, out.after.verdict.reasons) == (2, [True, False], [NO_CHECKS_LEFT])
 
 
-@pytest.mark.parametrize(("left", "bands"), [(2, ("town", "far")), (1, (None, "far")), (0, (None, "unknown"))])
-async def test_the_result_after_the_fix_comes_first(left, bands):
-    out = await fix(fixer(), 15, claim=Allowance(left), compare=True)
+@pytest.mark.parametrize(("left", "bands"), [(1, ("town", "far")), (0, (None, "unknown"))])
+async def test_a_before_and_after_are_one_result(left, bands):
+    have = Allowance(left)
+    out = await fix(fixer(), 15, claim=have, compare=True)
     assert (out.before and out.before.verdict.band.value, out.after.verdict.band.value) == bands
+    assert have.asked == 1
 
 
-async def test_a_first_look_that_gave_no_answer_costs_nothing():
+async def test_a_check_of_the_original_that_failed_does_not_hide_the_result_of_the_fix():
     class OnlyTheFixed(Scorer):
         async def score(self, image_jpeg, **kw):
             self.failures = 0 if fake_fixed.get() else 99
@@ -216,13 +218,13 @@ def app(rest: FakeRest | None = None, scorer=None, after=CLEAN) -> TestClient:
     return TestClient(create_app(s, lp.check, lp, store=store(rest) if rest else None))
 
 
-def test_a_photo_is_fixed_every_time_and_scored_twice():
+def test_a_photo_is_fixed_every_time_but_scored_against_two_places_a_week():
     c, img = client(), make_jpeg(RED, seed=20)
-    first = post(c, img, compare="true").json()
-    assert first["before"] == {"band": "block"} and first["after"]["band"] == "far" and first["after"]["passed"]
-    second = post(c, img, compare="true")
-    body = second.json()
-    assert second.status_code == 200 and body["before"] is None
+    first, second, third = (post(c, img, compare="true", lat=str(lat)) for lat in (10.0, 20.0, 30.0))
+    first, body = first.json(), third.json()
+    for seen in (first, second.json()):
+        assert seen["before"] == {"band": "block"} and seen["after"]["band"] == "far" and seen["after"]["passed"]
+    assert third.status_code == 200 and body["before"] is None
     after = body["after"]
     assert (after["band"], after["passed"], after["reasons"]) == ("unknown", False, [NO_CHECKS_LEFT])
     assert after["near_chance"] == {"town": None, "street": None}
@@ -242,10 +244,10 @@ def test_trying_again_after_our_side_failed_gets_the_whole_result():
     lost = post(c, img, compare="true").json()
     assert lost["after"]["reasons"] == [NO_ANSWER, "scorer_error"] and lost["before"] is None and rest.slots == {}
     again = post(c, img, compare="true").json()
-    assert again["before"] == {"band": "town"} and again["after"]["passed"] and list(rest.slots.values()) == [2]
+    assert again["before"] == {"band": "town"} and again["after"]["passed"] and list(rest.slots.values()) == [1]
     # A failed check is still a check that ended in "unknown"; a photo without results left is no check.
-    post(c, img, compare="true")
-    assert rest.counts == {("unknown", False, True): 1, ("town", False, False): 1, ("far", True, True): 1}
+    assert [post(c, img, compare="true").json()["after"]["passed"] for _ in range(2)] == [True, False]
+    assert rest.counts == {("unknown", False, True): 1, ("town", False, False): 2, ("far", True, True): 2}
 
 
 def test_the_photo_is_fixed_when_the_limit_can_not_be_asked_about():
@@ -264,4 +266,4 @@ def test_a_picture_that_can_not_be_read_is_refused_before_anything_runs():
 def test_the_other_engines_still_refuse_a_third_result(other):
     c = TestClient(create_app(Settings(providers="fake", **other)))
     img = make_jpeg(BLUE, seed=24)
-    assert [post(c, img, compare=str(i == 0).lower()).status_code for i in range(2)] == [200, 429]
+    assert [post(c, img, compare="true").status_code for _ in range(3)] == [200, 200, 429]
