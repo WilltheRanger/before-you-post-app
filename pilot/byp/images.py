@@ -117,12 +117,18 @@ def _to_srgb(img: Image.Image) -> Image.Image:
     return img.convert("RGB")
 
 
+def shrink(img: Image.Image, long_edge: int) -> Image.Image:
+    """The photo with its longer side at most ``long_edge`` (0: as it is). Never enlarged."""
+    w, h = img.size
+    scale = long_edge / max(w, h)
+    if not long_edge or scale >= 1.0:
+        return img
+    return img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+
+
 def social_compress(img: Image.Image, *, long_edge: int, quality: int) -> bytes:
     """Shrink and re-encode like a social app, with no metadata."""
-    w, h = img.size
-    scale = min(1.0, long_edge / max(w, h))
-    if scale < 1.0:
-        img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
+    img = shrink(img, long_edge)
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=quality, optimize=False, progressive=False)
     return out.getvalue()

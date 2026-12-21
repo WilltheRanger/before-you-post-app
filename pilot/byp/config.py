@@ -160,6 +160,16 @@ class Settings:
     # The clue finder reads a sharper copy: a small sign lost at 1,080 px is still in the photo.
     finder_long_edge: int = field(default_factory=lambda: _int("BYP_FINDER_LONG_EDGE", 2048))
     finder_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FINDER_JPEG_Q", 90))
+    # Besides the whole photo, the clue finder looks at this many close-ups per side (2: four of them),
+    # because a model gives any picture the same small budget of attention. 0 or 1: one look only.
+    # Every look is a paid call of about a third of a cent.
+    zoom: int = field(default_factory=lambda: _int("BYP_ZOOM", 2))
+    # A look for clues, or a question to Decisions, that hasn't been answered after this many seconds is
+    # asked a second time beside the first (they normally take 1 to 5 s). 0: never ask twice.
+    ask_again_s: float = field(default_factory=lambda: _float("BYP_ASK_AGAIN_S", 10.0))
+    # The fixed photo is handed back no larger than this, the size the check looks at: a sign too small
+    # for us to read must not come back in a sharper copy. 0: the size it was sent in.
+    export_long_edge: int = field(default_factory=lambda: _int("BYP_EXPORT_LONG_EDGE", 2048))
 
     # Abuse and spend limits.
     scored_checks_per_photo_per_week: int = field(
@@ -171,7 +181,8 @@ class Settings:
     daily_spend_limit_usd: float = field(
         default_factory=lambda: _float("BYP_DAILY_SPEND_LIMIT_USD", 5.0)
     )
-    # Paid model calls a day, checked before each one. A check makes two.
+    # Paid model calls a day, checked before each one. A check makes six (five looks for clues and one
+    # question to Decisions), a fix about 25.
     gemini_daily_max: int = field(default_factory=lambda: _int("BYP_GEMINI_DAILY_MAX", 500))
     # "geoclip" tries a free local model before /v1/check calls Gemini.
     local_attacker: str = field(default_factory=lambda: _env("BYP_LOCAL_ATTACKER", ""))
@@ -254,6 +265,11 @@ class Settings:
     osm_cache_ttl_s: float = field(
         default_factory=lambda: _float("BYP_OSM_CACHE_TTL_S", 3600.0)
     )
+
+    @property
+    def looks(self) -> int:
+        """Paid calls in one look for clues: the whole photo, and its close-ups."""
+        return 1 + self.zoom**2 if self.zoom > 1 else 1
 
 
 def get_settings() -> Settings:

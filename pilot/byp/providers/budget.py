@@ -14,6 +14,8 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 from ..limits import CallBudget, paying
+from .again import DAILY_LIMIT as DETAIL
+from .again import second_try
 from .base import Attacker, AttackResult, Scorer, ScoreResult, Status
 from .decisions import EST_COST_PER_REQUEST_USD
 from .editor import EST_COST_PER_EDIT_USD, EditResult
@@ -22,7 +24,6 @@ from .planner import EST_COST_PER_PLAN_USD, Plan
 from .reader import EST_COST_PER_READ_USD
 from .spotter import Spotted
 
-DETAIL = "daily_limit"
 T = TypeVar("T")
 
 
@@ -59,33 +60,41 @@ class BudgetedAttacker:
 
 
 class BudgetedScorer:
-    def __init__(self, inner: Scorer, budget: CallBudget) -> None:
+    """``again_s``, here and below: how long to wait for an answer before asking a second time."""
+
+    def __init__(self, inner: Scorer, budget: CallBudget, again_s: float = 0.0) -> None:
         self.name = inner.name
-        self._inner, self._budget = inner, budget
+        self._inner, self._budget, self._again_s = inner, budget, again_s
 
     async def score(self, image_jpeg: bytes, **kwargs) -> ScoreResult:
-        out = await paid(
-            self._budget,
-            EST_COST_PER_REQUEST_USD,
-            lambda: self._inner.score(image_jpeg, **kwargs),
-            lambda r: r.cost_usd,
-        )
-        return out or ScoreResult(status=Status.ERROR, detail=DETAIL)
+        async def once() -> ScoreResult:
+            out = await paid(
+                self._budget,
+                EST_COST_PER_REQUEST_USD,
+                lambda: self._inner.score(image_jpeg, **kwargs),
+                lambda r: r.cost_usd,
+            )
+            return out or ScoreResult(status=Status.ERROR, detail=DETAIL)
+
+        return await second_try(once, self._again_s)
 
 
 class BudgetedPlanner:
-    def __init__(self, inner, budget: CallBudget) -> None:
+    def __init__(self, inner, budget: CallBudget, again_s: float = 0.0) -> None:
         self.name = inner.name
-        self._inner, self._budget = inner, budget
+        self._inner, self._budget, self._again_s = inner, budget, again_s
 
     async def plan(self, rgb, candidates, decoys, grid_cutoff=None) -> Plan:
-        out = await paid(
-            self._budget,
-            EST_COST_PER_PLAN_USD,
-            lambda: self._inner.plan(rgb, candidates, decoys, grid_cutoff=grid_cutoff),
-            lambda r: r.cost_usd,
-        )
-        return out or Plan(status=Status.ERROR, detail=DETAIL)
+        async def once() -> Plan:
+            out = await paid(
+                self._budget,
+                EST_COST_PER_PLAN_USD,
+                lambda: self._inner.plan(rgb, candidates, decoys, grid_cutoff=grid_cutoff),
+                lambda r: r.cost_usd,
+            )
+            return out or Plan(status=Status.ERROR, detail=DETAIL)
+
+        return await second_try(once, self._again_s)
 
 
 class BudgetedEditor:
@@ -126,10 +135,13 @@ class BudgetedReader:
 
 
 class BudgetedSpotter:
-    def __init__(self, inner, budget: CallBudget) -> None:
+    def __init__(self, inner, budget: CallBudget, again_s: float = 0.0) -> None:
         self.name = inner.name
-        self._inner, self._budget = inner, budget
+        self._inner, self._budget, self._again_s = inner, budget, again_s
 
     async def spot(self, rgb) -> Spotted:
-        out = await paid(self._budget, EST_COST_PER_CALL_USD, lambda: self._inner.spot(rgb), lambda r: r.cost_usd)
-        return out or Spotted(Status.ERROR, detail=DETAIL)
+        async def once() -> Spotted:
+            out = await paid(self._budget, EST_COST_PER_CALL_USD, lambda: self._inner.spot(rgb), lambda r: r.cost_usd)
+            return out or Spotted(Status.ERROR, detail=DETAIL)
+
+        return await second_try(once, self._again_s)

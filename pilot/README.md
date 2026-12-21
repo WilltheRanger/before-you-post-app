@@ -14,12 +14,13 @@ benchmark.
 
 So a check runs in two stages:
 
-1. **Pre-screen (fast, ~2 cents):** Gemini Flash single-shot attack plus
-   Decision 2's leak score and checklist, then strict rules. Any readable
-   street sign, house number or address text fails on its own, and so does any
-   name that checks out on the map nearby, or a strong checklist "yes" for
-   searchable signage (yard and campaign signs too). Text the phone's OCR read
-   counts as well.
+1. **Pre-screen (fast, ~2 cents):** a clue finder (Gemini Flash) reads the
+   whole photo and four close-ups of it, and Decision 2 gives its leak
+   score, its checklist and whether the place could be searched for. Then
+   strict rules decide. Any readable street sign, house number or address
+   text fails on its own, and so does any name that checks out on the map
+   nearby, or a strong checklist "yes" for searchable signage (yard and
+   campaign signs too). Text the phone's OCR read counts as well.
 2. **Deep check (opt-in, off by default):** a searching attacker, Gemini with Google
    Search grounding, Google Maps lookups and OpenStreetMap tools, on a
    2,048 px copy, bounded by steps, time and cost. If it can't finish, the
