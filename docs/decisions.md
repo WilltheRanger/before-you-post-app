@@ -32,6 +32,18 @@ record; this is the short list. Newest first within each section.
 - Decision 2's cutoffs come from its own outputs on pilot photos, never carried over from
   Decision 1.
 
+### Cost
+
+- **No image edit for nothing** (review, Dec 21). One costs ten times what any other call does. So the plain
+  signs in the copy only the check sees are painted by our own code, a part of the scene is repainted once
+  more at most, and at Normal a photo that already passes and has no sign, plate or code to change goes back
+  as it came.
+- **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
+  Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
+- **A saving that could show stays off until the photos have been compared** (review, Dec 21): several signs
+  on one picture, less thinking, all looks in one request, scenery last. See
+  [what a photo costs](../pilot/README.md#what-a-photo-costs).
+
 ### Threat model and rules
 
 - **The benchmark attacker is a tool-using agent** (web search, maps, Street View), not a

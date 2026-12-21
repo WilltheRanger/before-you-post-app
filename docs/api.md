@@ -43,7 +43,8 @@ language of other notices) follows that one place so the decoys agree. **The ima
 (Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop, and we
 paste back just those boxes so nothing else in the photo changes. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
-more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes.
+more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes. At Normal, a
+photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.
 
 **How the check judges a photo** (default, `BYP_ATTACK_MODE=decisions`): no model guesses where
 the photo is. Decision 2 answers whether the place is searchable from the photo's clues, to the
@@ -70,8 +71,9 @@ clues: they are not listed, looked up or changed (`byp/names.py`).
 
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
-took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up) and costs roughly
-20 to 50 cents (two to six image edits).
+took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up). A photo costs about 1 cent
+with nothing to hide, 7 with one house number and 19 with six clues
+([how we know](../pilot/README.md#what-a-photo-costs)).
 
 To run it live from a cloud container, where OpenStreetMap is blocked, use
 `scripts/dev_server.py` with a fixed town list (see its docstring).

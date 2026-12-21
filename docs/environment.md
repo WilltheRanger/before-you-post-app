@@ -43,6 +43,8 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
 
 ## Cost guards
 
-- Server: `BYP_DAILY_SPEND_LIMIT_USD` (default $5) kill switch; per-device and per-photo limits.
+- Server: `BYP_DAILY_SPEND_LIMIT_USD` (default $5) kill switch and `BYP_GEMINI_DAILY_MAX` (500 calls), whichever
+  comes first: about 25 to 35 fixes a day. No further round once a photo has cost `BYP_FIX_MAX_USD` ($0.40).
+  Per-device and per-photo limits. What things cost: [the server's README](../pilot/README.md#what-a-photo-costs).
 - Eval: always pass `--budget-usd`; keep `--runs` small while testing.
 - GPU: one L4 container at most (two on Wednesday); keep warm only for filming and judging.

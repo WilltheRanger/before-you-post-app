@@ -76,7 +76,7 @@ class Settings:
     spot_model: str = field(
         default_factory=lambda: _env("BYP_SPOT_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
     )
-    # How long it thinks per look: most of what a look costs. "minimal" is untried: scripts/ab_savings.py.
+    # How long it thinks per look: half of what a look costs. "minimal" is untried on live photos.
     spot_thinking: str = field(default_factory=lambda: _env("BYP_SPOT_THINKING", "low"))
     # Decisions' yes-probability at or above which "searchable from the clues" fails the check:
     # to the town (band "town") and to the exact street or building (band "block").
@@ -165,10 +165,10 @@ class Settings:
     finder_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FINDER_JPEG_Q", 90))
     # Besides the whole photo, the clue finder looks at this many close-ups per side (2: four of them),
     # because a model gives any picture the same small budget of attention. 0 or 1: one look only.
-    # Every look is a paid call of about a third of a cent.
+    # Every look is a paid call of about a quarter of a cent, and half a cent from Jan 1, 2027.
     zoom: int = field(default_factory=lambda: _int("BYP_ZOOM", 2))
-    # The photo and its close-ups in one request: about half the price. Off until scripts/ab_savings.py has
-    # shown that small signs are still found.
+    # The photo and its close-ups in one request: about half the price. Off until live photos have shown that
+    # small signs are still found.
     looks_together: bool = field(default_factory=lambda: _bool("BYP_LOOKS_TOGETHER", False))
     # A look for clues, or a question to Decisions, that hasn't been answered after this many seconds is
     # asked a second time beside the first (they normally take 1 to 5 s). 0: never ask twice.
@@ -221,8 +221,8 @@ class Settings:
     edit_max_area: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_AREA", 0.35))
     # Long edge of the copy the image model edits.
     edit_long_edge: int = field(default_factory=lambda: _int("BYP_EDIT_LONG_EDGE", 2048))
-    # Two ways to pay less for edits. Off until scripts/ab_savings.py has shown on live photos that the edits
-    # look as good. The first: up to four signs on one picture instead of a picture each (providers/sheet.py).
+    # Two ways to pay less for edits. Off until live photos have shown that the edits look as good. The first:
+    # up to four signs on one picture instead of a picture each (providers/sheet.py).
     edit_sheet: bool = field(default_factory=lambda: _bool("BYP_EDIT_SHEET", False))
     # The second: "minimal" thinking before the image model paints. Empty: its own choice, "medium".
     edit_thinking: str = field(default_factory=lambda: _env("BYP_EDIT_THINKING", ""))
