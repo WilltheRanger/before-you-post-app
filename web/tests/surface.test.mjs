@@ -337,3 +337,29 @@ test('flat signs have no letter-shaped change in texture when viewed at high con
   assert.ok(diff / area < 0.55, 'mean residual level ' + (diff / area).toFixed(2))
   for (let y = 37; y < 138; y++) for (let x = 64; x < 440; x++) assert.equal(a.grain[y * w + x], 1)
 })
+
+test('wires crossing the ends of a painted street sign stay in the sky after filling', async () => {
+  const { restore } = await import('../src/worker/surface.ts')
+  const w = 360,
+    h = 150,
+    mask = new Uint8Array(w * h),
+    grain = new Uint8Array(w * h),
+    pixels = new Uint8ClampedArray(w * h * 4)
+  const hit = { kind: 'street_sign', text: 'SAMPLE RD', box: [60 / w, 39 / h, 302 / w, 106 / h] }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const sign = x >= 74 && x < 287 && y >= 41 && y < 104
+      const wire = Math.abs(y - 56 - 0.094 * x) < 3
+      const glyph = y >= 48 && y <= 96 && x >= 78 && x < 284 && (x - 78) % 17 < 6
+      const tone = sign ? (glyph ? [96, 111, 114] : [9, 50, 49]) : wire ? [61, 64, 62] : [188, 204, 207]
+      pixels.set([...tone, 255], 4 * (y * w + x))
+    }
+  const before = pixels.slice()
+  assert.ok(restore(pixels, w, h, hit, mask, w * h * 0.25, grain))
+  for (let y = 48; y <= 96; y++)
+    for (let x = 60; x <= 300; x++) {
+      const i = 4 * (y * w + x)
+      if (x < 74 || x >= 287) assert.equal(pixels[i + 1], before[i + 1], 'exterior at ' + x + ',' + y)
+      else assert.ok(pixels[i + 1] < 54, 'text at ' + x + ',' + y)
+    }
+})

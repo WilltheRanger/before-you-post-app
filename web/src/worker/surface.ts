@@ -245,6 +245,26 @@ export function restore(
     painted && height > 80 ? clamp(Math.round(height * 0.082), 2, 10) : clamp(Math.round(height * 0.02), 1, 4)
   const rowWidth = x1 - x0
   const offset = (x: number, y: number) => (y - y0) * rowWidth + x - x0
+  // OCR may include sky and part of a cable at either end of a sign.
+  // Protect an edge only when there is a continuous path out of the sign
+  // with no intervening paint and a much brighter (or darker) exterior.
+  function beyondEnd(x: number, y: number) {
+    const pos = ((x - a[0]) * vy - (y - a[1]) * vx) / det
+    const dir = pos < 0.14 ? -1 : pos > 0.86 ? 1 : 0
+    if (!dir) return false
+    const stop = clamp(Math.round(height * 0.36), 8, 28)
+    for (let d = 0; d <= stop; d++) {
+      const u = Math.round(x + (dir * d * ux) / length),
+        v = Math.round(y + (dir * d * uy) / length)
+      if (u < 0 || u >= w || v < 0 || v >= h || near(4 * (v * w + u), background, 26)) return false
+    }
+    for (const tilt of [-0.18, 0, 0.18]) {
+      const u = Math.round(x + (dir * stop * ux) / length + tilt * vx),
+        v = Math.round(y + (dir * stop * uy) / length + tilt * vy)
+      if (u >= 0 && u < w && v >= 0 && v < h && sign * delta(4 * (v * w + u)) > contrast * 1.32 + 12) return true
+    }
+    return false
+  }
   let strokes = 0
   for (let k = 0; k < count; k++) {
     const j = inside[k],
@@ -253,6 +273,7 @@ export function restore(
       value = sign * delta(j * 4)
     if (value < threshold || value > contrast * 1.75 + 16) continue
     if (hit.kind === 'street_sign') {
+      if (beyondEnd(u, v)) continue
       const along = (ux * (v - a[1]) - uy * (u - a[0])) / det
       // Exclude a frame or sky that continues beyond the board.
       const dir = along < 0.24 ? -1 : along > 0.76 ? 1 : 0
@@ -299,6 +320,7 @@ export function restore(
     const j = inside[k],
       i = j * 4
     if (pixels[offset(j % w, Math.floor(j / w))]) {
+      if (hit.kind === 'street_sign' && beyondEnd(j % w, Math.floor(j / w))) continue
       targets[used++] = j
     } else if (near(i, background, 23)) {
       if (grain && k % step === 0) paint.push(j)
