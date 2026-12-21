@@ -12,19 +12,24 @@ function crossesEdge(p: Uint8ClampedArray, w: number, h: number, hit: Hit) {
     const length = horizontal ? w : h
     const depth = horizontal ? h : w
     const stride = Math.max(1, Math.round(length / 256))
+    let crossings = 0,
+      texture = 0,
+      pairs = 0
     for (const offset of [1.5, 2.5]) {
       const row = Math.floor((edge + (direction * offset) / side) * depth)
       let crossing = false
       for (let u = Math.floor(start * length) + stride; u < end * length; u++) {
         const j = horizontal ? row * w + u : u * w + row
-        if (distance(p, 4 * j, p, 4 * (j - stride * (horizontal ? 1 : w))) > 44 ** 2) {
-          crossing = true
-          break
-        }
+        const contrast = distance(p, 4 * j, p, 4 * (j - stride * (horizontal ? 1 : w)))
+        if (contrast > 44 ** 2) crossing = true
+        if (contrast > 14 ** 2) texture++
+        pairs++
       }
-      if (!crossing) return false
+      if (crossing) crossings++
     }
-    return true
+    // Repeated modest contrasts (twigs, grass, brickwork) are conspicuous
+    // when replaced with a flat patch even if no single edge stands out.
+    return crossings === 2 || texture > 0.18 * pairs
   }
   return rail(true, l, r, t, -1) || rail(true, l, r, b, 1) || rail(false, t, b, l, -1) || rail(false, t, b, r, 1)
 }

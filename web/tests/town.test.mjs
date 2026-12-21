@@ -166,3 +166,20 @@ test('Max keeps a sign with a thin pole or rail that would be left hanging', () 
     assert.equal(town.quietBackground(pixels, w, h, hit), false)
   }
 })
+
+test('Max keeps fine texture that a fill would turn into a flat patch', () => {
+  for (const size of [256, 512, 1024]) {
+    const { pixels, hit, w, h } = object('sign', [185, 186, 184], size, size)
+    for (const textured of [false, true]) {
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          // A gentle gradient tolerates grain. The thin stripes have the
+          // same average tone and no single high-contrast rail.
+          const stripe = (Math.floor((x * 256) / w) % 3 === 0 ? 1 : -1) * (textured ? 9 : 2)
+          const value = 35 + (30 * y) / h + stripe
+          pixels.set([value, value + 1, value + 2], 4 * (y * w + x))
+        }
+      assert.equal(town.quietBackground(pixels, w, h, hit), !textured)
+    }
+  }
+})
