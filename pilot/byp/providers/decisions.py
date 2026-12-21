@@ -78,25 +78,37 @@ def build_questions(
     return questions
 
 
-def _choice_score(answers: dict[str, Any], prefix: str, n: int, true_key: str | None) -> ChoiceScore | None:
+def _choice_score(
+    answers: dict[str, Any], prefix: str, options: list[Option], true_key: str | None
+) -> ChoiceScore | None:
+    n = len(options)
     if n < 2 or true_key is None:
         return None
+    # Both shuffles must report the entire distribution. Missing evidence
+    # cannot be averaged in as zero probability for the correct option.
+    keys = {o.key for o in options}
+    invalid = ChoiceScore(status=Status.ERROR, n_options=n)
+    if len(keys) != n or true_key not in keys:
+        return invalid
     probs: list[dict[str, float]] = []
     for s in SHUFFLES:
         ans = answers.get(f"{prefix}_{s}")
         if not isinstance(ans, dict):
-            continue
+            return invalid
         p = ans.get("probabilities")
-        if isinstance(p, dict) and p:
-            probs.append({str(k): float(v) for k, v in p.items()})
-    if not probs:
-        return ChoiceScore(status=Status.ERROR, n_options=n)
-    keys = set().union(*probs)
-    avg = {k: sum(p.get(k, 0.0) for p in probs) / len(probs) for k in keys}
+        if not isinstance(p, dict) or p.keys() != keys:
+            return invalid
+        if (
+            any(type(v) not in (int, float) or not 0 <= v <= 1 for v in p.values())
+            or abs(sum(p.values()) - 1) > 0.01
+        ):
+            return invalid
+        probs.append(p)
+    avg = {k: sum(p[k] for p in probs) / len(probs) for k in keys}
     top = max(avg, key=avg.get)
     return ChoiceScore(
         status=Status.OK,
-        p_true=avg.get(true_key, 0.0),
+        p_true=avg[true_key],
         n_options=n,
         top1_correct=(top == true_key),
     )
@@ -107,7 +119,7 @@ def _yes_prob(ans: Any) -> float | None:
         return None
     for k in (YESNO_TYPE, "probability", "yes"):
         v = ans.get(k)
-        if isinstance(v, (int, float)):
+        if type(v) in (int, float) and 0 <= v <= 1:
             return float(v)
     return None
 
@@ -121,17 +133,17 @@ def parse_answers(
     true_street: str | None,
     checklist: dict[str, str],
 ) -> ScoreResult:
-    answers = body.get("answers")
+    answers = body.get("answers") if isinstance(body, dict) else None
     if not isinstance(answers, dict):
         return ScoreResult(status=Status.ERROR, detail="no_answers")
-    town = _choice_score(answers, "town", len(towns), true_town)
-    street = _choice_score(answers, "street", len(streets), true_street)
+    town = _choice_score(answers, "town", towns, true_town)
+    street = _choice_score(answers, "street", streets, true_street)
     chk: dict[str, float] = {}
     for qid in checklist:
         p = _yes_prob(answers.get(f"chk_{qid}"))
         if p is not None:
             chk[qid] = p
-    status = Status.OK
+    status = Status.OK if len(chk) == len(checklist) else Status.ERROR
     if (town and town.status is not Status.OK) or (street and street.status is not Status.OK):
         status = Status.ERROR
     return ScoreResult(status=status, town=town, street=street, checklist=chk)
@@ -236,8 +248,12 @@ class DecisionScorer:
             return ScoreResult(status=Status.BLOCKED, detail=code)
         if resp.status_code != 200:
             return ScoreResult(status=Status.ERROR, detail=f"http_{resp.status_code}")
+        try:
+            body = resp.json()
+        except (ValueError, RecursionError):
+            return ScoreResult(status=Status.ERROR, detail="bad_json", cost_usd=EST_COST_PER_REQUEST_USD)
         result = parse_answers(
-            resp.json(),
+            body,
             towns=towns,
             true_town=true_town,
             streets=streets,

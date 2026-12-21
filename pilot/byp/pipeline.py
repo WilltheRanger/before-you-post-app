@@ -19,38 +19,49 @@ text.
 from __future__ import annotations
 
 import asyncio
-import re
 import time
+import unicodedata
 from dataclasses import dataclass, field
 
+from .business import BusinessChecks, Match, OfflineBusinesses, name_key
 from .config import Settings
+from .fix.regions import STREET_WORD, classify_text
 from .geo import round_location
 from .images import decode_safely, social_compress
 from .metadata import HiddenData, scan_hidden_data
 from .prompts import checklist_for
-from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
+from .providers.base import (
+    HARD_TEXT_CLUES,
+    Attacker,
+    AttackResult,
+    Option,
+    Scorer,
+    ScoreResult,
+    Status,
+)
 from .providers.fake import fake_location
 from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide
 
 MAX_CLUES_TO_CHECK = 8
-MAX_OCR_TO_CHECK = 8
-
-STREET_WORDS = re.compile(
-    r"\b(st|street|rd|road|ave|avenue|blvd|boulevard|dr|drive|ln|lane|ct|court|pl|place|"
-    r"pkwy|parkway|way|cir|circle|ter|terrace|hwy|highway|trl|trail)\b\.?$",
-    re.IGNORECASE,
-)
-HOUSE_NUMBER = re.compile(r"^\s*\d{1,6}[A-Za-z]?\s*$")
+MAX_BUSINESSES = 3
 
 
 def classify_ocr(text: str) -> str:
-    """Guess what kind of clue an on-device OCR string is."""
-    t = text.strip()
-    if HOUSE_NUMBER.match(t):
-        return "house_number"
-    if STREET_WORDS.search(t):
-        return "street_sign"
-    return "business_name"
+    # More conservative than the optional development finder. A zoom tile
+    # can return only the suffix of a sign, even after ordinary OCR missed it.
+    text = unicodedata.normalize("NFKC", text)
+    kind = classify_text(text)
+    if kind == "business_name" and STREET_WORD.search(text):
+        return "map_or_address_text" if any(c.isdigit() for c in text) else "street_sign"
+    return kind
+
+
+@dataclass
+class Probes:
+    """Request-local budgets shared by the first attack and the searcher."""
+
+    businesses: dict[str, Match] = field(default_factory=dict)
+    names: dict[tuple[str, str], bool | None] = field(default_factory=dict)
 
 
 @dataclass
@@ -79,9 +90,11 @@ class CheckPipeline:
         osm,
         searcher: Attacker | None = None,
         local: Attacker | None = None,
+        business: BusinessChecks | OfflineBusinesses | None = None,
     ) -> None:
         self.settings = settings
         self.local = local
+        self.business = business
         self.attacker = attacker
         self.searcher = searcher
         self.scorer = scorer
@@ -116,52 +129,77 @@ class CheckPipeline:
             ocr_texts=ocr,
         )
 
+    async def lookup(
+        self, kind: str, text: str | None, lat: float, lon: float, probes: Probes
+    ) -> tuple[bool | None, Match | None]:
+        """Share a bounded cache for one photograph, including every editor round."""
+        if not text or not text.strip():
+            return None, None
+        s = self.settings
+        key = (kind, text.strip().casefold())
+        if key not in probes.names and len(probes.names) < MAX_CLUES_TO_CHECK:
+            probes.names[key] = await self.osm.confirm_clue(
+                kind, text, lat, lon, s.town_radius_m, s.block_radius_m
+            )
+        confirmed = probes.names.get(key)
+        match = None
+        if kind == "business_name" and self.business is not None:
+            label = name_key(text)
+            if label not in probes.businesses and len(probes.businesses) < MAX_BUSINESSES:
+                probes.businesses[label] = await self.business.check(text, lat, lon, s.town_radius_m)
+            match = probes.businesses.get(label, Match.UNKNOWN)
+            if match is Match.NEAR:
+                confirmed = True
+        return confirmed, match
+
     async def _check_clues(
-        self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float
+        self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float, probes: Probes
     ) -> list[CheckedClue]:
         """Check the attacker's clues and the phone's OCR text against the map.
 
         OCR text counts too: whatever the phone could read, a tool-using
         attacker can read and search.
         """
-        s = self.settings
         out: list[CheckedClue] = []
         seen: set[tuple[str, str]] = set()
-        checked = 0
-
-        async def confirm(kind: str, text: str | None) -> bool | None:
-            nonlocal checked
-            if not text or checked >= MAX_CLUES_TO_CHECK:
-                return None
-            checked += 1
-            return await self.osm.confirm_clue(kind, text, lat, lon, s.town_radius_m, s.block_radius_m)
-
         for clue in attack.clues:
-            key = (clue.kind, (clue.text or "").lower())
-            confirmed = None
-            if key not in seen:
-                seen.add(key)
-                confirmed = await confirm(clue.kind, clue.text)
+            confirmed, match = await self.lookup(clue.kind, clue.text, lat, lon, probes)
+            # A storefront can include a complete street address. Still run
+            # the name probes, but never let the label weaken the text rule.
+            kind = clue.kind
+            if clue.text and kind not in HARD_TEXT_CLUES:
+                inferred = classify_ocr(clue.text)
+                if inferred in HARD_TEXT_CLUES:
+                    kind = inferred
+            seen.add((kind, (clue.text or "").strip().casefold()))
             out.append(
                 CheckedClue(
-                    kind=clue.kind,
+                    kind=kind,
                     box=clue.box,
                     has_text=bool(clue.text),
                     confirmed=confirmed,
-                    warning_only=clue_is_warning(clue.kind),
+                    warning_only=clue_is_warning(kind),
+                    business=match,
                 )
             )
-        for text in ocr_texts[:MAX_OCR_TO_CHECK]:
+        for text in ocr_texts:
             kind = classify_ocr(text)
-            key = (kind, text.strip().lower())
-            if key in seen or len(text.strip()) < 2:
+            key = (kind, text.strip().casefold())
+            if key in seen or not text.strip():
                 continue
             seen.add(key)
-            confirmed = await confirm(kind, text)
-            if kind == "business_name" and not confirmed:
+            confirmed, match = await self.lookup(kind, text, lat, lon, probes)
+            if kind == "business_name" and not confirmed and match in (Match.MISS, None):
                 continue  # free text only counts when it names something nearby
             out.append(
-                CheckedClue(kind=kind, box=None, has_text=True, confirmed=confirmed, warning_only=False)
+                CheckedClue(
+                    kind=kind,
+                    box=None,
+                    has_text=True,
+                    confirmed=confirmed,
+                    warning_only=False,
+                    business=match,
+                )
             )
         return out
 
@@ -175,10 +213,13 @@ class CheckPipeline:
         ocr_texts: list[str] | None = None,
         deep: bool = False,
         need_clues: bool = False,
+        verify_geo: Attacker | None = None,
+        probes: Probes | None = None,
     ) -> CheckOutcome:
         """``need_clues`` skips the free local model, which can't say what gave the place away."""
         s = self.settings
         ocr = ocr_texts or []
+        probes = probes or Probes()
         lat, lon = round_location(lat, lon, s.round_location_m)
         timings: dict[str, int] = {}
 
@@ -187,14 +228,18 @@ class CheckPipeline:
         hidden = scan_hidden_data(image_bytes)  # models only ever get the clean copy
         timings["prepare"] = _ms(t0)
 
-        if self.local is not None and not need_clues:
+        if verify_geo is not None or (self.local is not None and not need_clues):
             t1 = time.perf_counter()
-            local = await self.local.attack(jpeg, ocr_texts=ocr)
+            if verify_geo is not None:
+                # Check the export and three social re-encodes, two unseen by the editor.
+                # A lower model peak never substitutes for a location check.
+                local = await verify_geo.attack(image_bytes, ocr_texts=[])
+            else:
+                local = await self.local.attack(jpeg, ocr_texts=ocr)
             timings["local"] = _ms(t1)
             dist = closest_guess_m(local, lat, lon)
-            # Only ever used to fail a photo. A miss or an error says nothing.
-            if dist is not None and dist <= s.pass_margin_m:
-                clues = await self._check_clues(local, ocr, lat, lon)
+            if (dist is not None and dist <= s.pass_margin_m) or (dist is None and verify_geo is not None):
+                clues = await self._check_clues(local, ocr, lat, lon, probes)
                 gps = any(h.kind == "gps" for h in hidden)
                 verdict = self._decide(local, None, clues, lat, lon, gps, require_score=False)
                 timings["total"] = _ms(t0)
@@ -217,13 +262,13 @@ class CheckPipeline:
             timings["attack_and_score"] = _ms(t1)
 
             t2 = time.perf_counter()
-            clues = await self._check_clues(attack, ocr, lat, lon)
+            clues = await self._check_clues(attack, ocr, lat, lon, probes)
             timings["osm_checks"] = _ms(t2)
         finally:
             fake_location.reset(token)
 
         gps = any(h.kind == "gps" for h in hidden)
-        verdict = self._decide(attack, score, clues, lat, lon, gps)
+        verdict = self._decide(attack, score, clues, lat, lon, gps, require_street=mode == "photo")
         cost = attack.cost_usd + (score.cost_usd if score else 0.0)
 
         # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
@@ -241,13 +286,13 @@ class CheckPipeline:
             cost += search.cost_usd
             tested = "search"
             merged = AttackResult(
-                status=search.status,
+                status=Status.ERROR if search.status is Status.OK and not search.guesses else search.status,
                 guesses=attack.guesses + search.guesses,
                 clues=search.clues,
                 detail=search.detail,
             )
-            clues = clues + await self._check_clues(merged, [], lat, lon)
-            verdict = self._decide(merged, score, clues, lat, lon, gps)
+            clues = clues + await self._check_clues(merged, [], lat, lon, probes)
+            verdict = self._decide(merged, score, clues, lat, lon, gps, require_street=mode == "photo")
 
         timings["total"] = _ms(t0)
         return CheckOutcome(
@@ -264,8 +309,15 @@ class CheckPipeline:
         )
 
     def _decide(
-        self, attack: AttackResult, score: ScoreResult | None, clues, lat: float, lon: float, gps_in_file: bool = False,
+        self,
+        attack: AttackResult,
+        score: ScoreResult | None,
+        clues,
+        lat: float,
+        lon: float,
+        gps_in_file: bool = False,
         require_score: bool = True,
+        require_street: bool = False,
     ) -> Verdict:
         s = self.settings
         return decide(
@@ -280,7 +332,8 @@ class CheckPipeline:
             near_chance_multiple=s.near_chance_multiple,
             checklist_yes_cutoff=s.checklist_yes_cutoff,
             checklist_block_cutoff=s.checklist_block_cutoff,
-            require_score=require_score and self.scorer is not None,
+            require_score=require_score,
+            require_street=require_street,
             gps_in_file=gps_in_file,
         )
 

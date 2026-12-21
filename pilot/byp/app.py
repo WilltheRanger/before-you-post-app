@@ -14,6 +14,7 @@ words, the clue text, the hidden values or the location.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -21,32 +22,43 @@ import json
 import logging
 import os
 import uuid
+from typing import Annotated
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
+from .business import BusinessChecks, OfflineBusinesses
 from .config import Settings, get_settings
+from .fix.edit_loop import EditLoop
+from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
-from .fix.edit_loop import EditLoop
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
-from .images import ImageRejected, decode_safely, salted_fingerprint
-from .limits import CallBudget, SpendGuard, client_limiter, photo_limiter
+from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
+from .limits import CallBudget, Reservation, SpendGuard, client_limiter, photo_limiter
+from .metadata import scan_hidden_data
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
-from .providers.budget import BudgetedAttacker, BudgetedEditor, BudgetedPlanner, BudgetedScorer
+from .providers.budget import (
+    BudgetedAttacker,
+    BudgetedEditor,
+    BudgetedPlanner,
+    BudgetedScorer,
+)
 from .providers.decisions import DecisionScorer
 from .providers.editor import EST_COST_PER_EDIT_USD, FakeEditor, NanoBananaEditor
 from .providers.fake import FakeAttacker, FakeOsm, FakeScorer
-from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.gemini_flash import GeminiAttacker
+from .providers.planner import DecisionPlanner, FakePlanner
 
 log = logging.getLogger("byp")
 
 MODES = {"photo", "screenshot"}
+PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
 # Rough worst case for one check (pre-screen ~2 cents; the searching
 # attacker is capped separately by BYP_SEARCH_MAX_COST_USD).
@@ -62,9 +74,13 @@ def build_local_attacker(settings: Settings):
     raise ValueError(f"unknown BYP_LOCAL_ATTACKER={settings.local_attacker!r}")
 
 
-def build_pipeline(settings: Settings, calls: CallBudget | None = None) -> CheckPipeline:
+def build_pipeline(
+    settings: Settings, calls: CallBudget | None = None, spend: SpendGuard | None = None, *, trap=None
+) -> CheckPipeline:
     calls = calls or CallBudget(settings.gemini_daily_max)
-    local = build_local_attacker(settings)
+    local = (
+        trap if trap is not None and settings.local_attacker == "geoclip" else build_local_attacker(settings)
+    )
     if settings.providers == "live":
         attacker = GeminiAttacker(
             api_key=settings.gemini_api_key,
@@ -110,6 +126,7 @@ def build_pipeline(settings: Settings, calls: CallBudget | None = None) -> Check
             osm=osm,
             searcher=searcher,
             local=local,
+            business=BusinessChecks(settings, calls, spend or SpendGuard(settings.daily_spend_limit_usd)),
         )
     if settings.providers == "fake":
         return CheckPipeline(
@@ -118,6 +135,7 @@ def build_pipeline(settings: Settings, calls: CallBudget | None = None) -> Check
             scorer=BudgetedScorer(FakeScorer(), calls),
             osm=FakeOsm(),
             local=local,
+            business=OfflineBusinesses(),
         )
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
@@ -188,11 +206,20 @@ def check_body(outcome: CheckOutcome) -> dict:
 
 
 def create_app(
-    settings: Settings | None = None, pipeline: CheckPipeline | None = None, fixer: FixPipeline | None = None
+    settings: Settings | None = None,
+    pipeline: CheckPipeline | None = None,
+    fixer: FixPipeline | EditLoop | None = None,
+    *,
+    trap=None,
 ) -> FastAPI:
     settings = settings or get_settings()
     calls = CallBudget(settings.gemini_daily_max)
-    pipeline = pipeline or build_pipeline(settings, calls)
+    spend = SpendGuard(settings.daily_spend_limit_usd)
+    if trap is None and settings.geoclip_trap:
+        from .fix.trap import GeoClipTrap
+
+        trap = GeoClipTrap(long_edge=settings.social_long_edge, quality=settings.social_jpeg_quality)
+    pipeline = pipeline or build_pipeline(settings, calls, spend, trap=trap)
     if fixer is None and settings.server_fix:
         fixer = build_fixer(settings, pipeline, calls)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
@@ -205,13 +232,19 @@ def create_app(
 
     per_client = client_limiter(settings.checks_per_client_per_hour)
     per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
-    spend = SpendGuard(settings.daily_spend_limit_usd)
     app.state.settings = settings
     app.state.pipeline = pipeline
     app.state.spend = spend
     app.state.calls = calls
     app.state.per_photo = per_photo
     app.state.per_client = per_client
+
+    @app.middleware("http")
+    async def private_responses(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/v1/") or request.url.path == "/healthz":
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     def client_key(request: Request) -> str:
         fwd = request.headers.get("x-forwarded-for", "")
@@ -246,7 +279,14 @@ def create_app(
             raise HTTPException(400, "ocr_texts must be a JSON array of strings") from exc
         if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
             raise HTTPException(400, "ocr_texts must be a JSON array of strings")
+        if len(texts) > 60 or any(len(t) > 120 for t in texts):
+            raise HTTPException(400, "too much OCR evidence")
         return texts
+
+    async def admit(request: Request, token: str | None) -> None:
+        await verify_turnstile(token, request)
+        if not per_client.allow(client_key(request)):
+            raise HTTPException(429, "too many checks from this device; try again later")
 
     async def gate(
         request: Request,
@@ -258,12 +298,11 @@ def create_app(
         deep: bool = False,
         extra_calls: int = 0,
         extra_usd: float = 0.0,
-    ) -> None:
+    ) -> Reservation:
         """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
-        await verify_turnstile(turnstile_token, request)
-        if not per_client.allow(client_key(request)):
-            raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(0.02 * checks + extra_usd + (settings.search_max_cost_usd if deep else 0)):
+        await admit(request, turnstile_token)
+        estimate = 0.02 * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
+        if not spend.can_spend(estimate):
             raise HTTPException(503, TRY_LATER)
         # Two model calls a check; a deep check can add two per step.
         if calls.left() < 2 * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
@@ -271,8 +310,17 @@ def create_app(
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
         )
-        if not per_photo.allow(salted_fingerprint(img, settings.fingerprint_salt), scored):
+        if scored and not per_photo.allow(salted_fingerprint(img, settings.fingerprint_salt), scored):
             raise HTTPException(429, "this photo has had its checks for this week")
+        reservation = spend.reserve(estimate)
+        if reservation is None:
+            raise HTTPException(503, TRY_LATER)
+        return reservation
+
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(_: Request, exc: RequestValidationError):
+        # FastAPI's default response includes invalid form values verbatim.
+        return JSONResponse(status_code=422, content={"detail": "invalid request"})
 
     @app.exception_handler(ImageRejected)
     async def _bad_image(_: Request, exc: ImageRejected):
@@ -280,12 +328,85 @@ def create_app(
 
     @app.get("/healthz")
     async def healthz():
-        return {"ok": True, "providers": settings.providers}
+        return {
+            "ok": True,
+            "providers": settings.providers,
+            "server_fix": fixer is not None,
+            "nano": settings.nano_edit
+            and (settings.providers == "fake" or (settings.paid_providers and bool(settings.gemini_api_key))),
+            "geo": trap is not None,
+            "turnstile": bool(settings.turnstile_secret),
+            "deep": pipeline.searcher is not None,
+        }
+
+    @app.post("/v1/enhance")
+    async def enhance(
+        request: Request,
+        image: PhotoUpload,
+        consent: bool = Form(False),
+        consent_edit: bool = Form(False),
+        age_18_plus: bool = Form(False),
+        nano: bool = Form(False),
+        box: str = Form(""),
+        geo: bool = Form(False),
+        turnstile_token: str | None = Form(None),
+    ):
+        """An edited JPEG only. No score and no caller-supplied prompt or location."""
+        if not age_18_plus:
+            raise HTTPException(403, "adults only")
+        if not consent or not consent_edit:
+            raise HTTPException(400, "separate editing consent required")
+        if not (nano or geo):
+            raise HTTPException(400, "choose an edit")
+        if (nano and not settings.nano_edit) or (geo and trap is None):
+            raise HTTPException(404, "requested edit unavailable")
+        live = settings.providers == "live"
+        if nano and live and not (settings.paid_providers and settings.gemini_api_key):
+            raise HTTPException(503, "requested edit unavailable")
+        try:
+            region = target_box(box, settings.fix_max_area) if nano else None
+        except ValueError:
+            raise HTTPException(400, "invalid edit area") from None
+        data = await image.read(settings.max_upload_bytes + 1)
+        if not data.startswith(b"\xff\xd8") or len(data) > settings.max_upload_bytes:
+            raise HTTPException(400, "expected a cleaned JPEG")
+        await admit(request, turnstile_token)
+        photo = decode_safely(
+            data, max_bytes=settings.max_upload_bytes, max_pixels=min(2048**2, settings.max_pixels)
+        )
+        if max(photo.size) > 2048 or scan_hidden_data(data):
+            raise HTTPException(400, "expected a cleaned JPEG")
+        estimate = (settings.edit_cost_usd if nano and live else 0) + (settings.trap_cost_usd if geo else 0)
+        if (nano and live and settings.edit_cost_usd <= 0) or (geo and settings.trap_cost_usd <= 0):
+            raise HTTPException(503, TRY_LATER)
+        # A flat reservation for this one non-scoring edit. Keep the charge
+        # if the provider times out or the returned image fails verification.
+        if not spend.can_spend(estimate):
+            raise HTTPException(503, TRY_LATER)
+        if nano and live and not calls.take():
+            raise HTTPException(503, TRY_LATER)
+        spend.record(estimate)
+        try:
+            # The original baseline for the trap is the exact on-phone export,
+            # unless Nano Banana has already produced a different candidate.
+            jpeg = data
+            if region:
+                editor = NanoBanana(settings) if live else OfflineEditor()
+                photo = await edit_region(photo, region, editor)
+                jpeg = encode_jpeg(photo, quality=95)
+            if geo:
+                jpeg = await asyncio.to_thread(trap.protect, jpeg)
+                if not jpeg:
+                    raise Unavailable()
+        except Exception:  # noqa: BLE001 - third-party inference failures must stay private
+            # Never forward a provider error, rejected output or an unverified image.
+            raise HTTPException(503, "edit could not be verified") from None
+        return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     @app.post("/v1/check")
     async def check(
         request: Request,
-        image: UploadFile = File(...),
+        image: PhotoUpload,
         lat: float = Form(...),
         lon: float = Form(...),
         mode: str = Form("photo"),
@@ -294,16 +415,24 @@ def create_app(
         age_18_plus: bool = Form(False),
         turnstile_token: str | None = Form(None),
         deep: bool = Form(False),
+        geo: bool = Form(False),
     ):
         rid = uuid.uuid4().hex[:12]
         texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
         if deep and pipeline.searcher is None:
             raise HTTPException(400, "deep check is not enabled on this server")
         data = await image.read(settings.max_upload_bytes + 1)
-        await gate(request, data, turnstile_token, deep=deep)
-        outcome = await pipeline.run(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts, deep=deep)
+        if geo and trap is None:
+            raise HTTPException(503, "requested check unavailable")
+        if geo and settings.trap_cost_usd <= 0:
+            raise HTTPException(503, TRY_LATER)
+        extra = settings.trap_cost_usd if geo else 0.0
+        pending = await gate(request, data, turnstile_token, deep=deep, extra_usd=extra)
+        outcome = await pipeline.run(
+            data, lat=lat, lon=lon, mode=mode, ocr_texts=texts, deep=deep, verify_geo=trap if geo else None
+        )
         del data
-        spend.record(outcome.cost_usd)
+        pending.settle(outcome.cost_usd + extra)
         v = outcome.verdict
         log.info(
             "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s",
@@ -321,7 +450,7 @@ def create_app(
     @app.post("/v1/fix")
     async def fix(
         request: Request,
-        image: UploadFile = File(...),
+        image: PhotoUpload,
         lat: float = Form(...),
         lon: float = Form(...),
         mode: str = Form("photo"),
@@ -344,7 +473,7 @@ def create_app(
         if isinstance(fixer, EditLoop):
             # First check, then up to 1 + extra rounds of plan + edit + re-check.
             edit_rounds = 1 + settings.fix_extra_rounds
-            await gate(
+            pending = await gate(
                 request,
                 data,
                 turnstile_token,
@@ -355,12 +484,12 @@ def create_app(
                 extra_usd=(edit_rounds + 1) * EST_COST_PER_EDIT_USD,
             )
         else:
-            await gate(
+            pending = await gate(
                 request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
             )
         out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
-        spend.record(out.cost_usd)
+        pending.settle(out.cost_usd)
         log.info(
             "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
             rid,
@@ -388,7 +517,7 @@ def create_app(
     @app.post("/v1/score")
     async def score(
         request: Request,
-        image: UploadFile = File(...),
+        image: PhotoUpload,
         lat: float = Form(...),
         lon: float = Form(...),
         mode: str = Form("photo"),
@@ -400,14 +529,12 @@ def create_app(
         """Fast loop round between fixes: Decision 2 only, no attacker."""
         texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
         data = await image.read(settings.max_upload_bytes + 1)
-        await verify_turnstile(turnstile_token, request)
-        if not per_client.allow(client_key(request)):
-            raise HTTPException(429, "too many checks from this device; try again later")
-        if not spend.can_spend(0.001) or calls.left() < 1:
+        await admit(request, turnstile_token)
+        if calls.left() < 1 or (pending := spend.reserve(0.001)) is None:
             raise HTTPException(503, TRY_LATER)
         result, cost = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
         del data
-        spend.record(cost)
+        pending.settle(cost)
         s = settings
         if result is None or result.status.value != "ok":
             return {"status": result.status.value if result else "unavailable", "near_chance": None, "checklist_hits": []}
@@ -425,7 +552,21 @@ def create_app(
     if web_dir and os.path.isdir(web_dir):
         from fastapi.staticfiles import StaticFiles
 
-        app.mount("/", StaticFiles(directory=web_dir, html=True), name="web")
+        class WebFiles(StaticFiles):
+            async def get_response(self, path, scope):
+                # Match the static host, including revalidated worker scripts on WebKit.
+                response = await super().get_response(path, scope)
+                response.headers.update(
+                    {
+                        "Cross-Origin-Opener-Policy": "same-origin",
+                        "Cross-Origin-Embedder-Policy": "require-corp",
+                        "Referrer-Policy": "no-referrer",
+                        "X-Content-Type-Options": "nosniff",
+                    }
+                )
+                return response
+
+        app.mount("/", WebFiles(directory=web_dir, html=True), name="web")
 
     return app
 

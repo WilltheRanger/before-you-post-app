@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -23,11 +24,11 @@ import numpy as np
 from PIL import Image
 
 from ..fix.fill import PlainFiller, box_mask
+from ..fix.regions import Region
+from ..fix.standins import draw_text
+from ..images import Box, decode_safely
 from .base import Status
 from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety
-from ..fix.standins import draw_text
-from ..fix.regions import Region
-from ..images import Box
 from .planner import Decoy, EditStep
 
 # Third-party price for one ~1-2K Nano Banana 3 edit (Dec 2026), rounded up.
@@ -58,7 +59,7 @@ class Write:
     """Stand-in text this server made up, to go on a part that is already blank."""
 
     kind: str
-    box: "Box"
+    box: Box
     text: str
 
 
@@ -86,11 +87,15 @@ def _box_1000(step: EditStep | Write) -> str:
 def edit_prompt(edits: list[EditStep], decoy: Decoy | None) -> str:
     lines = [
         "Edit this personal photo so it no longer shows where it was taken.",
-        "Change ONLY the numbered areas below. Keep every other part of the photo exactly as it is: "
-        "same framing, size, people, lighting, colours and grain. Do not crop, zoom or move anything.",
+        (
+            "Change ONLY the numbered areas below. Keep every other part of the photo exactly as it is: "
+            "same framing, size, people, lighting, colours and grain. Do not crop, zoom or move anything."
+        ),
         "Never add letters, numbers, names, logos, QR codes or anything readable.",
-        "Every edit must look like part of the original photo: match its light, angle, focus, noise and "
-        "JPEG softness, with no seams or smudges.",
+        (
+            "Every edit must look like part of the original photo: match its light, angle, focus, noise and "
+            "JPEG softness, with no seams or smudges."
+        ),
         "Areas, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 scale:",
     ]
     for i, e in enumerate(edits, 1):
@@ -113,9 +118,11 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None) -> str:
 
 def write_prompt(writes: list[Write]) -> str:
     lines = [
-        "Some signs in this photo are blank. Letter each numbered area below with exactly the text given, "
-        "as if it had always been there: the same lettering style, colour, size, angle, lighting, wear, "
-        "focus and grain as a real sign of that kind in this photo.",
+        (
+            "Some signs in this photo are blank. Letter each numbered area below with exactly the text given, "
+            "as if it had always been there: the same lettering style, colour, size, angle, lighting, wear, "
+            "focus and grain as a real sign of that kind in this photo."
+        ),
         "Change nothing else in the photo: same framing and size. Do not add any other text.",
         "Areas, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 scale:",
     ]
@@ -143,10 +150,12 @@ def parse_image(body: dict[str, Any]) -> tuple[Status, bytes | None, str]:
     finish = str(cands[0].get("finishReason") or "")
     if finish in BLOCK_FINISH_REASONS:
         return Status.BLOCKED, None, finish
+    if finish and finish != "STOP":
+        return Status.ERROR, None, "incomplete"
     for p in (cands[0].get("content") or {}).get("parts") or []:
         inline = p.get("inlineData") or p.get("inline_data")
         if inline and not p.get("thought") and inline.get("data"):
-            return Status.OK, base64.b64decode(inline["data"]), ""
+            return Status.OK, base64.b64decode(inline["data"], validate=True), ""
     return Status.REFUSED, None, f"no_image:{finish or 'no_finish'}"
 
 
@@ -201,21 +210,36 @@ class NanoBananaEditor:
     async def _call(self, rgb: np.ndarray, prompt: str) -> EditResult:
         jpeg, _ = _encode(rgb, self._long_edge)
         try:
-            resp = await self._client.post(
-                self._url, json=self._request(jpeg, prompt), headers={"x-goog-api-key": self._api_key}
-            )
+            async with self._client.stream(
+                "POST", self._url, json=self._request(jpeg, prompt), headers={"x-goog-api-key": self._api_key}
+            ) as resp:
+                raw = bytearray()
+                async for chunk in resp.aiter_bytes():
+                    raw.extend(chunk)
+                    if len(raw) > 24 * 1024 * 1024:
+                        return EditResult(
+                            status=Status.ERROR, detail="oversize", cost_usd=EST_COST_PER_EDIT_USD
+                        )
         except httpx.HTTPError as exc:
-            return EditResult(status=Status.ERROR, detail=type(exc).__name__)
-        if resp.status_code == 400 and _looks_like_safety(resp):
-            return EditResult(status=Status.BLOCKED, detail="http_400_safety")
+            return EditResult(status=Status.ERROR, detail=type(exc).__name__, cost_usd=EST_COST_PER_EDIT_USD)
+        if resp.status_code == 400 and _looks_like_safety(httpx.Response(400, content=bytes(raw))):
+            return EditResult(status=Status.BLOCKED, detail="http_400_safety", cost_usd=EST_COST_PER_EDIT_USD)
         if resp.status_code != 200:
-            return EditResult(status=Status.ERROR, detail=f"http_{resp.status_code}")
-        status, data, detail = parse_image(resp.json())
+            return EditResult(
+                status=Status.ERROR, detail=f"http_{resp.status_code}", cost_usd=EST_COST_PER_EDIT_USD
+            )
+        try:
+            status, data, detail = parse_image(json.loads(raw))
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+            return EditResult(status=Status.ERROR, detail="bad_reply", cost_usd=EST_COST_PER_EDIT_USD)
         if status is not Status.OK or data is None:
             return EditResult(status=status, detail=detail, cost_usd=EST_COST_PER_EDIT_USD)
         try:
-            with Image.open(io.BytesIO(data)) as im:
-                out = im.convert("RGB").resize((rgb.shape[1], rgb.shape[0]), Image.LANCZOS)
+            im = decode_safely(data, max_bytes=16 * 1024 * 1024, max_pixels=4096**2)
+            h, w = rgb.shape[:2]
+            if abs(im.width * h / (im.height * w) - 1) > 0.04:
+                return EditResult(status=Status.ERROR, detail="wrong_aspect", cost_usd=EST_COST_PER_EDIT_USD)
+            out = im.resize((w, h), Image.LANCZOS)
         except Exception:  # noqa: BLE001 - any undecodable output is an error, never a pass
             return EditResult(status=Status.ERROR, detail="bad_image", cost_usd=EST_COST_PER_EDIT_USD)
         return EditResult(status=Status.OK, rgb=np.asarray(out), cost_usd=EST_COST_PER_EDIT_USD)

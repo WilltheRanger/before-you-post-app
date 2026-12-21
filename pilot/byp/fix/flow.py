@@ -7,9 +7,8 @@
 5. If it still fails, fill what the attacker pointed at and check again, at
    most twice more.
 
-This is the reference version of the fix step. The product runs it on the
-phone, so the original never leaves it; the server endpoint is for building
-the app and is off unless BYP_SERVER_FIX=1.
+This alternate server engine runs only with BYP_FIX_ENGINE=fill on the
+original-upload path. Sending an original requires separate consent.
 
 Nothing here logs or stores the photo, the location or any clue text.
 """
@@ -24,11 +23,12 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 from PIL import Image
 
+from ..business import Match
 from ..config import Settings
 from ..geo import round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import HiddenData, scan_hidden_data
-from ..pipeline import CheckOutcome, CheckPipeline
+from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.base import Status
 from ..providers.fake import fake_fixed
 from .fill import Filler, add_grain, box_mask
@@ -72,6 +72,41 @@ class FixOutcome:
     stopped: str = ""
 
 
+def read_export(data: bytes, settings: Settings, finders: list[Finder]) -> list[Region]:
+    """Re-read the encoded photo, including any lettering or compression artefacts."""
+    if not finders:
+        return []
+    image = decode_safely(data, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels)
+    rgb = np.asarray(image)
+    return [r for finder in finders for r in finder.find(rgb)]
+
+
+async def check_edited(
+    check: CheckPipeline,
+    data: bytes,
+    lat: float,
+    lon: float,
+    mode: str,
+    probes: Probes,
+    finders: list[Finder],
+) -> CheckOutcome:
+    """Check the exact proposed JPEG. The offline fixtures simulate a successful fill."""
+    token = fake_fixed.set(True)
+    try:
+        visible = await asyncio.to_thread(read_export, data, check.settings, finders)
+        return await check.run(
+            data,
+            lat=lat,
+            lon=lon,
+            mode=mode,
+            ocr_texts=[r.text for r in visible if r.text],
+            need_clues=True,
+            probes=probes,
+        )
+    finally:
+        fake_fixed.reset(token)
+
+
 class FixPipeline:
     def __init__(
         self,
@@ -91,8 +126,10 @@ class FixPipeline:
     def _find(self, rgb: np.ndarray) -> list[Region]:
         return merge([r for f in self.finders for r in f.find(rgb)])
 
-    async def _worth_fixing(self, found: list[Region], lat: float, lon: float) -> list[Region]:
-        """Leave ordinary words alone unless the map has that name nearby."""
+    async def _worth_fixing(
+        self, found: list[Region], lat: float, lon: float, probes: Probes
+    ) -> list[Region]:
+        """Keep ordinary words unless map evidence points to a place."""
         s = self.settings
         out = []
         lookups = 0
@@ -101,9 +138,8 @@ class FixPipeline:
                 if lookups >= s.fix_max_name_lookups:
                     continue
                 lookups += 1
-                if not await self.check.osm.confirm_clue(
-                    r.kind, r.text, lat, lon, s.town_radius_m, s.block_radius_m
-                ):
+                confirmed, match = await self.check.lookup(r.kind, r.text, lat, lon, probes)
+                if not confirmed and match not in (Match.NEAR, Match.SEARCHABLE):
                     continue
             out.append(r)
         return out
@@ -142,16 +178,25 @@ class FixPipeline:
         hidden = scan_hidden_data(image_bytes)
         original = np.asarray(img)
         cost = 0.0
-
-        before = None
-        if compare:
-            before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True)
-            cost += before.cost_usd
+        probes = Probes()
 
         t = time.perf_counter()
         regions = await asyncio.to_thread(self._find, original)
         timings["find"] = _ms(t)
-        candidates = await self._worth_fixing(regions, lat, lon)
+        before = None
+        if compare:
+            before = await self.check.run(
+                image_bytes,
+                lat=lat,
+                lon=lon,
+                mode=mode,
+                need_clues=True,
+                ocr_texts=[r.text for r in regions if r.text],
+                probes=probes,
+            )
+            cost += before.cost_usd
+
+        candidates = await self._worth_fixing(regions, lat, lon, probes)
         if before is not None:
             candidates += self._from_attack(before)
 
@@ -171,18 +216,20 @@ class FixPipeline:
                 # refill before paying for one.
                 for attempt in range(FREE_REFILLS + 1):
                     photo = await asyncio.to_thread(self._fill, original, pads)
-                    still = [r for r in await asyncio.to_thread(self._find, photo) if r.kind != "business_name"]
+                    data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+                    visible = await asyncio.to_thread(read_export, data, s, self.finders)
+                    still = [r for r in visible if r.kind != "business_name"]
                     if attempt == FREE_REFILLS or not self._plan(still, pads, kinds, left):
                         break
-                data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
                 timings["fill"] = timings.get("fill", 0) + _ms(t)
                 after = await self.check.run(
                     data,
                     lat=lat,
                     lon=lon,
                     mode=mode,
-                    ocr_texts=[r.text for r in still if r.text],
+                    ocr_texts=[r.text for r in visible if r.text],
                     need_clues=True,
+                    probes=probes,
                 )
             finally:
                 fake_fixed.reset(token)
@@ -195,11 +242,15 @@ class FixPipeline:
                 break  # nothing new to edit
 
         actions = {box: "filled" for box in pads}
-        if s.standins and after.verdict.passed and pads:
+        if s.standins and after.verdict.passed and pads and rounds <= s.fix_extra_rounds:
             photo, swapped = await self._stand_ins(original, photo, kinds, lat, lon)
-            actions.update(dict.fromkeys(swapped, "swapped"))
             if swapped:
-                data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+                candidate = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+                checked = await check_edited(self.check, candidate, lat, lon, mode, probes, self.finders)
+                cost += checked.cost_usd
+                if checked.verdict.passed:
+                    data, after = candidate, checked
+                    actions.update(dict.fromkeys(swapped, "swapped"))
 
         timings["total"] = _ms(t0)
         return FixOutcome(

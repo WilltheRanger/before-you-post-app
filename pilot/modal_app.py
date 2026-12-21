@@ -15,9 +15,27 @@ Capped at one container: the in-memory limits and spend guard hold per
 process, and it bounds cost (Modal's Starter plan has no budget cap).
 """
 
+import os
 from pathlib import Path
 
 import modal
+
+
+def prepare_backbone():
+    """Cache just the public CLIP files, at build time without any user inputs."""
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(
+        repo_id="openai/clip-vit-large-patch14",
+        revision="32bd64288804d66eefd0ccbe215aa642df71cc41",
+        allow_patterns=["*.json", "merges.txt", "model.safetensors"],
+        local_dir="/opt/clip",
+    )
+
+
+# Deployment-time opt-in. Keep the checker and editor behind the same
+# in-process gates, without another public endpoint or a second model copy.
+gpu = "L4" if os.getenv("BYP_GEOCLIP_TRAP", "").lower() in {"1", "true", "on", "yes"} else None
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
@@ -28,10 +46,22 @@ image = (
         "pi-heif>=1.4",  # iPhone HEIC photos; LGPL decoder
     )
     .env({"BYP_WEB_DIR": "/web"})
-    .add_local_python_source("byp")
 )
+
+if gpu:
+    image = (
+        image.pip_install("geoclip==1.3.0", "torch==2.12.1", "torchvision==0.27.1", "transformers==5.24.1")
+        .run_function(prepare_backbone)
+        .env({"BYP_GEOCLIP_TRAP": "true", "BYP_CLIP_PATH": "/opt/clip", "HF_HUB_OFFLINE": "1"})
+    )
+image = image.add_local_python_source("byp")
 if WEB_DIST.is_dir():
     image = image.add_local_dir(WEB_DIST, "/web")
+
+
+# An existing, owner-managed public extract only. This does not create a volume.
+extract = os.getenv("BYP_OVERTURE_VOLUME")
+volumes = {"/overture": modal.Volume.from_name(extract, create_if_missing=False)} if extract else {}
 
 app = modal.App("byp-pilot")
 
@@ -39,12 +69,16 @@ app = modal.App("byp-pilot")
 @app.function(
     image=image,
     secrets=[modal.Secret.from_name("byp-pilot")],
+    gpu=gpu,
+    volumes=volumes,
+    min_containers=0,
     max_containers=1,
+    scaledown_window=60 if gpu else None,
     # One fix is a first check plus up to three rounds of plan, edit and re-check: 1 to 3 minutes.
     timeout=300,
 )
 @modal.asgi_app()
 def web():
-    from byp.app import create_app
+    from byp.app import app as api
 
-    return create_app()
+    return api

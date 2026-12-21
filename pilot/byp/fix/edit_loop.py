@@ -35,14 +35,14 @@ from ..config import Settings
 from ..geo import Band, haversine_m, round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
-from ..pipeline import CheckOutcome, CheckPipeline
+from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.base import Status
 from ..providers.editor import Editor, Write
-from ..providers.fake import fake_fixed
 from ..providers.planner import Candidate, Decoy, Planner
 from .finders import Finder
-from .flow import Fix, FixOutcome, NotFixed
+from .flow import Fix, FixOutcome, NotFixed, check_edited, read_export
 from .regions import area, overlap
+from .scene import unchanged
 from .standins import fake_house_number, fake_street_name
 
 # Text clues that get a made-up stand-in once the blanked photo has passed.
@@ -126,13 +126,11 @@ def misaligned(base: np.ndarray, edited: np.ndarray, boxes: list[Box], max_mean_
     """True if the model changed the photo outside the boxes (moved, cropped, recoloured)."""
     h, w = base.shape[:2]
     outside = np.ones((h, w), bool)
-    for b in boxes:
-        outside &= edit_mask(h, w, b, pad=0.25, feather_px=0) == 0
-    if outside.sum() < 0.05 * h * w:
-        return False  # almost all of it was meant to change
-    small = slice(None, None, 4)
-    diff = np.abs(base[small, small].astype(np.int16) - edited[small, small].astype(np.int16)).mean(axis=2)
-    return float(diff[outside[small, small]].mean()) > max_mean_diff
+    for box in boxes:
+        x0, y0, x1, y1 = box.to_pixels(w, h)
+        pad = max(3, round(0.10 * max(x1 - x0, y1 - y0)))
+        outside[max(0, y0 - pad) : min(h, y1 + pad), max(0, x0 - pad) : min(w, x1 + pad)] = False
+    return not unchanged(base, edited, outside, max_mean_diff, min_context=0.28)
 
 
 class EditLoop:
@@ -172,12 +170,23 @@ class EditLoop:
         hidden = scan_hidden_data(image_bytes)
         photo = np.asarray(img)
         cost = 0.0
+        probes = Probes()
 
         t = time.perf_counter()
-        before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True)
+        found = await asyncio.to_thread(self._find, photo) if self.finders else []
+        before = await self.check.run(
+            image_bytes,
+            lat=lat,
+            lon=lon,
+            mode=mode,
+            need_clues=True,
+            ocr_texts=[r.text for r in found if r.text],
+            probes=probes,
+        )
         timings["first_check"] = _ms(t)
         cost += before.cost_usd
         after = before
+        data = None
         decoys = decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
         too_big: dict[Box, NotFixed] = {}
@@ -191,7 +200,8 @@ class EditLoop:
                 break
             rounds += 1
             t = time.perf_counter()
-            found = await asyncio.to_thread(self._find, photo) if self.finders else []
+            if rounds > 1 and self.finders:
+                found = await asyncio.to_thread(self._find, photo)
             candidates = collect_candidates(after, found, s.edit_grid)
             plan = await self.planner.plan(photo, candidates, decoys)
             cost += plan.cost_usd
@@ -230,23 +240,43 @@ class EditLoop:
 
             t = time.perf_counter()
             data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
-            token = fake_fixed.set(True)  # only the offline fakes read this
-            try:
-                after = await self.check.run(data, lat=lat, lon=lon, mode=mode, need_clues=True)
-            finally:
-                fake_fixed.reset(token)
+            after = await check_edited(self.check, data, lat, lon, mode, probes, self.finders)
             cost += after.cost_usd
             timings["recheck"] = timings.get("recheck", 0) + _ms(t)
 
-        if s.edit_standins and self._done(after) and done:
+        if data is None:
+            # Even a clean original is re-encoded for export. A pass belongs
+            # only to the bytes actually sent through the checker.
+            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+            if data != image_bytes and (self._done(before) or before.verdict.reasons == ["gps_in_file"]):
+                visible = await asyncio.to_thread(read_export, data, s, self.finders)
+                after = await self.check.run(
+                    data,
+                    lat=lat,
+                    lon=lon,
+                    mode=mode,
+                    need_clues=True,
+                    ocr_texts=[r.text for r in visible if r.text],
+                    probes=probes,
+                )
+                cost += after.cost_usd
+
+        # Spend one unused recheck round on optional lettering. If even a
+        # made-up sign is readable, return the verified fill byte for byte.
+        if s.edit_standins and self._done(after) and done and rounds <= s.fix_extra_rounds:
             t = time.perf_counter()
             photo, swapped, extra = await self._stand_ins(photo, before, done, lat, lon)
             cost += extra
-            for b in swapped:
-                done[b] = Fix(done[b].kind, b, "swapped")
+            if swapped:
+                candidate = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+                checked = await check_edited(self.check, candidate, lat, lon, mode, probes, self.finders)
+                cost += checked.cost_usd
+                if self._done(checked):
+                    data, after = candidate, checked
+                    for b in swapped:
+                        done[b] = Fix(done[b].kind, b, "swapped")
             timings["stand_ins"] = _ms(t)
 
-        data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())
         if not after.verdict.passed and after.attack:
             # What the last attack still pointed at, so the app can say so in words.
@@ -274,8 +304,7 @@ class EditLoop:
     ) -> tuple[np.ndarray, list[Box], float]:
         """Swap blanked house numbers and street signs for made-up ones, once the blank photo passed.
 
-        Like the fill flow's stand-ins (BYP_STANDINS), this runs after the verdict: the rules fail
-        any readable sign on sight, including one we wrote, so the verdict is the blank photo's.
+        The caller must recheck this candidate. A readable sign fails even when we wrote it.
         What we write never points to a real place: a random house number that isn't the real one,
         and a street name the map says doesn't exist within 25 miles. If the map can't say, that
         sign stays blank. The image model gets only our own text, never anything read from the photo.
