@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Dialog, RadioGroup } from 'radix-ui'
 import { Menu, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,9 @@ import { Reveal } from '@/components/site/reveal'
 import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
+import { AccountMenu } from '@/components/account/account-menu'
+import { logOut, useSession } from '@/lib/account'
+import { readPrefs } from '@/lib/preferences'
 
 const LINKS = [
   ['How it works', '#how'],
@@ -71,6 +75,7 @@ function useOverDark() {
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
   const onDark = useOverDark()
+  const session = useSession()
   return (
     <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
       <div
@@ -95,9 +100,12 @@ export function SiteNav() {
               {label}
             </a>
           ))}
+          {/* logged out, "Log in" reads as one more link; logged in, the account circle closes the row */}
+          {session ? null : <AccountMenu />}
           <Button asChild size="sm">
             <Link href="/check">Fix a photo</Link>
           </Button>
+          {session ? <AccountMenu className="-my-1 -ml-4" /> : null}
         </nav>
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Trigger asChild>
@@ -132,6 +140,42 @@ export function SiteNav() {
                   </li>
                 ))}
               </ul>
+              {/* the account, under the page's sections */}
+              <ul className="mt-2 flex flex-col">
+                {session ? (
+                  <>
+                    <MenuRow href="/photos" onPick={() => setOpen(false)}>
+                      Saved photos
+                    </MenuRow>
+                    <MenuRow href="/settings" onPick={() => setOpen(false)}>
+                      Settings
+                    </MenuRow>
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false)
+                          logOut()
+                          toast('Logged out')
+                        }}
+                        className="flex h-12 w-full items-center border-b border-hairline text-lead text-ink-2"
+                      >
+                        Log out
+                      </button>
+                    </li>
+                  </>
+                ) : (
+                  <>
+                    <MenuRow href="/login" onPick={() => setOpen(false)}>
+                      Log in
+                    </MenuRow>
+                    <MenuRow href="/settings" onPick={() => setOpen(false)}>
+                      Settings
+                    </MenuRow>
+                  </>
+                )}
+              </ul>
+              {session ? <p className="mt-3 truncate text-small text-ink-3">Logged in as {session.email}</p> : null}
               <Button asChild size="lg" className="mt-6 w-full">
                 <Link href="/check">Fix a photo</Link>
               </Button>
@@ -140,6 +184,16 @@ export function SiteNav() {
         </Dialog.Root>
       </div>
     </header>
+  )
+}
+
+function MenuRow({ href, onPick, children }: { href: string; onPick: () => void; children: React.ReactNode }) {
+  return (
+    <li>
+      <Link href={href} onClick={onPick} className="flex h-12 items-center border-b border-hairline text-lead text-ink-1">
+        {children}
+      </Link>
+    </li>
   )
 }
 
@@ -167,11 +221,14 @@ const FOOTER_LINKS: [string, string][] = [
   ['Privacy', '#privacy'],
   ['Limits', '#limits'],
   ['Fix a photo', '#/check'],
+  ['Saved photos', '#/photos'],
+  ['Settings', '#/settings'],
   ['All app screens', '#/screens'],
 ]
 
 export function SiteFooter() {
-  const [level, setLevel] = React.useState<Level>('normal')
+  // starts on the level picked in Settings; the link names a level only when it differs from that one
+  const [level, setLevel] = React.useState<Level>(() => readPrefs().level)
   return (
     <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
       <div
@@ -187,7 +244,7 @@ export function SiteFooter() {
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
             <PrivacyLevel value={level} onChange={setLevel} className="w-full sm:w-[264px]" />
             <Button asChild size="lg">
-              <Link href={level === 'normal' ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
+              <Link href={level === readPrefs().level ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
             </Button>
           </div>
         </Reveal>

@@ -6,6 +6,9 @@ import { Toaster } from '@/components/ui/toaster'
 
 const Check = lazy(() => import('@/pages/Check'))
 const Screens = lazy(() => import('@/pages/Screens'))
+const Login = lazy(() => import('@/pages/Login'))
+const Photos = lazy(() => import('@/pages/Photos'))
+const Settings = lazy(() => import('@/pages/Settings'))
 
 // Hash routing so the static build runs from any path (preview link, Cloudflare Pages).
 export default function App() {
@@ -21,6 +24,10 @@ export default function App() {
         <Switch>
           <Route path="/check" component={CheckRoute} />
           <Route path="/screens" component={Screens} />
+          <Route path="/login">{() => <Login mode="login" />}</Route>
+          <Route path="/signup">{() => <Login mode="signup" />}</Route>
+          <Route path="/photos" component={Photos} />
+          <Route path="/settings" component={Settings} />
           <Route component={Landing} />
         </Switch>
       </Suspense>

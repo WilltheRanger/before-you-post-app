@@ -2,6 +2,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 import type { Rect, Sample } from '@/lib/samples'
 import { ScreenShot } from './ride-screen'
+import { useGuard } from './guard'
 
 /*
   A photo at its exact ratio. Sample photos show the real picture, the ride sample its drawn
@@ -20,6 +21,7 @@ export function PhotoSlot({
   radius = 'rounded-xl',
   eager = false,
   view,
+  hiddenAs = 'empty',
 }: {
   aspect?: string
   slot: string
@@ -32,8 +34,18 @@ export function PhotoSlot({
   eager?: boolean
   /** A crop of the photo or the drawn screenshot, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
   view?: { x: number; y: number; w: number; h: number; W: number; H: number }
+  /** With screen security on, an original is drawn only while held (guard.tsx). Until then the
+      frame stays empty, without its marks: before the fix there is nothing else to show. 'fixed'
+      lets the fixed copy stand in, where one exists and nothing beside it shows it already. */
+  hiddenAs?: 'fixed' | 'empty'
 }) {
-  const src = photo ? (tone === 'fixed' ? photo.fixed : photo.original) : undefined
+  const guard = useGuard()
+  const hidden = tone === 'original' && guard.on && !guard.shown
+  const fixedExists = photo ? photo.fixed !== photo.original : !!screen
+  const shown: 'original' | 'fixed' | null = !hidden ? tone : hiddenAs === 'fixed' && fixedExists ? 'fixed' : null
+  const src = photo && shown ? (shown === 'fixed' ? photo.fixed : photo.original) : undefined
+  // an original under screen security has no long-press menu, so it can't be saved from the page
+  const locked = tone === 'original' && guard.on
   return (
     <div
       data-slot={slot}
@@ -49,7 +61,12 @@ export function PhotoSlot({
           draggable={false}
           decoding="async"
           loading={eager ? 'eager' : 'lazy'}
-          className={cn('absolute select-none', view ? 'max-w-none' : 'inset-0 size-full object-cover')}
+          onContextMenu={locked ? (e) => e.preventDefault() : undefined}
+          className={cn(
+            'absolute select-none',
+            view ? 'max-w-none' : 'inset-0 size-full object-cover',
+            locked && '[-webkit-touch-callout:none]',
+          )}
           style={
             view
               ? {
@@ -61,7 +78,7 @@ export function PhotoSlot({
               : undefined
           }
         />
-      ) : screen === 'ride' ? (
+      ) : screen === 'ride' && shown ? (
         view ? (
           <div
             className="absolute"
@@ -72,13 +89,15 @@ export function PhotoSlot({
               height: `${(view.H / view.h) * 100}%`,
             }}
           >
-            <ScreenShot version={tone} />
+            <ScreenShot version={shown} />
           </div>
         ) : (
-          <ScreenShot version={tone} />
+          <ScreenShot version={shown} />
         )
       ) : null}
-      {children}
+      {/* an empty frame standing in for a hidden original carries no marks: boxes over nothing read as
+          a broken picture, and the list beside it names the clues */}
+      {hidden && !shown ? null : children}
     </div>
   )
 }

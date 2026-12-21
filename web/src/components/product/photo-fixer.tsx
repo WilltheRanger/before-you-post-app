@@ -11,6 +11,8 @@ import { FixReview } from './fix-review'
 import { Agreement, CheckConsent, Setting } from './check-consent'
 import { ScanSweep } from './scan-sweep'
 import { StepList } from './step-list'
+import { HoldToSee, useGuard } from './guard'
+import { cn } from '@/lib/utils'
 
 const steps = [
   'Read text and codes',
@@ -158,6 +160,9 @@ export function PhotoFixer({
   const running = stage > 0
   const online = stage >= 5
   const visible = result && url && !running
+  // screen security: before there is a fixed copy, the original is laid out but not drawn until held
+  const guard = useGuard()
+  const originalHidden = !url && guard.on && !guard.shown
   return (
     <main
       ref={screen}
@@ -178,17 +183,24 @@ export function PhotoFixer({
       ) : (
         <>
           <div className="flex items-center justify-center pt-4 lg:pt-0">
-            <div className="relative overflow-hidden rounded-xl">
+            <div className={cn('relative overflow-hidden rounded-xl', !url && guard.on && 'bg-slot')}>
               {original && !previewError && (
                 <img
-                  className="max-h-[var(--photo-cap)] max-w-full"
+                  className={cn(
+                    'max-h-[var(--photo-cap)] max-w-full',
+                    originalHidden && 'invisible',
+                    !url && guard.on && 'select-none [-webkit-touch-callout:none]',
+                  )}
                   alt={result ? 'Edited copy' : 'Your photo'}
                   draggable={false}
                   src={url || original}
                   onError={() => setPreviewError(true)}
+                  onContextMenu={!url && guard.on ? (e) => e.preventDefault() : undefined}
                 />
               )}
-              {running && <ScanSweep />}
+              {/* an empty frame carries no marks (photo-slot.tsx), the sweep included */}
+              {running && !originalHidden && <ScanSweep />}
+              {!url && original && !previewError ? <HoldToSee place="center" /> : null}
             </div>
           </div>
           <div className="flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">

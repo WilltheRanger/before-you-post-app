@@ -26,6 +26,9 @@ import { challenge, eligibleUpload } from '@/lib/phone-access'
 import { capabilities } from '@/worker/transport'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { PhotoFixer } from '@/components/product/photo-fixer'
+import { GuardProvider } from '@/components/product/guard'
+import { AccountMenu } from '@/components/account/account-menu'
+import { readPrefs } from '@/lib/preferences'
 
 type Live = ReturnType<typeof resultSample>
 
@@ -60,9 +63,10 @@ export default function Check() {
   )
   const [progress, setProgress] = React.useState(initialStep === 'scan' || initialStep === 'fixing' ? 0 : 2)
   const [adult, setAdult] = React.useState(false)
+  // a level on the link wins; otherwise the one picked in Settings for new photos
   const [level, setLevel] = React.useState<Level>(() => {
     const asked = params.get('level')
-    return isLevel(asked) ? asked : 'normal'
+    return isLevel(asked) ? asked : readPrefs().level
   })
   const [hovered, setHovered] = React.useState<number | null>(null)
   const [sheet, setSheet] = React.useState(false)
@@ -262,6 +266,15 @@ export default function Check() {
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
     onDevice: upload ? switchToDevice : undefined,
     demo,
+    // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
+    saveInput: live
+      ? async () => ({
+          kind: live.sample.mode,
+          aspect: live.sample.aspect,
+          after: live.sample.after,
+          file: await (await fetch(live.sample.photo!.fixed)).blob(),
+        })
+      : undefined,
   }
 
   return (
@@ -281,102 +294,108 @@ export default function Check() {
           <Link href="/" className="rounded-md" aria-label="Before You Post, home">
             <Wordmark />
           </Link>
-          <Button asChild variant="ghost" size="sm" className={cn('px-3', headerOnBand && 'text-ink-1')}>
-            <Link href="/">
-              <X strokeWidth={1.5} /> Close
-            </Link>
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* logged in, the account menu; logged out the header stays quiet, and saving asks */}
+            <AccountMenu loggedOut="none" />
+            <Button asChild variant="ghost" size="sm" className={cn('px-3', headerOnBand && 'text-ink-1')}>
+              <Link href="/">
+                <X strokeWidth={1.5} /> Close
+              </Link>
+            </Button>
+          </div>
         </div>
       </header>
 
-      <CompactContext.Provider value={!desktop}>
-        <PageHeadingContext.Provider value={true}>
-          {capturing ? (
-            <CameraCapture onCapture={(file) => void onPhoto(file, true)} onCancel={reset} />
-          ) : device && upload ? (
-            <PhotoFixer
-              file={upload.file}
-              camera={upload.camera}
-              initialLevel={level}
-              reset={reset}
-              checkedBefore={originalSent}
-              onlineOptions={
-                liveChecks && !originalSent && upload.file.size <= 15 * 1024 * 1024
-                  ? (selected) => {
-                      setLevel(selected)
-                      setAdult(false)
-                      setDevice(false)
-                      window.scrollTo({ top: 0 })
-                    }
-                  : undefined
-              }
-            />
-          ) : onBand ? (
-            // a little above the middle of the window, where the eye lands
-            <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
-              <StartScreen ctx={ctx} />
-            </main>
-          ) : bleed ? (
-            // the photo is the window's left side, edge to edge; the words are centred in the rest
-            <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
-              <Stage ctx={ctx} className="vt-stage" />
-              <div className="vt-panel flex px-8 xl:px-12">
-                <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
-                  <Panel ctx={ctx} />
+      <GuardProvider>
+        <CompactContext.Provider value={!desktop}>
+          <PageHeadingContext.Provider value={true}>
+            {capturing ? (
+              <CameraCapture onCapture={(file) => void onPhoto(file, true)} onCancel={reset} />
+            ) : device && upload ? (
+              <PhotoFixer
+                file={upload.file}
+                camera={upload.camera}
+                initialLevel={level}
+                reset={reset}
+                checkedBefore={originalSent}
+                onlineOptions={
+                  liveChecks && !originalSent && upload.file.size <= 15 * 1024 * 1024
+                    ? (selected) => {
+                        setLevel(selected)
+                        setAdult(false)
+                        setDevice(false)
+                        window.scrollTo({ top: 0 })
+                      }
+                    : undefined
+                }
+              />
+            ) : onBand ? (
+              // a little above the middle of the window, where the eye lands
+              <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
+                <StartScreen ctx={ctx} />
+              </main>
+            ) : bleed ? (
+              // the photo is the window's left side, edge to edge; the words are centred in the rest
+              <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
+                <Stage ctx={ctx} className="vt-stage" />
+                <div className="vt-panel flex px-8 xl:px-12">
+                  <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+                    <Panel ctx={ctx} />
+                  </div>
                 </div>
-              </div>
-            </main>
-          ) : (
-            <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 [--gutter:16px] md:px-12 md:[--gutter:48px] lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
-              {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
-              <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-                {/* on a phone the photo keeps a little air under the header's line */}
-                {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto mt-4 w-full lg:mt-0" />}
-              </div>
-              <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
-                <Panel ctx={ctx} />
-                {step === 'scan' && upload && <div ref={bot} />}
-              </div>
-            </main>
-          )}
-        </PageHeadingContext.Provider>
-      </CompactContext.Provider>
+              </main>
+            ) : (
+              <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 [--gutter:16px] md:px-12 md:[--gutter:48px] lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
+                {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
+                <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
+                  {/* on a phone the photo keeps a little air under the header's line */}
+                  {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto mt-4 w-full lg:mt-0" />}
+                </div>
+                <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+                  <Panel ctx={ctx} />
+                  {step === 'scan' && upload && <div ref={bot} />}
+                </div>
+              </main>
+            )}
+          </PageHeadingContext.Provider>
+        </CompactContext.Provider>
 
-      {/* A file from the picker is always a library photo, even on a mobile browser. */}
-      <input
-        ref={library}
-        type="file"
-        accept="image/*,.heic,.heif"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (f) void onPhoto(f)
-        }}
-      />
-
-      {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}
-      <ResponsiveSheet
-        open={sheet}
-        onOpenChange={setSheet}
-        title="Which one goes out?"
-        description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before].toLowerCase()}.`}
-        width={600}
-      >
-        <WhichOneGoesOut
-          sample={sample}
-          onShareFixed={() => {
-            setSheet(false)
-            saveFixed()
-          }}
-          onShareOriginal={() => {
-            setSheet(false)
-            toast('Original shared')
+        {/* A file from the picker is always a library photo, even on a mobile browser. */}
+        <input
+          ref={library}
+          type="file"
+          accept="image/*,.heic,.heif"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void onPhoto(f)
           }}
         />
-      </ResponsiveSheet>
+
+        {/* the prompt before the original goes out: both photos side by side, the fixed one ringed */}
+        <ResponsiveSheet
+          open={sheet}
+          onOpenChange={setSheet}
+          title="Which one goes out?"
+          description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before].toLowerCase()}.`}
+          width={600}
+        >
+          <WhichOneGoesOut
+            sample={sample}
+            onShareFixed={() => {
+              setSheet(false)
+              saveFixed()
+            }}
+            onShareOriginal={() => {
+              setSheet(false)
+              toast('Original shared')
+            }}
+          />
+        </ResponsiveSheet>
+      </GuardProvider>
     </div>
   )
 }

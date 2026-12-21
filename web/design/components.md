@@ -28,12 +28,28 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 | Checking | The photo with outlines appearing + verdict label ("Checking") | Named steps list | |
 | Found | Band headline ("This photo shows your block") + "Fix quietly" ("Fix with Max" at Max) | Photo with numbered outlines, chip; privacy level pill right above the button, in the bottom bar on phones | Clues grouped by kind (type only), in two columns by number on phones; data in the file marked with a small file icon; Max's one-line warning |
 | Fixing | Photo with change outlines + chip ("Fixing quietly", or "Fixing with Max") | Named steps | |
-| Result | "The AI missed" + "Share fixed photo" | The photo edge to edge as a compare slider, the after label in its corner: the left of the screen on desktop, the full width above the words on phones | Both tries in one line (after the fix first); each clue as a before and after crop pair; OSM credit; "Share original anyway" |
+| Result | "The AI missed" + "Share fixed photo" | The photo edge to edge as a compare slider, the after label in its corner: the left of the screen on desktop, the full width above the words on phones | Both tries in one line, in order ("First try: your block. After the fix: far off."); each clue as a before and after crop pair, a clue in the file as one plain tile with the file mark; OSM credit; "Share original anyway" |
 | Can't hide | "We can't hide this one quietly" + "Try the deep fix" | The fixed photo, edge to edge, with "Still shows" outlines on what was kept and the "Your town" label | One sentence naming what was swapped and what still shows; the crop pairs, kept clues first; "Choose another photo" |
 | Couldn't check | "We couldn't check this one" + "Try again" | The original photo, edge to edge, with the "Couldn't check" label | One sentence: it never counts as a pass, and nothing was saved; "Choose another photo" |
 | Share prompt (from "Share original anyway") | "Which one goes out?" + "Share fixed photo" | The fixed photo and the original side by side, the fixed one first with a blue ring, each with its label | "Share original anyway" |
 
 Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
+
+With screen security on (Settings), every step above keeps the original off screen until "Hold to see original" is pressed: Checking, Found and Couldn't check show the empty frame with no outlines and the hold control in its middle, the result shows the fixed copy alone (no slider) and its crops one per clue, and the share prompt's original side stays empty, with the same control.
+
+### Accounts (`#/login`, `#/signup`, `#/photos`, `#/settings`) · mode: Operate · spectacle budget 0
+
+| Screen | L1 | L2 | L3 / L4 |
+|---|---|---|---|
+| Log in | "Log in" + "Email me a code" | The email field, on plain paper under the heading and its line, no card | "New here? Create an account"; Close back home |
+| Check your email | "Check your email" + "Log in" (disabled until six digits; the sixth submits) | Six digit boxes in two groups of three | "This preview sends no email. Any six digits work."; "Use another email", "Send a new code"; a wrong code says so under the boxes |
+| Create your account / Create an account | The title + "Create account" / "Email me a code" (disabled until 18+) | The 18+ box | What an account keeps, in one plain paragraph; "Have an account? Log in" |
+| Save to your account (from a result) | The result stays L1 | A quiet "Save to your account" row under the lead; logged out it opens the log in flow in a sheet titled "Log in to save this photo" | "Saved to your account" + View once saved |
+| Saved photos | "Saved photos" | The grid of fixed copies, with no label on the pictures (the sheet shows it) | Name and date under each; the preview line; empty states for logged out ("Log in to see your saved photos") and for none yet ("Fix a photo") |
+| A saved photo (sheet) | The photo + "Download" | "Share" where the device can share files | "Delete from your account", which asks first |
+| Settings | "Settings" | The groups: Account, Screen security, Fixing, Appearance, Delete | The note under screen security that browsers can't block screenshots; the preview line |
+
+The site's nav adds "Log in" before "Fix a photo" when logged out, and an avatar (the email's first letter) after it when logged in, with Saved photos, Settings and Log out in its menu. On phones these sit in the menu sheet, under the page links.
 
 ## Component manifest
 
@@ -62,4 +78,14 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `PhotoDrop` (`product/photo-drop.tsx`) | L1 | Modelled on 21st.dev's File Dropzone (joyco), the owner's pick (Dec 20); a label round a native file input | The desktop start screen's one way in besides the samples: a modest white card (560 wide) with the hairline and the card shadow, "Drop a photo here or choose one" with "choose one" in the link blue, and "JPEG, HEIC or PNG" · Tab, Enter and Space through the native input, focus ring on the card · Operate · lights up in brand blue while a file is dragged anywhere over the page; one line for a file that isn't a photo or is over 40 MB; a photo moves on to the consent step · phones keep "Take a photo" | none |
 | Footer name (`SiteFooter`) | L4 | Modelled on 21st.dev's wordmark footer (vilqor), the owner's pick (Dec 20), without its status line | The page ends on the name · decoration (aria-hidden; the nav says the name) · Persuade · sized to the page with container units (`100cqw / 7.01`), white at 20% fading to nothing | none |
 | `PrivacyLevel` (`product/privacy-level.tsx`) | L2 | Hand-built from the owner's pick on the animation board: chatcn's reasoning-effort pill (21st.dev); round 5 makes the knob draggable with hand-rolled springs and detents (no animation library) | Normal, Strong, Max, names only · a radio group with roving focus, plus drag · Operate (app), Persuade (the closing, on the dusk) · beside the main action · needed by the plan's Max mode | none |
+| `Input` (`ui/input.tsx`) | L2 | shadcn Input pattern, token-styled: 48 tall, hairline ring, brand focus ring, a red ring when `aria-invalid` | Email field · Operate · no · needed | none |
+| `CodeInput` (`ui/code-input.tsx`) | L1 on its step | `input-otp` (MIT, no dependencies), the library shadcn's InputOTP wraps; one real input, so paste, autofill from a text and screen readers work | The six-digit code, in two groups of three · Operate · no · needed | none |
+| `Confirm` (`ui/confirm.tsx`) | L2 | Radix AlertDialog | Every delete asks first; bottom-anchored on phones, a 400 wide dialog from 768 · Operate · no · needed | none |
+| `AccountMenu` (`account/account-menu.tsx`) | L4 | Radix DropdownMenu | "Log in" link, or the avatar and its menu (Saved photos, Settings, Log out) · quiet · both · no · needed | none |
+| `AppHeader` (`account/app-header.tsx`) | L4 | Hand-built, the check page's header | Wordmark home and the page's own controls, with a hairline under it · quiet · Operate · no · needed | Comma logo |
+| `AuthLayout` + `useAuthFlow` (`account/auth.tsx`) | L1 | Hand-built | The email, code and finish steps, shared by the pages and the save sheet · Operate · no · needed | none |
+| `SaveToAccount` (`account/save-to-account.tsx`) | L3 | Hand-built | Opt-in saving of the fixed copy from a result · quiet row, not a third button · Operate · no · needed | none |
+| `SavedScreen`, `SavedViewer`, `SavedPicture` (`account/saved.tsx`) | L1/L2 | Hand-built grid; the viewer is a `ResponsiveSheet` | The saved fixed copies, with Download, Share and Delete · Operate · no · needed | The sample photos, or the user's own fixed copy kept in the browser (IndexedDB) while accounts are a preview |
+| `SettingsScreen` (`account/settings.tsx`) | L1/L2 | Hand-built groups of rows; Radix Switch, RadioGroup and the PrivacyLevel pill | Account, screen security, the default privacy level, theme, delete · Operate · no · needed | none |
+| `GuardProvider`, `HoldToSee` (`product/guard.tsx`) | L3 | Hand-built | Screen security: keeps originals off screen until held; in the middle of an empty frame, or flush in the corner over the fixed copy; lets go on blur and when the page is hidden · Operate · no · needed | none |
 | Font | all | Inter Variable via `@fontsource-variable/inter` | Signal's family; calm, technical | Inter, OFL |

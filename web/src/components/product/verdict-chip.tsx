@@ -54,18 +54,21 @@ export function VerdictChip({
   size = 'app',
   corner,
   radius = '2xl',
+  live = true,
   className,
 }: {
   state: ChipState
   size?: keyof typeof SIZE
   corner?: Corner
   radius?: 'none' | 'xl' | '2xl'
+  /** a status that can change (the flow); a grid of saved photos shows still labels instead */
+  live?: boolean
   className?: string
 }) {
   const busy = state === 'checking' || state === 'fixing'
   return (
     <span
-      role="status"
+      role={live ? 'status' : undefined}
       className={cn(
         'inline-flex items-center whitespace-nowrap font-semibold tracking-[-0.005em]',
         'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',

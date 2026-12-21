@@ -20,8 +20,13 @@ Set `VITE_API_BASE_URL=/` before the build to serve from FastAPI, or use a separ
 | `#/` | Landing page |
 | `#/check` | Camera, photo picker and fixer |
 | `#/check?sample=porch` | Scripted sample flow. Also accepts `pass` and `screenshot`. |
+| `#/login`, `#/signup` | Log in and create an account with an emailed code (a preview: nothing leaves the browser, any six digits work) |
+| `#/photos` | Saved fixed copies |
+| `#/settings` | Account, screen security, the default privacy level, theme and delete |
 | `#/screens` | Design previews in phone frames |
 | `/tests/phone.html?mode=qr` | Development smoke test. Also try `texture` and `large`. |
+
+Accounts are a front-end preview until a server keeps them: `ACCOUNT_PREVIEW` in `src/lib/account.ts` keeps the account and the saved copies in this browser and sends no email. Screen security (Settings) keeps originals off screen until they are held, since a web page can't block screenshots.
 
 The sample photos and names are fictional. See [asset notes](design/assets.md) and [design guidance](design/DESIGN.md). The footer saves the selected theme on this device.
 

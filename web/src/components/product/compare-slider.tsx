@@ -4,6 +4,7 @@ import { ChevronsLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
+import { HoldToSee, useGuard } from './guard'
 
 /*
   Before and after on one photo. The handle is a Radix Slider thumb, so arrows, Home/End and
@@ -71,6 +72,29 @@ export function CompareSlider({
     }
   }, [initial])
   const edited = sample.clues.filter((c) => c.rect && !c.fix.startsWith('Kept'))
+  const guard = useGuard()
+  // With screen security on there is no divider to drag: the fixed copy fills the frame and the
+  // original replaces it whole while the corner button is held (guard.tsx).
+  if (guard.on)
+    return (
+      <div ref={rootRef} className={cn('relative select-none', className)}>
+        <PhotoSlot
+          aspect={sample.aspect}
+          slot={`${guard.shown ? 'Original' : 'Fixed'}. ${sample.slot}`}
+          photo={sample.photo}
+          screen={sample.screen}
+          tone={guard.shown ? 'original' : 'fixed'}
+          radius={radius}
+          eager={eager}
+        >
+          {!guard.shown && showChanges
+            ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
+            : null}
+          {guard.shown ? before : after}
+        </PhotoSlot>
+        <HoldToSee radius={radius === 'rounded-none' ? 'none' : 'xl'} />
+      </div>
+    )
   return (
     <div ref={rootRef} className={cn('relative select-none', className)}>
       {/* original, full; its clues were shown on the find step, so here it stays clean */}

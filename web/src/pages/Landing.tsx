@@ -326,12 +326,15 @@ function PhonePair() {
   )
 }
 
-/* Privacy as three plain sentences at the lead size, the claim in ink and the detail in grey. No icons.
-   20px like the limits below and every section's lead (it was 28px, a jump the audit caught). */
+/* Privacy as plain sentences at the lead size, the claim in ink and the detail in grey. No icons.
+   20px like the limits below and every section's lead (it was 28px, a jump the audit caught).
+   Saving is opt-in, so the second line no longer says we keep nothing of the photo: it keeps the
+   original out, and the fourth says what an account keeps. */
 function Privacy() {
   const lines: [string, string][] = [
     ['Nothing is sent until you agree.', ' Then your photo goes to our server, where it is checked and fixed.'],
-    ['We delete it once the fix is ready.', ' We keep counts only, never your photo, your place or the AI’s guess.'],
+    ['We delete it once the fix is ready.', ' We keep counts, never your original, your place or the AI’s guess.'],
+    ['Saving is up to you.', ' Log in to keep fixed copies. Delete one, or your whole account, whenever you like.'],
     ['The guess stays hidden.', ' You see a band, never a spot on a map.'],
   ]
   return (
