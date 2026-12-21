@@ -3,3 +3,8 @@ dist
 *.local
 .vite
 *.tsbuildinfo
+
+# Integrity-checked first-party runtime files prepared by scripts/models.mjs
+public/models/
+test-results/
+playwright-report/

@@ -5,6 +5,7 @@ import { clamp, type Box, type Hit } from './regions.ts'
 const side = 64,
   count = side * side
 const kinds = ['bin', 'mailbox', 'meter', 'sign', 'signal'] as const
+const confidence = 0.84
 export const townWindows: Box[] = [
   [0, 0, 0.75, 0.75],
   [0.25, 0, 1, 0.75],
@@ -15,8 +16,8 @@ export const townWindows: Box[] = [
 // Check a second scale before thresholding. Anchor each class to the
 // full-frame context, so a crop cannot introduce a new object on its own.
 // Project scores onto one grid before extracting connected components.
-function refine(whole: Float32Array, windows: Float32Array[]) {
-  const out = whole.slice()
+function zoomScores(windows: Float32Array[]) {
+  const out = new Float32Array(count * 6)
   for (const [i, tile] of windows.entries()) {
     const [l, t, r, b] = townWindows[i]
     for (let y = t * side; y < b * side; y++)
@@ -26,16 +27,45 @@ function refine(whole: Float32Array, windows: Float32Array[]) {
         for (let k = 1; k <= 5; k++) {
           const j = k * count + y * side + x
           const zoom = tile[k * count + v * side + u]
-          if (whole[j] > 0.05 && zoom > 0.94) out[j] = Math.max(out[j], zoom)
+          out[j] = Math.max(out[j], zoom)
         }
       }
   }
   return out
 }
 
+// Max fills one cell beyond the core. At the next cell, include a narrow
+// protrusion only where the original view or both views still support it.
+// Growing the whole silhouette twice takes too much background with it.
+function fringe(hit: Hit, whole: Float32Array, zoom: Float32Array) {
+  const plane = (1 + kinds.findIndex((kind) => kind === hit.kind)) * count
+  const mask = hit.mask!
+  const [l, t, r, b] = hit.box.map((v) => v * side)
+  const extra = new Set<number>()
+  for (let y = Math.max(0, t - 2); y < Math.min(side, b + 2); y++) {
+    for (let x = Math.max(0, l - 2); x < Math.min(side, r + 2); x++) {
+      const i = y * side + x,
+        j = plane + i
+      if (mask[i] || !(whole[j] >= 0.35 || (whole[j] > 0.025 && zoom[j] >= 0.6))) continue
+      let distance = 3
+      for (let v = Math.max(0, y - 2); v <= Math.min(side - 1, y + 2); v++)
+        for (let u = Math.max(0, x - 2); u <= Math.min(side - 1, x + 2); u++)
+          if (mask[v * side + u]) distance = Math.min(distance, Math.max(Math.abs(u - x), Math.abs(v - y)))
+      if (distance === 2) extra.add(i)
+      // A sharp but detached tip fell below the minimum component size.
+      // Match the core's margin without recursively growing the outline.
+      if (distance <= 2 && whole[j] > confidence) {
+        for (let v = Math.max(0, y - 1); v <= Math.min(side - 1, y + 1); v++)
+          for (let u = Math.max(0, x - 1); u <= Math.min(side - 1, x + 1); u++) extra.add(v * side + u)
+      }
+    }
+  }
+  return [...extra]
+}
+
 export function components(whole: Float32Array, windows: Float32Array[] = []) {
-  const confidence = 0.84
-  const probabilities = windows.length ? refine(whole, windows) : whole
+  const zoom = windows.length ? zoomScores(windows) : null
+  const probabilities = zoom ? whole.map((p, j) => (p > 0.05 && zoom[j] > 0.94 ? Math.max(p, zoom[j]) : p)) : whole
   if (probabilities.length !== count * 6) throw new Error('Invalid town model')
   const labels = new Uint8Array(count)
   for (let i = 0; i < count; i++) {
@@ -88,21 +118,23 @@ export function components(whole: Float32Array, windows: Float32Array[] = []) {
     for (const c of cells) mask[c] = 1
     result.push({ kind: kinds[k - 1], box: [l / side, t / side, r / side, b / side], mask })
   }
+  if (zoom) for (const hit of result) hit.fringe = fringe(hit, whole, zoom)
   return result.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
 }
 
 export function silhouette(w: number, h: number, hit: Hit) {
   const out = new Uint8Array(w * h)
   if (!hit.mask) return out
-  for (let i = 0; i < count; i++)
-    if (hit.mask[i]) {
-      const x = i % side,
-        y = Math.floor(i / side)
-      const l = Math.max(0, Math.floor(((x - 1) * w) / side)),
-        r = Math.min(w, Math.ceil(((x + 2) * w) / side))
-      for (let v = Math.max(0, Math.floor(((y - 1) * h) / side)); v < Math.min(h, ((y + 2) * h) / side); v++)
-        out.fill(1, v * w + l, v * w + r)
-    }
+  function paint(i: number, pad: number) {
+    const x = i % side,
+      y = Math.floor(i / side)
+    const l = Math.max(0, Math.floor(((x - pad) * w) / side)),
+      r = Math.min(w, Math.ceil(((x + 1 + pad) * w) / side))
+    for (let v = Math.max(0, Math.floor(((y - pad) * h) / side)); v < Math.min(h, ((y + 1 + pad) * h) / side); v++)
+      out.fill(1, v * w + l, v * w + r)
+  }
+  for (let i = 0; i < count; i++) if (hit.mask[i]) paint(i, 1)
+  for (const i of hit.fringe ?? []) paint(i, 0)
   return out
 }
 

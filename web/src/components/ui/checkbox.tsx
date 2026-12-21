@@ -10,7 +10,7 @@ export const Checkbox = React.forwardRef<
   <CheckboxPrimitive.Root
     ref={ref}
     className={cn(
-      'peer grid size-5 shrink-0 place-items-center rounded-[6px] bg-surface shadow-[inset_0_0_0_1.5px_var(--hairline-strong)]',
+      'peer grid size-5 shrink-0 place-items-center rounded-[6px] bg-surface shadow-[inset_0_0_0_1.5px_var(--ink-3)]',
       'transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
       'data-[state=checked]:bg-brand data-[state=checked]:shadow-none',
       className,

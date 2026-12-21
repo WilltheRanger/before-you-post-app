@@ -32,6 +32,7 @@ export type Hit = {
   text?: string
   quad?: Point[]
   mask?: Uint8Array
+  fringe?: number[]
 }
 export type Change = { kind: Kind; box: Box; action: 'filled' | 'swapped' | 'recoloured' | 'remaining' }
 export type Position = { latitude: number; longitude: number }
