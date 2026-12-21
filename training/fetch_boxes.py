@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import re
@@ -88,16 +89,16 @@ def distractors(candidates, excluded, *, household=False):
     return chosen
 
 
-def stream(client):
+def stream(client, source=SOURCE, size=LENGTH, expected=DIGEST):
     """Verify the complete CSV without saving a multi-gigabyte file."""
     digest = sha256()
     tail = b""
-    for start in range(0, LENGTH, CHUNK):
+    for start in range(0, size, CHUNK):
         for attempt in range(4):
             try:
-                data, length = portion(client, SOURCE, start, min(start + CHUNK, LENGTH) - 1)
-                if length != LENGTH:
-                    raise ValueError("Unexpected box file length")
+                data, length = portion(client, source, start, min(start + CHUNK, size) - 1)
+                if length != size:
+                    raise ValueError("Unexpected Open Images file length")
                 break
             except httpx.HTTPError:
                 if attempt == 3:
@@ -107,8 +108,8 @@ def stream(client):
         rows = (tail + data).split(b"\n")
         tail = rows.pop()
         yield from rows
-    if digest.hexdigest() != DIGEST:
-        raise ValueError("Unexpected box annotation revision")
+    if digest.hexdigest() != expected:
+        raise ValueError("Unexpected Open Images revision")
     if tail:
         yield tail
 
@@ -201,7 +202,7 @@ def supplement(linked, extra):
     return dict(counts)
 
 
-def fetch():
+def fetch(*, verified=False):
     cv2.setNumThreads(1)
     with httpx.Client(timeout=80, transport=httpx.HTTPTransport(retries=3)) as client:
         chosen = select(csv.DictReader(annotations(client)))
@@ -220,6 +221,17 @@ def fetch():
         folders = {i: EXTRA / str(candidate(items)) for i, items in extra.items() if candidate(items)}
         folders.update({i: CLUTTER / split / kind for i, (split, kind) in negatives.items()})
         folders.update({i: HOUSEHOLD_ROOT / split / kind for i, (split, kind) in household.items()})
+        if verified:
+            import verified as checks
+
+            selected = checks.selection(
+                stream(client, *checks.LABELS),
+                stream(client, *checks.INDEX),
+                chosen.keys() | extra.keys() | folders.keys(),
+            )
+            folders.update(
+                {i: checks.ROOT / split / status / str(mask) for i, (split, status, mask) in selected.items()}
+            )
         with ThreadPoolExecutor(max_workers=5) as pool:
             print(
                 "Public candidates",
@@ -229,4 +241,6 @@ def fetch():
 
 
 if __name__ == "__main__":
-    fetch()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--verified", action="store_true", help="Also prepare class-specific human checks")
+    fetch(**vars(parser.parse_args()))

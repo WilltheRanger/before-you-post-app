@@ -119,18 +119,26 @@ def extras():
     return groups
 
 
-def verify():
+def verify(*, verified=False):
     """An explicit preflight, separate from training, that checks all public splits."""
-    return verify_partitions(
-        supplements=[
-            ((p.stem, read(p)[0]) for group in extras() for p in group),
-            ((p.stem, rgb_only(p)) for p in comparisons("train")),
-            ((p.stem, rgb_only(p)) for p in comparisons("dev")),
-            ((p.stem, rgb_only(p)) for p in comparisons("train", household=True)),
-            ((p.stem, rgb_only(p)) for p in comparisons("dev", household=True)),
-        ]
-    )
+    supplements = [
+        ((p.stem, read(p)[0]) for group in extras() for p in group),
+        ((p.stem, rgb_only(p)) for p in comparisons("train")),
+        ((p.stem, rgb_only(p)) for p in comparisons("dev")),
+        ((p.stem, rgb_only(p)) for p in comparisons("train", household=True)),
+        ((p.stem, rgb_only(p)) for p in comparisons("dev", household=True)),
+    ]
+    if verified:
+        from verified import paths
+
+        for split in ("dev", "audit"):
+            supplements.append((p.stem, rgb_only(p)) for p in paths(split))
+    return verify_partitions(supplements=supplements)
 
 
 if __name__ == "__main__":
-    print("Unique public examples", verify())
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--verified", action="store_true", help="Include the human label checks")
+    print("Unique public examples", verify(**vars(parser.parse_args())))
