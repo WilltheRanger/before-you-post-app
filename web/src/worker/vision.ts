@@ -6,6 +6,7 @@ import { canvas, draw, read } from './canvas.ts'
 import { bounds, classify, unique, type Box, type Hit, type Point } from './regions.ts'
 import { components, contextual, townWindows } from './town.ts'
 import { inputSide } from './town-masks.ts'
+import { townWeights } from './model-cache.ts'
 import { visualCodes } from './codes.ts'
 
 export const dummyCode = 'DEMO ONLY - LOCATION WITHHELD'
@@ -103,7 +104,8 @@ export async function loadVision(base: string) {
     const { width: w, height: h } = image
     const src = draw(image).canvas
     input.imageSmoothingQuality = 'high'
-    const session = await ort.InferenceSession.create(new URL('town.onnx', base).href, {
+    const graph = await townWeights(base, import.meta.env.TOWN_SHA256)
+    const session = await ort.InferenceSession.create(graph, {
       executionProviders: ['wasm'],
     })
     const plane = inputSide ** 2,

@@ -2,6 +2,8 @@ import { defineConfig, loadEnv, type ViteDevServer, type PreviewServer } from 'v
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const isolation = {
   'Cross-Origin-Opener-Policy': 'same-origin',
@@ -21,6 +23,7 @@ function isolate(server: ViteDevServer | PreviewServer) {
 // base './' so the static build also works from a sub-path (preview artifact, Cloudflare Pages)
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_')
+  const town = readFileSync(new URL('./public/town.onnx', import.meta.url))
   return {
     base: './',
     plugins: [
@@ -45,6 +48,7 @@ export default defineConfig(({ mode }) => {
       include: ['@paddleocr/paddleocr-js', '@techstark/opencv-js', 'onnxruntime-web/wasm', 'zxing-wasm', 'exifr'],
     },
     define: {
+      'import.meta.env.TOWN_SHA256': JSON.stringify(createHash('sha256').update(town).digest('base64')),
       // The share preview's picture (index.html) wants a full address: set VITE_SITE_URL, with a
       // trailing slash, once the site has its domain. Unset, the picture is linked from beside the page.
       'import.meta.env.VITE_SITE_URL': JSON.stringify(env.VITE_SITE_URL ?? ''),
