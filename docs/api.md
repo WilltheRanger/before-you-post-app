@@ -80,7 +80,7 @@ Multipart form:
 
 | Field | Notes |
 |---|---|
-| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 48 MP |
+| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 51 MP. Only 2,048 px of its longer side are ever used, so the app can shrink it to that first |
 | `lat`, `lon` | the phone's live location. Leave both out for a photo that wasn't taken where the person stands: it is fixed but [not scored](#a-photo-without-a-location) |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |

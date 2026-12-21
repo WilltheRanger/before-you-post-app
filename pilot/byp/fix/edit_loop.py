@@ -50,7 +50,7 @@ from PIL import Image
 
 from ..config import Settings
 from ..geo import Band, haversine_m, round_location
-from ..images import Box, decode_safely, encode_jpeg, shrink
+from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
 from ..names import ordinary
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
@@ -558,12 +558,16 @@ class EditLoop:
         timings: dict[str, int] = {}
         if lat is not None:
             lat, lon = round_location(lat, lon, s.round_location_m)
+        # Shrunk before anything else, so what we look at, change, check and hand back is one photo.
         img = await asyncio.to_thread(
-            decode_safely, image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels
+            decode_safely,
+            image_bytes,
+            max_bytes=s.max_upload_bytes,
+            max_pixels=s.max_pixels,
+            long_edge=s.export_long_edge,
         )
         hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)
-        # Shrunk before anything else, so what we look at, change, check and hand back is one photo.
-        layers = Layers(np.asarray(await asyncio.to_thread(shrink, img, s.export_long_edge)))
+        layers = Layers(np.asarray(img))
         photo = twin = layers.base  # what the user gets back, and what the check sees
         cast = Cast(self.check.osm, lat, lon, self._rng)
         cost = 0.0

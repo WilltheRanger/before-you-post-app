@@ -387,7 +387,9 @@ def create_app(
             raise HTTPException(429, "too many checks from this device; try again later")
 
     def fingerprint(image_bytes: bytes) -> str:
-        img = decode_safely(image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels)
+        img = decode_safely(
+            image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels, long_edge=1024
+        )
         return salted_fingerprint(img, settings.fingerprint_salt)
 
     async def gate(

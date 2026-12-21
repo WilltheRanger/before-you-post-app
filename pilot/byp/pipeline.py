@@ -159,8 +159,9 @@ class CheckPipeline:
 
     def prepare(self, image_bytes: bytes, long_edge: int | None = None) -> bytes:
         s = self.settings
-        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
-        return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
+        edge = long_edge or s.social_long_edge
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels, long_edge=edge)
+        return social_compress(img, long_edge=edge, quality=s.social_jpeg_quality)
 
     def _copies(self, image_bytes: bytes) -> tuple[bytes, bytes]:
         """What the models look at: a social-app copy for the scorer, and one for the clue finder.
@@ -169,7 +170,8 @@ class CheckPipeline:
         user posts, and some apps keep 2,000 px and more.
         """
         s = self.settings
-        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
+        edge = max(s.social_long_edge, s.finder_long_edge) if self.searchable else s.social_long_edge
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels, long_edge=edge)
         jpeg = social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
         if not self.searchable:
             return jpeg, jpeg
