@@ -128,6 +128,31 @@ test('a monochrome photo gains no isolated colour patch', () => {
   assert.equal(mask.some(Boolean), false)
 })
 
+test('a small colour badge or weak colour cast cannot add a blue patch to an otherwise grey image', () => {
+  for (const colour of [
+    [149, 149, 149],
+    [151, 147, 144],
+  ]) {
+    const { pixels, hit, w, h } = object('bin', colour, 256, 256)
+    for (let y = 6; y < 22; y++) for (let x = 6; x < 22; x++) pixels.set([225, 33, 132], 4 * (y * w + x))
+    const copy = pixels.slice()
+    const edits = town.applyTown({ data: pixels, width: w, height: h }, copy, [hit], false, 0.25)
+    assert.equal(edits.recoloured.length, 0)
+    assert.deepEqual(edits.skipped, [hit])
+    assert.equal(edits.edited.some(Boolean), false)
+    assert.deepEqual(copy, pixels)
+  }
+})
+
+test('a coloured bin against grey surroundings can still be recoloured', () => {
+  const { pixels, hit, w, h, read } = object('bin', [144, 144, 144], 256, 256)
+  const paint = [20, 112, 48]
+  for (let y = 80; y < 160; y++) for (let x = 80; x < 120; x++) pixels.set(paint, 4 * (y * w + x))
+  assert.ok(town.recolour(pixels, w, h, hit) > 0)
+  assert.ok(distance(read(25, 30), paint) >= 20)
+  assert.deepEqual(read(19, 30), [144, 144, 144])
+})
+
 test('a lone editable speck in a protected light is left for review, with no stray pixels', () => {
   const { pixels, hit, w, h, paint } = object('signal', [212, 44, 15])
   paint(24, 30, [88, 91, 94])

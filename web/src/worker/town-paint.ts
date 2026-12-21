@@ -144,11 +144,16 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
   const guide = new Uint8ClampedArray(mask.length * 4)
   const inside = new Int16Array(mask.length),
     outside = new Int16Array(mask.length).fill(-1)
-  let colourSamples = 0
+  let colourSamples = 0,
+    sceneChroma = 0,
+    objectChroma = 0
   for (let k = 0; k < mask.length; k++) {
     const i = sample(w, h, k % side, Math.floor(k / side))
     for (let c = 0; c < 3; c++) guide[4 * k + c] = p[i + c]
-    if (Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]) > 5) colourSamples++
+    const chroma = Math.min(96, Math.max(p[i], p[i + 1], p[i + 2]) - Math.min(p[i], p[i + 1], p[i + 2]))
+    if (chroma > 5) colourSamples++
+    sceneChroma += chroma
+    if (mask[k]) objectChroma += chroma
   }
   if (colourSamples < 4) return 0
   const opacity = falloff(mask, guide)
@@ -171,8 +176,12 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       outside[k] = z
     }
   }
-  // A few blue highlights should not switch the whole object to another
-  // palette. Use a continuous weight for the dominant paint colour.
+  // A small badge on a monochrome picture cannot justify adding a
+  // coloured patch. A genuinely coloured object on grey still qualifies.
+  const chroma = Math.max(sceneChroma / mask.length, objectChroma / Math.max(1, samples))
+  const intensity = clamp((chroma - 7) / 7)
+  if (!intensity) return 0
+  // Weight blue highlights by their share of the object.
   const cool = clamp(blueBias / Math.max(1, 20 * samples))
   // Stage this small patch until we know the change reaches more than
   // rounding noise or a few stray pixels in an otherwise protected object.
@@ -244,13 +253,15 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       const gg = -(0.2126 * rr + 0.0722 * bb) / 0.7152
       // Fade the allowed shift to zero approaching a coloured lamp.
       const limit = hit.kind === 'signal' ? Math.min(38, 1.5 * (27 - saturation)) : hit.kind === 'sign' ? 22 : 38
-      mix *= Math.min(
-        0.72,
-        limit / Math.max(1, Math.abs(rr), Math.abs(gg), Math.abs(bb)),
-        room(red, rr),
-        room(green, gg),
-        room(blue, bb),
-      )
+      mix *=
+        intensity *
+        Math.min(
+          0.72,
+          limit / Math.max(1, Math.abs(rr), Math.abs(gg), Math.abs(bb)),
+          room(red, rr),
+          room(green, gg),
+          room(blue, bb),
+        )
       const o = 4 * ((y - top) * width + x - left)
       pending[o] = red + rr * mix
       pending[o + 1] = green + gg * mix
