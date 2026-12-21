@@ -112,4 +112,14 @@ From `web/` run `npm test`, `npm run typecheck` and `npm run build`. With the de
 
 Append `&max` to run the same examples with zoom on the first read and small-object removal enabled. Use a synthetic photo when checking consent, compare, crop, keyboard touch-up, undo and save.
 
+For a repeatable check, run `npm run dev -- --host 127.0.0.1` in `web/`. In a second terminal in `web/`, use the optional Playwright CLI (tested with `@playwright/cli` 0.1.27, Apache-2.0) with an installed browser. Use the loopback port Vite reports.
+
+```sh
+playwright-cli -s=phone open http://127.0.0.1:5173/ --browser=chrome --mobile
+playwright-cli -s=phone run-code --filename=tests/phone-run.mjs
+playwright-cli -s=phone close
+```
+
+Repeat with `--browser=webkit`. Each fresh session runs 18 cases twice. The runner checks for failed fixtures, page errors, non-GET requests and requests to other origins. It reports the number of town model downloads and lists any missed mailbox separately. A missed object and an unintended edit are different outcomes. These runs emulate mobile browsers and cannot measure phone memory pressure or actual device latency.
+
 From `pilot/` run `python -m pytest -q tests`. With the optional dependencies and weights available, run `BYP_TEST_GEOCLIP=1 python -m pytest -q tests/test_trap.py`. The model test uses a synthetic image. See the [training notes](../training/README.md) for the independent mask evaluation. Real phone performance, live paid providers and deployment need separate validation.

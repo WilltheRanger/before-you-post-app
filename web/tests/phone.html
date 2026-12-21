@@ -231,7 +231,7 @@
               // A known miss. The non-regression here is that a confused
               // reading cannot turn the post into a meter or a signal.
               success = success && data.changes.every((c) => c.kind === 'mailbox')
-              if (!types.length) types.push('mailbox missed, no false edit')
+              if (!types.length) result.dataset.missed = 'mailbox'
             } else if (roadside) {
               success =
                 success &&
@@ -336,8 +336,9 @@
               data.changes.filter((c) => c.kind === 'street_sign' && c.action === 'filled').length >= 2
           }
         }
+        const summary = result.dataset.missed ? 'No false edit. Mailbox missed' : types.join(', ')
         result.textContent =
-          (success ? 'PASS ' : 'FAIL ') + types.join(', ') + ' — ' + trace.join(' ') + ' — ' + data.jpeg.size + ' B'
+          (success ? 'PASS ' : 'FAIL ') + summary + ' — ' + trace.join(' ') + ' — ' + data.jpeg.size + ' B'
         worker.terminate()
       })
       const file = fixture ?? (await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96)))
