@@ -19,6 +19,9 @@ const buttonVariants = cva(
           'bg-surface text-brand-ink shadow-[var(--shadow-card)] hover:-translate-y-px hover:text-ink-1 hover:shadow-[var(--shadow-float)]',
         secondary: 'bg-surface text-ink-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)] hover:-translate-y-px hover:bg-raised hover:shadow-[inset_0_0_0_1px_var(--hairline-strong),0_6px_14px_-8px_var(--shadow-2)]',
         ghost: 'text-ink-2 hover:bg-raised hover:text-ink-1',
+        // deleting for good: the one red button, only inside a confirmation
+        danger:
+          'bg-[var(--destructive)] text-white shadow-[0_1px_2px_var(--shadow-1)] hover:bg-[color-mix(in_oklab,var(--destructive),black_12%)]',
         link: 'h-auto rounded-sm px-0 text-ink-2 underline decoration-hairline-strong underline-offset-4 hover:text-ink-1 hover:decoration-ink-3 active:scale-100',
       },
       size: {

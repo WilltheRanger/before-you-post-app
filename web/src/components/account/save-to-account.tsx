@@ -1,0 +1,117 @@
+import * as React from 'react'
+import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
+import { toast } from 'sonner'
+import { Link } from 'wouter'
+import { Button } from '@/components/ui/button'
+import { ResponsiveSheet } from '@/components/ui/sheet'
+import { savePhoto, useSession, type SavedPhoto } from '@/lib/account'
+import { cn } from '@/lib/utils'
+import { useAuthFlow, type AuthMode, type AuthStep } from './auth'
+
+type SaveInput = Parameters<typeof savePhoto>[0]
+
+/*
+  "Save to your account" on a fixed photo. A quiet row, not a third button in the action bar: the
+  bar keeps its one primary and one secondary. Logged out, it opens the log in flow in a sheet, so
+  the person never leaves their result, and saves as soon as they're in. Only the fixed copy is
+  ever saved.
+*/
+export function SaveToAccount({ input, className }: { input: () => Promise<SaveInput> | SaveInput; className?: string }) {
+  const session = useSession()
+  const [saved, setSaved] = React.useState<SavedPhoto | null>(null)
+  const [asking, setAsking] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+
+  async function save() {
+    setBusy(true)
+    try {
+      const item = await savePhoto(await input())
+      // the row itself turns into the confirmation, with its own View link, so no toast repeats it
+      setSaved(item)
+    } catch {
+      toast('We couldn’t save this photo. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className)}>
+      {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
+      <p role="status" className={saved ? 'flex items-center gap-2 text-body text-ink-1' : 'sr-only'}>
+        {saved ? (
+          <>
+            <BookmarkCheck aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
+            Saved to your account
+          </>
+        ) : null}
+      </p>
+      {saved ? (
+        <Button asChild variant="link" className="text-body">
+          <Link href="/photos">View</Link>
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          className="-ml-2 px-2"
+          disabled={busy}
+          onClick={() => (session ? void save() : setAsking(true))}
+        >
+          <BookmarkPlus strokeWidth={1.5} />
+          {busy ? 'Saving…' : 'Save to your account'}
+        </Button>
+      )}
+      {asking ? (
+        <SaveSheet
+          onClose={() => setAsking(false)}
+          onDone={() => {
+            setAsking(false)
+            void save()
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/* The log in flow, worded around saving. Mounted only while open, so it starts fresh each time. */
+function SaveSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { flow, body } = useSaveAuth(onDone)
+  return (
+    <ResponsiveSheet open onOpenChange={(o) => !o && onClose()} title={flow.title} description={flow.lead}>
+      {body}
+    </ResponsiveSheet>
+  )
+}
+
+export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; email?: string; code?: string; mode?: AuthMode }) {
+  const [mode, setMode] = React.useState<AuthMode>(initial?.mode ?? 'login')
+  const lead = 'Saved photos stay in your account until you delete them. We never keep the original.'
+  const flow = useAuthFlow({
+    mode,
+    onDone: (_email, created) => {
+      toast(created ? 'Account created' : 'Logged in')
+      onDone()
+    },
+    copy: mode === 'signup' ? { title: 'Create an account to save it', lead } : { title: 'Log in to save this photo', lead },
+    initial,
+  })
+  const body = (
+    <div className="flex flex-col">
+      {flow.form}
+      {flow.step === 'email' ? (
+        <p className="mt-6 text-body text-ink-2">
+          {mode === 'login' ? 'New here? ' : 'Have an account? '}
+          <button
+            type="button"
+            onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
+            className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 hover:decoration-current"
+          >
+            {mode === 'login' ? 'Create an account' : 'Log in'}
+          </button>
+        </p>
+      ) : null}
+    </div>
+  )
+  return { flow, body }
+}

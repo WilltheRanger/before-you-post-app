@@ -20,4 +20,5 @@ uxui-workflow phases and the decisions taken, newest last.
 |---|---|
 | `#/` | the landing page |
 | `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=start\|consent\|scan\|found\|fixing\|result\|miss\|unknown` jump to any state |
+| `#/login`, `#/signup`, `#/photos`, `#/settings` | accounts, saved photos and settings (round 8; a preview that stays in the browser) |
 | `#/screens` | every app screen in phone frames, in journey order |

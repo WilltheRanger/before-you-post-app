@@ -14,6 +14,8 @@ import { PhotoSlot, ClueOutline } from './photo-slot'
 import { MapCredits, Setting } from './check-consent'
 import { VerdictChip } from './verdict-chip'
 import { TouchUp } from './touch-up'
+import { useGuard } from './guard'
+import { SaveToAccount } from '@/components/account/save-to-account'
 
 const names: Record<Kind, string> = {
   selection: 'Selected detail',
@@ -142,6 +144,7 @@ export function FixReview({
     }
   }
   const online = result.status === 'passed' || result.status === 'failed'
+  const guard = useGuard()
   const pending = clues.some((c) => c.group === 'Still visible')
   const canCheck = result.canCheck && !online && !result.cropped
   if (touch) return <TouchUp url={url} aspect={w / h} apply={onFill} cancel={() => setTouch(false)} />
@@ -187,10 +190,13 @@ export function FixReview({
           ) : (
             <>
               <CompareSlider sample={sample} originalMarks={false} showChanges={marks} initial={37} eager />
-              <div aria-hidden className="mt-2 flex justify-between text-small text-ink-3">
-                <span>Original</span>
-                <span>Fixed</span>
-              </div>
+              {/* under screen security there is no divider, so no sides to name (guard.tsx) */}
+              {guard.on ? null : (
+                <div aria-hidden className="mt-2 flex justify-between text-small text-ink-3">
+                  <span>Original</span>
+                  <span>Fixed</span>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -261,6 +267,15 @@ export function FixReview({
           }
         >
           {online && result.band !== 'unknown' && <VerdictChip className="self-start" state={result.band} />}
+          <SaveToAccount
+            className="-mb-4"
+            input={() => ({
+              kind: 'photo',
+              aspect: `${w} / ${h}`,
+              after: online && result.band !== 'unknown' ? result.band : undefined,
+              file: result.jpeg,
+            })}
+          />
           <div className="-my-2 flex flex-wrap items-center justify-between">
             <Button variant="ghost" className="-ml-2 px-2" onClick={() => setTouch(true)}>
               <Eraser strokeWidth={1.5} />

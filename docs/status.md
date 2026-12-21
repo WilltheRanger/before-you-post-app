@@ -12,6 +12,7 @@ Last updated Dec 21.
 | GeoCLIP and business probes | tested locally | eval / attack and rules | Real model and Overture sample tested. Places, Maps and Nano Banana tested using simulated replies. |
 | Attacker benchmark | in progress | eval owner | set B versions, cheap models, then Opus 5.5 and Gemini 3.1 Pro batches; manual Opus browser runs |
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
+| Accounts, saved photos, screen security (web) | front-end preview | product lead / on-device ML | `#/login`, `#/photos`, `#/settings`. Email-code sign in, saving fixed copies only. No server yet: `ACCOUNT_PREVIEW` keeps everything in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
 | Research: techniques that lower AI geolocation, plan improvements | starting | product lead | findings will feed `decisions.md` once the owner accepts them |
 | Repo layout (`app/`, `server/`, `eval/`, `gpu/`) | to agree in the first hour | all | update the README tree when it lands |
 | Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |

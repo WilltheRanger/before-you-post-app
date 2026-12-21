@@ -16,6 +16,10 @@ import { PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
 import { MapCredits } from './check-consent'
 import { CompactContext, PageHeadingContext } from './layout-context'
+import { StartBand } from './start-band'
+import { HoldToSee, useGuard, useOriginalHidden } from './guard'
+import { SaveToAccount } from '@/components/account/save-to-account'
+import type { savePhoto } from '@/lib/account'
 
 export { CompactContext, PageHeadingContext }
 
@@ -40,6 +44,8 @@ export type FlowCtx = {
   choose?: (camera: boolean) => void // opens the camera or the photo library
   onDevice?: () => void
   demo?: boolean
+  /** what "Save to your account" keeps: the fixed copy only. Samples default to their own picture. */
+  saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
 }
 
 /* ---------- stage: what sits in the photo area ---------- */
@@ -110,6 +116,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
                 .map((c, i) => <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone="change" animate delay={i * 60} />)
             : null}
         </PhotoSlot>
+        {/* screen security: the original shows only while this is held (guard.tsx) */}
+        {step !== 'fixing' ? <HoldToSee /> : null}
         {chip ? (
           <VerdictChip
             state={chip}
@@ -145,11 +153,14 @@ const kept = (c: Clue) => c.fix.startsWith('Kept')
 function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
   const { sample, step, compact } = ctx
   const screenshot = sample.mode === 'screenshot'
+  const guard = useGuard()
   // a checked photo of the user's own says what the last attack found; the sample's miss shows its town
   const chip: ChipState = step === 'result' ? sample.after : step === 'miss' ? (sample.id === 'upload' ? sample.after : 'town') : 'unknown'
-  const label = (
-    <VerdictChip state={chip} corner="br" radius={screenshot ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 right-0" />
-  )
+  // the after label belongs to the fixed copy, so it steps away while screen security shows the original
+  const label =
+    step === 'result' && guard.on && guard.shown ? null : (
+      <VerdictChip state={chip} corner="br" radius={screenshot ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 right-0" />
+    )
   const photo =
     step === 'result' && screenshot ? (
       <ScreenshotPair sample={sample} label={label} className={cn('w-full', compact ? '[--badge:16px]' : 'px-[8%] py-[6%]')} />
@@ -174,6 +185,7 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
             ? sample.clues.filter((c) => c.rect && kept(c)).map((c) => <ClueOutline key={c.n} rect={pad(c.rect!)} tone="clue" label="Still shows" />)
             : null}
         </PhotoSlot>
+        {step === 'unknown' ? <HoldToSee radius={screenshot ? 'xl' : 'none'} /> : null}
         {label}
       </div>
     )
@@ -214,13 +226,16 @@ function crop(r: Rect, W: number, H: number, aspect = 2) {
 */
 function CropPair({ sample, c }: { sample: Sample; c: Clue }) {
   const compact = React.useContext(CompactContext)
+  // under screen security the original's crop waits too: the fixed crop shows alone until it's held
+  const hidden = useOriginalHidden()
+  const tones = kept(c) ? (['original'] as const) : hidden ? (['fixed'] as const) : (['original', 'fixed'] as const)
   // the photos are 928 by 1152; the drawn screenshot is laid out at 390 by 844
   const [W, H] = sample.screen ? [390, 844] : (sample.size ?? [928, 1152])
   return (
     <li className="flex items-center gap-4 py-3">
       <div className={cn('flex shrink-0 gap-1', compact ? 'w-[132px]' : 'w-[168px]')}>
         {c.rect ? (
-          (kept(c) ? (['original'] as const) : (['original', 'fixed'] as const)).map((t) => (
+          tones.map((t) => (
             <PhotoSlot
               key={t}
               aspect="2 / 1"
@@ -228,9 +243,11 @@ function CropPair({ sample, c }: { sample: Sample; c: Clue }) {
               photo={sample.photo}
               screen={sample.screen}
               tone={t}
+              // a kept clue is the same in both copies, so under screen security the fixed crop stands in
+              hiddenAs="fixed"
               radius="rounded-md"
               view={crop(c.rect!, W, H)}
-              className={kept(c) ? 'w-full' : 'w-1/2'}
+              className={tones.length === 1 ? 'w-full' : 'w-1/2'}
             />
           ))
         ) : (
@@ -346,43 +363,6 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
   )
 }
 
-/*
-  The start's band, the owner's grain pick (Dec 20): navy to the brand blue at 160 degrees with
-  film grain, from the top of the page down to an edge that rises 6 degrees across the page, like
-  the landing's bands. The edge crosses the middle of the page 24 px under the drop card, so it
-  passes behind the card's lower right corner and stays clear of "Or try a sample" at any width.
-  It is placed from the card, so the top is measured: the band starts at the top of the page
-  whatever sits above the card.
-*/
-function StartBand() {
-  const ref = React.useRef<HTMLDivElement>(null)
-  React.useLayoutEffect(() => {
-    const band = ref.current
-    const anchor = band?.parentElement
-    const column = anchor?.parentElement
-    if (!band || !anchor || !column) return
-    const place = () => {
-      band.style.top = `${-Math.round(anchor.getBoundingClientRect().top + window.scrollY)}px`
-    }
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(column)
-    window.addEventListener('resize', place)
-    return () => {
-      ro.disconnect()
-      window.removeEventListener('resize', place)
-    }
-  }, [])
-  return (
-    <div
-      ref={ref}
-      aria-hidden
-      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.3]"
-      style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 10.51vw), 0 100%)' }}
-    />
-  )
-}
-
 function SampleList({ ctx, center, rows, className }: { ctx: FlowCtx; center?: boolean; rows?: boolean; className?: string }) {
   /* The thumbnail is hidden from screen readers (the ride sample draws a whole screenshot, whose words
      made the button's name differ from what it shows), so each button is named by its visible words. */
@@ -458,11 +438,15 @@ function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: 
     <div className={cn('grid grid-cols-2 gap-3', className)}>
       {(['original', 'fixed'] as const).map((side) => (
         <figure key={side} className="flex flex-col gap-2">
-          <PhotoSlot aspect={sample.aspect} slot={`${side === 'original' ? 'Original' : 'Fixed'}. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone={side}>
-            {side === 'original'
-              ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
-              : label}
-          </PhotoSlot>
+          <div className="relative">
+            <PhotoSlot aspect={sample.aspect} slot={`${side === 'original' ? 'Original' : 'Fixed'}. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone={side}>
+              {side === 'original'
+                ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
+                : label}
+            </PhotoSlot>
+            {/* beside the picture, not in it: a role="img" can't hold a button */}
+            {side === 'original' ? <HoldToSee /> : null}
+          </div>
           {/* ink-2: the pair sits on the sunken ground, where ink-3 fell to 4.4:1 */}
           <figcaption className="text-small text-ink-2">{side === 'original' ? 'Original' : 'Fixed'}</figcaption>
         </figure>
@@ -536,7 +520,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           <ul className="flex flex-col gap-4">
             <Fact icon={Server}>Our server receives the original file, including any location saved in it.</Fact>
             <Fact icon={Locate}>We check your current location and send a rounded location to compare with the AI’s guess.</Fact>
-            <Fact icon={EyeOff}>AI services can see the photo. We may look up visible names with Google and other map services.</Fact>
+            <Fact icon={EyeOff}>AI services can see the photo. We may look up visible names with map services.</Fact>
             <Fact icon={Trash2}>We discard the file after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
           </ul>
         </PanelShell>
@@ -622,6 +606,12 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
+          <SaveToAccount
+            input={
+              ctx.saveInput ??
+              (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
+            }
+          />
           <CropList sample={sample} clues={sample.clues} />
           <MapCredits />
         </PanelShell>

@@ -421,3 +421,18 @@ Checked: the top of the landing at 1900, 1440, 1024 and on a phone; the app's st
 The owner asked to drop "Tested against Gemini 3.8 Flash" under the fixed side of "Checked again after the fix" (Dec 20): the site names no AI model or provider. In its place the fixed side's line mirrors the original's: "Name, route and barcode swapped" against "Name, route and barcode readable".
 
 Checked: the section at 1440 and on a phone; no other page names a model or provider; `tsc` and the build pass; no console errors.
+
+## Round 8 · the owner's accounts and screen security
+
+The owner asked for more of the wireframe filled in (Dec 21): sign in and log in for saving photos, and a screenshot and recording block, with all the screens that go with them.
+
+- Log in and Create an account, by emailed code with no password: the email, then six digits in two groups of three. A new email after log in gets one short "Create your account" step with the 18+ box. On desktop the heading sits on the app's grain band and the form's card straddles its edge; on phones the heading sits at the foot of the band.
+- "Save to your account" on every result, as a quiet row under the lead. Logged out it opens the log in flow in a sheet and saves when it's done. Only the fixed copy is saved.
+- Saved photos (a grid, each tile opening a sheet with Download, Share and Delete) and Settings (account, screen security, the default privacy level, theme, and deleting saved photos or the account, each behind a confirmation).
+- The nav: "Log in" before "Fix a photo", or the avatar after it with Saved photos, Settings and Log out; on phones in the menu. The footer links to Saved photos and Settings. The landing's privacy section gains "Saving is up to you."
+- Screen security. No web page can block a screenshot or a recording, or tell when one starts, so the web keeps the original off screen instead: with "Keep originals off screen" on, it shows only while "Hold to see original" is pressed, and the frame stays empty until then (the fixed copy stands in once there is one). Settings says plainly what the browser can't do. The planned phone apps could block screenshots on Android (`FLAG_SECURE`) and hide originals while an iPhone screen is recorded; the screens board shows that as a planned frame.
+- Accounts are a preview until a server keeps them: nothing leaves the browser, no email is sent, any six digits work, and the pages say so.
+- The consent step, its map credit and the server-edit option no longer name Google (the owner's rule: no AI or map provider names in the UI).
+- Fixed on the way: a hidden original at the found step first showed the fixed copy under the clue outlines, which pointed at stand-ins as if they were the clues, so it is an empty frame now; the saved photo sheet's buttons collapsed to the height of their words on phones; the hold button sat inside an element with the image role, where screen readers can't reach it; a toast repeated the saved row's own confirmation.
+
+Checked: every new screen at 1440 and on a 390 by 844 phone in light and dark (log in, code, create, the email error, saved photos empty, logged out and filled, the photo sheet, settings logged in and out, the avatar menu and the phone menu, screen security on the found, result, couldn't check and screenshot steps, holding, the save sheet and the saved row); the top of the landing at 1900, 1440, 1024 and on a phone, logged in and out; the screens board's new frames; axe on all of them finds nothing at 390, and at 1440 one moderate note while the avatar menu is open (Radix draws the menu outside the page's landmarks); `tsc` and the build pass; no console errors.

@@ -113,6 +113,8 @@
   --accent-foreground: var(--ink-1);
   --destructive: var(--band-block-tint);
   --destructive-foreground: #ffffff;
+  /* error words and the edge of a wrong field: the block red on paper, a light red on navy (6:1 on a dark card) */
+  --danger-ink: #b3261e;
   --border: var(--hairline);
   --input: var(--hairline-strong);
   --ring: var(--brand);
@@ -170,6 +172,7 @@
   --night-ink-2: #adbdcc;
   --bezel: #050f1a;
   --overlay: rgb(2 8 16 / 0.6);
+  --danger-ink: #ff9b91;
   --shadow-1: rgb(0 0 0 / 0.2);
   --shadow-2: rgb(0 0 0 / 0.3);
   --shadow-3: rgb(0 0 0 / 0.5);
@@ -228,6 +231,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-danger-ink: var(--danger-ink);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -603,5 +607,20 @@ html.theme-swap::view-transition-new(root) {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+}
+
+/* the code field's caret blinks like a native one; still under reduced motion */
+.code-caret {
+  animation: caret-blink 1.1s step-end infinite;
+}
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-caret {
+    animation: none;
   }
 }

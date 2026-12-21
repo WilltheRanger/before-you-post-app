@@ -35,6 +35,22 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 
 Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
 
+With screen security on (Settings), every step above keeps the original off screen until "Hold to see original" is pressed: Checking, Found and Couldn't check show the empty frame with their outlines, the result shows the fixed copy alone (no slider) and its crops one per clue, and the share prompt's original side stays empty.
+
+### Accounts (`#/login`, `#/signup`, `#/photos`, `#/settings`) · mode: Operate · spectacle budget 0
+
+| Screen | L1 | L2 | L3 / L4 |
+|---|---|---|---|
+| Log in | "Log in" + "Email me a code" | The email field, in a white card over the grain band's edge (the heading at the foot of the band on phones) | "New here? Create an account"; Close back home |
+| Check your email | "Check your email" + "Log in" (disabled until six digits; the sixth submits) | Six digit boxes in two groups of three | "This preview sends no email. Any six digits work."; "Use another email", "Send a new code"; a wrong code says so under the boxes |
+| Create your account / Create an account | The title + "Create account" / "Email me a code" (disabled until 18+) | The 18+ box | What an account keeps, in one plain paragraph; "Have an account? Log in" |
+| Save to your account (from a result) | The result stays L1 | A quiet "Save to your account" row under the lead; logged out it opens the log in flow in a sheet titled "Log in to save this photo" | "Saved to your account" + View once saved |
+| Saved photos | "Saved photos" | The grid of fixed copies, each with its after label | Name and date under each; the preview line; empty states for logged out ("Log in to see your saved photos") and for none yet ("Fix a photo") |
+| A saved photo (sheet) | The photo + "Download" | "Share" where the device can share files | "Delete from your account", which asks first |
+| Settings | "Settings" | The groups: Account, Screen security, Fixing, Appearance, Delete | The note under screen security that browsers can't block screenshots; the preview line |
+
+The site's nav adds "Log in" before "Fix a photo" when logged out, and an avatar (the email's first letter) after it when logged in, with Saved photos, Settings and Log out in its menu. On phones these sit in the menu sheet, under the page links.
+
 ## Component manifest
 
 Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was built, the 21st.dev MCP was not connected, `API_KEY_21ST` was not set, and 21st.dev, ui.shadcn.com and magicui.design were blocked by the network policy (see `21st-board.md`). The owner opened those three hosts on Dec 20, after the build. So primitives come straight from the npm packages shadcn itself wraps (Radix, Vaul, Sonner) with thin token-styled wrappers, and product-specific parts are hand-built because they are the product itself.
@@ -62,4 +78,14 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `PhotoDrop` (`product/photo-drop.tsx`) | L1 | Modelled on 21st.dev's File Dropzone (joyco), the owner's pick (Dec 20); a label round a native file input | The desktop start screen's one way in besides the samples: a modest white card (560 wide) with the hairline and the card shadow, "Drop a photo here or choose one" with "choose one" in the link blue, and "JPEG, HEIC or PNG" · Tab, Enter and Space through the native input, focus ring on the card · Operate · lights up in brand blue while a file is dragged anywhere over the page; one line for a file that isn't a photo or is over 40 MB; a photo moves on to the consent step · phones keep "Take a photo" | none |
 | Footer name (`SiteFooter`) | L4 | Modelled on 21st.dev's wordmark footer (vilqor), the owner's pick (Dec 20), without its status line | The page ends on the name · decoration (aria-hidden; the nav says the name) · Persuade · sized to the page with container units (`100cqw / 7.01`), white at 20% fading to nothing | none |
 | `PrivacyLevel` (`product/privacy-level.tsx`) | L2 | Hand-built from the owner's pick on the animation board: chatcn's reasoning-effort pill (21st.dev); round 5 makes the knob draggable with hand-rolled springs and detents (no animation library) | Normal, Strong, Max, names only · a radio group with roving focus, plus drag · Operate (app), Persuade (the closing, on the dusk) · beside the main action · needed by the plan's Max mode | none |
+| `Input` (`ui/input.tsx`) | L2 | shadcn Input pattern, token-styled: 48 tall, hairline ring, brand focus ring, a red ring when `aria-invalid` | Email field · Operate · no · needed | none |
+| `CodeInput` (`ui/code-input.tsx`) | L1 on its step | `input-otp` (MIT, no dependencies), the library shadcn's InputOTP wraps; one real input, so paste, autofill from a text and screen readers work | The six-digit code, in two groups of three · Operate · no · needed | none |
+| `Confirm` (`ui/confirm.tsx`) | L2 | Radix AlertDialog | Every delete asks first; bottom-anchored on phones, a 400 wide dialog from 768 · Operate · no · needed | none |
+| `AccountMenu` (`account/account-menu.tsx`) | L4 | Radix DropdownMenu | "Log in" link, or the avatar and its menu (Saved photos, Settings, Log out) · quiet · both · no · needed | none |
+| `AppHeader` (`account/app-header.tsx`) | L4 | Hand-built, the check page's header | Wordmark home and the page's own controls; on the grain band on the log in pages · quiet · Operate · no · needed | Comma logo |
+| `AuthLayout` + `useAuthFlow` (`account/auth.tsx`) | L1 | Hand-built | The email, code and finish steps, shared by the pages and the save sheet · Operate · no · needed | none |
+| `SaveToAccount` (`account/save-to-account.tsx`) | L3 | Hand-built | Opt-in saving of the fixed copy from a result · quiet row, not a third button · Operate · no · needed | none |
+| `SavedScreen`, `SavedViewer`, `SavedPicture` (`account/saved.tsx`) | L1/L2 | Hand-built grid; the viewer is a `ResponsiveSheet` | The saved fixed copies, with Download, Share and Delete · Operate · no · needed | The sample photos, or the user's own fixed copy kept in the browser (IndexedDB) while accounts are a preview |
+| `SettingsScreen` (`account/settings.tsx`) | L1/L2 | Hand-built groups of rows; Radix Switch, RadioGroup and the PrivacyLevel pill | Account, screen security, the default privacy level, theme, delete · Operate · no · needed | none |
+| `GuardProvider`, `HoldToSee` (`product/guard.tsx`) | L3 | Hand-built | Screen security: keeps originals off screen until held; lets go on blur and when the page is hidden · Operate · no · needed | none |
 | Font | all | Inter Variable via `@fontsource-variable/inter` | Signal's family; calm, technical | Inter, OFL |

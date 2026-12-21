@@ -50,11 +50,10 @@ export function MapCredits() {
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
         © OpenStreetMap contributors
       </a>
-      ,{' '}
+      {' '}and{' '}
       <a href="https://overturemaps.org/attribution/" target="_blank" rel="noreferrer" className="underline">
         Overture Maps
-      </a>{' '}
-      and Google Maps
+      </a>
     </p>
   )
 }
@@ -111,7 +110,7 @@ export function CheckConsent({ close, submit }: { close: () => void; submit: (in
           ) : null}
           <p className="text-body text-ink-2">
             The server gets the edited JPEG, visible text and a rounded location. It may check the copy twice with
-            AI and look up names with Google and other map services. We keep counts and use a photo fingerprint to
+            AI and look up names with map services. We keep counts and use a photo fingerprint to
             limit repeats for seven days.
           </p>
           {(config.nano || config.geo || config.deep) && (
@@ -130,7 +129,7 @@ export function CheckConsent({ close, submit }: { close: () => void; submit: (in
             {edit && (
               <Agreement checked={editConsent} onChange={allowEdit}>
                 {nano
-                  ? 'I allow server edits and a prefilled crop to go to Google’s image editor'
+                  ? 'I allow server edits and a prefilled crop to go to an AI image editor'
                   : 'I allow the server to adjust fine detail in my copy'}
               </Agreement>
             )}
