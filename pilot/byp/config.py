@@ -44,6 +44,16 @@ class Settings:
     providers: str = field(default_factory=lambda: _env("BYP_PROVIDERS", "fake"))
 
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
+    # Enable additional paid providers only on an owner-configured paid deployment.
+    paid_providers: bool = field(default_factory=lambda: _bool("BYP_PAID_PROVIDERS", False))
+    places_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_API_KEY", ""))
+    overture_index: str = field(default_factory=lambda: _env("BYP_OVERTURE_INDEX", ""))
+    maps_model: str = field(default_factory=lambda: _env("BYP_MAPS_MODEL", "gemini-3.8-flash"))
+    business_cost_usd: float = field(default_factory=lambda: _float("BYP_BUSINESS_COST_USD", 0.10))
+    nano_edit: bool = field(default_factory=lambda: _bool("BYP_NANO_EDIT", False))
+    edit_cost_usd: float = field(default_factory=lambda: _float("BYP_EDIT_COST_USD", 0.20))
+    geoclip_trap: bool = field(default_factory=lambda: _bool("BYP_GEOCLIP_TRAP", False))
+    trap_cost_usd: float = field(default_factory=lambda: _float("BYP_TRAP_COST_USD", 0.04))
     gemini_base_url: str = field(
         default_factory=lambda: _env(
             "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
@@ -169,6 +179,8 @@ class Settings:
     # the in-memory limiter, no counts. The key is the project's secret (service_role) key.
     supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
     supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
+    # Separate original-upload path. On-device edits can be checked through
+    # /v1/check without ever enabling this route.
     # The fix step on the server (/v1/fix). The owner chose (Dec 20) to fix on
     # the server: the phone only strips the file's GPS and obvious text.
     server_fix: bool = field(default_factory=lambda: _bool("BYP_SERVER_FIX", True))

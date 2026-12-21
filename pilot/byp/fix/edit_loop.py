@@ -47,7 +47,7 @@ from ..config import Settings
 from ..geo import Band, haversine_m, round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
-from ..pipeline import CheckOutcome, CheckPipeline
+from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.base import Status
 from ..providers.editor import Editor, Write
 from ..providers.fake import fake_fixed
@@ -56,7 +56,7 @@ from ..providers.base import WARNING_ONLY as WARNING_KINDS
 from ..providers.reader import FakeReader, Reader, _norm
 from ..providers.spotter import Spotter
 from .finders import Finder
-from .flow import Fix, FixOutcome, NotFixed
+from .flow import Fix, FixOutcome, NotFixed, read_export
 from .regions import area, overlap
 from .standins import STREET_ABSENT_RADIUS_M, fake_house_number, fake_plate, fake_street_name, lettering_leaks
 
@@ -256,6 +256,8 @@ def plain_plate(rgb: np.ndarray, box: Box) -> np.ndarray:
 
 def misaligned(base: np.ndarray, edited: np.ndarray, boxes: list[Box], max_mean_diff: float) -> bool:
     """True if the model changed the photo outside the boxes (moved, cropped, recoloured)."""
+    if edited.shape != base.shape or edited.dtype != np.uint8 or base.dtype != np.uint8:
+        return True  # a different size or an unreadable image is never pasted back
     h, w = base.shape[:2]
     outside = np.ones((h, w), bool)
     for b in boxes:
@@ -366,12 +368,25 @@ class EditLoop:
             good.add(w.box)
         return good, cost
 
-    async def _recheck(self, data: bytes, lat: float, lon: float, mode: str, deep: bool) -> CheckOutcome:
+    async def _recheck(
+        self, data: bytes, lat: float, lon: float, mode: str, deep: bool, probes: Probes | None = None
+    ) -> CheckOutcome:
         token = fake_fixed.set(True)  # only the offline fakes read this
         # A deep check sends a pre-screen pass on to the searching attacker, where the server has one.
         deep = deep and getattr(self.check, "searcher", None) is not None
         try:
-            return await self.check.run(data, lat=lat, lon=lon, mode=mode, need_clues=True, deep=deep)
+            # Text the phone-side finders read off the exact bytes checked goes in as quoted evidence.
+            visible = await asyncio.to_thread(read_export, data, self.settings, self.finders) if self.finders else []
+            return await self.check.run(
+                data,
+                lat=lat,
+                lon=lon,
+                mode=mode,
+                need_clues=True,
+                deep=deep,
+                ocr_texts=[r.text for r in visible if r.text],
+                probes=probes,
+            )
         finally:
             fake_fixed.reset(token)
 
@@ -411,13 +426,14 @@ class EditLoop:
         shown = photo  # its twin the attacker checks: stand-in text boxes are plain
         cost = 0.0
         stopped = ""
+        probes = Probes()  # map and business lookups, shared by every check of this photo
 
         before: CheckOutcome | None = None
         before_task: asyncio.Task | None = None
         after: CheckOutcome | None = None
         t = time.perf_counter()
         if self.spotter is None:
-            before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True)
+            before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True, probes=probes)
             timings["first_check"] = _ms(t)
             cost += before.cost_usd
             after = before
@@ -426,7 +442,7 @@ class EditLoop:
             if compare:
                 # Only for the app's "before" result; nothing waits on it.
                 before_task = asyncio.create_task(
-                    self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False)
+                    self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
                 )
             spotted = await self.spotter.spot(photo)
             cost += spotted.cost_usd
@@ -542,7 +558,7 @@ class EditLoop:
             data = await asyncio.to_thread(encode_jpeg, Image.fromarray(shown), s.fix_jpeg_quality)
             (good, read_cost), after = await asyncio.gather(
                 self._proofread(new_photo, lettered_ok, seen, lat, lon),
-                self._recheck(data, lat, lon, mode, lv.deep),
+                self._recheck(data, lat, lon, mode, lv.deep, probes),
             )
             cost += read_cost + after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
@@ -582,12 +598,13 @@ class EditLoop:
             if after.attack:
                 clues = list(after.attack.clues)
 
-        if after is None:
-            # Nothing was edited: the photo still gets its one full check.
+        if after is None or (after is before and (self._done(before) or before.verdict.reasons == ["gps_in_file"])):
+            # Nothing was edited: the photo still gets its one full check, on the exact bytes handed
+            # back (a pass on the original never carries over to the re-encoded copy).
             await emit({"type": "checking"})
             t = time.perf_counter()
             data = await asyncio.to_thread(encode_jpeg, Image.fromarray(shown), s.fix_jpeg_quality)
-            after = await self._recheck(data, lat, lon, mode, lv.deep)
+            after = await self._recheck(data, lat, lon, mode, lv.deep, probes)
             cost += after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
         if before_task is not None:

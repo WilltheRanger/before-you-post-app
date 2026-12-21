@@ -9,9 +9,6 @@ import random
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw, ImageFont
-
 from byp.app import create_app
 from byp.config import Settings
 from byp.fix.fill import AutoFiller, PlainFiller, add_grain, box_mask, default_filler
@@ -24,6 +21,8 @@ from byp.metadata import scan_hidden_data
 from byp.pipeline import CheckPipeline
 from byp.providers.base import AttackResult, ClueFinding, Guess, Status
 from byp.providers.fake import FakeOsm, FakeScorer
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw, ImageFont
 
 from .conftest import make_jpeg
 from .test_metadata import tagged_photo
@@ -242,9 +241,28 @@ async def test_stand_ins_are_off_by_default_and_written_after_a_pass():
     data = busy_photo([SIGN, NUMBER])
     off = await fixer(regions, [AttackResult(Status.OK, FAR)]).run(data, lat=LAT, lon=LON)
     assert {f.action for f in off.fixes} == {"filled"}
-    on = await fixer(regions, [AttackResult(Status.OK, FAR)], standins=True).run(data, lat=LAT, lon=LON)
+
+    # ListFinder calls *any* contrast the original address. The original is
+    # black/white random noise. For the successful case, model a reader that
+    # sees that patch but cannot read the new lettering.
+    class NoiseFinder:
+        def find(self, rgb):
+            h, w = rgb.shape[:2]
+            found = []
+            for region in regions:
+                l, t, r, b = region.box.to_pixels(w, h)
+                if rgb[t:b, l:r].std() > 100:
+                    found.append(region)
+            return found
+
+    pipeline = fixer(regions, [AttackResult(Status.OK, FAR)], standins=True)
+    pipeline.finders = [NoiseFinder()]
+    on = await pipeline.run(data, lat=LAT, lon=LON)
     assert {f.action for f in on.fixes} == {"swapped"}
     assert on.photo != off.photo and scan_hidden_data(on.photo) == []
+
+    readable = await fixer(regions, [AttackResult(Status.OK, FAR)], standins=True).run(data, lat=LAT, lon=LON)
+    assert readable.photo == off.photo and {f.action for f in readable.fixes} == {"filled"}
 
 
 def test_fake_house_number_is_never_the_real_one():
@@ -400,7 +418,6 @@ def test_real_text_finder_reads_a_sign_and_nothing_after_the_fill(caplog):
 @pytest.mark.parametrize("fmt,kind", [("PDF417", "boarding_pass"), ("QRCode", "qr_code")])
 def test_real_barcode_is_found_and_gone_after_the_fill(fmt, kind):
     import zxingcpp
-
     from byp.fix.finders import BarcodeFinder
 
     code = np.asarray(zxingcpp.create_barcode("M1TEST", getattr(zxingcpp.BarcodeFormat, fmt)).to_image(scale=4))

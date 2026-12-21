@@ -16,11 +16,18 @@ _STREET = (
     r"parkway|pkwy|way|circle|cir|terrace|ter|highway|hwy|trail|trl)"
 )
 _HOUSE_NUMBER = re.compile(r"#?\s*\d{1,6}[A-Za-z]?")
-_STREET_SIGN = re.compile(rf"(\d+\s+)?([NSEW]\.?\s+)?[A-Za-z0-9'.\- ]*[A-Za-z0-9]\s+{_STREET}\.?", re.I)
-_ADDRESS = re.compile(rf"\b\d{{1,6}}\s+[A-Za-z0-9'.\- ]+\s{_STREET}\b", re.I)
+STREET_WORD = re.compile(
+    rf"\b{_STREET}\b|\b(rue|chemin|calle|avenida|rua|strada|vicolo|piazza)\b|"
+    r"(straat|straße|strasse|gasse|laan|plein)\b|[路街巷道町]([0-9０-９号番地段弄丁目]|$)",
+    re.IGNORECASE,
+)
+_STREET_SIGN = re.compile(
+    rf"(\d+\s+)?([NSEW]\.?\s+)?[A-Za-z0-9'.\- ]*[A-Za-z0-9]\s+{_STREET}\.?", re.IGNORECASE
+)
+_ADDRESS = re.compile(rf"\b\d{{1,6}}\s+[A-Za-z0-9'.\- ]+\s{_STREET}\b", re.IGNORECASE)
 _POSTCODE = re.compile(r"\b[A-Z]{2}\s+\d{5}(-\d{4})?\b")
 _PHONE = re.compile(r"\(?\b\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}\b")
-_WEBSITE = re.compile(r"\b(www\.|https?://)?[a-z0-9\-]{2,}\.(com|org|net|gov|edu|us)\b", re.I)
+_WEBSITE = re.compile(r"\b(www\.|https?://)?[a-z0-9\-]{2,}\.(com|org|net|gov|edu|us)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)

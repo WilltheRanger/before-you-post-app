@@ -17,6 +17,8 @@ is **9:00 AM Pacific on Sun Dec 27**, and nobody should be fixing an upload that
 > build plan (link in [Where things live](#where-things-live)). If this README and the plan
 > disagree, the plan wins and someone should fix this file.
 
+**Try the fixer** · [Quick start and seven stages](docs/photo-fixer.md) · [Browser app](web/README.md) · [Town detector](training/README.md)
+
 ## Contents
 
 1. [The product in one minute](#the-product-in-one-minute)
@@ -47,18 +49,16 @@ sign in the background, a trash bin with a hauler's name, or a boarding pass bar
 
 Before You Post, for someone about to share a photo:
 
-1. **Scans the photo on the phone** for text, signs, plates, barcodes and metadata. Free, and
-   nothing leaves the phone.
-2. **Quietly fixes** each clue on the phone: fills it so the wall or sign looks blank, or swaps it
-   for a stand-in (a random house number, a street name that doesn't exist nearby, a barcode
-   with obviously fake data). Only the pixels inside each clue change.
-3. **Attacks the fixed photo** with a cheap AI model on our server, with the user's OK, after
-   shrinking and compressing it the way social apps do.
-4. **Checks with code**, not the AI: every named clue is looked up on OpenStreetMap near the user,
-   and rules turn the result into a band.
-5. **Fixes what's left and attacks again**, at most twice more.
-6. **Tells the user in plain words**: the AI could find your block, your town, or it was
-   far off. The AI's guess and the distance to it never leave the server.
+1. **Read the photo on the phone.** Check text, signs, plate-like lettering, codes and hidden data.
+2. **Make a copy.** Fill visible clues, add stand-ins and neutralise distinctive street furniture.
+   Zoom in and re-read the exported JPEG. Review the edits and touch up missed details.
+3. **Optionally check the edited copy online.** The server tests the photo under social compression,
+   checks searchable names and returns a band. A second check is available after a repair.
+4. **Choose what to save.** If clues remain, preview a crop or try another photo.
+   The app never shows the model’s guess or a distance.
+
+The app starts on the phone, including in connected builds. **Online fix options** opens a
+separate consent screen for anyone who wants the server to edit the original.
 
 The strongest models (Claude Opus 5.5 with a browser, Gemini 3.1 Pro) test the fixes offline so
 the writeup can say, with numbers and confidence intervals, how well the fix holds up, including
@@ -114,6 +114,10 @@ winners beat a baseline on real data and showed where they lost. We do both, and
    └─ re-check (at most twice more) ──► verdict screen
         └─ still leaking? optional Deep fix (GPU) or "try another photo"
 ```
+The [on-device workflow](docs/photo-fixer.md#the-seven-stages) has four local stages and three
+optional online stages. The browser sends a rounded live position only after consent and a
+freshness check. A library photo needs matching file GPS. The original-file route has separate
+consent and uses `/v1/fix`. Both routes use the [check API](docs/api.md).
 
 ### The bands
 
@@ -151,11 +155,10 @@ Code, not either model, decides the result.
 
 ### Optional and later parts
 
-- **Deep fix:** when the whole scene gives the place away, the user can tap Deep fix, which runs
-  a Stable Diffusion 2 + GeoCLIP method on a Modal L4 GPU. Only when asked.
-- **Screenshot mode:** maps, banners, QR codes and names in screenshots get swapped for decoys.
-- **Learned layer, our own clue detector, the privacy signal** (C2PA "do not locate" credential +
-  PixelSeal watermark), **Max privacy mode**: scheduled in build week, see the plan.
+- Optional server enhancements include a masked Nano Banana edit and a bounded GeoCLIP
+  adjustment. The final check can still reject the adjusted copy.
+- Screenshot-specific decoys, the learned scoring layer and a signed privacy signal remain
+  separate parts of the build plan. The faint visible notice is an ordinary pixel overlay.
 
 ---
 
@@ -237,8 +240,8 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 - **The server stores nothing about a photo** except counts and bands, and a salted photo
   fingerprint for 7 days for rate limits. No photos, no locations, no guesses, no model text, ever,
   including in logs.
-- The phone rounds its location to about 100 m before sending (owner decision pending; the server
-  holds it in memory only either way).
+- The phone rounds its live location to about 100 m before sending. Original files may still
+  include precise GPS and require separate upload consent.
 - **Teammates' home photos** are taken only with their family's OK, live under `data/` (git-ignored)
   and are **never published**, never in the repo, video or slides.
 - **DoxBench** photos are for academic AI-safety research only: never on stage, in the video or in
@@ -262,18 +265,17 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Server** | One Python **FastAPI** app on **Modal**, scaling to zero, capped at one container. Holds the API keys, calls the models, runs the OpenStreetMap checks, rules and limits, and calls the GPU functions. |
 | **Location** | Browser geolocation, fresh and high accuracy at check time. No pins. |
 | **Metadata** | `exifr` in the browser; outputs are re-encoded so the EXIF thumbnail, XMP history and maker notes are gone. |
-| **Text and plates** | PaddleOCR browser SDK (PP-OCRv5 mobile) + an open-image-models plate detector, via onnxruntime-web. |
-| **Barcodes** | `zxing-wasm` reads and redraws PDF417; `bcbp` writes fake pass data in the same layout. |
-| **Outlines** | SlimSAM in transformers.js. |
-| **Fills** | MI-GAN first, then LaMa (37 MB int4/int8 ONNX) if MI-GAN's fill fails, grain matched to the photo. Optional Nano Banana 3 masked edit for the top clue. |
-| **Stand-ins** | Canvas text with a perspective warp and matched colour, blur and grain. |
+| **Text and plates** | PP-OCRv5 mobile with geometric and text heuristics for plate-like lettering. The server fill engine also supports a separate plate finder. |
+| **Barcodes** | `zxing-wasm` and visual checks for damaged codes. Replacements contain dummy data. |
+| **Outlines** | Text quadrilaterals and a compact [town detector](training/README.md) trained from SAM 3 masks. |
+| **Fills** | Local surface reconstruction and MI-GAN, with matched grain. Optional masked Nano Banana edit for one small region. |
+| **Stand-ins** | Angled canvas lettering with matched ink, made-up numbers and generic labels. |
 | **Attacker (in app)** | Gemini Flash, structured output with `box_2d` boxes, 3 guesses. Refusal = unknown. |
 | **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |
-| **Clue checks** | OpenStreetMap: Overpass for streets and places near the user, Nominatim for names (max 1 request/s, real User-Agent), cached. Credit OpenStreetMap on screen. |
+| **Clue checks** | OpenStreetMap and [bounded business probes](docs/photo-fixer.md#business-names) using Overture, Places and Maps. |
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
 | **Image quality** | SSIM in the app, LPIPS offline. |
-| **Deep fix** | Modal function on an L4 GPU (Stable Diffusion 2 + GeoCLIP), scales to zero, one container. L40S as fallback. |
-| **Findability score** | GeoCLIP on a Modal CPU function. |
+| **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
 | **Counts** | One Supabase table: counts and bands, plus salted fingerprints kept 7 days. Nothing else. |
 | **Privacy signal** | c2patool / c2pa library signs a credential with `cawg.ai_inference`; PixelSeal watermark on the server. |
 | **UI kit** | shadcn/ui, 21st.dev components (compare slider), MapLibre, Inter, lucide icons. See [SKILLS.md](SKILLS.md). |
@@ -291,52 +293,15 @@ against them.** They change, and several things in our notes are marked unverifi
 
 ## Repository layout
 
-`main` holds only these docs at kickoff. Product code is written during build week (ForgeHacks
-requires projects to be substantially created during the hackathon). The planned layout:
-
-```
-/
-├── README.md, AGENTS.md, SKILLS.md, CLAUDE.md
-├── .claude/settings.json      # enables the ui-forge-kit plugin for Claude Code sessions
-├── app/                       # Vite + React + TS web app (Cloudflare Pages), Capacitor later
-│   ├── src/worker/            # on-device ML in a Web Worker (OCR, SlimSAM, LaMa, zxing)
-│   └── public/_headers        # COOP/COEP
-├── server/                    # FastAPI check server on Modal (byp/ package)
-│   ├── byp/                   # app.py, rules.py, pipeline.py, providers/, osm.py, limits.py
-│   ├── modal_app.py
-│   └── tests/
-├── eval/                      # offline benchmark: splits, versions, attackers, report
-├── gpu/                       # deep fix, GeoCLIP, learned layer (Modal GPU functions)
-├── data/                      # git-ignored: photos, manifests, boxes
-└── out/                       # git-ignored: results, reports
-```
-
-Agree on folder names in the first hour and update this tree if they change.
-
-### The pilot (reference, not product code)
-
-Before kickoff we built throwaway pilot tooling to test the idea. It lives in `pilot/` on branch
-**`WilltheRanger/pilot`** (draft PR #2) and is **not merged to main**. Read it, learn from it, run
-it, but treat it as reference. Whether any of it is carried over into product code is an owner
-decision; if it is, it gets rewritten or reviewed into `server/` and `eval/` during build week,
-not merged wholesale.
-
-What the pilot already shows works:
-
-- `byp/rules.py`: the band and pass rules described above, with tests.
-- `byp/providers/`: Gemini Flash attacker, Decision 2 scorer, a tool-using Gemini searcher, Claude
-  attackers for the eval, and **fake providers** so everything runs offline without keys.
-- `byp/osm.py`, `byp/limits.py`, `byp/app.py`: OSM checks, rate limits, the HTTP API.
-- `eval/`: splits, versions, attack runs, Wilson intervals, McNemar tests, the go/no-go report.
-- 51 offline tests.
-
-To read it locally:
-
-```bash
-git fetch origin WilltheRanger/pilot
-git worktree add ../byp-pilot origin/WilltheRanger/pilot
-cd ../byp-pilot/pilot
-```
+| Path | Contents |
+|---|---|
+| [web/](web/) | Vite, React and TypeScript app. The worker in `src/worker/` runs the photo tools. |
+| [training/](training/) | Fetch, train, export and evaluate the town detector. |
+| [pilot/byp/](pilot/byp/) | FastAPI service, fix engines, providers, rules and limits. |
+| [pilot/modal_app.py](pilot/modal_app.py) | Deployment definition, optional GPU and local model cache. |
+| [pilot/eval/](pilot/eval/) | Offline evaluation tools. |
+| [server/supabase/](server/supabase/) | Database migrations. |
+| `data/` and `out/` | Ignored local data, experiments and results. |
 
 ---
 
@@ -344,7 +309,7 @@ cd ../byp-pilot/pilot
 
 ### Prerequisites
 
-- **Node 20+** and **pnpm** or npm (app)
+- **Node 24** and npm (the tests import TypeScript directly)
 - **Python 3.11+** (server and eval; 3.12 matches the Modal image)
 - **git**, and a GitHub account added to `WilltheRanger/forgehacks-screener`
 - Optional: the **Modal CLI** (`pip install modal`, then `modal setup`) if you deploy; the adult
@@ -352,8 +317,6 @@ cd ../byp-pilot/pilot
 - A real phone (iPhone and Android) for testing camera, location and on-device speed
 
 ### Run the check server offline (no keys)
-
-Until `server/` exists on main, use the pilot:
 
 ```bash
 cd pilot                      # or server/ once it exists
@@ -412,13 +375,14 @@ Only the adult account owner creates secrets. Deploys go through the attack and 
 
 ### Run the app
 
-Once `app/` exists:
-
 ```bash
-cd app
-pnpm install
-pnpm dev                      # http://localhost:5173, points at the local server
+cd web
+npm ci
+npm run dev
 ```
+
+Open [the local app](http://localhost:5173/#/check). The file picker uses the on-device editor.
+For the connected path see [setup and verification](docs/photo-fixer.md).
 
 Test on a real phone over HTTPS (camera and geolocation need a secure context): use the Cloudflare
 Pages preview URL for your branch, or a tunnel. Check that COOP/COEP headers are present, or
@@ -435,7 +399,9 @@ onnxruntime-web falls back to one thread.
 | `image` | the already-fixed photo; JPEG, PNG or WebP, at most 15 MB and 48 MP |
 | `lat`, `lon` | phone's live location; snapped to a ~100 m grid |
 | `mode` | `photo` (default) or `screenshot` |
-| `ocr_texts` | optional JSON array of strings from on-device OCR; quoted, untrusted evidence |
+| `ocr_texts` | Optional JSON array of up to 60 remaining text strings, at most 120 characters each. Treat as quoted, untrusted evidence. |
+| `geo` | Request a GeoCLIP check of the export and its social re-encode. Defaults to `false`. |
+| `deep` | Request a searching attack on a passing pre-screen. Defaults to `false`. |
 | `consent`, `age_18_plus` | must both be `true` |
 | `turnstile_token` | required once `TURNSTILE_SECRET` is set |
 
@@ -459,8 +425,9 @@ Response:
 **It never returns the AI's guess, its words, the clue text, a distance or a location.** Boxes are
 normalised `[x0, y0, x1, y1]`. Adding any of those to a response is a threat-model bug.
 
-`POST /v1/score` takes the same fields and runs Decision 2 only (about 0.03 cents), for loop rounds
-between fixes. `GET /healthz` for liveness.
+`POST /v1/score` runs Decision 2 alone. `GET /healthz` reports the configured capabilities.
+`POST /v1/enhance` accepts an edited JPEG with separate editing consent, returns a JPEG and
+gives no verdict. `POST /v1/fix` requires separate original-file consent. See [the full API](docs/api.md).
 
 ---
 
@@ -621,7 +588,7 @@ UI work follows the ui-forge-kit skills; see [SKILLS.md](SKILLS.md).
 |---|---|
 | Build plan (source of truth for scope, schedule, risks) | A document of the team, not public |
 | Design inspiration | A page of the team, not public |
-| Pilot code | branch `WilltheRanger/pilot`, draft PR #2, folder `pilot/` |
+| Current server | [pilot/](pilot/) |
 | UI skills | https://github.com/WilltheRanger/ui-forge-kit |
 | Wireframe review checklist | project files, `wireframe-review/checklist.md` |
 | Agent instructions | [AGENTS.md](AGENTS.md) |

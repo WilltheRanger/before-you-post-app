@@ -1,19 +1,29 @@
+import { lazy, Suspense } from 'react'
 import { Route, Router, Switch, useSearch } from 'wouter'
 import { useHashPath } from '@/lib/hash-location'
 import Landing from '@/pages/Landing'
-import Check from '@/pages/Check'
-import Screens from '@/pages/Screens'
 import { Toaster } from '@/components/ui/toaster'
+
+const Check = lazy(() => import('@/pages/Check'))
+const Screens = lazy(() => import('@/pages/Screens'))
 
 // Hash routing so the static build runs from any path (preview link, Cloudflare Pages).
 export default function App() {
   return (
     <Router hook={useHashPath} searchHook={useHashPath.searchHook} hrefs={useHashPath.hrefs}>
-      <Switch>
-        <Route path="/check" component={CheckRoute} />
-        <Route path="/screens" component={Screens} />
-        <Route component={Landing} />
-      </Switch>
+      <Suspense
+        fallback={
+          <p role="status" className="grid min-h-dvh place-items-center text-body text-ink-2">
+            Opening…
+          </p>
+        }
+      >
+        <Switch>
+          <Route path="/check" component={CheckRoute} />
+          <Route path="/screens" component={Screens} />
+          <Route component={Landing} />
+        </Switch>
+      </Suspense>
       <Toaster />
     </Router>
   )

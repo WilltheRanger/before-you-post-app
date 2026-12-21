@@ -1,5 +1,9 @@
 import type { Band } from '@/components/brand/band'
 import type { Clue, Sample } from '@/lib/samples'
+import { configured, endpoint } from '../worker/transport.ts'
+import { verdict } from '../worker/loop.ts'
+import { exportFrame } from '../worker/export.ts'
+import { validBox } from '../worker/regions.ts'
 
 /*
   The check server's /v1/fix (docs/api.md). The server sends bands, clue kinds and boxes only:
@@ -7,10 +11,8 @@ import type { Clue, Sample } from '@/lib/samples'
 */
 
 // VITE_API_BASE_URL at build time: the server's address, or "/" when the server also serves this app.
-// Unset, the app plays its samples only.
-const RAW = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? ''
-export const API_BASE = RAW.replace(/\/$/, '')
-export const liveChecks = RAW !== ''
+// Unset, photos can still be fixed and saved on this device.
+export const liveChecks = Boolean(configured)
 
 type ApiBand = Band | 'unknown'
 type Box = [number, number, number, number]
@@ -32,11 +34,10 @@ export type FixProgress =
   | { type: 'checking' }
 
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
+  readonly status: number
+  constructor(message: string, status: number) {
     super(message)
+    this.status = status
   }
 }
 
@@ -51,25 +52,39 @@ const SAY: Record<number, string> = {
 export async function fixPhoto(
   file: File,
   where: { lat: number; lon: number },
+  signal: AbortSignal,
+  proof: string | null,
   level: 'normal' | 'strong' | 'max' = 'normal',
-  signal?: AbortSignal,
   onProgress?: (p: FixProgress) => void,
 ): Promise<FixResponse> {
   const form = new FormData()
-  form.set('image', file)
+  form.set('image', file, 'photo')
   form.set('level', level) // how hard the fix works
+  if (proof) form.set('turnstile_token', proof)
   form.set('lat', String(where.lat))
   form.set('lon', String(where.lon))
   // The consent step covers sending this unfixed photo; compare shows the band before the fix.
   for (const k of ['consent', 'consent_original', 'age_18_plus', 'compare', 'stream']) form.set(k, 'true')
   let res: Response
   try {
-    res = await fetch(`${API_BASE}/v1/fix`, { method: 'POST', body: form, signal })
+    res = await fetch(`${endpoint()}/v1/fix`, {
+      method: 'POST',
+      body: form,
+      signal,
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+    })
   } catch {
     throw new ApiError('We couldn’t reach the checker. Check your connection and try again.', 0)
   }
   if (!res.ok) throw new ApiError(SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.', res.status)
-  if (!res.body || !(res.headers.get('content-type') ?? '').includes('ndjson')) return (await res.json()) as FixResponse
+  if (!res.body || !(res.headers.get('content-type') ?? '').includes('ndjson')) {
+    const result = (await res.json()) as FixResponse
+    await verifyServerPhoto(result?.photo)
+    return result
+  }
   // Streamed: one JSON object a line, progress first, the result last.
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buf = ''
@@ -88,7 +103,10 @@ export async function fixPhoto(
       buf = buf.slice(nl + 1)
       if (!line) continue
       const ev = JSON.parse(line) as FixProgress | ({ type: 'result' } & FixResponse) | { type: 'error' }
-      if (ev.type === 'result') return ev
+      if (ev.type === 'result') {
+        await verifyServerPhoto(ev.photo)
+        return ev
+      }
       if (ev.type === 'error') throw new ApiError(SAY[503], 503)
       onProgress?.(ev)
     }
@@ -96,16 +114,30 @@ export async function fixPhoto(
   throw new ApiError('We lost the connection to the checker. Try again.', 0)
 }
 
-/* The phone's live location, read once for this check. Never typed in, never kept. */
-export function liveLocation(): Promise<{ lat: number; lon: number }> {
-  return new Promise((resolve, reject) => {
-    if (!('geolocation' in navigator)) return reject(new Error('This browser can’t share its location.'))
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
-      () => reject(new Error('We need your location for a moment to know what counts as near you.')),
-      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 },
-    )
-  })
+// Confirm the exact bytes that will be saved. A data URL alone says nothing
+// about thumbnails, EXIF, appended content or even whether this file decodes.
+export async function verifyServerPhoto(
+  url: unknown,
+  decode: (blob: Blob) => Promise<ImageBitmap> = (blob) => createImageBitmap(blob),
+) {
+  const prefix = 'data:image/jpeg;base64,'
+  try {
+    if (typeof url !== 'string' || !url.startsWith(prefix + '/9j/') || url.length > 24 * 1024 * 1024) throw Error()
+    const raw = atob(url.slice(prefix.length))
+    const bytes = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+    const frame = exportFrame(bytes)
+    if (!frame) throw Error()
+    const jpeg = new Blob([bytes], { type: 'image/jpeg' })
+    const bitmap = await decode(jpeg)
+    try {
+      if (frame.width !== bitmap.width || frame.height !== bitmap.height) throw Error()
+    } finally {
+      bitmap.close()
+    }
+  } catch {
+    throw new ApiError('We couldn’t verify the edited copy. Try fixing it on this device.', 0)
+  }
 }
 
 const KIND: Record<string, [string, string]> = {
@@ -145,7 +177,7 @@ const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
 }
 
 const rect = ([x0, y0, x1, y1]: Box) => ({ x: x0 * 100, y: y0 * 100, w: (x1 - x0) * 100, h: (y1 - y0) * 100 })
-const band = (b: ApiBand | undefined): Band | null => (b && b !== 'unknown' ? b : null)
+const band = (b: ApiBand | undefined): Band | null => (b === 'far' || b === 'town' || b === 'block' ? b : null)
 
 /* The photo's own size, for its ratio and for the close-ups. */
 export function photoSize(url: string): Promise<[number, number]> {
@@ -175,22 +207,53 @@ export function uploadSample(original: string, size: [number, number]): Sample {
 }
 
 /* What the server said, in the shape the screens already draw. */
-export function resultSample(original: Sample, r: FixResponse): { sample: Sample; outcome: 'result' | 'miss' | 'unknown'; firstUnknown: boolean } {
+export function resultSample(
+  original: Sample,
+  r: FixResponse,
+  fake: boolean,
+): { sample: Sample; outcome: 'result' | 'miss' | 'unknown'; firstUnknown: boolean } {
+  if (
+    typeof r?.photo !== 'string' ||
+    !r.photo.startsWith('data:image/jpeg;base64,/9j/') ||
+    r.photo.length > 24 * 1024 * 1024 ||
+    !Array.isArray(r.fixes) ||
+    !Array.isArray(r.not_fixed) ||
+    !Array.isArray(r.hidden_data) ||
+    !r.fixes.every((f) => f && Object.hasOwn(FIXED, f.action)) ||
+    !r.not_fixed.every((f) => f && Object.hasOwn(KEPT, f.reason))
+  )
+    throw new ApiError('We couldn’t read the edited copy.', 0)
   const clues: Clue[] = []
   let n = 0
   const add = (kind: string, box: Box, fix: string) => {
-    const [type, group] = KIND[kind] ?? KIND.other
+    if (!Object.hasOwn(KIND, kind) || !validBox(box)) throw new ApiError('We couldn’t verify the edited areas.', 0)
+    const [type, group] = KIND[kind]
     clues.push({ n: ++n, type, group, rect: rect(box), fix })
   }
   r.fixes.forEach((f) =>
-    add(f.kind, f.box, f.action === 'swapped' && f.kind in MADE_UP ? MADE_UP[f.kind] : (FIXED[f.action] ?? FIXED.filled)),
+    add(
+      f.kind,
+      f.box,
+      f.action === 'swapped' && f.kind in MADE_UP ? MADE_UP[f.kind] : (FIXED[f.action] ?? FIXED.filled),
+    ),
   )
   r.not_fixed.forEach((f) => add(f.kind, f.box, KEPT[f.reason] ?? KEPT.still_found))
   r.hidden_data.forEach((h) =>
-    clues.push({ n: ++n, type: h.kind === 'gps' ? 'Location in the file' : 'Details in the file', group: 'Hidden data', fix: 'Removed' }),
+    clues.push({
+      n: ++n,
+      type: h.kind === 'gps' ? 'Location in the file' : 'Details in the file',
+      group: 'Hidden data',
+      fix: 'Removed',
+    }),
   )
-  const after = band(r.after.band)
-  const outcome = after === null ? 'unknown' : r.after.passed ? 'result' : 'miss'
+  const checked = verdict(r.after)
+  const after = band(checked.band)
+  const outcome =
+    fake || checked.state === 'unknown' || band(r.before?.band) === null
+      ? 'unknown'
+      : checked.state === 'passed'
+        ? 'result'
+        : 'miss'
   return {
     sample: {
       ...original,
@@ -200,6 +263,6 @@ export function resultSample(original: Sample, r: FixResponse): { sample: Sample
       after: after ?? 'far',
     },
     outcome,
-    firstUnknown: band(r.before?.band) === null,
+    firstUnknown: fake || band(r.before?.band) === null,
   }
 }

@@ -9,10 +9,11 @@ local runs.
 
 from __future__ import annotations
 
+import math
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 WEEK_S = 7 * 24 * 3600
 
@@ -92,13 +93,37 @@ class SpendGuard:
 
     def can_spend(self, estimate_usd: float = 0.0) -> bool:
         self._roll()
-        return self._spent + estimate_usd <= self.daily_limit_usd
+        return (
+            math.isfinite(estimate_usd)
+            and estimate_usd >= 0
+            and self._spent + estimate_usd <= self.daily_limit_usd
+        )
 
     def record(self, usd: float) -> None:
         self._roll()
         self._spent += max(0.0, usd)
 
+    def reserve(self, estimate: float) -> Reservation | None:
+        """Include in-flight calls in the cap, even on timeout or cancellation."""
+        if estimate < 0 or not self.can_spend(estimate):
+            return None
+        self.record(estimate)
+        return Reservation(self, self._day, estimate)
+
     @property
     def spent_today(self) -> float:
         self._roll()
         return self._spent
+
+
+@dataclass
+class Reservation:
+    guard: SpendGuard
+    day: int
+    estimate: float
+
+    def settle(self, actual: float) -> None:
+        self.guard._roll()
+        if self.guard._day == self.day and math.isfinite(actual) and actual >= 0:
+            self.guard._spent = max(0.0, self.guard._spent + actual - self.estimate)
+        self.day = -1
