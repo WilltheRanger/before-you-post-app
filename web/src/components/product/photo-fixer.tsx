@@ -39,12 +39,14 @@ export function PhotoFixer({
   initialLevel,
   reset,
   checkedBefore,
+  onlineOptions,
 }: {
   file: File
   camera: boolean
   initialLevel: Level
   reset: () => void
   checkedBefore: boolean
+  onlineOptions?: (level: Level) => void
 }) {
   const [adult, setAdult] = React.useState(false)
   const [level, setLevel] = React.useState<Level>(initialLevel)
@@ -226,6 +228,11 @@ export function PhotoFixer({
                     <Button size="tall" disabled={!adult || previewError} onClick={start}>
                       {level === 'max' ? 'Fix with Max' : 'Fix quietly'}
                     </Button>
+                    {onlineOptions && (
+                      <Button variant="secondary" size="tall" onClick={() => onlineOptions(level)}>
+                        Online fix options
+                      </Button>
+                    )}
                     <Button variant="ghost" size="sm" onClick={reset}>
                       Choose another photo
                     </Button>

@@ -1,6 +1,6 @@
 # Photo fixer
 
-Pick a photo at `/#/check`, confirm you’re 18 or older and choose **Fix quietly**. In a build connected to a server, choose **Fix on this device instead** to use this path. You can compare the original with the edited copy, zoom, mark missed details with **Touch up an area**, undo the last touch-up and save the copy. Sharing uses the edited JPEG only.
+Pick a photo at `/#/check`, confirm you’re 18 or older and choose **Fix quietly**. Every build starts on the device. You can compare the original with the edited copy, zoom, mark missed details with **Touch up an area**, undo the last touch-up and save the copy. Sharing uses the edited JPEG only.
 
 ## Run locally
 
@@ -50,7 +50,7 @@ A last-resort crop is a preview. When there are boxes, the crop must avoid them,
 
 The local path stops after stage 4 unless the user requests the online check. A library photo needs file GPS within 100 m of a live reading. For a direct camera frame the app uses the live reading alone. It rejects readings older than 30 seconds or less accurate than 100 m. It sends a point rounded to about 100 m. No pin or manual location is accepted. The optional edit endpoint needs neither coordinates nor OCR text.
 
-The existing **original upload** route is separate. Its consent screen explicitly covers the original file, which may still contain GPS. `/v1/fix` receives the file and can ask Nano Banana to edit the scene. Only the planned regions are pasted back. `BYP_SERVER_FIX=0` disables this route. A second, local edit after an original upload does not revoke that earlier upload. See [API details](api.md).
+On connected builds, **Online fix options** opens the separate original-upload consent screen. The original file may still contain GPS. `/v1/fix` receives the file and can ask Nano Banana to edit the scene. Only the planned regions are pasted back. `BYP_SERVER_FIX=0` disables this route. A second, local edit after an original upload does not revoke that earlier upload. See [API details](api.md).
 
 The app receives bands, fixed reason codes, clue types and boxes. Provider prose, place names, guesses, distances and OCR values stay out of responses and logs. Checks and edits count toward the same six requests per client per hour. The phone requests up to two scored results per photo per week. An original upload with comparison uses both. Spend and call limits still apply. No photos or GPS are used for training.
 

@@ -112,6 +112,7 @@ export default function Check() {
   }
 
   function switchToDevice() {
+    setAdult(false)
     setStep('consent')
     setDevice(true)
     window.scrollTo({ top: 0 })
@@ -211,7 +212,9 @@ export default function Check() {
     setUpload({ file, sample: s, camera })
     setCapturing(false)
     setOriginalSent(false)
-    setDevice(!liveChecks || file.size > 15 * 1024 * 1024)
+    // Picking a file always starts locally. The original-upload screen
+    // requires its own choice and its own age and consent confirmation.
+    setDevice(true)
     setAdult(false)
     setLive(null)
     setSample(s)
@@ -289,6 +292,16 @@ export default function Check() {
               initialLevel={level}
               reset={reset}
               checkedBefore={originalSent}
+              onlineOptions={
+                liveChecks && !originalSent && upload.file.size <= 15 * 1024 * 1024
+                  ? (selected) => {
+                      setLevel(selected)
+                      setAdult(false)
+                      setDevice(false)
+                      window.scrollTo({ top: 0 })
+                    }
+                  : undefined
+              }
             />
           ) : onBand ? (
             // a little above the middle of the window, where the eye lands

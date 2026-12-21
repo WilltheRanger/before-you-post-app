@@ -13,7 +13,7 @@ npm run build
 
 Open [the photo fixer](http://localhost:5173/#/check) and choose a file for an on-device edit. Review, zoom, touch up or save the edited JPEG without a server. **Normal**, **Strong** and **Max** control the first zoom scan and small-object removal. The first model load needs a network connection.
 
-Set `VITE_API_BASE_URL=/` before the build to serve from FastAPI, or use a separate HTTPS API origin. A connected build offers an original-upload consent screen and a separate **Fix on this device instead** path. Only the latter can request an online check of just the edited copy. See the [seven stages and setup](../docs/photo-fixer.md) and [API](../docs/api.md).
+Set `VITE_API_BASE_URL=/` before the build to serve from FastAPI, or use a separate HTTPS API origin. A connected build still starts with the local editor. **Check this copy online** checks just the edited copy. **Online fix options** opens a separate consent screen for uploading the original. See the [seven stages and setup](../docs/photo-fixer.md) and [API](../docs/api.md).
 
 | Route | Purpose |
 |---|---|

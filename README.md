@@ -57,8 +57,8 @@ Before You Post, for someone about to share a photo:
 4. **Choose what to save.** If clues remain, preview a crop or try another photo.
    The app never shows the model’s guess or a distance.
 
-A connected build also offers a separate original-file upload with explicit consent. To keep the
-original on the phone, choose **Fix on this device instead**.
+The app starts on the phone, including in connected builds. **Online fix options** opens a
+separate consent screen for anyone who wants the server to edit the original.
 
 The strongest models (Claude Opus 5.5 with a browser, Gemini 3.1 Pro) test the fixes offline so
 the writeup can say, with numbers and confidence intervals, how well the fix holds up, including
