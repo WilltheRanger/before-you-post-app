@@ -1,8 +1,7 @@
 # Before You Post: pilot check server and eval pipeline
 
-Prep-week pilot tooling, built Dec 19 to start testing. It stays on its
-branch and is **not merged to main before the Dec 20 kickoff**, since
-ForgeHacks projects must be built during the hackathon.
+The current FastAPI service is in `pilot/byp`. For browser setup, the on-device
+repair loop, GeoCLIP and place checks, see [the photo fixer](../docs/photo-fixer.md).
 
 ## Threat model
 
@@ -189,6 +188,10 @@ another model.
 `POST /v1/fix` takes one photo end to end. The request and response are in
 [docs/api.md](../docs/api.md).
 
+The default `BYP_FIX_ENGINE=edit` uses Decision 2 and Nano Banana with a
+scene check before compositing. The optional `BYP_FIX_ENGINE=fill` path
+uses the following steps.
+
 1. Read hidden data, then rebuild the photo from raw pixels.
 2. Find sign text (RapidOCR), barcodes (ZXing) and number plates.
 3. Fill them in. Other words are filled only if the map has that name nearby.
@@ -207,15 +210,15 @@ BYP_PROVIDERS=fake BYP_FIX_ENGINE=fill BYP_FINDERS=text,barcodes,plates BYP_FILL
     uvicorn byp.app:app --reload
 ```
 
-**It's off by default** because it needs the unfixed photo, and the product
-promises that never leaves the phone. Turning it on for real users is a team
-decision. The request also needs its own consent (`consent_original`).
+`BYP_SERVER_FIX=0` disables the original-file route. That route requires
+separate `consent_original`. The on-device path can use `/v1/check` and the
+opt-in `/v1/enhance` with an edited copy.
 
-**Stand-ins are off by default** (`BYP_STANDINS=1` turns them on). A fake
-number is still a readable number, and the rules fail those on sight. So the
-blank version is what gets attacked, and fakes are written on only after it
-passes. A fake street name is used only if the map shows none like it within
-25 miles.
+`BYP_STANDINS=1` enables stand-ins for the fill engine. The image editor uses
+`BYP_EDIT_STANDINS`, on by default. A fake street name requires verified absence
+within 25 miles. If there is a spare check round, the server rechecks the
+lettered JPEG and rolls back to the verified blank if the new image fails.
+Readable numbers and addresses still fail.
 
 How close each fill gets to the real surface (PSNR in dB, higher is better;
 `scripts/bench_fill.py` on made-up surfaces, M3 Pro, CPU):
