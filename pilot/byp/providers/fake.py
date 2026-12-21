@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import io
 import math
+import random
 from contextvars import ContextVar
 
 from PIL import Image
 
 from ..images import Box
+from ..names import street_on_map
 from .base import AttackResult, ChoiceScore, ClueFinding, Guess, Option, ScoreResult, Status
 
 
@@ -161,5 +163,40 @@ class FakeOsm:
     ):
         return text.lower() in self.confirmed
 
+    async def streets_near(self, names, lat: float, lon: float, radius_m: float) -> set[str] | None:
+        return set(self.confirmed)
+
     async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
-        return name.lower() not in self.confirmed
+        near = await self.streets_near([name], lat, lon, radius_m)
+        return None if near is None else not street_on_map(name, near)
+
+
+class OfflineMap:
+    """A fixed list of towns and no map, for running the live models where the map server can't be reached.
+
+    Names can't be looked up, so whatever is read off a sign counts as "couldn't check" and never as
+    a pass, and made-up street names can't be vouched for unless ``trust_names`` is set (only to see
+    how they look). The streets are placeholders: their score means nothing.
+    """
+
+    def __init__(self, towns: list[str], trust_names: bool = False) -> None:
+        self.towns = [Option(f"t{i:03d}", n, 0.0, 0.0) for i, n in enumerate(towns)]
+        self.true_town = self.towns[0].key if self.towns else None
+        self.streets = [Option(f"s{i:03d}", f"Placeholder Street {i}", 0.0, 0.0) for i in range(30)]
+        self.trust_names = trust_names
+        random.shuffle(self.towns)
+
+    async def nearby_towns(self, lat, lon, n, radius_m):
+        return self.towns[:n], self.true_town
+
+    async def nearby_streets(self, lat, lon, n, radius_m):
+        return self.streets[:n], self.streets[0].key
+
+    async def confirm_clue(self, *a, **k):
+        return None
+
+    async def streets_near(self, *a, **k):
+        return set() if self.trust_names else None
+
+    async def street_absent(self, *a, **k):
+        return True if self.trust_names else None

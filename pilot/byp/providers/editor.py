@@ -197,7 +197,13 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
     for e in edits:
         i += 1
         what = KIND_WORDS.get(e.kind, KIND_WORDS["other"])
-        if e.action == "blank":
+        if e.kind in ("qr_code", "boarding_pass") and e.action != "remove":
+            # A code has no letters to take off, and one that still scans gives away as much as a sign.
+            todo = (
+                "keep the paper, label or screen it is on, but take off the whole code and everything written: "
+                "no squares, bars, dots, letters or numbers may be left, only the plain surface"
+            )
+        elif e.action == "blank":
             todo = "keep the object, but take off every letter, number and logo so it is plain"
         elif e.action == "remove":
             todo = "take the object out and continue the background behind it naturally"

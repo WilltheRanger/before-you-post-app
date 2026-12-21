@@ -1,0 +1,188 @@
+"""One photo's stand-ins: made up once, then the same everywhere in it.
+
+- The same real street, number or plate always becomes the same made-up one, and two real streets
+  never become the same one. Each sign on a corner post is told its neighbour's name, so two edits
+  of one post agree. Clues that disagree tell an attacker which of them were changed.
+- Street names are picked evenly from a long list of common ones, minus every street on the map
+  within 25 miles: one map question for the whole list instead of one per try.
+- When the map can't be asked, or has them all, the sign gets words that name no street at all
+  (PRIVATE ROAD) instead of a blank.
+
+What the real signs say is used here to copy their shape and to stay away from it. It is never
+logged, returned or sent to the image model.
+"""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Iterable
+from typing import Any
+
+from ..images import Box
+from ..names import close, street, streets_in
+from ..providers.base import ClueFinding
+from ..providers.planner import Decoy
+from .regions import overlap
+from .standins import (
+    US_STREETS,
+    everyday_words,
+    fake_house_number,
+    free_street_names,
+    no_street_words,
+    plate_for,
+)
+
+# Second tries use short names: they letter more cleanly on a small sign.
+SHORT_NAME = 10
+
+
+class Cast:
+    def __init__(self, osm, lat: float, lon: float, rng: random.Random) -> None:
+        self._osm, self._lat, self._lon, self._rng = osm, lat, lon, rng
+        self.decoy: Decoy | None = None
+        self._signs: list[tuple[str, Box, str | None]] = []  # kind, box, what it really says
+        self._names: list[str] | None = None  # shuffled, free to use near the user
+        self._streets: list[tuple[Any, str]] = []  # the real street (or a sign's box), and its stand-in
+        self._numbers: dict[Any, str] = {}
+        self._plates: dict[Any, str] = {}
+
+    # --- what the photo really says -------------------------------------------------
+
+    def see(self, clues: Iterable[ClueFinding]) -> None:
+        for c in clues:
+            if c.box is not None:
+                self.learn(c.kind, c.box, c.text)
+
+    def learn(self, kind: str, box: Box, text: str | None) -> None:
+        if (kind, box, text) not in self._signs:
+            self._signs.append((kind, box, text))
+
+    def real(self, box: Box) -> str | None:
+        """Everything read off the signs in this box. "" if nothing legible, None if nobody looked."""
+        here = [text for _, b, text in self._signs if text is not None and overlap(b, box) > 0.3]
+        return "\n".join(dict.fromkeys(here)) if here else None
+
+    # --- stand-ins ------------------------------------------------------------------
+
+    def settle(self, decoy: Decoy | None) -> None:
+        """The first look-alike place picked stays: half a photo from Spain and half from Chile fools nobody."""
+        self.decoy = self.decoy or decoy
+
+    async def write(self, kind: str, box: Box, again: bool = False) -> tuple[str, str] | None:
+        """What to letter on this sign: the text, and a second one for a cross street in the same box.
+
+        None when the sign's wording is best left to the image model (a yard sign, a shop). ``again``
+        is for a second try: a shorter name where the first was long, and fixed everyday words for
+        those other signs.
+        """
+        if kind == "house_number":
+            return self._number(box), ""
+        if kind == "license_plate":
+            return self._plate(box), ""
+        if kind == "street_sign":
+            return await self._corner(box, again)
+        if kind == "map_or_address_text" and (named := self._address(box)):
+            return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
+        return (everyday_words(kind, self._language, self._rng), "") if again else None
+
+    @property
+    def _language(self) -> str:
+        return self.decoy.language if self.decoy else "English"
+
+    def _number(self, box: Box) -> str:
+        said = self.real(box) or ""
+        real = next((w for w in said.split() if any(c.isdigit() for c in w)), "")
+        key = "".join(c for c in real if c.isdigit()) or box
+        while key not in self._numbers:
+            made = fake_house_number(real, self._rng)
+            if made not in self._numbers.values():
+                self._numbers[key] = made
+        return self._numbers[key]
+
+    def _plate(self, box: Box) -> str:
+        real = "".join(c for c in (self.real(box) or "").upper() if c.isalnum())
+        key = real or box
+        if key not in self._plates:
+            self._plates[key] = plate_for(self.decoy.plate if self.decoy else "us", real, self._rng)
+        return self._plates[key]
+
+    def _address(self, box: Box) -> Any:
+        """The street in a written address ("4821 Oak St"), if that is what this says."""
+        for line in (self.real(box) or "").splitlines():
+            number, _, rest = line.strip().partition(" ")
+            named = streets_in(rest) if number.isdigit() else []
+            if named and named[0].kind:
+                return named[0]
+        return None
+
+    async def _corner(self, box: Box, again: bool) -> tuple[str, str]:
+        here = self._real_streets(box)
+        mine = here[0] if here else box
+        # A second name in case the box holds a cross street too (corner posts usually do): the one
+        # read there, else the nearest other street sign's, else a spare.
+        beside = here[1] if len(here) > 1 else self._neighbour(box, mine)
+        name = await self._street(mine, shorten=again)
+        also = await self._street(beside)
+        return self._capitals(box, name), self._capitals(box, also)
+
+    def _real_streets(self, box: Box) -> list[Any]:
+        out: list[Any] = []
+        for s in streets_in(self.real(box) or ""):
+            # "4821 Oak St" comes as itself and as Oak St: here it is one sign for one street.
+            out = [o for o in out if not (o.core.endswith(s.core) and o.core[: -len(s.core)].isdigit())]
+            if not any(s.same(o) for o in out):
+                out.append(s)
+        return out
+
+    def _neighbour(self, box: Box, mine: Any) -> Any:
+        def far(b: Box) -> float:
+            return abs(b.x0 + b.x1 - box.x0 - box.x1) + abs(b.y0 + b.y1 - box.y0 - box.y1)
+
+        for _, b, _ in sorted((s for s in self._signs if s[0] == "street_sign"), key=lambda s: far(s[1])):
+            if overlap(b, box) > 0.3:
+                continue
+            for other in self._real_streets(b) or [b]:
+                if not _same(other, mine):
+                    return other
+        return ("second sign", box)
+
+    def _capitals(self, box: Box, text: str) -> str:
+        """Street signs are mostly in capitals; follow the real one only if it was read in mixed case."""
+        letters = [c for c in self.real(box) or "" if c.isalpha()]
+        return text if letters and any(c.islower() for c in letters) else text.upper()
+
+    async def _street(self, real: Any, shorten: bool = False) -> str:
+        known = next((i for i, (r, _) in enumerate(self._streets) if _same(r, real)), None)
+        if known is None:
+            name = await self._new_name(short=shorten)
+            self._streets.append((real, name))
+            return name
+        name = self._streets[known][1]
+        if shorten and len(name) > SHORT_NAME:
+            name = await self._new_name(short=True)
+            self._streets[known] = (self._streets[known][0], name)
+        return name
+
+    async def _new_name(self, short: bool) -> str:
+        if self._names is None:
+            pool = list(self.decoy.names) if self.decoy and self.decoy.names else list(US_STREETS)
+            self._names = await free_street_names(self._osm, pool, self._lat, self._lon) or []
+            self._rng.shuffle(self._names)
+        real = [s.core for _, _, text in self._signs for s in streets_in(text or "")]
+        used = [street(name).core for _, name in self._streets]
+        # Nothing like a real sign here, and never one word twice ("Oak St" beside "Oak Ln").
+        fits = lambda n: not any(close(street(n).core, c) for c in (*real, *used))  # noqa: E731
+        order = sorted(self._names, key=lambda n: len(n) > SHORT_NAME) if short else self._names
+        name = next((n for n in order if fits(n)), None)
+        if name:
+            self._names.remove(name)
+            return name
+        taken = {name for _, name in self._streets}
+        words = no_street_words(self.decoy)
+        return next((w for w in words if w not in taken), words[0])
+
+
+def _same(a: Any, b: Any) -> bool:
+    if hasattr(a, "same") and hasattr(b, "same"):
+        return a.same(b)
+    return a == b

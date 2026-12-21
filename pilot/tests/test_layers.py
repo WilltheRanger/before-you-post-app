@@ -1,0 +1,229 @@
+"""Edits made side by side must not undo each other, and the photo and its checked twin may only
+differ inside the signs we lettered."""
+
+import io
+
+import numpy as np
+import pytest
+from byp.fix.edit_loop import candidates_from
+from byp.fix.layers import Layers, Patch
+from byp.images import Box
+from byp.providers.base import AttackResult, ClueFinding, Status
+from byp.providers.editor import EditResult
+from byp.providers.planner import EditStep, FakePlanner, Plan
+from byp.providers.reader import FakeReader
+from PIL import Image
+
+from .conftest import make_jpeg
+from .test_edit_loop import FAR, LAT, LON, NEAR, SequenceAttacker, loop
+
+TREES = Box(0.05, 0.1, 0.6, 0.55)
+SIGN = Box(0.3, 0.3, 0.4, 0.34)
+SCENE, LETTERED, PLAIN = (250, 20, 20), (20, 20, 250), (20, 250, 20)
+
+
+def grey(seed=0, size=(1200, 900)) -> bytes:
+    rng = np.random.default_rng(seed)
+    img = np.clip(rng.normal(128, 6, (size[1], size[0], 3)), 0, 255).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, "JPEG", quality=95)
+    return buf.getvalue()
+
+
+class Paint:
+    """Paints scene edits red, lettered signs blue and plain signs green, each to its box's edge."""
+
+    name = "paint"
+
+    def __init__(self, timid: bool = False):
+        self.timid, self.jobs = timid, []
+
+    async def edit(self, rgb, edits, decoy, letters=()):
+        self.jobs.append((list(edits), list(letters)))
+        out = rgb.copy()
+        h, w = rgb.shape[:2]
+
+        def fill(box, colour):
+            x0, y0, x1, y1 = box.to_pixels(w, h)
+            out[y0:y1, x0:x1] = colour
+
+        for e in edits:
+            if e.kind in ("street_sign", "house_number"):
+                fill(e.box, PLAIN)
+            elif e.firm or not self.timid:
+                fill(e.box, SCENE)
+        for x in letters:
+            fill(x.box, LETTERED)
+        return EditResult(Status.OK, out)
+
+
+class Spy(SequenceAttacker):
+    def __init__(self, results):
+        super().__init__(results)
+        self.saw = []
+
+    async def attack(self, image_jpeg, *, ocr_texts):
+        self.saw.append(np.asarray(Image.open(io.BytesIO(image_jpeg)).convert("RGB")).astype(int))
+        return await super().attack(image_jpeg, ocr_texts=ocr_texts)
+
+
+def pixels(jpeg: bytes) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(jpeg)).convert("RGB")).astype(int)
+
+
+def is_(img, colour):
+    return np.abs(img - np.array(colour)).max(axis=2) < 60
+
+
+def inside(img, box, pad=0):
+    x0, y0, x1, y1 = box.to_pixels(img.shape[1], img.shape[0])
+    m = np.zeros(img.shape[:2], bool)
+    m[max(0, y0 - pad) : y1 + pad, max(0, x0 - pad) : x1 + pad] = True
+    return m
+
+
+def found(*clues, guesses=NEAR) -> AttackResult:
+    return AttackResult(Status.OK, guesses=guesses, clues=[ClueFinding(k, t, b) for k, t, b in clues])
+
+
+FAR_OFF = AttackResult(Status.OK, guesses=FAR)
+
+
+class NoDecoy(FakePlanner):
+    """No look-alike place to follow, so trees the model barely touched get a firmer try."""
+
+    async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+        return await super().plan(rgb, candidates, [], grid_cutoff)
+
+
+@pytest.mark.parametrize("trees_first", [True, False])
+@pytest.mark.parametrize("timid", [True, False])
+async def test_a_sign_in_front_of_trees_and_the_trees_both_change(trees_first, timid):
+    clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
+    spy = Spy([found(*(clues if trees_first else clues[::-1])), FAR_OFF])
+    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid))
+    out = await lp.run(grey(), lat=LAT, lon=LON)
+    assert {f.kind for f in out.fixes} == {"vegetation", "street_sign"}
+    img = pixels(out.photo)
+    assert is_(img, LETTERED)[inside(img, SIGN)].mean() > 0.98
+    # The whole tree box is repainted, up to a soft edge around the sign (once: 0% of it).
+    around = inside(img, TREES) & ~inside(img, SIGN, pad=60)
+    assert is_(img, SCENE)[around].mean() > 0.98
+
+
+async def test_the_photo_and_its_twin_differ_only_inside_the_lettered_signs():
+    # Second round: a scene edit right across the sign lettered in the first.
+    spy = Spy(
+        [
+            found(("street_sign", "EXAMPLE ST", SIGN)),
+            found(("vegetation", None, TREES)),
+            FAR_OFF,
+        ]
+    )
+    lp, _ = loop([], attacker=spy, editor=Paint(), social_long_edge=1200, social_jpeg_quality=95)
+    out = await lp.run(grey(1), lat=LAT, lon=LON)
+    photo, twin = pixels(out.photo), spy.saw[-1]
+    assert out.rounds == 2 and photo.shape == twin.shape
+    lettered = next(f.box for f in out.fixes if f.kind == "street_sign")
+    assert is_(photo, LETTERED)[inside(photo, lettered)].mean() > 0.95
+    assert is_(twin, PLAIN)[inside(twin, lettered)].mean() > 0.95  # never our own text
+    assert is_(twin, SCENE)[inside(twin, TREES) & ~inside(twin, lettered, 60)].mean() > 0.98
+    # One more JPEG pass on the twin aside, they are the same picture around the sign.
+    assert np.abs(photo - twin)[~inside(photo, lettered, 40)].mean() < 2.5
+
+
+def test_a_signs_soft_edge_stays_out_of_the_sign_next_to_it():
+    base = np.full((200, 400, 3), 128, np.uint8)
+    top, low = Box(0.2, 0.30, 0.8, 0.40), Box(0.2, 0.42, 0.8, 0.52)
+    layers = Layers(base)
+    size = base.shape[:2]
+    for box, colour in ((top, 10), (low, 240)):
+        # Each edit still shows the other sign as it really was (128).
+        back = base.copy()
+        x0, y0, x1, y1 = box.to_pixels(400, 200)
+        back[y0:y1, x0:x1] = colour
+        layers.lettered[box] = Patch.of((0, 0, 400, 200), [box], base, back, size)
+    img = layers.photo()
+    assert (img[60:80, 80:320] == 10).all() and (img[84:104, 80:320] == 240).all()
+
+
+async def test_a_code_is_taken_off_not_reworded():
+    # "Rewrite its wording" would leave a QR code that still scans.
+    code = Box(0.5, 0.5, 0.56, 0.58)
+    ed = Paint()
+    lp, _ = loop([found(("qr_code", None, code)), FAR_OFF], editor=ed)
+    out = await lp.run(grey(2), lat=LAT, lon=LON)
+    assert [(f.kind, f.action) for f in out.fixes] == [("qr_code", "filled")]
+    assert not any(letters for _, letters in ed.jobs)
+
+
+async def test_a_planner_hiccup_still_changes_the_signs():
+    class Down(FakePlanner):
+        async def plan(self, *a, **k):
+            return Plan(Status.ERROR, detail="http_503")
+
+    lp, _ = loop([found(("street_sign", "EXAMPLE ST", SIGN), ("qr_code", None, Box(0.7, 0.7, 0.75, 0.77))), FAR_OFF], planner=Down(), editor=Paint())
+    out = await lp.run(grey(3), lat=LAT, lon=LON)
+    assert {f.kind for f in out.fixes} == {"street_sign", "qr_code"} and out.after.verdict.passed
+    assert out.stopped == "planner_error"
+
+
+async def test_a_sign_found_on_the_second_look_is_compared_with_what_it_says():
+    # Its real name read back means the new lettering never happened: it must not stay.
+    late = Box(0.6, 0.7, 0.75, 0.74)
+    first, second = ("house_number", "4821", SIGN), ("street_sign", "HOLLOWAY RD", late)
+
+    class Stuck(FakeReader):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, ["HOLLOWAY RD" if b.y0 > 0.5 else t for b, (t, _) in zip(boxes, expected)], 0.0
+
+    lp, _ = loop([found(first), found(second), FAR_OFF], editor=Paint(), reader=Stuck())
+    out = await lp.run(grey(4), lat=LAT, lon=LON)
+    assert {f.kind: f.action for f in out.fixes} == {"house_number": "swapped", "street_sign": "filled"}
+    assert out.made_plain == 1
+
+
+async def test_an_unreadable_number_is_read_on_the_original_before_its_stand_in_is_judged():
+    class OnlyTheReader(FakeReader):
+        """The clue finder couldn't read the number; the proofreader can, before and after."""
+
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, ["4821"] * len(boxes), 0.0
+
+    lp, _ = loop([found(("house_number", None, SIGN)), FAR_OFF], editor=Paint(), reader=OnlyTheReader())
+    out = await lp.run(grey(5), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["filled"] and out.made_plain == 1
+
+
+def test_a_sign_is_not_swallowed_by_the_scene_around_it():
+    clues = [
+        ClueFinding("vegetation", None, TREES),
+        ClueFinding("street_sign", "EXAMPLE ST", SIGN),
+        ClueFinding("street_sign", "EXAMPLE ST MAPLE AVE", Box(0.29, 0.29, 0.41, 0.38)),  # the whole post
+        ClueFinding("house", None, Box(0.0, 0.0, 0.9, 0.9)),
+    ]
+    got = candidates_from(clues, [], 3)
+    assert [c.kind for c in got if c.source != "grid"] == ["vegetation", "house", "street_sign"]
+    assert next(c for c in got if c.kind == "street_sign").box == Box(0.29, 0.29, 0.41, 0.38)
+
+
+def test_a_busy_street_still_shows_the_planner_its_scenery():
+    # With the finer grid only 8 close-ups were left, and signs came first.
+    signs = [ClueFinding("business_name", "SHOP", Box(i / 20, 0.1, i / 20 + 0.04, 0.14)) for i in range(18)]
+    got = candidates_from([*signs, ClueFinding("tower", None, Box(0.4, 0.4, 0.5, 0.9))], [], 4)
+    assert got[0].kind == "tower" and sum(c.source == "grid" for c in got) == 16
+
+
+async def test_a_scene_edit_and_the_sign_in_it_share_one_round_at_strong():
+    clues = [("house", None, TREES), ("house_number", "4821", SIGN)]
+
+    class Shrug(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [])
+
+    ed = Paint()
+    lp, _ = loop([found(*clues), FAR_OFF], planner=Shrug(), editor=ed)
+    out = await lp.run(make_jpeg(seed=9), lat=LAT, lon=LON, level="strong")
+    assert {(f.kind, f.action) for f in out.fixes} == {("house", "swapped"), ("house_number", "swapped")}
+    assert out.rounds == 1
+    assert [e.kind for es, _ in ed.jobs for e in es if isinstance(e, EditStep)].count("house") == 1

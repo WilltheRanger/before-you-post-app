@@ -336,7 +336,7 @@ async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
         async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
             return Plan(
                 status=Status.OK,
-                edits=[EditStep("other", Box(0, 0, 0.33, 0.33), "swap", 0.9), EditStep("street_sign", Box(0.05, 0.05, 0.2, 0.1), "blank", 1)],
+                edits=[EditStep("other", Box(0, 0, 0.45, 0.33), "swap", 0.9), EditStep("street_sign", SIGN, "blank", 1)],
             )
 
     lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits())
@@ -356,7 +356,7 @@ async def test_a_blank_sign_the_attacker_still_boxes_is_not_reported_as_kept():
 
 
 class Unreachable(FakeOsm):
-    async def street_absent(self, *a, **k):
+    async def streets_near(self, *a, **k):
         return None
 
 
@@ -396,11 +396,13 @@ async def test_stand_ins_are_made_up_and_lettered_in_the_same_edit():
     assert " " not in name and name[0].isupper() and name[1:].islower()  # one real word, nothing mashed
 
 
-async def test_street_stays_blank_when_the_map_cannot_say_the_name_is_made_up():
+async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
     lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], Unreachable(set()))
     out = await lp.run(make_jpeg(seed=19), lat=LAT, lon=LON)
-    assert [w.kind for w in writes] == ["house_number"]
-    assert {f.kind: f.action for f in out.fixes} == {"street_sign": "filled", "house_number": "swapped"}
+    sign = next(w for w in writes if w.kind == "street_sign")
+    # Not a blank, and not a street name nobody could check.
+    assert (sign.text, sign.also) == ("Private Road".upper(), "No Outlet".upper())
+    assert {f.action for f in out.fixes} == {"swapped"} and out.after.verdict.passed
 
 
 async def test_no_stand_ins_when_turned_off():

@@ -15,6 +15,7 @@ import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 # Street types and their short forms, all compared as the first spelling.
 _TYPES = {
@@ -154,10 +155,34 @@ def streets_in(text: str) -> list[Street]:
     return [s for s in out if s.core]
 
 
+class StreetIndex:
+    """Streets on the map, ready for many questions."""
+
+    def __init__(self, map_names: Iterable[str]) -> None:
+        self._kinds: dict[str, set[str | None]] = {}
+        for name in map_names:
+            s = street(name)
+            self._kinds.setdefault(s.core, set()).add(s.kind)
+
+    def __contains__(self, name: str) -> bool:
+        """Whether any street written in ``name`` is here."""
+        for s in streets_in(name):
+            kinds = self._kinds.get(s.core)
+            if kinds and (s.kind in kinds or s.kind is None or None in kinds):
+                return True
+        return False
+
+
 def street_on_map(name: str, map_names: Iterable[str]) -> bool:
     """Whether any street written in ``name`` is one of the streets on the map."""
-    wanted = streets_in(name)
-    return any(w.same(m) for m in (street(n) for n in map_names) for w in wanted)
+    return name in StreetIndex(map_names)
+
+
+def close(a: str, b: str) -> bool:
+    """Whether two closed-up names could be the same one, a letter or two lost or swapped."""
+    if a == b:
+        return bool(a)
+    return min(len(a), len(b)) >= 4 and SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.6
 
 
 # --- other names --------------------------------------------------------------
@@ -189,8 +214,17 @@ def same_place(sign: str, map_name: str) -> bool:
     return _holds(long, short) or (len(short) > 1 and a[:2] == b[:2] and any(_telling(w) for w in a[:2]))
 
 
+# 8AM, 25MPH, 2HR: numbers found on parking and speed signs everywhere.
+_EVERYDAY_NUMBER = re.compile(r"\d{1,2}(am|pm|a|p|min|mins|h|hr|hrs|mph|kph|kmh|km|ft|st|nd|rd|th)?")
+
+
 def _telling(word: str) -> bool:
-    return word not in GENERIC and len(word) > 2
+    return word not in GENERIC and len(word) > 2 and not _EVERYDAY_NUMBER.fullmatch(word)
+
+
+def telling_words(text: str) -> list[str]:
+    """The words in a sign's text that could point somewhere (not NO, PARKING, 8AM, STREET...)."""
+    return [w for w in words(text) if _telling(w)]
 
 
 # --- the map server's coarse filter ---------------------------------------------
@@ -217,8 +251,7 @@ def filter_words(names: Iterable[str], streets: bool = False) -> list[str]:
     """The words worth asking the map about: the ones that aren't on signs everywhere."""
     out: list[str] = []
     for name in names:
-        toks = words(name)
-        telling = [w for w in toks if _telling(w)]
+        telling = telling_words(name)
         if streets or not telling:
             # A street can be called Park, Church or 2nd: keep the name itself, whatever it is.
             for part in split_streets(name):

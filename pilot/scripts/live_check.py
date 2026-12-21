@@ -24,28 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from byp.app import build_pipeline  # noqa: E402
 from byp.config import Settings  # noqa: E402
 from byp.images import read_exif_gps  # noqa: E402
-
-
-class StaticTowns:
-    """Stand-in for OsmClient when Overpass can't be reached."""
-
-    def __init__(self, names: list[str]) -> None:
-        import random
-
-        from byp.providers.base import Option
-
-        self.options = [Option(f"t{i:03d}", n, 0.0, 0.0) for i, n in enumerate(names)]
-        self.true_key = self.options[0].key
-        random.shuffle(self.options)
-
-    async def nearby_towns(self, lat, lon, n, radius_m):
-        return self.options[:n], self.true_key
-
-    async def nearby_streets(self, lat, lon, n, radius_m):
-        return [], None
-
-    async def confirm_clue(self, *a, **k):
-        return None
+from byp.providers.fake import OfflineMap  # noqa: E402
 
 
 async def main() -> int:
@@ -76,7 +55,7 @@ async def main() -> int:
     settings = Settings()
     pipe = build_pipeline(settings)
     if args.towns:
-        pipe.osm = StaticTowns([t.strip() for t in args.towns.split(",") if t.strip()])
+        pipe.osm = OfflineMap([t.strip() for t in args.towns.split(",") if t.strip()])
         print("using --towns instead of OpenStreetMap")
     if args.force_search and pipe.searcher is not None:
         from byp.providers.base import AttackResult, Status

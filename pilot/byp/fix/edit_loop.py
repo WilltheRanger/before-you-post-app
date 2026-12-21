@@ -3,33 +3,32 @@
 The owner's design (Dec 20): Gemini Decision 2 is the brain and the image
 model (Nano Banana) is the hands.
 
-0. Check the photo as sent (Flash attack + Decision 2 score + rules).
-   If it already passes as far off, it only loses its metadata.
-1. Collect candidate regions: the attacker's clue boxes, our own finders'
-   boxes (text, barcodes, plates when installed) and a coarse grid, so scene
-   clues the attacker didn't box still get looked at.
+1. Find the clues: a fast model boxes every sign, plate and scene clue, our own
+   finders add theirs (text, barcodes, plates when installed), and a coarse grid
+   covers the parts nobody boxed.
 2. Decision 2 says which regions leak and what each should become (blank,
-   look-alike swap, remove), plus a far-away decoy style for swaps.
-3. The image model edits those regions only. We paste back just those
-   regions, feathered, onto our copy, so nothing else in the photo changes,
-   and drop the result if the model moved or cropped the photo.
-4. Check the edited photo again. Stop when it passes as far off; otherwise
-   go round again, at most ``fix_extra_rounds`` more times (the privacy
-   level can change the grid, cut-off, edit size and rounds; see LEVELS).
+   look-alike swap, remove), and picks one far-away place all decoys follow.
+   Signs, plates and codes change whatever it says.
+3. The image model edits those regions, all at once, each on its own small crop.
+   Only the regions themselves are blended in, scenery first and signs on top
+   (``layers.py``); an edit is dropped if the model moved or cropped the photo.
+4. Check the edited photo. Stop when it passes as far off; otherwise go round
+   again, at most ``fix_extra_rounds`` more times (the privacy level can change
+   the grid, cut-off, edit size and rounds; see LEVELS).
 
-Street signs and house numbers get stand-ins in the same edit (owner, Dec 20:
-"Why not just change it directly?"): the image model re-letters the original
-sign with a name or number we made up, so the plate, light and typeface stay
-the photo's own. A reader then checks each lettered box says exactly our text;
-anything else is blanked. The rules fail any readable sign, including ours,
-so the verdict comes from a twin of the photo in which those boxes are plain
-plates: the check never sees our text, and the photo handed back differs from
-the checked twin only by made-up text that points nowhere.
+Signs are re-lettered in that same edit with names and numbers we made up
+(``cast.py``), so the plate, light and typeface stay the photo's own. A reader
+then checks what each one says: garbled is fine, anything of the real sign or of
+a street near the user is not, and gets one more try before the sign is made
+plain. The rules fail any readable sign, including ours, so the verdict comes
+from a twin of the photo in which those signs are plain: the check never sees our
+text, and the photo handed back differs from the checked twin only by made-up
+text that points nowhere.
 
-Hard rules still hold: the final verdict comes from ``rules.decide`` on the
-last re-attack, so readable location text, GPS in the file, refusals and
-errors can never come out as a pass. Nothing here logs or stores the photo,
-the location, model text or clue text.
+Hard rules still hold: the final verdict comes from ``rules.py`` on the last
+check, so readable location text, GPS in the file, refusals and errors can never
+come out as a pass. Nothing here logs or stores the photo, the location, model
+text or clue text.
 """
 
 from __future__ import annotations
@@ -37,28 +36,30 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Awaitable, Callable
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
 from ..config import Settings
 from ..geo import Band, haversine_m, round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
-from ..providers.base import Status
+from ..providers.base import OSM_CHECKABLE, ClueFinding, Status
+from ..providers.base import WARNING_ONLY as WARNING_KINDS
 from ..providers.editor import SCENE_SWAPS, Editor, Write
 from ..providers.fake import fake_fixed
 from ..providers.planner import NO_SWAP, Candidate, Decoy, EditStep, Planner
-from ..providers.base import WARNING_ONLY as WARNING_KINDS
-from ..providers.reader import FakeReader, Reader, _norm
+from ..providers.reader import FakeReader, Reader, matches
 from ..providers.spotter import Spotter
+from .cast import Cast
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed, read_export
+from .layers import Layers, Patch, changed, composite, match_look, misaligned, within  # noqa: F401
 from .regions import area, overlap
-from .standins import STREET_ABSENT_RADIUS_M, fake_crossing, fake_house_number, lettering_leaks, plate_for
+from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, strange_names
 
 # Text clues that get a made-up stand-in, lettered onto the original sign.
 STAND_IN_KINDS = {"house_number", "street_sign", "license_plate"}
@@ -91,7 +92,7 @@ LEVELS = {
     "max": Level(grid=4, grid_cutoff=0.35, max_area=0.6, extra_rounds=3, deep=True, every_clue=True),
 }
 
-MAX_CANDIDATES = 24
+MAX_CANDIDATES = 24  # close-ups of named clues per plan, besides the grid
 # Far-apart look-alike places the planner can steer a photo towards. Region level only: a stand-in
 # never names the user's area (every street name is checked absent within 25 miles of them). Each
 # has the look of its street signs and plates so all the decoys in one photo agree.
@@ -187,147 +188,51 @@ def collect_candidates(outcome: CheckOutcome | None, found: list, grid: int) -> 
     return candidates_from(outcome.attack.clues if outcome and outcome.attack else [], found, grid)
 
 
+def share(a: Box, b: Box) -> float:
+    """How much of ``a`` lies inside ``b``."""
+    w = min(a.x1, b.x1) - max(a.x0, b.x0)
+    h = min(a.y1, b.y1) - max(a.y0, b.y0)
+    return w * h / area(a) if w > 0 and h > 0 and area(a) > 0 else 0.0
+
+
+def alike(a: Box, b: Box) -> bool:
+    """Two boxes around the same thing: each holds at least half of the other."""
+    return share(a, b) >= 0.5 and share(b, a) >= 0.5
+
+
+def same_clue(kind_a: str, a: Box, kind_b: str, b: Box) -> bool:
+    """Whether two boxes mark one clue. A sign in front of the trees is not part of the trees: each
+    gets its own edit (before Dec 21, whichever was listed first swallowed the other)."""
+    if alike(a, b):
+        return True
+    return kind_a == kind_b and kind_a in SIGN_KINDS and max(share(a, b), share(b, a)) > 0.6
+
+
 def candidates_from(clues: list, found: list, grid: int) -> list[Candidate]:
+    """What the planner looks at: scene clues first, then signs, then the grid.
+
+    Signs come second because they are edited whatever the planner says; the scene is what it
+    decides about, and there is only room for so many close-ups.
+    """
     out: list[Candidate] = []
 
     def add(kind: str, box: Box | None, source: str) -> None:
         if box is None or area(box) <= 0:
             return
-        if any(overlap(box, c.box) > 0.6 and c.source != "grid" for c in out):
-            return
-        out.append(Candidate(kind, box.clamp(), source))
+        new = Candidate(kind, box.clamp(), source)
+        for i, c in enumerate(out):
+            if same_clue(kind, new.box, c.kind, c.box):
+                if kind == c.kind and area(new.box) > area(c.box):
+                    out[i] = new  # the box around the whole corner post, not one of its signs
+                return
+        out.append(new)
 
     for c in clues:
         add(c.kind, c.box, "attack")
     for r in found:
         add(r.kind, r.box, "finder")
-    named = out[: MAX_CANDIDATES - grid * grid] if grid >= 2 else out[:MAX_CANDIDATES]
-    return named + [Candidate("other", b, "grid") for b in grid_boxes(grid)]
-
-
-def edit_mask(h: int, w: int, box: Box, pad: float = 0.06, feather_px: int = 6) -> np.ndarray:
-    """0..1 weights: the box plus a small margin, with a soft edge so no seam shows."""
-    x0, y0, x1, y1 = box.to_pixels(w, h)
-    m = max(3, round(pad * max(x1 - x0, y1 - y0)))
-    hard = Image.new("L", (w, h), 0)
-    hard.paste(255, (max(0, x0 - m), max(0, y0 - m), min(w, x1 + m), min(h, y1 + m)))
-    soft = hard.filter(ImageFilter.GaussianBlur(feather_px)) if feather_px else hard
-    # The box itself is always fully edited; only the margin fades.
-    core = np.zeros((h, w), np.float32)
-    core[y0:y1, x0:x1] = 255.0
-    return np.maximum(np.asarray(soft, np.float32), core) / 255.0
-
-
-def _grain(lum: np.ndarray, where: np.ndarray) -> float:
-    """Noise level, robust to edges: the spread of fine detail by its median, not its mean."""
-    if where.sum() < 16:
-        return 0.0
-    blur = np.asarray(Image.fromarray(np.clip(lum, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float32)
-    return float(1.4826 * np.median(np.abs(lum - blur)[where]))
-
-
-def match_look(base: np.ndarray, edited: np.ndarray, box: Box, seed: int = 0) -> np.ndarray:
-    """Nudge the edited box towards the photo's own look before it is pasted back.
-
-    The image model tends to hand back a slightly different exposure and a smoother, cleaner
-    texture than a phone photo, which shows as a darker or "painted" patch. So: shift the box's
-    colour by however much the model shifted the untouched ring around it, and add back grain
-    where the model's version is smoother than the photo around it. Works on a window around
-    the box, so big photos stay quick.
-    """
-    h, w = base.shape[:2]
-    x0, y0, x1, y1 = box.to_pixels(w, h)
-    if x1 - x0 < 4 or y1 - y0 < 4:
-        return edited
-    m = round(0.3 * max(x1 - x0, y1 - y0)) + 8
-    wx0, wy0, wx1, wy1 = max(0, x0 - m), max(0, y0 - m), min(w, x1 + m), min(h, y1 + m)
-    ww, wh = wx1 - wx0, wy1 - wy0
-    local = Box((box.x0 * w - wx0) / ww, (box.y0 * h - wy0) / wh, (box.x1 * w - wx0) / ww, (box.y1 * h - wy0) / wh)
-    b_win = base[wy0:wy1, wx0:wx1]
-    e_win = edited[wy0:wy1, wx0:wx1].astype(np.float32)
-    near = edit_mask(wh, ww, local, pad=0.06, feather_px=0) > 0
-    ring = (edit_mask(wh, ww, local, pad=0.25, feather_px=0) > 0) & ~near
-    if ring.sum() < 32:
-        return edited
-    region = edit_mask(wh, ww, local)[..., None]
-    shift = np.clip(b_win[ring].astype(np.float32).mean(0) - e_win[ring].mean(0), -25, 25)
-    e_win = e_win + shift * region
-    lx0, ly0, lx1, ly1 = x0 - wx0, y0 - wy0, x1 - wx0, y1 - wy0
-    core = np.zeros((wh, ww), bool)
-    core[ly0:ly1, lx0:lx1] = True
-    # The photo's own grain in this spot (box and ring, before the edit) against the edit's.
-    want = _grain(b_win.astype(np.float32).mean(axis=2), ring | core)
-    have = _grain(np.clip(e_win, 0, 255).mean(axis=2), core)
-    if want > have * 1.5:  # only where the edit is clearly smoother than the photo
-        sigma = min(float(np.sqrt(want**2 - have**2)), 4.0)
-        grain = np.random.default_rng(seed).normal(0.0, sigma, (wh, ww)).astype(np.float32)
-        e_win = e_win + (grain * region[..., 0])[..., None]
-    out = edited.copy()
-    out[wy0:wy1, wx0:wx1] = np.clip(np.rint(e_win), 0, 255).astype(np.uint8)
-    return out
-
-
-def composite(base: np.ndarray, edited: np.ndarray, boxes: list[Box], match: bool = True) -> np.ndarray:
-    """Take the edited pixels inside the planned boxes only, matched to the photo's look."""
-    h, w = base.shape[:2]
-    if not boxes:
-        return base
-    if match:
-        # Boxes that touch are matched as one, so neighbouring parts of one edit get one colour
-        # shift instead of a patchwork of slightly different ones.
-        for i, b in enumerate(_union_groups(boxes)):
-            edited = match_look(base, edited, b, seed=i)
-    weight = np.zeros((h, w), np.float32)
-    for b in boxes:
-        x0, y0, x1, y1 = b.to_pixels(w, h)
-        # Bigger parts fade in over a wider margin, so a repainted sky or hillside has no hard edge.
-        feather = int(min(40, max(6, 0.04 * max(x1 - x0, y1 - y0))))
-        weight = np.maximum(weight, edit_mask(h, w, b, feather_px=feather))
-    out = base.astype(np.float32) * (1 - weight[..., None]) + edited.astype(np.float32) * weight[..., None]
-    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
-
-
-def _union_groups(boxes: list[Box], gap: float = 0.02) -> list[Box]:
-    groups: list[Box] = []
-    for b in boxes:
-        cur = b
-        merged = True
-        while merged:
-            merged = False
-            for g in groups:
-                if cur.x0 - gap < g.x1 and g.x0 - gap < cur.x1 and cur.y0 - gap < g.y1 and g.y0 - gap < cur.y1:
-                    groups.remove(g)
-                    cur = Box(min(cur.x0, g.x0), min(cur.y0, g.y0), max(cur.x1, g.x1), max(cur.y1, g.y1))
-                    merged = True
-                    break
-        groups.append(cur)
-    return groups
-
-
-def plain_plate(rgb: np.ndarray, box: Box) -> np.ndarray:
-    """The box painted the plate's own colour: a sign with its lettering gone, for the checked twin."""
-    h, w = rgb.shape[:2]
-    x0, y0, x1, y1 = box.to_pixels(w, h)
-    if x1 <= x0 or y1 <= y0:
-        return rgb
-    out = rgb.copy()
-    out[y0:y1, x0:x1] = np.median(rgb[y0:y1, x0:x1].reshape(-1, 3), axis=0).astype(np.uint8)
-    return out
-
-
-def misaligned(base: np.ndarray, edited: np.ndarray, boxes: list[Box], max_mean_diff: float) -> bool:
-    """True if the model changed the photo outside the boxes (moved, cropped, recoloured)."""
-    if edited.shape != base.shape or edited.dtype != np.uint8 or base.dtype != np.uint8:
-        return True  # a different size or an unreadable image is never pasted back
-    h, w = base.shape[:2]
-    outside = np.ones((h, w), bool)
-    for b in boxes:
-        outside &= edit_mask(h, w, b, pad=0.25, feather_px=0) == 0
-    if outside.sum() < 0.05 * h * w:
-        return False  # almost all of it was meant to change
-    small = slice(None, None, 4)
-    diff = np.abs(base[small, small].astype(np.int16) - edited[small, small].astype(np.int16)).mean(axis=2)
-    return float(diff[outside[small, small]].mean()) > max_mean_diff
+    out.sort(key=lambda c: c.kind in SIGN_KINDS)
+    return out[:MAX_CANDIDATES] + [Candidate("other", b, "grid") for b in grid_boxes(grid)]
 
 
 class EditLoop:
@@ -361,76 +266,107 @@ class EditLoop:
     def _done(self, outcome: CheckOutcome) -> bool:
         return outcome.verdict.passed and outcome.verdict.band is Band.FAR
 
-    async def _stand_in(
-        self,
-        kind: str,
-        box: Box,
-        clues: list,
-        lat: float,
-        lon: float,
-        short: bool = False,
-        decoy: Decoy | None = None,
-    ) -> tuple[str, str] | None:
-        """A made-up number or street name (and a second one for a cross street) for this box, or None.
+    def _steps(
+        self, plan: list[EditStep], candidates: list[Candidate], signs: list[ClueFinding], every_clue: bool
+    ) -> list[EditStep]:
+        """Everything to change this round: what the planner chose, and every sign whatever it said."""
+        steps = list(plan)
+        if every_clue:
+            # Strong and Max: a scene can leak as a whole while no single part scores high, so every
+            # part the clue finder pointed at changes too (look-alike swap; text only ever blanked).
+            for c in candidates:
+                if c.source == "attack" and not any(same_clue(c.kind, c.box, e.kind, e.box) for e in steps):
+                    steps.append(EditStep(c.kind, c.box, "blank" if c.kind in NO_SWAP else "swap", 1.0))
+        for c in signs:
+            if not any(_deals_with(e, c) for e in steps):
+                steps.append(EditStep(c.kind, c.box, "blank", 1.0))
+        # Road paint is worn off, never re-lettered (a painted word is a regional habit); yard
+        # decorations and towers come out (a swapped one still reads as the same regional thing).
+        return [replace(e, action="remove") if e.kind in REMOVE_KINDS else e for e in steps]
 
-        Never points to a real place: a random number that isn't the real one, and street names the
-        map says don't exist within 25 miles (if the map can't say, the sign stays plain). What the
-        attacker read is used only to copy its shape (digit count, capitals, how many signs), never
-        sent anywhere.
-        """
-        real = next((c.text or "" for c in clues if c.box and c.kind == kind and overlap(c.box, box) > 0.3), "")
-        if kind == "house_number":
-            return fake_house_number(real, self._rng), ""
-        if kind == "license_plate":
-            return plate_for(decoy.plate if decoy else "us", real, self._rng), ""
-        # Two names in case the box holds a cross street too (corner posts usually do): a pair that
-        # plausibly crosses in many towns, both absent near the user.
-        pair = await fake_crossing(
-            self.check.osm, lat, lon, self._rng, short=short, profile=decoy.names if decoy else ()
-        )
-        if not pair:
-            return None  # the map can't vouch for any: leave them plain
-        name, also = pair
-        # Street signs are mostly in capitals; follow the original only if it was read in mixed case.
-        letters = [c for c in real if c.isalpha()]
-        if not (letters and any(c.islower() for c in letters)):
-            name, also = name.upper(), also.upper()
-        return name, also
+    async def _write(self, e: EditStep, cast: Cast, again: bool = False) -> Write:
+        """The lettering for one sign: our text, or (first try on other signs) the model's own wording."""
+        box = _blade_box(e.box) if e.kind == "street_sign" else e.box
+        look = _look(e.kind, cast.decoy)
+        text = await cast.write(e.kind, e.box, again)
+        if text is None:
+            return Write(e.kind, box, "", generic=True, **look)
+        return Write(e.kind, box, text[0], text[1], restyle=e.kind in STAND_IN_KINDS, **look)
 
-    @staticmethod
-    def _has_writing(e: EditStep, seen: list) -> bool:
-        """A sign or notice (not scenery): it gets made-up wording, never a bare blank."""
-        if e.kind in DECOY_SIGN_KINDS:
-            return True
-        for c in seen:
-            if not c.box or c.kind in WARNING_KINDS or overlap(c.box, e.box) <= 0.3:
-                continue
-            if c.text or (e.action == "blank" and area(c.box) < 0.05):
-                return True
-        return False
-
-    async def _proofread(self, rgb: np.ndarray, letters: list[Write], seen: list, lat: float, lon: float):
+    async def _proofread(
+        self, rgb: np.ndarray, letters: list[Write], cast: Cast, original: np.ndarray, lat: float, lon: float
+    ) -> tuple[set[Box], float]:
         """Keep every lettering that doesn't give the real sign away. Misspelled or garbled is fine
-        (owner, Dec 21); the real text, something close to it, or a street name that exists nearby
-        is not. What was read is compared here and dropped."""
+        (owner, Dec 21); the real text, any part of it, or a street or place that exists nearby is
+        not. What was read is compared here and dropped."""
         if not letters:
             return set(), 0.0
-        status, reads, cost = await self.reader.read(rgb, [w.box for w in letters], [(w.text, w.also) for w in letters])
-        good: set[Box] = set()
+        # A sign the clue finder boxed but couldn't read is read on the original too, so there is
+        # something to compare the new lettering with.
+        blind = [w for w in letters if cast.real(w.box) is None]
+        (status, reads, cost), (_, before, more) = await asyncio.gather(
+            self.reader.read(rgb, [w.box for w in letters], [(w.text, w.also) for w in letters]),
+            self.reader.read(original, [w.box for w in blind], [("", "")] * len(blind)),
+        )
+        cost += more
         if status is not Status.OK:
-            return good, cost
-        for w, got in zip(letters, reads):
-            real = " ".join(c.text for c in seen if c.box and c.text and overlap(c.box, w.box) > 0.3)
-            if lettering_leaks(w.kind, got, real):
-                continue
-            if w.kind == "street_sign" and got and got.strip():
-                ours = {_norm(w.text), _norm(w.also), _norm(w.text + w.also), _norm(w.also + w.text)}
-                if _norm(got) not in ours:
-                    # Garbled into something else: it must not be a real street near the user either.
-                    absent = await self.check.osm.street_absent(got.strip()[:60], lat, lon, STREET_ABSENT_RADIUS_M)
-                    if absent is not True:
-                        continue
-            good.add(w.box)
+            return set(), cost
+        for w, was in zip(blind, before):
+            if was is not None:
+                cast.learn(w.kind, w.box, was)
+
+        async def stays(w: Write, got: str | None) -> bool:
+            ours = matches(got, w.text, w.also)
+            if lettering_leaks(w.kind, got, cast.real(w.box), ours):
+                return False
+            if ours or not (got or "").strip():
+                return True
+            if w.kind in ("street_sign", "map_or_address_text"):
+                # Garbled into something else: it must not be a real street near the user either.
+                strange = strange_names(got, w.text, w.also)
+                gone = [await self.check.osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in strange]
+                return all(g is True for g in gone)
+            if w.generic and w.kind in OSM_CHECKABLE:
+                # The model made this name up; it must not be a real place near the user.
+                found = await self.check.osm.confirm_clue(
+                    w.kind, got.strip()[:80], lat, lon, self.settings.town_radius_m, self.settings.block_radius_m
+                )
+                return found is not True
+            return True
+
+        keep = await asyncio.gather(*(stays(w, got) for w, got in zip(letters, reads)))
+        return {w.box for w, ok in zip(letters, keep) if ok}, cost
+
+    async def _settle(
+        self,
+        photo: np.ndarray,
+        letters: list[Write],
+        sign_of: dict[Box, EditStep],
+        came_back: dict[Box, Patch],
+        layers: Layers,
+        cast: Cast,
+        lat: float,
+        lon: float,
+    ) -> tuple[set[Box], float]:
+        """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
+        make the rest plain. Returns the signs that keep our text."""
+        good, cost = await self._proofread(photo, [w for w in letters if w.box in came_back], cast, layers.base, lat, lon)
+        retry = [w for w in letters if w.box not in good]
+        if retry:
+            again = [await self._write(sign_of[w.box], cast, again=True) for w in retry]
+            redo = await self._edit_crops(photo, [], again, cast.decoy)
+            trial = await asyncio.to_thread(layers.photo, redo.patches)
+            kept, read_cost = await self._proofread(
+                trial, [w for w in again if w.box in redo.patches], cast, layers.base, lat, lon
+            )
+            cost += redo.cost_usd + read_cost
+            layers.lettered.update({b: redo.patches[b] for b in kept})
+            good |= kept
+        for w in letters:
+            if w.box not in good:
+                # Still the real text, close to it, or unreadable to judge: last resort, the plain
+                # sign the check sees. Counted so the owner hears about it.
+                layers.lettered[w.box] = layers.plain[w.box]
         return good, cost
 
     async def _recheck(
@@ -467,6 +403,27 @@ class EditLoop:
         on_event: Callable[[dict], Awaitable[None]] | None = None,
     ) -> FixOutcome:
         """``on_event`` gets progress as it happens: kinds and boxes only, never text or guesses."""
+        beside: list[asyncio.Task] = []
+        try:
+            return await self._run(
+                image_bytes, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event, beside=beside
+            )
+        finally:
+            for task in beside:
+                task.cancel()  # nobody is left to use it, and it costs money (a finished one ignores this)
+
+    async def _run(
+        self,
+        image_bytes: bytes,
+        *,
+        lat: float,
+        lon: float,
+        mode: str,
+        compare: bool,
+        level: str,
+        on_event: Callable[[dict], Awaitable[None]] | None,
+        beside: list[asyncio.Task],
+    ) -> FixOutcome:
         s = self.settings
         lv = LEVELS.get(level, LEVELS["normal"])
         grid = s.edit_grid if lv.grid is None else lv.grid
@@ -487,8 +444,9 @@ class EditLoop:
             decode_safely, image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels
         )
         hidden = scan_hidden_data(image_bytes)
-        photo = np.asarray(img)  # what the user gets back
-        shown = photo  # its twin the attacker checks: stand-in text boxes are plain
+        layers = Layers(np.asarray(img))
+        photo = twin = layers.base  # what the user gets back, and what the check sees
+        cast = Cast(self.check.osm, lat, lon, self._rng)
         cost = 0.0
         stopped = ""
         probes = Probes()  # map and business lookups, shared by every check of this photo
@@ -509,19 +467,19 @@ class EditLoop:
                 before_task = asyncio.create_task(
                     self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
                 )
+                beside.append(before_task)
             spotted = await self.spotter.spot(photo)
             cost += spotted.cost_usd
             timings["spot"] = _ms(t)
             clues = spotted.clues if spotted.status is Status.OK else []
             if spotted.status is not Status.OK:
                 stopped = "spotter_" + spotted.status.value  # the grid and the final check still run
-        seen = list(clues)  # what was read off signs: only to copy a stand-in's shape
+        seen: list[ClueFinding] = []  # every look so far, not only the latest
         await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
 
         decoys = decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
         too_big: dict[Box, NotFixed] = {}
-        lettered: list[Box] = []
         rewiped: set[Box] = set()
         rounds = 0
         made_plain = 0  # stand-ins that had to fall back to a plain sign
@@ -533,51 +491,43 @@ class EditLoop:
                 break
             rounds += 1
             t = time.perf_counter()
-            found = await asyncio.to_thread(self._find, shown) if self.finders else []
+            found = await asyncio.to_thread(self._find, twin) if self.finders else []
+            cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in found if r.text)])
             candidates = candidates_from(clues, found, grid)
-            plan = await self.planner.plan(shown, candidates, decoys, grid_cutoff=lv.grid_cutoff)
+            plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
             cost += plan.cost_usd
             timings["plan"] = timings.get("plan", 0) + _ms(t)
             if plan.status is not Status.OK:
                 stopped = "planner_" + plan.status.value
-                break
-            planned = list(plan.edits)
-            if lv.every_clue:
-                # Max: a scene can leak as a whole while no single part scores high, so every part
-                # the attacker pointed at changes too (look-alike swap; text only ever blanked).
-                for c in candidates:
-                    if c.source == "attack" and not any(overlap(c.box, e.box) > 0.6 for e in planned):
-                        planned.append(EditStep(c.kind, c.box, "blank" if c.kind in NO_SWAP else "swap", 1.0))
-            for c in seen:
-                # Every sign and plate the clue finder saw gets a decoy, even when the plan skipped it.
-                if c.box and (c.kind in SIGN_KINDS or c.text) and c.kind not in WARNING_KINDS:
-                    if not any(overlap(c.box, e.box) > 0.5 for e in planned):
-                        planned.append(EditStep(c.kind, c.box, "blank", 1.0))
-            # Road paint is worn off, never re-lettered (a painted word is a regional habit); yard
-            # decorations and towers come out (a swapped one still reads as the same regional thing).
-            planned = [EditStep(e.kind, e.box, "remove", e.leak) if e.kind in REMOVE_KINDS else e for e in planned]
-            edits, letters, rewipe = [], [], []
-            for e in planned:
-                hit = next((b for b in lettered if overlap(e.box, b) > 0.3), None)
+                if plan.status is not Status.ERROR:
+                    break  # a safety block ends the fix; a hiccup still leaves the signs to change
+            cast.settle(plan.decoy)
+            # Signs from this look, and any from an earlier one that no edit has reached yet.
+            reached = [*layers.plain, *(b for b, f in done.items() if f.kind not in SCENE_KINDS)]
+            missed = [c for c in seen if c not in clues and not any(share(c.box, b) > 0.5 for b in reached)]
+            signs = [c for c in (*clues, *missed) if _always_edited(c)]
+            seen += [c for c in clues if c.box is not None and c not in seen]
+
+            edits: list[EditStep] = []
+            letters: list[Write] = []
+            rewipe: list[EditStep] = []
+            sign_of: dict[Box, EditStep] = {}  # a letter box can be larger than the sign's own
+            for e in self._steps(plan.edits, candidates, signs, lv.every_clue):
+                is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
+                hit = next((b for b in layers.plain if share(e.box, b) > 0.5), None) if is_sign else None
                 if hit is not None:
                     # Carries our stand-in already. If the check still flags it, the twin's sign
                     # wasn't plain enough: wipe the twin again (once), never the photo handed back.
                     if hit not in rewiped and not any(r.box == hit for r in rewipe):
                         rewipe.append(EditStep(e.kind, hit, "blank", 1.0))
-                    continue
-                if area(e.box) > max_area:
+                elif area(e.box) > max_area:
                     if not any(overlap(e.box, b) > 0.6 for b in too_big):
                         too_big[e.box] = NotFixed(e.kind, e.box, "too_big")
-                    continue
-                pick = None
-                if s.edit_standins and e.kind in STAND_IN_KINDS and e.action != "remove":
-                    pick = await self._stand_in(e.kind, e.box, seen, lat, lon, decoy=plan.decoy)
-                if pick:
-                    box = _blade_box(e.box) if e.kind == "street_sign" else e.box
-                    letters.append(Write(e.kind, box, pick[0], pick[1], restyle=True, **_look(e.kind, plan.decoy)))
-                elif s.edit_standins and e.action != "remove" and e.kind not in STAND_IN_KINDS and self._has_writing(e, seen):
-                    # (A street sign the map can't vouch a made-up name for stays plain.)
-                    letters.append(Write(e.kind, e.box, "", generic=True, **_look(e.kind, plan.decoy)))
+                elif is_sign and s.edit_standins and e.action != "remove":
+                    w = await self._write(e, cast)
+                    if w.box not in sign_of:
+                        letters.append(w)
+                        sign_of[w.box] = e
                 else:
                     edits.append(e)
             if not edits and not letters and not rewipe:
@@ -590,95 +540,59 @@ class EditLoop:
             t = time.perf_counter()
             blanks = [EditStep(w.kind, w.box, "blank", 1.0) for w in letters]
             main, plain, wiped = await asyncio.gather(
-                self._edit_crops(photo, edits, letters, plan.decoy),
-                self._edit_crops(photo, blanks, [], None),
-                self._edit_crops(shown, rewipe, [], None),
+                self._edit_crops(photo, edits, letters, cast.decoy),
+                self._edit_crops(twin, blanks, [], None),
+                self._edit_crops(twin, rewipe, [], None),
             )
             cost += main.cost_usd + plain.cost_usd + wiped.cost_usd
+            edits = [e for e in edits if e.box in main.patches]
             # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get
             # one firmer try of their own.
             timid = [
                 e
                 for e in edits
-                if e.box in main.boxes
-                and _is_scene(e)
+                if _is_scene(e)
                 # With a look-alike decoy, trees and hills that already fit it may rightly stay.
-                and (e.action == "remove" or plan.decoy is None or e.kind not in SCENE_SWAPS)
-                and changed(photo, main.rgb, e.box) < s.edit_min_scene_change
+                and (e.action == "remove" or cast.decoy is None or e.kind not in SCENE_SWAPS)
+                and main.change[e.box] < s.edit_min_scene_change
             ]
-            if timid:
-                again = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], plan.decoy)
-                cost += again.cost_usd
-                for e in timid:
-                    if e.box in again.boxes and changed(photo, again.rgb, e.box) > changed(photo, main.rgb, e.box):
-                        main.rgb = _paste_box(main.rgb, again.rgb, e.box)
+            firmer = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], cast.decoy)
+            cost += firmer.cost_usd
             timings["edit"] = timings.get("edit", 0) + _ms(t)
-            if not main.boxes and not plain.boxes and not wiped.boxes:
+            if not main.patches and not plain.patches and not wiped.patches:
                 bad = next((r.status for r in (main, plain, wiped) if r.status is not Status.OK), None)
                 stopped = "editor_" + (bad.value if bad else "misaligned")
                 break
 
-            edits = [e for e in edits if e.box in main.boxes]
-            edit_boxes = [e.box for e in edits]
-            lettered_ok = [w for w in letters if w.box in main.boxes]
-            new_photo = await asyncio.to_thread(composite, photo, main.rgb, edit_boxes + [w.box for w in lettered_ok])
-            shown = await asyncio.to_thread(composite, shown, main.rgb, edit_boxes) if edit_boxes else shown
-            if wiped.boxes:
-                shown = await asyncio.to_thread(composite, shown, wiped.rgb, wiped.boxes)
-                rewiped.update(wiped.boxes)
-            for w in letters:
-                if w.box in plain.boxes:
-                    shown = await asyncio.to_thread(composite, shown, plain.rgb, [w.box])
-                else:
-                    shown = _paste_box(shown, plain_plate(new_photo, w.box), w.box)
-                lettered.append(w.box)
-            for e in edits:
+            # Biggest first, so a small fix inside a repainted hillside stays on top of it.
+            for e in sorted(edits, key=lambda e: -area(e.box)):
+                better = firmer.change.get(e.box, 0.0) > main.change[e.box]
+                layers.scenery.append((firmer if better else main).patches[e.box])
                 self._record(done, e.kind, e.box, "swapped" if e.action == "swap" else "filled")
                 await emit({"type": "fixed", "kind": e.kind, "box": e.box.as_list()})
+            for box, patch in wiped.patches.items():
+                layers.plain[box] = patch
+                rewiped.add(box)
+            for w in letters:
+                layers.plain[w.box] = plain.patches.get(w.box) or Patch.flat(twin, w.box)
+                layers.lettered[w.box] = main.patches.get(w.box) or layers.plain[w.box]
+            photo, twin = await asyncio.gather(asyncio.to_thread(layers.photo), asyncio.to_thread(layers.twin))
 
-            # One full check of the twin, and proofreading of our lettering at the same time.
+            # One full check of the twin, while our lettering is proofread and, if need be, redone.
             await emit({"type": "checking"})
             t = time.perf_counter()
-            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(shown), s.fix_jpeg_quality)
-            (good, read_cost), after = await asyncio.gather(
-                self._proofread(new_photo, lettered_ok, seen, lat, lon),
+            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
+            (good, letter_cost), after = await asyncio.gather(
+                self._settle(photo, letters, sign_of, main.patches, layers, cast, lat, lon),
                 self._recheck(data, lat, lon, mode, lv.deep, probes),
             )
-            cost += read_cost + after.cost_usd
+            cost += letter_cost + after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
-            retry = [w for w in letters if w.box not in good]
-            if retry:
-                # One more go on the ones that leaked or didn't letter: fresh, shorter stand-ins.
-                t = time.perf_counter()
-                again = []
-                for w in retry:
-                    if w.generic:
-                        again.append(w)
-                        continue
-                    pick = await self._stand_in(w.kind, w.box, seen, lat, lon, short=True, decoy=plan.decoy)
-                    if pick:
-                        again.append(replace(w, text=pick[0], also=pick[1]))
-                redo = await self._edit_crops(new_photo, [], again, None)
-                cost += redo.cost_usd
-                redone = [w for w in again if w.box in redo.boxes]
-                if redone:
-                    trial = await asyncio.to_thread(composite, new_photo, redo.rgb, [w.box for w in redone])
-                    ok2, c2 = await self._proofread(trial, redone, seen, lat, lon)
-                    cost += c2
-                    for w in redone:
-                        if w.box in ok2:
-                            new_photo = _paste_box(new_photo, trial, w.box)
-                            good.add(w.box)
-                timings["retry"] = timings.get("retry", 0) + _ms(t)
+            made_plain += len(letters) - len(good)
             for w in letters:
-                if w.box not in good:
-                    # Still the real text, close to it, or unreadable to judge: last resort, the plain
-                    # sign the check saw. Counted so the owner hears about it.
-                    new_photo = _paste_box(new_photo, shown, w.box)
-                    made_plain += 1
                 self._record(done, w.kind, w.box, "swapped" if w.box in good else "filled")
                 await emit({"type": "fixed", "kind": w.kind, "box": w.box.as_list()})
-            photo = new_photo
+            photo = await asyncio.to_thread(layers.photo)
             if after.attack:
                 clues = list(after.attack.clues)
 
@@ -687,7 +601,7 @@ class EditLoop:
             # back (a pass on the original never carries over to the re-encoded copy).
             await emit({"type": "checking"})
             t = time.perf_counter()
-            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(shown), s.fix_jpeg_quality)
+            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
             after = await self._recheck(data, lat, lon, mode, lv.deep, probes)
             cost += after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
@@ -721,73 +635,92 @@ class EditLoop:
 
     async def _edit_crops(
         self, rgb: np.ndarray, edits: list[EditStep], letters: list[Write], decoy: Decoy | None
-    ) -> "CropEdits":
-        """Edit regions in parallel, each on a small crop around it, and paste them into a full-size
-        copy. Regions whose crops overlap share a call; at most ``MAX_EDIT_CALLS`` calls."""
+    ) -> CropEdits:
+        """Edit regions in parallel, each on a small crop around it. Regions whose crops overlap
+        share a call; at most ``MAX_EDIT_CALLS`` calls. Nothing is pasted here: see ``Layers``."""
         # Lettering gets its own tight crops (enlarged by the editor), never one shared with a big scene
         # edit, where a small sign would be a few pixels high.
-        w_, h_ = rgb.shape[1], rgb.shape[0]
+        h, w = rgb.shape[:2]
         # Big scene edits (trees, hills, towers, houses) share one call of their own, so neighbouring
         # parts come from the same picture and the model isn't juggling them with small fixes; small
         # objects get another; lettering gets tight crops of its own.
         scene = [e.box for e in edits if _is_scene(e)]
         small = [e.box for e in edits if e.box not in scene]
         jobs = (
-            crop_jobs(w_, h_, scene, max_calls=1)
-            + crop_jobs(w_, h_, small, max_calls=2)
-            + crop_jobs(w_, h_, [x.box for x in letters])
+            crop_jobs(w, h, scene, max_calls=1)
+            + crop_jobs(w, h, small, max_calls=2)
+            + crop_jobs(w, h, [x.box for x in letters])
         )
-        if not jobs:
-            return CropEdits(Status.OK, rgb, [], 0.0)
+        out = CropEdits()
 
-        async def one(crop: Box, boxes: list[Box]):
-            h, w = rgb.shape[:2]
-            x0, y0, x1, y1 = crop.to_pixels(w, h)
+        async def one(crop: Box, boxes: list[Box]) -> None:
+            at = crop.to_pixels(w, h)
+            x0, y0, x1, y1 = at
             sub = np.ascontiguousarray(rgb[y0:y1, x0:x1])
-            rel = lambda b: _relative(b, crop)  # noqa: E731
-            es = [replace(e, box=rel(e.box)) for e in edits if e.box in boxes]  # keeps firm
-            ls = [replace(l, box=rel(l.box)) for l in letters if l.box in boxes]  # keeps generic/restyle
+            here = Box(x0 / w, y0 / h, x1 / w, y1 / h)
+            es = [replace(e, box=within(e.box, here)) for e in edits if e.box in boxes]
+            ls = [replace(x, box=within(x.box, here)) for x in letters if x.box in boxes]
             res = await self.editor.edit(sub, es, decoy, ls)
-            ok = (
-                res.status is Status.OK
-                and res.rgb is not None
-                and not misaligned(sub, res.rgb, [x.box for x in es] + [x.box for x in ls], self.settings.edit_max_outside_diff)
-            )
-            return (x0, y0, x1, y1), boxes, res, ok
+            out.cost_usd += res.cost_usd
+            if res.status is not Status.OK or res.rgb is None:
+                out.status = res.status if res.status is not Status.OK else Status.ERROR
+                return
+            changing = [x.box for x in es] + [x.box for x in ls]
+            if misaligned(sub, res.rgb, changing, self.settings.edit_max_outside_diff):
+                return
+            patch = await asyncio.to_thread(Patch.of, at, boxes, sub, res.rgb, (h, w))
+            for b in boxes:
+                out.patches[b] = patch.only(b)
+                out.change[b] = changed(sub, res.rgb, within(b, here))
 
-        results = await asyncio.gather(*(one(c, bs) for c, bs in jobs))
-        out = rgb.copy()
-        kept: list[Box] = []
-        cost = 0.0
-        status = Status.OK
-        for (x0, y0, x1, y1), boxes, res, ok in results:
-            cost += res.cost_usd
-            if ok:
-                out[y0:y1, x0:x1] = res.rgb
-                kept.extend(boxes)
-            elif res.status is not Status.OK:
-                status = res.status
-        return CropEdits(status, out, kept, cost)
+        await asyncio.gather(*(one(c, bs) for c, bs in jobs))
+        return out
 
     @staticmethod
     def _record(done: dict[Box, Fix], kind: str, box: Box, action: str) -> None:
         # The same clue edited again in a later round is still one fix.
-        same = next((b for b, f in done.items() if f.kind == kind and overlap(box, b) > 0.6), None)
+        same = next((b for b, f in done.items() if f.kind == kind and alike(box, b)), None)
         done[same or box] = Fix(kind, same or box, action)
 
 
 @dataclass
 class CropEdits:
-    status: Status  # the last failure, if any crop failed
-    rgb: np.ndarray  # full size, edited crops pasted in
-    boxes: list  # the boxes whose crop came back fine
-    cost_usd: float
+    status: Status = Status.OK  # the last failure, if any crop failed
+    patches: dict[Box, Patch] = field(default_factory=dict)  # for every box whose crop came back fine
+    change: dict[Box, float] = field(default_factory=dict)  # how much the model changed inside each
+    cost_usd: float = 0.0
 
 
 MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
 SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery
 SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS)
-REMOVE_KINDS = {"road_marking", "yard_decor", "tower"}
+REMOVE_KINDS = {"road_marking", "yard_decor", "tower", "instruction_text"}
+
+
+def _always_edited(c: ClueFinding) -> bool:
+    """Signs, plates, codes and anything else with writing change whatever the planner thinks."""
+    if c.box is None or area(c.box) <= 0 or c.kind in WARNING_KINDS:
+        return False
+    return c.kind in SIGN_KINDS or c.kind in NO_SWAP or bool(c.text)
+
+
+def _deals_with(e: EditStep, c: ClueFinding) -> bool:
+    """Whether an edit already takes care of a sign: it edits that sign, or the larger one it is part of."""
+    if e.kind not in SIGN_KINDS:
+        return c.kind not in SIGN_KINDS and alike(e.box, c.box)
+    if share(c.box, e.box) <= 0.6:
+        return False
+    # A street sign in front of a big storefront is not part of the storefront's sign.
+    return e.kind == c.kind or area(e.box) <= 8 * area(c.box)
+
+
+def _has_writing(e: EditStep, seen: list[ClueFinding]) -> bool:
+    """Something with words on it that isn't one of the sign kinds: it gets made-up wording, never a
+    bare blank. Codes and tickets have nothing to reword: they are taken off in both pictures."""
+    if e.kind in NO_SWAP:
+        return False
+    unread = e.action == "blank" and area(e.box) < 0.05
+    return any((c.text or unread) and c.kind not in WARNING_KINDS and alike(c.box, e.box) for c in seen)
 
 
 def _blade_box(box: Box) -> Box:
@@ -810,20 +743,8 @@ def _is_scene(e: EditStep) -> bool:
     return e.kind in SCENE_KINDS or area(e.box) >= SCENE_AREA
 
 
-def changed(before: np.ndarray, after: np.ndarray, box: Box) -> float:
-    """Mean per-pixel change inside ``box``."""
-    h, w = before.shape[:2]
-    x0, y0, x1, y1 = box.to_pixels(w, h)
-    a = before[y0:y1:2, x0:x1:2].astype(np.int16)
-    b = after[y0:y1:2, x0:x1:2].astype(np.int16)
-    return float(np.abs(a - b).mean()) if a.size else 0.0
 CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side
 CROP_MIN_PX = 384
-
-
-def _relative(b: Box, crop: Box) -> Box:
-    cw, ch = crop.x1 - crop.x0, crop.y1 - crop.y0
-    return Box((b.x0 - crop.x0) / cw, (b.y0 - crop.y0) / ch, (b.x1 - crop.x0) / cw, (b.y1 - crop.y0) / ch).clamp()
 
 
 def _crop_for(w: int, h: int, boxes: list[Box]) -> Box:
@@ -861,14 +782,6 @@ def crop_jobs(w: int, h: int, boxes: list[Box], max_calls: int = MAX_EDIT_CALLS)
         i, j = best
         groups[i] += groups.pop(j)
     return [(_crop_for(w, h, g), g) for g in groups]
-
-
-def _paste_box(dst: np.ndarray, src: np.ndarray, box: Box) -> np.ndarray:
-    h, w = dst.shape[:2]
-    x0, y0, x1, y1 = box.to_pixels(w, h)
-    out = dst.copy()
-    out[y0:y1, x0:x1] = src[y0:y1, x0:x1]
-    return out
 
 
 def _ms(t: float) -> int:

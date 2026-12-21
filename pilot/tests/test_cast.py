@@ -1,0 +1,197 @@
+"""One photo's stand-ins: consistent, unlike the real signs, and never a street near the user."""
+
+import random
+
+import pytest
+from byp.fix.cast import SHORT_NAME, Cast
+from byp.fix.edit_loop import DECOYS
+from byp.fix.standins import (
+    US_STREETS,
+    fake_house_number,
+    fake_plate,
+    lettering_leaks,
+    strange_names,
+)
+from byp.images import Box
+from byp.names import street
+from byp.providers.base import ClueFinding
+from byp.providers.fake import FakeOsm
+
+LAT, LON = 10.0, -140.3
+SPAIN = next(d for d in DECOYS if d.key == "spain_med")
+A, B, C = Box(0.1, 0.1, 0.3, 0.14), Box(0.1, 0.16, 0.3, 0.2), Box(0.7, 0.6, 0.8, 0.63)
+
+
+class Near(FakeOsm):
+    """A map with these streets near the user (None: it can't be reached)."""
+
+    def __init__(self, names):
+        super().__init__()
+        self.names, self.asked = names, 0
+
+    async def streets_near(self, names, lat, lon, radius_m):
+        self.asked += 1
+        assert radius_m > 40_000  # 25 miles
+        return self.names
+
+
+def cast(*signs, near=frozenset(), seed=1, decoy=None) -> Cast:
+    c = Cast(Near(near), LAT, LON, random.Random(seed))
+    c.see([ClueFinding(kind, text, box) for kind, text, box in signs])
+    c.settle(decoy)
+    return c
+
+
+async def test_the_same_street_gets_the_same_name_on_every_sign():
+    c = cast(("street_sign", "OAK ST", A), ("street_sign", "ELM AVE", B), ("street_sign", "Oak Street", C))
+    (one, _), (two, _), (three, _) = [await c.write("street_sign", b) for b in (A, B, C)]
+    assert one.lower() == three.lower() and street(one).core != street(two).core
+    assert three == three.title() and one.isupper()  # each in its own sign's capitals
+    assert c._osm.asked == 1  # one map question for the whole photo
+
+
+async def test_the_two_signs_of_a_corner_post_agree():
+    c = cast(("street_sign", "OAK ST", A), ("street_sign", "ELM AVE", B))
+    (one, beside_one), (two, beside_two) = await c.write("street_sign", A), await c.write("street_sign", B)
+    assert (one, two) == (beside_two, beside_one)
+    # Also when neither could be read.
+    c = cast(("street_sign", None, A), ("street_sign", None, B))
+    (one, beside_one), (two, beside_two) = await c.write("street_sign", A), await c.write("street_sign", B)
+    assert (one, two) == (beside_two, beside_one)
+
+
+async def test_two_names_in_one_box_are_two_streets():
+    c = cast(("street_sign", "OAK ST / ELM AVE", A), ("street_sign", "ELM AVE", C))
+    one, two = await c.write("street_sign", A)
+    assert street(one).core != street(two).core
+    assert (await c.write("street_sign", C))[0] == two
+
+
+@pytest.mark.parametrize("decoy", [None, SPAIN])
+async def test_a_street_near_the_user_is_never_used(decoy):
+    pool = SPAIN.names if decoy else US_STREETS
+    free = {pool[3], pool[-1]}
+    for seed in range(5):
+        c = cast(("street_sign", "EXAMPLE CREEK DR", A), near=set(pool) - free, seed=seed, decoy=decoy)
+        assert {n.lower() for n in await c.write("street_sign", A)} == {n.lower() for n in free}
+
+
+@pytest.mark.parametrize("near", [None, set(US_STREETS)])
+async def test_no_usable_name_gives_words_that_name_no_street(near):
+    c = cast(("street_sign", "OAK ST", A), ("street_sign", "ELM AVE", C), near=near)
+    assert await c.write("street_sign", A) == ("PRIVATE ROAD", "NO OUTLET")
+    assert (await c.write("street_sign", C))[0] == "NO OUTLET"
+    c = cast(("street_sign", "OAK ST", A), near=None, decoy=SPAIN)
+    assert (await c.write("street_sign", A))[0] == "CAMINO PRIVADO"
+
+
+async def test_names_like_the_real_ones_are_never_picked():
+    near = {n for n in US_STREETS if not n.startswith(("Oak ", "Maple ", "Birch "))}
+    for seed in range(20):
+        c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), near=near, seed=seed)
+        assert street((await c.write("street_sign", A))[0]).core == "birch"
+
+
+async def test_every_ending_is_as_likely_as_any_other():
+    # Always preferring St and Ave would tell someone who read this code that the user lives
+    # where there is no Oak St for 25 miles, which is almost nowhere.
+    seen = [(await cast(("street_sign", None, A), seed=i).write("street_sign", A))[0].split()[-1] for i in range(120)]
+    assert len(set(seen)) == 10 and max(seen.count(e) for e in set(seen)) < 30
+
+
+async def test_numbers_plates_and_addresses_agree_too():
+    c = cast(
+        ("house_number", "4821", A),
+        ("house_number", "4821", B),
+        ("map_or_address_text", "4821 OAK ST", C),
+        ("street_sign", "OAK ST", Box(0.5, 0.1, 0.6, 0.13)),
+        ("license_plate", "7ABC123", Box(0.1, 0.8, 0.2, 0.83)),
+        ("license_plate", "7ABC 123", Box(0.5, 0.8, 0.6, 0.83)),
+    )
+    number, _ = await c.write("house_number", A)
+    assert (await c.write("house_number", B))[0] == number
+    sign, _ = await c.write("street_sign", Box(0.5, 0.1, 0.6, 0.13))
+    assert (await c.write("map_or_address_text", C))[0] == f"{number} {sign}"
+    plates = [(await c.write("license_plate", b))[0] for b in (Box(0.1, 0.8, 0.2, 0.83), Box(0.5, 0.8, 0.6, 0.83))]
+    assert plates[0] == plates[1] and len(plates[0]) == 7
+
+
+async def test_the_first_look_alike_place_stays():
+    c = cast(("street_sign", "OAK ST", A), decoy=SPAIN)
+    c.settle(next(d for d in DECOYS if d.key == "uk"))
+    assert (await c.write("street_sign", A))[0].title() in {n.title() for n in SPAIN.names}
+
+
+async def test_other_signs_are_reworded_first_and_get_everyday_words_on_a_second_try():
+    c = cast(("yard_sign", "RIVERBEND FAIR", A))
+    assert await c.write("yard_sign", A) is None
+    text, _ = await c.write("yard_sign", A, again=True)
+    assert text.isupper() and not lettering_leaks("yard_sign", text, "RIVERBEND FAIR")
+
+
+async def test_a_second_try_uses_a_short_name():
+    long = {n for n in SPAIN.names if len(n) > SHORT_NAME}
+    assert long and len(long) < len(SPAIN.names)
+    for seed in range(10):
+        c = cast(("street_sign", "OAK ST", A), decoy=SPAIN, seed=seed)
+        first, _ = await c.write("street_sign", A)
+        second, _ = await c.write("street_sign", A, again=True)
+        assert len(second) <= SHORT_NAME and (second == first or len(first) > SHORT_NAME)
+
+
+def test_a_made_up_number_is_never_near_the_real_one():
+    rng = random.Random(0)
+    for real in ("4821", "17", "7", "350", "12045", "221B"):
+        n = int("".join(c for c in real if c.isdigit()))
+        for _ in range(3000):
+            made = fake_house_number(real, rng)
+            assert abs(int(made) - n) >= 10 ** (len(made) - 1) // 2
+            assert not lettering_leaks("house_number", made, real)
+
+
+def test_a_made_up_plate_shares_no_long_part_with_the_real_one():
+    rng = random.Random(0)
+    assert all(not lettering_leaks("license_plate", fake_plate("7ABC123", rng), "7ABC123") for _ in range(3000))
+
+
+@pytest.mark.parametrize(
+    ("kind", "read", "real", "leaks"),
+    [
+        # One right name out of two, short ones included.
+        ("street_sign", "OAK ST WASHINGTON AVE", "OAK ST\nHICKORY AVE", True),
+        ("street_sign", "PARK AVE", "PARK AVE", True),
+        ("street_sign", "2ND ST", "SECOND ST", True),
+        ("street_sign", "OAK S1", "OAK ST", True),
+        ("street_sign", "HICKRY AVE", "HICKORY AVE", True),
+        ("street_sign", "SPRUCE TER", "OAK ST\nHICKORY AVE", False),
+        ("street_sign", "LAURL ST", "OAK ST", False),
+        # Part of a number is as good as all of it.
+        ("house_number", "482", "4821", True),
+        ("house_number", "14821", "4821", True),
+        ("house_number", "4377", "4821", False),
+        ("license_plate", "7ABC", "7ABC123", True),
+        ("license_plate", "3XKD902", "7ABC123", False),
+        # Words found on signs everywhere are nobody's secret: these used to end up blank.
+        ("yard_sign", "NO PARKING ANYTIME", "NO PARKING ANYTIME", False),
+        ("yard_sign", "NO PARKING 8AM TO 6PM TOW AWAY", "NO PARKING 8AM TO 6PM TOW AWAY", False),
+        ("community_sign", "WELCOME TO RIVERBEND", "RIVERBEND ESTATES", True),
+        ("business_name", "OPEN CAFE", "HOLLOWAY CAFE", False),
+        ("yard_sign", "CALL 555 0134", "CALL 555 0199", True),
+        # Nobody could read the real one: only our own text is known to be fine.
+        ("house_number", "4821", None, True),
+        ("house_number", "4821", "", False),
+        ("street_sign", "", None, False),
+        ("street_sign", None, "OAK ST", True),
+    ],
+)
+def test_what_a_lettered_sign_may_say(kind, read, real, leaks):
+    assert lettering_leaks(kind, read, real) is leaks
+
+
+def test_our_own_text_is_fine_even_when_the_real_sign_is_unknown():
+    assert not lettering_leaks("house_number", "9034", None, ours=True)
+
+
+def test_cut_off_pieces_of_our_own_names_are_not_strangers():
+    assert strange_names("SPRUCE TER JACKS", "SPRUCE TER", "JACKSON LN") == []
+    assert strange_names("SPRUCE TER HOLLOWAY RD", "SPRUCE TER", "JACKSON LN") == ["holloway rd"]
