@@ -2,6 +2,7 @@ import { decode, encode } from './canvas.ts'
 import { repair, combine, type Preferences } from './repair.ts'
 import { consistent } from './pixels.ts'
 import { residual, uncovered } from './recheck.ts'
+import { protectLamps } from './town.ts'
 import { unique, type Hit, type Change, type Box } from './regions.ts'
 import type { Vision } from './vision.ts'
 
@@ -44,7 +45,8 @@ export async function clean(
   online: boolean,
 ) {
   if (!hits.length) return copy
-  const next = await repair(copy.image, hits, [], options, base, true, copy.changes)
+  const retry = protectLamps(source, hits, [...copy.changes, ...copy.remaining])
+  const next = await repair(copy.image, retry, [], options, base, true, copy.changes)
   if (!next.changes.length) return copy
   const edits = {
     mask: combine(copy.mask, next.mask),
@@ -69,7 +71,7 @@ export async function local(
   progress(2)
   const town = options.town ? await vision.town(source) : []
   progress(3)
-  const repaired = await repair(source, text, town, options, base)
+  const repaired = await repair(source, protectLamps(source, text, town), town, options, base)
   progress(4)
   const { changes, mask, replacements, neural } = repaired
   const checked = await inspect(

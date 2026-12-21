@@ -112,12 +112,14 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
   if (colourSamples < 4) return 0
   const opacity = falloff(mask, guide)
   const strength = (x: number, y: number) => opacity[cell(x, y)]
-  let blueBias = 0
+  let blueBias = 0,
+    samples = 0
   for (let k = 0; k < mask.length; k++) {
     if (!mask[k]) continue
     const x = k % side,
       y = Math.floor(k / side)
     blueBias += guide[4 * k + 2] - Math.max(guide[4 * k], guide[4 * k + 1])
+    samples++
     const dx = at(x - 1, y) - at(x + 1, y),
       dy = at(x, y - 1) - at(x, y + 1)
     if ((!dx && !dy) || !at(x - dx, y - dy) || at(x + dx, y + dy)) continue
@@ -128,6 +130,9 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       outside[k] = z
     }
   }
+  // A few blue highlights should not switch the whole object to another
+  // palette. Use a continuous weight for the dominant paint colour.
+  const cool = clamp(blueBias / Math.max(1, 20 * samples))
   // Stage this small patch until we know the change reaches more than
   // rounding noise or a few stray pixels in an otherwise protected object.
   const left = Math.floor(l * w),
@@ -189,15 +194,15 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
       const shade = Math.min(46, 10 + 0.3 * saturation, light, 255 - light)
       let rr = light - 0.86 * shade - red
       let bb = light + 0.92 * shade - blue
-      if (blueBias > 0) {
-        rr = 0.12 * (light - red) - 0.3 * shade
-        bb = 0.21 * (light - blue) - 0.55 * shade
-      } else if (red > Math.max(green, blue) + 24) {
-        rr = 0.18 * (light - red) - 0.18 * shade
-        bb = 0.15 * (light - blue) + 0.16 * shade
-      }
+      // Continuous transitions avoid false edges across a gentle gradient.
+      const warm = clamp((red - Math.max(green, blue) - 6) / 36)
+      rr += warm * (0.18 * (light - red) - 0.18 * shade - rr)
+      bb += warm * (0.15 * (light - blue) + 0.16 * shade - bb)
+      rr += cool * (0.12 * (light - red) - 0.3 * shade - rr)
+      bb += cool * (0.21 * (light - blue) - 0.55 * shade - bb)
       const gg = -(0.2126 * rr + 0.0722 * bb) / 0.7152
-      const limit = hit.kind === 'sign' ? 22 : 38
+      // Fade the allowed shift to zero approaching a coloured lamp.
+      const limit = hit.kind === 'signal' ? Math.min(38, 1.5 * (27 - saturation)) : hit.kind === 'sign' ? 22 : 38
       mix *= Math.min(
         0.72,
         limit / Math.max(1, Math.abs(rr), Math.abs(gg), Math.abs(bb)),

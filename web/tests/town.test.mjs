@@ -140,6 +140,22 @@ test('dim lamps and their glow keep their original hue', () => {
   assert.deepEqual(read(25, 30), red)
 })
 
+test('a subtle colour gradient stays smooth across the red and lamp protections', () => {
+  for (const kind of ['sign', 'bin', 'signal']) {
+    const { pixels, hit, w, h, index } = object(kind, [124, 100, 100])
+    const start = index(23, 29)
+    for (let i = 0; i < 35; i++) pixels[4 * (start + i)] = 108 + i
+    const original = pixels.slice()
+    town.recolour(pixels, w, h, hit)
+    for (let i = 1; i < 35; i++) {
+      const j = 4 * (start + i)
+      const colour = pixels.slice(j, j + 3)
+      if (kind === 'signal' && original[j] > 126) assert.deepEqual(colour, original.slice(j, j + 3))
+      assert.ok(distance(colour, pixels.slice(j - 4, j - 1)) <= 3, kind)
+    }
+  }
+})
+
 test('Max falls back to paint beside strong edges or an incomplete view', () => {
   const { pixels, hit, w, h } = object('bin', [130, 121, 99])
   // A compact object on a flat surface is removable.
@@ -182,4 +198,64 @@ test('Max keeps fine texture that a fill would turn into a flat patch', () => {
       assert.equal(town.quietBackground(pixels, w, h, hit), !textured)
     }
   }
+})
+
+test('town edits respect earlier text repairs, remaining budget and actual pixels changed', () => {
+  const { pixels, hit, w, h } = object('bin', [73, 158, 96])
+  const input = { data: pixels, width: w, height: h }
+  const output = pixels.slice()
+  const text = { kind: 'business_name', box: hit.box }
+  const overlap = town.applyTown(input, output, [hit], false, 0.25, [text])
+  assert.equal(overlap.recoloured.length + overlap.skipped.length + overlap.filled.length, 0)
+  assert.deepEqual(town.applyTown(input, output, [hit], false, 0.01).skipped, [hit])
+  const max = town.applyTown(input, output, [hit], true, 0.25)
+  assert.deepEqual(max.filled, [hit])
+  assert.deepEqual(output, pixels)
+  const normal = town.applyTown(input, output, [hit, hit], false, 0.25)
+  assert.deepEqual(normal.recoloured, [hit])
+  assert.deepEqual(normal.skipped, [hit])
+  assert.ok(normal.edited.some(Boolean))
+  for (let j = 0; j < w * h; j++) {
+    const offset = 4 * j
+    const changed = [0, 1, 2].some((k) => output[offset + k] !== pixels[offset + k])
+    assert.equal(normal.edited[j], Number(changed))
+  }
+})
+
+test('a zoom reading of a lamp stack remains reviewable but cannot trigger a fill', () => {
+  const { pixels, hit, w, h } = object('signal', [34, 33, 35], 256, 256)
+  for (let y = 80; y < 160; y++)
+    for (let x = 80; x < 120; x++)
+      if ((x - 100) ** 2 + (y - 96) ** 2 < 12 ** 2) pixels.set([227, 38, 28], 4 * (y * w + x))
+  const source = { data: pixels, width: w, height: h }
+  const reading = {
+    kind: 'business_name',
+    box: hit.box,
+    quad: [
+      [0.32, 0.32],
+      [0.46, 0.32],
+      [0.46, 0.61],
+      [0.32, 0.61],
+    ],
+    text: 'OOO',
+  }
+  for (const known of [hit, { kind: 'signal', box: hit.box, action: 'recoloured' }]) {
+    const [guarded] = town.protectLamps(source, [reading], [known])
+    assert.deepEqual(guarded, { ...reading, reviewOnly: true })
+    const result = town.applyTown(source, pixels.slice(), [hit], false, 0.25, [guarded])
+    assert.deepEqual(result.recoloured, [hit])
+    assert.equal(reading.reviewOnly, undefined)
+  }
+  const real = [
+    { ...reading, box: [0.06, 0.45, 0.42, 0.48] },
+    { ...reading, text: 'COFFEE' },
+    { ...reading, kind: 'house_number', text: '123' },
+    { ...reading, kind: 'street_sign' },
+    { ...reading, kind: 'map_or_address_text' },
+    { ...reading, quad: undefined },
+  ]
+  assert.deepEqual(town.protectLamps(source, real, [hit]), real)
+  assert.deepEqual(town.protectLamps(source, [reading], [{ ...hit, kind: 'sign' }]), [reading])
+  pixels.fill(100)
+  assert.deepEqual(town.protectLamps(source, [reading], [hit]), [reading])
 })

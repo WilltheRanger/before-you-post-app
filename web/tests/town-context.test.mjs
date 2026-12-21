@@ -1,0 +1,194 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { contextual, townAction } from '../src/worker/town.ts'
+
+const plane = 64 * 64
+const present = new Float32Array(5).fill(1)
+
+function maps() {
+  return Array.from({ length: 3 }, () => new Float32Array(plane * 6))
+}
+
+function put(view, k, x, y, w, h, p) {
+  for (let r = y; r < y + h; r++) {
+    const start = k * plane + r * 64 + x
+    view.fill(p, start, start + w)
+  }
+}
+
+test('local texture or a strong scene without a confident object cannot trigger a fix', () => {
+  const [whole, context, local] = maps()
+  for (const view of [context, local]) put(view, 4, 18, 20, 10, 8, 1)
+  put(whole, 4, 18, 20, 10, 8, 0.42)
+  assert.deepEqual(contextual(whole, context, local, present), [])
+  put(whole, 4, 21, 21, 1, 1, 1)
+  assert.deepEqual(contextual(whole, context, local, present), [])
+  for (const x of [2, 7, 12]) put(whole, 4, x, 2, 1, 1, 1)
+  assert.deepEqual(contextual(whole, context, local, present), [])
+})
+
+test('a marginal signal needs corroboration from the wider view', () => {
+  const views = maps()
+  put(views[0], 5, 14, 10, 4, 6, 0.92)
+  put(views[1], 5, 14, 10, 4, 6, 0.94)
+  put(views[2], 5, 14, 10, 4, 6, 0.89)
+  assert.deepEqual(contextual(...views, new Float32Array(5)), [])
+  const hits = contextual(...views, present)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].kind, 'signal')
+  assert.equal(townAction(hits[0], true, 0.25), 'recoloured')
+})
+
+test('a second small object needs evidence at its own position and can only be recoloured', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 1, 4, 4, 10, 10, 0.998)
+    put(view, 1, 30, 30, 3, 4, 0.85)
+    put(view, 4, 40, 40, 3, 4, 0.72)
+  }
+  // Unsupported pixels alongside a credible object.
+  put(views[0], 1, 40, 16, 4, 4, 0.8)
+  const hits = contextual(...views, present)
+  assert.deepEqual(
+    hits.map((h) => h.kind),
+    ['bin', 'bin'],
+  )
+  assert.deepEqual(hits[1].box, [30 / 64, 30 / 64, 33 / 64, 34 / 64])
+  assert.equal(townAction(hits[0], true, 0.25), 'filled')
+  assert.equal(townAction(hits[1], true, 0.25), 'recoloured')
+})
+
+test('a weak bridge between objects is excluded from both silhouettes', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 4, 12, 12, 7, 9, 0.997)
+    put(view, 4, 21, 12, 7, 9, 0.994)
+    put(view, 4, 19, 15, 2, 2, 0.51)
+  }
+  const hits = contextual(...views, present)
+  assert.equal(hits.length, 2)
+  for (const hit of hits) {
+    assert.equal(hit.mask[15 * 64 + 19], 0)
+    assert.equal(
+      hit.mask.reduce((a, b) => a + b),
+      63,
+    )
+    assert.notEqual(townAction(hit, true, 0.25), 'filled')
+  }
+})
+
+test('a real sign cannot lend its confidence to fragments in other parts of the photo', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 4, 5, 7, 12, 10, 0.996)
+    put(view, 4, 45, 51, 5, 5, 0.74)
+    put(view, 4, 30, 33, 3, 2, 0.88)
+    put(view, 4, 30, 49, 4, 4, 0.94)
+  }
+  const hits = contextual(...views, present)
+  assert.deepEqual(
+    hits.map((h) => h.box),
+    [
+      [5 / 64, 7 / 64, 17 / 64, 17 / 64],
+      [30 / 64, 49 / 64, 34 / 64, 53 / 64],
+    ],
+  )
+})
+
+test('a discarded scene-sized response cannot authorise a weak patch elsewhere', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 1, 0, 0, 64, 48, 1)
+    put(view, 1, 2, 50, 8, 8, 0.72)
+  }
+  assert.deepEqual(contextual(...views, present), [])
+})
+
+test('a faint bridge cannot carry confidence from a rejected region into another core', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 4, 0, 0, 64, 43, 0.999)
+    put(view, 4, 10, 43, 4, 6, 0.46)
+    put(view, 4, 8, 49, 8, 9, 0.79)
+  }
+  assert.deepEqual(contextual(...views, present), [])
+})
+
+test('a compact high-confidence object remains eligible even on a tiny grid footprint', () => {
+  const views = maps()
+  for (const view of views) put(view, 3, 52, 44, 2, 4, 0.98)
+  const hits = contextual(...views, present)
+  assert.equal(hits.length, 1)
+  assert.equal(hits[0].kind, 'meter')
+  assert.equal(townAction(hits[0], true, 0.25), 'recoloured')
+})
+
+test('an isolated shape that disagrees with the scene is never erased', () => {
+  const views = maps()
+  for (const view of views) put(view, 1, 21, 27, 8, 12, 0.999)
+  const [hit] = contextual(...views, new Float32Array(5).fill(0.15))
+  assert.equal(hit.kind, 'bin')
+  assert.equal(townAction(hit, true, 0.25), 'recoloured')
+})
+
+test('a tiny, confident centre alone cannot erase a nearly empty outline', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 4, 19, 19, 14, 2, 0.997)
+    put(view, 4, 19, 19, 2, 15, 0.997)
+  }
+  const [hit] = contextual(...views, present)
+  assert.equal(hit.kind, 'sign')
+  assert.equal(townAction(hit, true, 0.25), 'recoloured')
+})
+
+test('a large uncertain region cannot be shrunk into an automatic edit', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 1, 10, 10, 32, 26, 0.71)
+    put(view, 1, 16, 12, 11, 11, 0.998)
+  }
+  for (const hit of contextual(...views, present)) assert.equal(townAction(hit, true, 0.25), 'remaining')
+  for (const view of views) view.fill(1, plane, plane * 2)
+  assert.deepEqual(contextual(...views, present), [])
+})
+
+test('a group keeps both well-defined objects for review without authorising an edit', () => {
+  const views = maps()
+  for (const view of views) {
+    put(view, 1, 4, 6, 31, 28, 0.999)
+    put(view, 1, 35, 12, 2, 8, 0.52)
+    put(view, 1, 37, 12, 12, 16, 0.89)
+  }
+  const hits = contextual(...views, present)
+  assert.equal(hits.length, 2)
+  assert.equal(hits[0].mask[16 * 64 + 17], 1)
+  assert.equal(hits[1].mask[16 * 64 + 39], 1)
+  for (const hit of hits) {
+    assert.equal(hit.mask[16 * 64 + 35], 0)
+    assert.equal(townAction(hit, true, 0.25), 'remaining')
+    assert.equal(townAction(hit, false, 0.25), 'remaining')
+  }
+})
+
+test('an oversized silhouette needs local and scene support in addition to a strong centre', () => {
+  const views = maps()
+  for (const view of views) put(view, 4, 10, 12, 32, 30, 0.999)
+  assert.deepEqual(contextual(...views, new Float32Array(5).fill(0.22)), [])
+  views[2].fill(0)
+  assert.deepEqual(contextual(...views, present), [])
+})
+
+test('a broken or partial set of context scores is rejected', () => {
+  const views = maps()
+  assert.throws(() => contextual(views[0], views[1], views[2].subarray(1), present))
+  assert.throws(() => contextual(...views, present.subarray(1)))
+  assert.throws(() =>
+    contextual(
+      ...views,
+      present.map(() => Infinity),
+    ),
+  )
+  views[1][plane + 2] = NaN
+  assert.throws(() => contextual(...views, present))
+})

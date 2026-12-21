@@ -1,4 +1,5 @@
-import { area, type Box, type Hit } from './regions.ts'
+import { area, intersect, type Box, type Hit } from './regions.ts'
+import { quietBackground, recolour } from './town-paint.ts'
 
 // The segmenter emits six 64x64 planes. Only a connected, high-confidence
 // component may drive a colour change, never its entire bounding rectangle.
@@ -69,17 +70,11 @@ function fringe(hit: Hit, whole: Float32Array, zoom: Float32Array) {
   return [...extra]
 }
 
-export function components(whole: Float32Array, windows: Float32Array[] = []) {
-  const zoom = windows.length ? zoomScores(windows) : null
-  // A street detail can be easier to recognise close up. Retain very strong
-  // zooms, otherwise use the geometric mean to penalise disagreement.
-  const probabilities = zoom
-    ? whole.map((p, j) => (p > 0.1 && zoom[j] > 0.94 ? Math.max(p, zoom[j]) : Math.sqrt(p * zoom[j])))
-    : whole
+function classify(probabilities: Float32Array, threshold: number) {
   if (probabilities.length !== count * 6) throw new Error('Invalid town model')
   const labels = new Uint8Array(count)
   for (let i = 0; i < count; i++) {
-    let best = zoom ? 0.5 : confidence
+    let best = threshold
     for (let k = 1; k <= 5; k++) {
       const p = probabilities[k * count + i]
       if (p > best) {
@@ -88,10 +83,17 @@ export function components(whole: Float32Array, windows: Float32Array[] = []) {
       }
     }
   }
-  // Augment the full-frame detections. A cropped view can join two objects
-  // or run off the edge, neither of which should discard a good first mask.
-  const result: Hit[] = windows.length ? components(whole) : []
-  for (let i = 0; i < count; i++) {
+  return labels
+}
+
+type Region = { k: number; cells: number[]; box: Box }
+
+// Consume each cell once, using four-connected neighbours. A second pass
+// may be restricted to just the cells of one component.
+function islands(labels: Uint8Array, subset?: number[]) {
+  const regions: Region[] = []
+  for (let f0 = 0; f0 < (subset?.length ?? count); f0++) {
+    const i = subset ? subset[f0] : f0
     const k = labels[i]
     if (!k) continue
     const cells = [i]
@@ -99,13 +101,11 @@ export function components(whole: Float32Array, windows: Float32Array[] = []) {
     let l = side,
       t = side,
       r = 0,
-      b = 0,
-      peak = 0
+      b = 0
     for (let f = 0; f < cells.length; f++) {
       const j = cells[f],
         x = j % side,
         y = Math.floor(j / side)
-      peak = Math.max(peak, probabilities[k * count + j])
       l = Math.min(l, x)
       r = Math.max(r, x + 1)
       t = Math.min(t, y)
@@ -117,13 +117,170 @@ export function components(whole: Float32Array, windows: Float32Array[] = []) {
         }
       }
     }
-    if (
-      peak < (zoom ? 0.82 : 0.97) ||
-      cells.length < 11 ||
-      cells.length > count * 0.14 ||
-      Math.min(r - l, b - t) < 2
-    )
-      continue
+    if (Math.min(r - l, b - t) >= 2) regions.push({ k, cells, box: [l / side, t / side, r / side, b / side] })
+  }
+  return regions
+}
+
+function evidence({ k, cells }: Region, scores: Float32Array) {
+  let first = 0,
+    second = 0,
+    third = 0,
+    sum = 0
+  for (const i of cells) {
+    const v = scores[k * count + i]
+    sum += v
+    if (v > first) {
+      third = second
+      second = first
+      first = v
+    } else if (v > second) {
+      third = second
+      second = v
+    } else if (v > third) third = v
+  }
+  return { peak: (first + second + third) / 3, mean: sum / cells.length }
+}
+
+function check(view: Float32Array, length: number) {
+  if (!(view instanceof Float32Array) || view.length !== length || view.some((p) => !(p >= 0 && p <= 1)))
+    throw new Error('Invalid town probabilities')
+}
+
+const floor = 0.35
+const maxMask = count * 0.14
+const maxEdit = 0.12
+
+// Keep distinct objects in the same group. For a large group, require
+// agreement with both underlying maps at each cell. Removing a weak bridge
+// can separate the shapes, but never makes either shape eligible to edit.
+function contours(
+  parent: Region,
+  merged: Float32Array,
+  patch: Float32Array,
+  local: Float32Array,
+  certain: boolean,
+  labels: Uint8Array,
+) {
+  const { k, cells } = parent
+  const n = cells.length
+  if (n > maxMask) {
+    for (const i of cells) {
+      const j = k * count + i
+      if (0.6 * merged[j] + 0.13 * patch[j] + 0.27 * local[j] >= 0.75) labels[i] = k
+    }
+  } else {
+    let cut: number
+    if (certain) cut = 0.68
+    else if (n < 160) {
+      // Keep narrow shapes together even with a faint tip. Only cells
+      // above the original floor can enter this contour.
+      const keep = Math.min(n, Math.max(6, Math.ceil(n * 0.82)))
+      const sorted = cells.map((i) => merged[k * count + i]).sort((a, b) => b - a)
+      cut = Math.min(0.75, sorted[keep - 1])
+    } else {
+      const { peak } = evidence(parent, merged)
+      // Retain cells within 2.4 log odds of the best-supported part.
+      cut = Math.max(floor, Math.min(0.95, peak / (peak + (1 - peak) * Math.exp(2.4))))
+    }
+    for (const i of cells) if (merged[k * count + i] >= cut) labels[i] = k
+  }
+  return islands(labels, cells).filter((c) => c.cells.length >= 5)
+}
+
+type Candidate = {
+  region: Region
+  anchor: boolean
+  strength: number
+  rank: number
+  agreement: boolean
+  reviewOnly: boolean
+  canErase: boolean
+}
+
+// One pass produces fused, context-only and local-only maps, plus class
+// presence in the wider scene. An object can anchor its kind only after
+// passing the area and shape checks itself.
+export function contextual(whole: Float32Array, patch: Float32Array, local: Float32Array, scene: Float32Array) {
+  for (const view of [whole, patch, local]) check(view, count * 6)
+  check(scene, kinds.length)
+  const merged = whole.map((v, i) => 0.75 * v + 0.25 * patch[i])
+  const parents = islands(classify(merged, floor)).filter((r) => r.cells.length >= 5)
+  const cores = new Uint8Array(count)
+  const best = new Float64Array(kinds.length + 1)
+  const proposals: Candidate[] = []
+  for (const parent of parents) {
+    const { k } = parent
+    const peak = evidence(parent, whole).peak
+    const reviewOnly = parent.cells.length > maxMask
+    const certain = !reviewOnly && peak >= 0.99 && evidence(parent, local).peak >= 0.99
+    const children = contours(parent, merged, patch, local, certain, cores)
+    for (const child of children) {
+      const { cells, box } = child
+      if (cells.length > 0.4 * count) continue
+      const main = evidence(child, whole)
+      const context = evidence(child, patch)
+      const detail = evidence(child, local)
+      if (
+        cells.length > maxMask &&
+        (main.mean < 0.8 || context.mean < 0.6 || main.peak < 0.96 || scene[k - 1] < 0.6)
+      )
+        continue
+      if (main.peak < 0.65 || main.mean < 0.4 || Math.max(context.mean, detail.mean) < 0.35) continue
+      // Measure confidence *after* cutting weak bridges. A neighbouring
+      // peak might belong to a completely different, rejected silhouette.
+      const anchor = 0.7 * main.peak + 0.2 * context.peak + 0.1 * scene[k - 1] >= 0.87
+      const strength = 0.55 * main.peak + 0.25 * context.peak + 0.1 * (main.mean + context.mean)
+      const rank = strength + 0.05 * Math.log(Math.min(maxEdit * count, cells.length))
+      if (anchor) best[k] = Math.max(best[k], rank)
+      const agreement = Math.min(main.mean, context.mean, detail.mean) >= 0.8
+      const canErase =
+        anchor &&
+        !reviewOnly &&
+        children.length === 1 &&
+        scene[k - 1] >= 0.8 &&
+        cells.length >= 11 &&
+        cells.length >= area(box) * count * 0.5 &&
+        cells.length >= parent.cells.length * 0.72 &&
+        main.peak >= 0.98 &&
+        main.mean >= 0.86 &&
+        context.mean >= 0.7 &&
+        detail.mean >= 0.7
+      proposals.push({ region: child, anchor, strength, rank, agreement, reviewOnly, canErase })
+    }
+  }
+  const hits: Hit[] = []
+  for (const { region, anchor, strength, rank, agreement, reviewOnly, canErase } of proposals) {
+    const { k, box, cells } = region
+    if (!best[k]) continue
+    // Secondary objects need their own substantial, well-supported core.
+    const primary = anchor && rank === best[k]
+    if (!primary && (cells.length < 11 || (!agreement && (strength < 0.82 || rank < 0.9 * best[k])))) continue
+    const mask = new Uint8Array(count)
+    for (const c of cells) mask[c] = 1
+    const hit: Hit = { kind: kinds[k - 1], box, mask, canErase, reviewOnly }
+    if (canErase) hit.fringe = fringe(hit, whole, local)
+    hits.push(hit)
+  }
+  return hits.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
+}
+
+// Retain the five-view path for cached single-output models and comparisons.
+export function components(whole: Float32Array, windows: Float32Array[] = []) {
+  const zoom = windows.length ? zoomScores(windows) : null
+  // A street detail can be easier to recognise close up. Retain very strong
+  // zooms, otherwise use the geometric mean to penalise disagreement.
+  const probabilities = zoom
+    ? whole.map((p, j) => (p > 0.1 && zoom[j] > 0.94 ? Math.max(p, zoom[j]) : Math.sqrt(p * zoom[j])))
+    : whole
+  const labels = classify(probabilities, zoom ? 0.5 : confidence)
+  // Augment the full-frame detections. A cropped view can join two objects
+  // or run off the edge, neither of which should discard a good first mask.
+  const result: Hit[] = windows.length ? components(whole) : []
+  for (const { k, cells, box } of islands(labels)) {
+    let peak = 0
+    for (const j of cells) peak = Math.max(peak, probabilities[k * count + j])
+    if (peak < (zoom ? 0.82 : 0.97) || cells.length < 11 || cells.length > count * 0.14) continue
     // Confirm zoom-only components against the original frame. This drops
     // isolated texture on façades and windows.
     if (zoom) {
@@ -141,17 +298,17 @@ export function components(whole: Float32Array, windows: Float32Array[] = []) {
     }
     const mask = new Uint8Array(count)
     for (const c of cells) mask[c] = 1
-    result.push({ kind: kinds[k - 1], box: [l / side, t / side, r / side, b / side], mask, canErase: !zoom })
+    result.push({ kind: kinds[k - 1], box, mask, canErase: !zoom })
   }
   if (zoom) for (const hit of result) hit.fringe = fringe(hit, whole, zoom)
   return result.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
 }
 
-// A detection rescued by a closer view qualifies for a colour change only.
-// Max may remove a small object only when the full frame alone supported it.
+// Max can only remove small, well supported objects. Keep a larger or
+// ambiguous detection in the review list even if its core looks compact.
 export function townAction(hit: Hit, erase: boolean, budget: number) {
   const size = area(hit.box)
-  if (size > budget || size > 0.12) return 'remaining'
+  if (hit.reviewOnly || size > budget || size > maxEdit) return 'remaining'
   return erase && hit.canErase && size < 0.065 && hit.kind !== 'signal' ? 'filled' : 'recoloured'
 }
 
@@ -175,4 +332,73 @@ export function silhouette(w: number, h: number, hit: Hit) {
   return out
 }
 
-export { quietBackground, recolour } from './town-paint.ts'
+// A zoomed row of lamps can be read as a short word. Require a matching
+// signal and lit pixels against a dark housing. Retain the OCR evidence
+// for review and rechecking, but don't reconstruct the lamps as lettering.
+export function protectLamps(
+  source: Pick<ImageData, 'width' | 'height' | 'data'>,
+  readings: Hit[],
+  objects: Pick<Hit, 'kind' | 'box'>[],
+) {
+  const signals = objects.filter((hit) => hit.kind === 'signal')
+  if (!signals.length) return readings
+  const { data, width, height } = source
+  return readings.map((hit) => {
+    if (hit.kind !== 'business_name' || !hit.quad || !hit.text || hit.text.trim().length > 4) return hit
+    const [l, t, r, b] = hit.box
+    const w = (r - l) * width,
+      h = (b - t) * height
+    if (Math.max(w, h) < 1.5 * Math.min(w, h)) return hit
+    if (!signals.some((s) => intersect(s.box, hit.box) >= Math.max(0.65 * area(hit.box), 0.4 * area(s.box))))
+      return hit
+    let lit = 0,
+      dark = 0
+    for (let i = 0; i < 24; i++)
+      for (let j = 0; j < 24; j++) {
+        const x = Math.floor(l * width + ((j + 0.5) * w) / 24)
+        const y = Math.floor(t * height + ((i + 0.5) * h) / 24)
+        const p = 4 * (y * width + x)
+        const high = Math.max(data[p], data[p + 1])
+        if (high >= 135 && high - Math.min(data[p], data[p + 1], data[p + 2]) > 65) lit++
+        if (Math.max(high, data[p + 2]) < 100) dark++
+      }
+    return lit >= 0.04 * 24 ** 2 && dark >= 0.2 * 24 ** 2 ? { ...hit, reviewOnly: true } : hit
+  })
+}
+
+// Select actions and paint on the actual photo. Fills are queued for a
+// single reconstruction alongside any other removals in the same pass.
+export function applyTown(
+  source: Pick<ImageData, 'width' | 'height' | 'data'>,
+  output: Uint8ClampedArray,
+  town: Hit[],
+  erase: boolean,
+  budget: number,
+  text: Hit[] = [],
+) {
+  const { width: w, height: h } = source
+  const edited = new Uint8Array(w * h)
+  const skipped: Hit[] = [],
+    filled: Hit[] = [],
+    recoloured: Hit[] = []
+  for (const hit of town) {
+    // An apparent part of a larger sign can be a logo or glyph. The
+    // text pass already handles it. Never paint it a second time.
+    if (!hit.mask || text.some((r) => !r.reviewOnly && intersect(r.box, hit.box) > 0.28 * area(hit.box))) continue
+    const action = townAction(hit, erase, budget)
+    if (action === 'remaining') {
+      skipped.push(hit)
+      continue
+    }
+    if (action === 'filled' && quietBackground(source.data, w, h, hit)) filled.push(hit)
+    else if (recolour(output, w, h, hit, edited)) recoloured.push(hit)
+    else {
+      skipped.push(hit)
+      continue
+    }
+    budget -= area(hit.box)
+  }
+  return { edited, skipped, filled, recoloured }
+}
+
+export { quietBackground, recolour }

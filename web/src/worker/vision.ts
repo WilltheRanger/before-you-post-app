@@ -4,7 +4,7 @@ import * as ort from 'onnxruntime-web'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm'
 import { canvas, draw, read } from './canvas.ts'
 import { bounds, classify, unique, type Box, type Hit, type Point } from './regions.ts'
-import { components, townWindows } from './town.ts'
+import { components, contextual, townWindows } from './town.ts'
 import { visualCodes } from './codes.ts'
 
 export const dummyCode = 'DEMO ONLY - LOCATION WITHHELD'
@@ -111,14 +111,24 @@ export async function loadVision(base: string) {
       input.drawImage(src, l * w, t * h, (r - l) * w, (b - t) * h, 0, 0, 256, 256)
       const pixels = read(input).data
       for (let j = 0; j < plane; j++) for (let k = 0; k < 3; k++) rgb[k * plane + j] = pixels[4 * j + k] / 255
-      const { masks } = await session.run({ image: new ort.Tensor('float32', rgb, [1, 3, 256, 256]) })
-      return masks.data as Float32Array
+      return session.run({ image: new ort.Tensor('float32', rgb, [1, 3, 256, 256]) })
+    }
+    function planeData(tensor: ort.Tensor) {
+      if (tensor?.dims.join(',') !== '1,6,64,64' || !(tensor.data instanceof Float32Array))
+        throw new Error('Invalid town model')
+      return tensor.data
     }
     try {
-      const first = await predict(whole)
+      const result = await predict(whole)
+      const first = planeData(result.masks)
+      if (result.patch || result.local || result.scene) {
+        if (result.scene?.dims.join(',') !== '1,5' || !(result.scene.data instanceof Float32Array))
+          throw new Error('Invalid town model')
+        return contextual(first, planeData(result.patch), planeData(result.local), result.scene.data)
+      }
       if (!first.subarray(64 * 64).some((p) => p > 0.6)) return []
       const windows = []
-      for (const box of townWindows) windows.push(await predict(box))
+      for (const box of townWindows) windows.push(planeData((await predict(box)).masks))
       return components(first, windows)
     } finally {
       await session.release()
