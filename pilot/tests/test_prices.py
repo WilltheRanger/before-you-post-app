@@ -9,7 +9,7 @@ import pytest
 
 from byp.config import Settings
 from byp.images import Box
-from byp.providers.base import Option
+from byp.providers.base import Option, Status
 from byp.providers.decisions import EST_COST_PER_REQUEST_USD, DecisionScorer
 from byp.providers.editor import EST_COST_PER_EDIT_USD, NanoBananaEditor
 from byp.providers.gemini_flash import EST_COST_PER_CALL_USD, GeminiAttacker
@@ -132,6 +132,11 @@ CLIENTS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_waiting_for_edits(monkeypatch):
+    monkeypatch.setattr("byp.providers.editor.EDIT_WAITS_S", (0.0,))
+
+
 async def bill(ask, answer) -> float:
     out = await ask(Server(answer).client())
     return out[2] if isinstance(out, tuple) else out.cost_usd
@@ -146,6 +151,14 @@ async def test_a_request_that_ends_in_an_http_error_is_free(ask, code):
 @pytest.mark.parametrize("ask", CLIENTS)
 async def test_a_request_that_got_no_answer_may_still_be_billed(ask):
     assert await bill(ask, httpx.ReadTimeout("x")) == CLIENTS[ask] > 0
+
+
+async def test_an_edit_whose_connection_drops_counts_beside_the_try_that_worked():
+    made = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"inlineData": {"data": PICTURE}}]}}]}
+    done = httpx.Response(200, json={**made, "usageMetadata": usage(sent=1, made=IMAGE_TOKENS_1K)})
+    for hiccup, extra in ((httpx.ReadError("x"), EST_COST_PER_EDIT_USD), (httpx.ConnectError("x"), 0), (httpx.Response(429), 0)):
+        out = await edits(Server(hiccup, done).client())
+        assert out.status is Status.OK and out.cost_usd == pytest.approx(0.0336 + extra, abs=1e-5)
 
 
 @pytest.mark.parametrize("ask", [looks, guesses, reads])

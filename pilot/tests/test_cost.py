@@ -43,7 +43,7 @@ STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
     [
         ("nothing to fix", "normal", 0, 1, True),
         ("one house number", "normal", 1, 2, True),
-        ("front porch", "normal", 3, 2, True),  # two signs and a plate, a yard sign, trees and an ornament
+        ("front porch", "normal", 4, 2, True),  # four signs and plates on three pictures, the scenery on one
         # Nothing helps: no picture is painted a third time in the hope that it will.
         ("shy image model", "normal", 4, 3, False),
         ("never passes", "max", 4, 3, False),

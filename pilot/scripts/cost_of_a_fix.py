@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from byp.app import build_fixer, build_pipeline  # noqa: E402
 from byp.config import Settings  # noqa: E402
 from byp.fix.edit_loop import LEVELS  # noqa: E402
+from byp.fix.shape import SHAPES  # noqa: E402
 from byp.images import Box, encode_jpeg  # noqa: E402
 from byp.providers.fake import FakeOsm  # noqa: E402
 from byp.providers.prices import IMAGE_TOKENS_1K, IMAGE_TOKENS_2K, decision_cost, reply_cost  # noqa: E402
@@ -141,8 +142,22 @@ class FakeGemini:
                 y0, y1 = np.percentile(ys, (1, 99))
                 box = Box(x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h)
                 inside = white[int(y0) : int(y1) + 1, int(x0) : int(x1) + 1]
+                if len(ys) < 0.4 * inside.size:
+                    continue  # not a patch: edges here and there where two others blend into this colour
                 out.append((i, real, box, bool(inside.mean() > 0.05), len(ys) / (h * w)))
         return out
+
+    def _see_near(self, rgb: np.ndarray, box: Box) -> list[tuple[int, bool, Box, bool, float]]:
+        h, w = rgb.shape[:2]
+        mx, my = 0.15 * (box.x1 - box.x0), 0.15 * (box.y1 - box.y0)
+        x0, y0, x1, y1 = Box(box.x0 - mx, box.y0 - my, box.x1 + mx, box.y1 + my).clamp().to_pixels(w, h)
+        part = rgb[y0:y1, x0:x1]
+        ph, pw = part.shape[:2]
+        return [
+            (i, real, Box((x0 + b.x0 * pw) / w, (y0 + b.y0 * ph) / h, (x0 + b.x1 * pw) / w, (y0 + b.y1 * ph) / h), strokes, share)
+            for i, real, b, strokes, share in self._see(part)
+            if share > 0.1  # this close, the blurred edge of a patch has colours of its own
+        ]
 
     def _known(self, i: int, real: bool, strokes: bool) -> bool:
         """Whether this still says where the photo was taken."""
@@ -211,13 +226,17 @@ class FakeGemini:
 
     def _paint(self, words: str, pictures: list[Image.Image], config: dict) -> tuple[list, int, int]:
         img = pictures[0].copy()
-        seen = self._see(np.asarray(img))
+        now = np.asarray(img)
+        seen = self._see(now)
+        sheet = "separate photos on a plain grey background" in words
         for line in words.splitlines():
             hit = re.match(r"\d+\. \[(\d+), (\d+), (\d+), (\d+)\]: ", line)
             if not hit:
                 continue
             y0, x0, y1, x1 = (int(v) / 1000 for v in hit.groups())
             box = Box(x0, y0, x1, y1)
+            if sheet:  # one thing can be on two of its photos, so look around this box only
+                seen = self._see_near(now, box)
             here = [s for s in seen if _inside(s[2], box) > 0.5]
             for i, _, at, _, _ in here:
                 t = self.drawing.things[i]
@@ -231,11 +250,14 @@ class FakeGemini:
                 m = 0.008  # a little over the edge, so no rim of the old colour is left
                 over = Box(at.x0 - m, at.y0 - m, at.x1 + m, at.y1 + m).clamp()
                 _patch(img, over, GREY if gone else DONE[i], strokes=bool(t.says) and not blank and not gone)
-        big = (config.get("imageConfig") or {}).get("imageSize") == "2K"
-        edge = 2048 if big else 1024
-        k = edge / max(img.size)
+        asked = config.get("imageConfig") or {}
+        big = asked.get("imageSize") == "2K"
+        # It makes pictures in fourteen shapes, all with about as many pixels as a square of this size.
+        w, h = img.size
+        shape = SHAPES.get(asked.get("aspectRatio"), min(SHAPES.values(), key=lambda r: max(w / h / r, h * r / w)))
+        wide = round((2048 if big else 1024) * shape**0.5)
         buf = io.BytesIO()
-        img.resize((round(img.width * k), round(img.height * k)), Image.BILINEAR).save(buf, "JPEG", quality=95)
+        img.resize((wide, round(wide / shape)), Image.BILINEAR).save(buf, "JPEG", quality=95)
         part = {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(buf.getvalue()).decode()}}
         return [part], 0, IMAGE_TOKENS_2K if big else IMAGE_TOKENS_1K
 

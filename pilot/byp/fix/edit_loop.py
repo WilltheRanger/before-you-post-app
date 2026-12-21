@@ -46,6 +46,7 @@ text or clue text.
 from __future__ import annotations
 
 import asyncio
+import logging
 import random
 import time
 from dataclasses import dataclass, field, replace
@@ -67,6 +68,7 @@ from ..providers.editor import SCENE_SWAPS, Editor, EditResult, Write
 from ..providers.fake import fake_fixed
 from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, Planner
 from ..providers.reader import FakeReader, Reader, matches
+from ..providers.sheet import MAX_CELLS
 from ..providers.spotter import Spotter
 from ..rules import NO_ANSWER
 from .cast import Cast
@@ -74,7 +76,10 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed, read_export
 from .layers import Layers, Patch, changed, composite, match_look, misaligned, within  # noqa: F401
 from .regions import area, overlap
+from .shape import Frame
 from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, slip_of, strange_names
+
+log = logging.getLogger("byp")
 
 # Text clues that get a made-up stand-in, lettered onto the original sign.
 STAND_IN_KINDS = {"house_number", "street_sign", "license_plate"}
@@ -876,43 +881,47 @@ class EditLoop:
         # objects get another; lettering gets tight crops of its own.
         scene = [e.box for e in edits if _is_scene(e)]
         small = [e.box for e in edits if e.box not in scene]
-        signs = crop_jobs(w, h, [x.box for x in letters])
+        signs = [x.box for x in letters]
         jobs = crop_jobs(w, h, scene, max_calls=1) + crop_jobs(w, h, small, max_calls=2)
-        sheet = self.settings.edit_sheet and not one_by_one and len(signs) > 1
-        if not sheet:
-            jobs += signs
+        sheet = crop_jobs(w, h, signs, max_calls=MAX_CELLS, apart=True) if self.settings.edit_sheet and not one_by_one else []
+        if len(sheet) < 2:
+            sheet, jobs = [], jobs + crop_jobs(w, h, signs)
         out = CropEdits()
 
-        def cut(crop: Box) -> tuple[tuple[int, int, int, int], Box, np.ndarray]:
-            x0, y0, x1, y1 = at = crop.to_pixels(w, h)
-            return at, Box(x0 / w, y0 / h, x1 / w, y1 / h), np.ascontiguousarray(rgb[y0:y1, x0:x1])
+        def inside(steps: list, boxes: list[Box], frame: Frame) -> list:
+            return [replace(x, box=within(x.box, frame.box)) for x in steps if x.box in boxes]
 
-        def inside(steps: list, boxes: list[Box], here: Box) -> list:
-            return [replace(x, box=within(x.box, here)) for x in steps if x.box in boxes]
-
-        async def take(crop: Box, boxes: list[Box], res: EditResult) -> None:
-            at, here, sub = cut(crop)
+        async def take(frame: Frame, sub: np.ndarray, boxes: list[Box], res: EditResult) -> None:
             out.cost_usd += res.cost_usd
             out.answered = out.answered or not _never_answered(res)
             if res.status is not Status.OK or res.rgb is None:
                 out.status = res.status if res.status is not Status.OK else Status.ERROR
+                log.warning("edit lost=%s", res.detail or res.status.value)
                 return
-            if misaligned(sub, res.rgb, [within(b, here) for b in boxes], self.settings.edit_max_outside_diff):
+            at = {b: within(b, frame.box) for b in boxes}
+            if misaligned(sub, res.rgb, list(at.values()), self.settings.edit_max_outside_diff):
+                log.warning("edit lost=misaligned")
                 return
-            patch = await asyncio.to_thread(Patch.of, at, boxes, sub, res.rgb, (h, w))
+            patch = await asyncio.to_thread(
+                Patch.of, frame.inside, boxes, frame.trim(sub), frame.trim(res.rgb), (h, w)
+            )
             for b in boxes:
                 out.patches[b] = patch.only(b)
-                out.change[b] = changed(sub, res.rgb, within(b, here))
+                out.change[b] = changed(sub, res.rgb, at[b])
 
         async def one(crop: Box, boxes: list[Box]) -> None:
-            _, here, sub = cut(crop)
-            res = await self.editor.edit(sub, inside(edits, boxes, here), decoy, inside(letters, boxes, here))
-            await take(crop, boxes, res)
+            frame = Frame.around(crop.to_pixels(w, h), w, h)
+            sub = frame.cut(rgb)
+            res = await self.editor.edit(sub, inside(edits, boxes, frame), decoy, inside(letters, boxes, frame))
+            await take(frame, sub, boxes, res)
 
         async def all_signs() -> None:
-            parts = [(sub, inside(letters, bs, here)) for bs, (_, here, sub) in ((bs, cut(c)) for c, bs in signs)]
-            for (c, bs), res in zip(signs, await self.editor.edit_sheet(parts, decoy)):
-                await take(c, bs, res)
+            # The sheet has a shape the model knows, so the parts on it can have any.
+            frames = [Frame(*crop.to_pixels(w, h), w, h) for crop, _ in sheet]
+            subs = [frame.cut(rgb) for frame in frames]
+            parts = [(sub, inside(letters, bs, frame)) for sub, frame, (_, bs) in zip(subs, frames, sheet)]
+            for frame, sub, (_, bs), res in zip(frames, subs, sheet, await self.editor.edit_sheet(parts, decoy)):
+                await take(frame, sub, bs, res)
 
         await asyncio.gather(*(one(c, bs) for c, bs in jobs), *([all_signs()] if sheet else []))
         return out
@@ -1039,11 +1048,11 @@ CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side
 CROP_MIN_PX = 384
 
 
-def _crop_for(w: int, h: int, boxes: list[Box]) -> Box:
+def _crop_for(w: int, h: int, boxes: list[Box], context: float = CROP_CONTEXT, least_px: int = CROP_MIN_PX) -> Box:
     x0, y0 = min(b.x0 for b in boxes), min(b.y0 for b in boxes)
     x1, y1 = max(b.x1 for b in boxes), max(b.y1 for b in boxes)
-    mx = max(CROP_CONTEXT * (x1 - x0), CROP_MIN_PX / 2 / w)
-    my = max(CROP_CONTEXT * (y1 - y0), CROP_MIN_PX / 2 / h)
+    mx = max(context * (x1 - x0), least_px / 2 / w)
+    my = max(context * (y1 - y0), least_px / 2 / h)
     return Box(max(0.0, x0 - mx), max(0.0, y0 - my), min(1.0, x1 + mx), min(1.0, y1 + my))
 
 
@@ -1051,16 +1060,23 @@ def _boxes_meet(a: Box, b: Box) -> bool:
     return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
 
 
-def crop_jobs(w: int, h: int, boxes: list[Box], max_calls: int = MAX_EDIT_CALLS) -> list[tuple[Box, list[Box]]]:
+def crop_jobs(
+    w: int, h: int, boxes: list[Box], max_calls: int = MAX_EDIT_CALLS, apart: bool = False
+) -> list[tuple[Box, list[Box]]]:
     """Group regions into crops: regions whose crops overlap share one; then merge the closest
-    groups until there are at most MAX_EDIT_CALLS."""
+    groups until there are at most ``max_calls``. ``apart``: only regions that touch each other share
+    one, such as two blades on one post, because a crop of its own costs nothing extra."""
     groups = [[b] for b in boxes]
+
+    def around(group: list[Box]) -> Box:
+        return _crop_for(w, h, group, 0.05, 0) if apart else _crop_for(w, h, group)
+
     changed = True
     while changed:
         changed = False
         for i in range(len(groups)):
             for j in range(i + 1, len(groups)):
-                if _boxes_meet(_crop_for(w, h, groups[i]), _crop_for(w, h, groups[j])):
+                if _boxes_meet(around(groups[i]), around(groups[j])):
                     groups[i] += groups.pop(j)
                     changed = True
                     break

@@ -250,7 +250,9 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 
 No blanks (owner, Dec 21): every sign and plate the clue finder sees gets a decoy. Street signs,
 house numbers and plates get made-up text; other signs (no-parking, yard, business) get made-up
-wording. Lettering is done on its own enlarged crop. A misspelled or garbled decoy is kept; it is
+wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
+it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
+back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
 only rejected when the read-back is the real text, any one name of it, close to it, unreadable to
 judge, or (for street signs) a street that exists within 25 miles. A rejected one is retried once
 with a shorter name, and only then made plain. Decoy street names come from names common all over the
