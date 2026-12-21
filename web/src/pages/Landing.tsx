@@ -109,8 +109,8 @@ function WhyRow() {
         curve={70}
         fade={10}
         // the row's box is taller than its middle tiles (the ends curve out), so it tucks up under the
-        // words and down into the next section's top space
-        className="mt-8 h-[300px] w-full md:-mb-16 md:-mt-6 md:h-[420px]"
+        // words; the night section below starts at a hard edge, so it keeps clear of that
+        className="mb-8 mt-8 h-[300px] w-full md:mb-4 md:-mt-6 md:h-[420px]"
       />
     </section>
   )

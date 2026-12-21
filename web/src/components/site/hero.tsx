@@ -4,20 +4,25 @@ import { Button } from '@/components/ui/button'
 import { HoverArrow } from '@/components/ui/hover-arrow'
 import { ClueOutline } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
+import { PinComma } from '@/components/site/pin-comma'
+import { PORCH, PorchSigns } from '@/components/site/porch-signs'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
+import { cn } from '@/lib/utils'
+import behindSigns from '@/assets/photos/night/behind-signs.webp'
+import behindNumber from '@/assets/photos/night/behind-number.webp'
 
 const porch = getSample('porch')
-const ORDER = ['Street sign', 'Cross street', 'House number', 'Skyline']
-const marked = porch.clues.filter((c) => c.rect).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
-const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
+// the clues that get swapped, in the order they are found (the skyline is left as it is, so it isn't outlined here)
+const ORDER = ['Street sign', 'Cross street', 'House number']
+const marked = porch.clues.filter((c) => c.rect && ORDER.includes(c.type)).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
 
 /*
   Hero (option A "Dusk horizon", the owner's pick, Dec 20): a dusk sky fills the whole top of the
   page, from behind the frosted nav down to one hard edge that rises 6 degrees, the angle of the
   slants further down. The words sit on the sky in white; the one real photo on the right breaks out
-  over the edge onto the paper and shows the whole idea in a few seconds: the clues get outlined, then
-  a wipe swaps in the fixed photo and the label in its corner lands on "Far off". The sky runs from
+  over the edge onto the paper and shows the whole idea in a few seconds: the clues get outlined, come
+  out of the photo, turn over and go back in as stand-ins, and the label in its corner lands on "Far off". The sky runs from
   navy through indigo to an orange horizon along the edge (warmed toward orange at the owner's ask),
   with light film grain; the grain stays still while the sky drifts. Nothing pins: it scrolls away
   with the page.
@@ -41,7 +46,12 @@ export function Hero() {
             id="hero-title"
             className="intro text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-white md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
           >
-            Post the photo, not your address
+            Post the{' '}
+            <span className="whitespace-nowrap">
+              photo
+              <PinComma />
+            </span>{' '}
+            not your address
           </h1>
           <p className="intro max-w-[31rem] text-lead text-[#c9d6ff] [--i:1]">
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
@@ -150,24 +160,25 @@ function useSky(
 }
 
 /*
-  One loop, about 11 seconds, only while on screen. Beats in ms: found 2600 · the fix wipes in
-  1500 · far off, hold 3400 · back to the original 700 · checking 700 · the clues 550 (both signs at
-  once), 550, 650.
-  It opens on "found" so the first look already shows the clues. Under reduced motion it holds the
-  outcome: the fixed photo, the swapped clues outlined, "Far off".
+  One loop, about 11 seconds, only while on screen. Beats in ms: found 2600 · the clues come out of
+  the photo, turn over and go back in 1900 · far off, hold 3200 · back to the original 700 ·
+  checking 700 · the clues 550 (both signs at once), 650.
+  It opens on "found" so the first look already shows the clues, and it rests on the fixed photo with
+  nothing drawn over it. Under reduced motion it holds the outcome: the fixed photo, the swapped
+  clues outlined, "Far off".
 */
-type Phase = 'found' | 'fixing' | 'far' | 'reset' | 'checking' | 'scan1' | 'scan2' | 'scan3'
+type Phase = 'found' | 'fixing' | 'far' | 'reset' | 'checking' | 'scan1' | 'scan2'
+const TURN = 1700
 const BEATS: [Phase, number][] = [
   ['found', 2600],
-  ['fixing', 1500],
-  ['far', 3400],
+  ['fixing', TURN + 200],
+  ['far', 3200],
   ['reset', 700],
   ['checking', 700],
   ['scan1', 550],
-  ['scan2', 550],
-  ['scan3', 650],
+  ['scan2', 650],
 ]
-const SHOWN: Record<Phase, number> = { found: 4, fixing: 4, far: 4, reset: 0, checking: 0, scan1: 2, scan2: 3, scan3: 4 }
+const SHOWN: Record<Phase, number> = { found: 3, fixing: 3, far: 0, reset: 0, checking: 0, scan1: 2, scan2: 3 }
 const CHIP: Record<Phase, ChipState> = {
   found: porch.before,
   fixing: 'fixing',
@@ -176,21 +187,33 @@ const CHIP: Record<Phase, ChipState> = {
   checking: 'checking',
   scan1: 'checking',
   scan2: 'checking',
-  scan3: 'checking',
 }
+// what stands behind the signs and the number, in the photo's own pixels, for while they are out of it
+const BEHIND = [
+  { src: behindSigns, left: 8, top: 220, width: 360, height: 220 },
+  { src: behindNumber, left: 655, top: 548, width: 84, height: 54 },
+]
 
 const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const reduced = useReducedMotion()
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [beat, setBeat] = React.useState(0)
   const [inView, setInView] = React.useState(false)
+  const [scale, setScale] = React.useState(0)
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = boxRef.current
     if (!el) return
     const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.3 })
     io.observe(el)
-    return () => io.disconnect()
+    const measure = () => setScale(el.offsetWidth / PORCH.w)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => {
+      io.disconnect()
+      ro.disconnect()
+    }
   }, [])
 
   React.useEffect(() => {
@@ -200,78 +223,57 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   }, [beat, inView, reduced])
 
   const phase: Phase = reduced ? 'far' : BEATS[beat][0]
-  const wiped = phase === 'fixing' || phase === 'far'
-  // The fixed photo stays uncovered through the reset, so it fades away instead of cutting out.
-  const fixedOpen = wiped || phase === 'reset'
-  const shown = SHOWN[phase]
-  // The labels never ride the wipe, or one half-cut against the other reads "Swumber" (the
-  // reviewer, Dec 20): the clue names fade out as the fix starts, before the edge reaches them,
-  // and "Swapped" fades in once the edge has passed every box.
-  const nameStyle: React.CSSProperties = { opacity: wiped ? 0 : 1, transition: wiped ? 'opacity 150ms var(--ease)' : 'none' }
-  const swappedStyle: React.CSSProperties = {
-    opacity: fixedOpen ? 1 : 0,
-    transition: phase === 'fixing' ? 'opacity 200ms var(--ease) 1150ms' : 'none',
-  }
+  const turning = phase === 'fixing'
 
   return (
     <div ref={ref} data-hero-photo className="intro-photo relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
       <div
         ref={boxRef}
         role="img"
-        aria-label="A sample photo of a front porch. The two street signs, the house number and the skyline are outlined, then the signs and the number are swapped for stand-ins, and the check lands far off."
+        aria-label="A sample photo of a front porch. The two street signs and the house number are outlined, then they turn over to show stand-ins, and the check lands far off."
         className="on-photo relative overflow-hidden rounded-2xl bg-slot shadow-[var(--shadow-deep)] ring-1 ring-[rgb(10_37_64/0.08)]"
         style={{ aspectRatio: '928 / 1152' }}
       >
         <div aria-hidden className="absolute inset-0">
-          <img
-            src={porch.photo!.original}
-            alt=""
-            draggable={false}
-            fetchPriority="high"
-            className="absolute inset-0 size-full select-none object-cover"
-          />
-          {marked.slice(0, shown).map((c) => (
-            <ClueOutline
-              key={c.n}
-              rect={c.rect!}
-              label={c.type}
-              labelBelow={c.type === 'Skyline' || c.type === 'Cross street'}
-              tone="clue"
-              animate={phase.startsWith('scan')}
-              labelStyle={nameStyle}
+          <img src={porch.photo!.original} alt="" draggable={false} fetchPriority="high" className="absolute inset-0 size-full select-none object-cover" />
+          {BEHIND.map((b) => (
+            <img
+              key={b.src}
+              src={b.src}
+              alt=""
+              draggable={false}
+              className={cn('absolute max-w-none select-none', !turning && 'invisible')}
+              style={{ left: b.left * scale, top: b.top * scale, width: b.width * scale, height: b.height * scale }}
             />
           ))}
-          {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
-          <div
-            className="absolute inset-0"
-            style={{
-              clipPath: `inset(0 ${fixedOpen ? 0 : 100}% 0 0)`,
-              opacity: phase === 'reset' ? 0 : 1,
-              transition: phase === 'fixing' ? 'clip-path 1400ms var(--ease-sweep)' : phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none',
-            }}
-          >
-            <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
-            {swapped.map((c) => (
-              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={c.type === 'Cross street'} tone="change" labelStyle={swappedStyle} />
+          {/* the outlines and their names go as the clues lift off */}
+          <div className={cn('absolute inset-0', turning && 'opacity-0 transition-opacity duration-150')}>
+            {marked.slice(0, SHOWN[phase]).map((c) => (
+              <ClueOutline key={c.n} rect={c.rect!} label={c.type} labelBelow={c.type === 'Cross street'} tone="clue" animate={phase.startsWith('scan')} />
             ))}
           </div>
-          {/* the wipe's edge */}
-          <div
-            className="absolute inset-0"
-            style={{
-              transform: `translateX(${wiped ? 100 : 0}%)`,
-              opacity: phase === 'fixing' ? 1 : 0,
-              transition:
-                phase === 'fixing'
-                  ? 'transform 1400ms var(--ease-sweep), opacity 160ms var(--ease)'
-                  : 'opacity 240ms var(--ease)',
-            }}
-          >
-            <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
-          </div>
+          {/* the fixed photo takes over the moment the pieces are back in their places, then fades away when the loop starts again */}
+          <img
+            src={porch.photo!.fixed}
+            alt=""
+            draggable={false}
+            className="absolute inset-0 size-full select-none object-cover"
+            style={{ opacity: phase === 'far' ? 1 : 0, transition: phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none' }}
+          />
+          {reduced ? marked.map((c) => <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={c.type === 'Cross street'} tone="change" />) : null}
           <VerdictChip state={CHIP[phase]} size="hero" corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
         </div>
       </div>
+      {/* the pieces themselves, over the photo and free of its frame */}
+      {scale && !reduced ? (
+        <div
+          aria-hidden
+          className={cn('pointer-events-none absolute left-0 top-0 origin-top-left', turning ? 'clue-shadow' : 'invisible')}
+          style={{ width: PORCH.w, height: PORCH.h, transform: `scale(${scale})` }}
+        >
+          <PorchSigns turns={turning || phase === 'far' ? 1 : 0} duration={turning ? TURN : 0} lift={turning} />
+        </div>
+      ) : null}
     </div>
   )
 })
