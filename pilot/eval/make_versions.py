@@ -27,19 +27,20 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter, ImageOps
+from PIL import Image, ImageFilter
+
+from byp.images import decode_safely
 
 from .metrics import pixels_changed, psnr, ssim
 
 
 def load_rgb(path: str) -> Image.Image:
-    with Image.open(path) as img:
-        img = ImageOps.exif_transpose(img)
-        return img.convert("RGB")
+    """Upright, no metadata, and in the colours the server works in.
 
-
-def strip(img: Image.Image) -> Image.Image:
-    return Image.frombytes("RGB", img.size, img.tobytes())
+    iPhones save wide-gamut colours with a profile. Read without it, an untouched photo looks a
+    quarter changed next to the copy the server hands back.
+    """
+    return decode_safely(Path(path).read_bytes(), max_bytes=50 * 1024 * 1024, max_pixels=100_000_000)
 
 
 def _px(box: list[float], w: int, h: int, pad: float = 0.01) -> tuple[int, int, int, int]:
@@ -94,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
     warned = False
     for row in rows:
         pid = row["photo_id"]
-        orig = strip(load_rgb(row["path"]))
+        orig = load_rgb(row["path"])
         boxes = [c["box"] for c in boxes_by_id.get(pid, [])]
         versions: dict[str, Image.Image] = {"original": orig}
         if boxes:
@@ -109,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             for ext in (".jpg", ".jpeg", ".png"):
                 p = Path(folder) / f"{pid}{ext}"
                 if p.exists():
-                    v = strip(load_rgb(str(p)))
+                    v = load_rgb(str(p))
                     if v.size != orig.size:
                         v = v.resize(orig.size, Image.LANCZOS)
                     versions[name] = v

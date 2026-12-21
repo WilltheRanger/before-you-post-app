@@ -462,7 +462,10 @@ python -m eval.make_versions data/splits.csv --boxes data/boxes.json -o out/vers
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
     --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl
 python -m eval.add_manual_result ...     # record Opus 5.5 browser-agent runs by hand
-python -m eval.report out/results.jsonl --versions out/versions/versions.csv --fix fix -o out/report.md
+python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
+    --budget-usd 5 -o out/check.jsonl    # what our own check says, for leak-through and false alarms
+python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
+    --fix fix -o out/report.md
 ```
 
 ---

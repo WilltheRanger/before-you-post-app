@@ -54,6 +54,16 @@ def sealed_hash(rows: list[dict]) -> str:
     return hashlib.sha256("\n".join(ids).encode()).hexdigest()
 
 
+def in_both(rows: list[dict]) -> set[str]:
+    """Photographers with locked photos (always test) and others outside test: the one way a person can
+    still end up on both sides."""
+    where: dict[str, set[bool]] = {}
+    for r in rows:
+        if (r.get("photographer") or "").strip():
+            where.setdefault(r["photographer"].strip(), set()).add(r["split"] == "test")
+    return {who for who, sides in where.items() if len(sides) == 2}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("manifest")
@@ -76,6 +86,12 @@ def main(argv: list[str] | None = None) -> int:
     for r in rows:
         counts[r["split"]] = counts.get(r["split"], 0) + 1
     print("split counts:", dict(sorted(counts.items())))
+    if both := in_both(rows):
+        print(
+            f"note: {len(both)} photographers have locked test photos and others outside test. "
+            "Leave those others out of training, or say so in the write-up.",
+            file=sys.stderr,
+        )
     print("sealed test-set hash (publish this before the build):", sealed_hash(rows))
     return 0
 

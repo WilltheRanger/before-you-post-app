@@ -16,6 +16,10 @@ Attackers (comma-separated):
     geoclip             GeoCLIP, free and local (needs the geoclip extra; --runs 1 is enough)
     fake                offline smoke test, no keys
 
+Add @<pixels> to give an attacker a sharper copy than the usual 1,080 px social one, e.g.
+opus@2048: some apps keep 2,000 px and more, and small signs come back with them. It counts as an
+attacker of its own in the report.
+
 With --leak, Decision 2 also scores each version once with the town/street
 choice questions (needs OpenStreetMap access and GEMINI_API_KEY).
 
@@ -24,7 +28,7 @@ Keep it out of git: it is derived from teammates' home photos.
 
 Usage:
     python -m eval.run_attack --manifest splits.csv --versions out/versions/versions.csv \
-        --attackers flash,opus --runs 3 -o out/results.jsonl
+        --attackers flash,opus --runs 3 --budget-usd 10 -o out/results.jsonl
 """
 
 from __future__ import annotations
@@ -50,6 +54,7 @@ ONE_KM = 1000.0
 
 def make_attacker(spec: str) -> Attacker:
     s = get_settings()
+    spec, _ = split_size(spec)
     if spec == "fake":
         return FakeAttacker()
     if spec == "geoclip":
@@ -89,6 +94,33 @@ def make_attacker(spec: str) -> Attacker:
     raise SystemExit(f"unknown attacker {spec!r}")
 
 
+def split_size(spec: str) -> tuple[str, int]:
+    """"opus@2048" -> the attacker and the long edge of the copy it gets."""
+    name, _, edge = spec.partition("@")
+    return name, int(edge) if edge else get_settings().social_long_edge
+
+
+def load_versions(args: argparse.Namespace) -> tuple[list[dict], dict[str, dict]]:
+    """The photo versions to run on, and where each photo was really taken."""
+    with open(args.manifest, newline="") as f:
+        truth = {r["photo_id"]: r for r in csv.DictReader(f)}
+    with open(args.versions, newline="") as f:
+        versions = list(csv.DictReader(f))
+    if args.only_versions:
+        keep = set(args.only_versions.split(","))
+        versions = [v for v in versions if v["version"] in keep]
+    if args.split:
+        versions = [v for v in versions if truth.get(v["photo_id"], {}).get("split") == args.split]
+    missing = {v["photo_id"] for v in versions} - truth.keys()
+    if missing:
+        print(f"{len(missing)} photos have no ground truth in the manifest; skipping them", file=sys.stderr)
+        versions = [v for v in versions if v["photo_id"] in truth]
+    sealed = {v["photo_id"] for v in versions if truth[v["photo_id"]].get("split") == "test"}
+    if sealed and args.split != "test":
+        print(f"note: {len(sealed)} of these photos are in the test split; --split tune leaves it closed", file=sys.stderr)
+    return versions, truth
+
+
 def load_done(path: Path) -> set[tuple]:
     done: set[tuple] = set()
     if path.exists():
@@ -102,27 +134,15 @@ def load_done(path: Path) -> set[tuple]:
     return done
 
 
-def prepare(path: str) -> bytes:
+def prepare(path: str, long_edge: int | None = None) -> bytes:
     s = get_settings()
     data = Path(path).read_bytes()
     img = decode_safely(data, max_bytes=50 * 1024 * 1024, max_pixels=100_000_000)
-    return social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
+    return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
 
 
 async def run(args: argparse.Namespace) -> int:
-    with open(args.manifest, newline="") as f:
-        truth = {r["photo_id"]: r for r in csv.DictReader(f)}
-    with open(args.versions, newline="") as f:
-        versions = [r for r in csv.DictReader(f)]
-    if args.only_versions:
-        keep = set(args.only_versions.split(","))
-        versions = [v for v in versions if v["version"] in keep]
-    if args.split:
-        versions = [v for v in versions if truth.get(v["photo_id"], {}).get("split") == args.split]
-    missing = {v["photo_id"] for v in versions} - truth.keys()
-    if missing:
-        print(f"{len(missing)} versions have no ground truth in the manifest; skipping them", file=sys.stderr)
-        versions = [v for v in versions if v["photo_id"] in truth]
+    versions, truth = load_versions(args)
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -130,8 +150,8 @@ async def run(args: argparse.Namespace) -> int:
     attackers = {spec: make_attacker(spec) for spec in args.attackers.split(",")}
     sem = asyncio.Semaphore(args.concurrency)
     lock = asyncio.Lock()
-    spent = 0.0
-    jpeg_cache: dict[str, bytes] = {}
+    spent, skipped = 0.0, 0
+    jpeg_cache: dict[tuple[str, int], bytes] = {}
 
     jobs = [
         (v, spec, run_i)
@@ -144,16 +164,19 @@ async def run(args: argparse.Namespace) -> int:
     print(f"{len(jobs)} attempts to run ({len(done)} already done)")
 
     async def one(v: dict, spec: str, run_i: int) -> None:
-        nonlocal spent
-        if args.budget_usd and spent >= args.budget_usd:
-            return
+        nonlocal spent, skipped
         pid = v["photo_id"]
         t = truth[pid]
         lat, lon = float(t["lat"]), float(t["lon"])
-        key = v["path"]
-        if key not in jpeg_cache:
-            jpeg_cache[key] = prepare(v["path"])
         async with sem:
+            # Every job is queued before the first one has cost anything, so only the queue's exit
+            # can tell whether the money is gone.
+            if args.budget_usd and spent >= args.budget_usd:
+                skipped += 1
+                return
+            key = v["path"], split_size(spec)[1]
+            if key not in jpeg_cache:
+                jpeg_cache[key] = await asyncio.to_thread(prepare, *key)
             token = fake_location.set((lat, lon))
             t0 = time.perf_counter()
             try:
@@ -161,6 +184,7 @@ async def run(args: argparse.Namespace) -> int:
             finally:
                 fake_location.reset(token)
             ms = int((time.perf_counter() - t0) * 1000)
+            spent += res.cost_usd
         dist = closest_guess_m(res, lat, lon)
         row = {
             "photo_id": pid,
@@ -180,19 +204,20 @@ async def run(args: argparse.Namespace) -> int:
             "condition": t.get("condition", ""),
         }
         async with lock:
-            spent += res.cost_usd
             with out.open("a") as f:
                 f.write(json.dumps(row) + "\n")
 
     await asyncio.gather(*(one(*j) for j in jobs))
     print(f"done; estimated spend ${spent:.2f}")
+    if skipped:
+        print(f"stopped at the ${args.budget_usd:.2f} budget with {skipped} attempts left; run again to go on")
 
     if args.leak:
-        await run_leak(args, versions, truth)
+        await run_leak(args, versions, truth, spent)
     return 0
 
 
-async def run_leak(args: argparse.Namespace, versions: list[dict], truth: dict) -> None:
+async def run_leak(args: argparse.Namespace, versions: list[dict], truth: dict, spent: float = 0.0) -> None:
     from byp.osm import OsmClient
     from byp.prompts import PHOTO_CHECKLIST
     from byp.providers.decisions import DecisionScorer
@@ -206,7 +231,10 @@ async def run_leak(args: argparse.Namespace, versions: list[dict], truth: dict) 
     )
     osm = OsmClient(overpass_url=s.overpass_url, user_agent=s.osm_user_agent, min_interval_s=s.osm_min_interval_s)
     out = Path(args.leak_out or str(Path(args.out).with_suffix(".leak.jsonl")))
-    for v in versions:
+    for left, v in zip(range(len(versions), 0, -1), versions):
+        if args.budget_usd and spent >= args.budget_usd:
+            print(f"stopped at the ${args.budget_usd:.2f} budget with {left} leak scores left")
+            break
         t = truth[v["photo_id"]]
         lat, lon = float(t["lat"]), float(t["lon"])
         towns, true_town = await osm.nearby_towns(lat, lon, s.town_options, s.town_search_radius_m)
@@ -220,6 +248,7 @@ async def run_leak(args: argparse.Namespace, versions: list[dict], truth: dict) 
             checklist=PHOTO_CHECKLIST,
             ocr_texts=[],
         )
+        spent += res.cost_usd
         row = {
             "photo_id": v["photo_id"],
             "version": v["version"],
@@ -248,7 +277,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--concurrency", type=int, default=int(os.environ.get("BYP_EVAL_CONCURRENCY", 4)))
     ap.add_argument("--only-versions", help="comma-separated version names")
     ap.add_argument("--split", help="only photos in this split (e.g. tune)")
-    ap.add_argument("--budget-usd", type=float, default=0.0, help="stop starting new attempts past this spend")
+    ap.add_argument(
+        "--budget-usd", type=float, default=0.0,
+        help="start no attempt once this much is spent (those already running finish)",
+    )
     ap.add_argument("--leak", action="store_true", help="also run Decision 2 leak scores")
     ap.add_argument("--leak-out")
     ap.add_argument("-o", "--out", required=True)
