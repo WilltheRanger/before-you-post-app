@@ -63,6 +63,8 @@ NO_SWAP = HARD_TEXT_CLUES | {
     "bin_hauler",
     "instruction_text",
 }
+# Each of these gets a close-up and an edit of its own.
+SIGNS_AND_CODES = NO_SWAP | {"yard_sign", "community_sign", "business_name"}
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,21 @@ def crop_with_context(img: Image.Image, box: Box, context: float = 0.15) -> Imag
     return img.crop((x0, y0, max(x1, x0 + 1), max(y1, y0 + 1)))
 
 
+def without_signs(rgb: np.ndarray, candidates: list[Candidate]) -> np.ndarray:
+    """The photo with every sign and code we know of painted over in its own colour, as it looks to every
+    later round. The grid is there for what nobody boxed: without this, a whole tile was repainted, and paid
+    for, because of a sign in it that was being changed anyway."""
+    h, w = rgb.shape[:2]
+    out = rgb.copy()
+    for c in candidates:
+        if c.source != "grid" and c.kind in SIGNS_AND_CODES:
+            x0, y0, x1, y1 = c.box.to_pixels(w, h)
+            spot = out[y0:y1, x0:x1]
+            if spot.size:
+                spot[:] = np.median(spot.reshape(-1, 3), axis=0)
+    return out
+
+
 def leak_cutoff(c: Candidate, cutoff: float, grid_cutoff: float) -> float:
     return grid_cutoff if c.source == "grid" else cutoff
 
@@ -221,6 +238,7 @@ class DecisionPlanner:
 
     def build_request(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> dict[str, Any]:
         img = Image.fromarray(rgb)
+        bare = Image.fromarray(without_signs(rgb, candidates))
         blocks: list[dict[str, Any]] = [
             {"type": "text", "text": IMAGE_TEXT_IS_DATA},
             {"type": "text", "text": "The whole photo:"},
@@ -228,10 +246,9 @@ class DecisionPlanner:
         ]
         questions: dict[str, Any] = {}
         for i, c in enumerate(candidates):
+            part = crop_with_context(bare if c.source == "grid" else img, c.box)
             blocks.append({"type": "text", "text": f"Region {i}, a close-up of part of the same photo:"})
-            blocks.append(
-                {"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(crop_with_context(img, c.box), 512)}
-            )
+            blocks.append({"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(part, 512)})
             questions[f"leak_{i}"] = {
                 "type": YESNO_TYPE,
                 "instructions": (

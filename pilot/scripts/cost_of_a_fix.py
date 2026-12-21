@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from byp.app import build_fixer, build_pipeline  # noqa: E402
 from byp.config import Settings  # noqa: E402
+from byp.fix.edit_loop import LEVELS  # noqa: E402
 from byp.images import Box, encode_jpeg  # noqa: E402
 from byp.providers.fake import FakeOsm  # noqa: E402
 from byp.providers.prices import IMAGE_TOKENS_1K, IMAGE_TOKENS_2K, decision_cost, reply_cost  # noqa: E402
@@ -44,7 +45,8 @@ W, H = 2048, 1536  # as large as a fixed photo goes back
 GREY, WHITE = (128, 128, 128), (250, 250, 250)
 IMAGE_TOKENS_IN = 1120  # any picture we send, whatever its size
 # A guess at how many tokens each model thinks for: the look and the proofreader are asked to think little.
-THINKS = {"look": 300, "read": 100, "edit": 700, "edit_minimal": 50}
+THINKS = {"look": 300, "read": 100, "edit": 700}
+THINKS_MINIMAL = 50
 
 
 @dataclasses.dataclass(frozen=True)
@@ -106,8 +108,9 @@ def _patch(img: Image.Image, box: Box, colour: tuple[int, int, int], strokes: bo
 class FakeGemini:
     """Every Gemini endpoint the server uses, answering from the drawing it is shown."""
 
-    def __init__(self, drawing: Drawing, day: date | None = None) -> None:
+    def __init__(self, drawing: Drawing, day: date | None = None, tiles: int = 9) -> None:
         self.drawing, self.day = drawing, day
+        self.tiles = tiles  # how many of the parts Decisions is asked about are only tiles of the grid
         self.made_up = ["" for _ in drawing.things]  # what the image model lettered on each sign
         self.bills: list[tuple[str, float]] = []  # what each request was for, and its price
 
@@ -160,19 +163,19 @@ class FakeGemini:
         config = body.get("generationConfig", {})
         if "responseModalities" in config:
             reply, out, made = self._paint(words, pictures, config)
-            thinks = "edit_minimal" if config.get("thinkingConfig", {}).get("thinkingLevel") == "minimal" else "edit"
-            what = "image edit"
+            what, thinks = "image edit", "edit"
         elif "Transcribe exactly" in words:
             reply, what, thinks, made = self._read(pictures), "proofread", "read", 0
             out = len(json.dumps(reply)) // 4
         else:
             reply, what, thinks, made = self._look(words, pictures), "look", "look", 0
             out = len(json.dumps(reply)) // 4
+        little = config.get("thinkingConfig", {}).get("thinkingLevel") == "minimal"
         usage = {
             "promptTokenCount": IMAGE_TOKENS_IN * len(pictures) + len(words) // 4,
             "candidatesTokenCount": out + made,
             "candidatesTokensDetails": [{"modality": "IMAGE", "tokenCount": made}, {"modality": "TEXT", "tokenCount": out}],
-            "thoughtsTokenCount": THINKS[thinks],
+            "thoughtsTokenCount": THINKS_MINIMAL if little else THINKS[thinks],
         }
         self.bills.append((what, reply_cost(model, usage, unknown=float("nan"), on=self.day)))
         content = reply if made else [{"text": json.dumps(reply)}]
@@ -181,9 +184,9 @@ class FakeGemini:
         )
 
     def _look(self, words: str, pictures: list[Image.Image]) -> dict:
-        close_up = "enlarged part" in words
         clues = []
         for n, picture in enumerate(pictures):
+            close_up = n > 0 or len(pictures) == 1 and "enlarged part" in words
             for i, real, b, strokes, _ in self._see(np.asarray(picture)):
                 t = self.drawing.things[i]
                 if t.says and not strokes or close_up and not t.says:
@@ -243,10 +246,13 @@ class FakeGemini:
         looks = [self._see(np.asarray(p)) for p in pictures]
         whole = any(self._known(i, real, strokes) for i, real, _, strokes, _ in looks[0]) or self.drawing.stubborn
         answers = {}
+        named = len(pictures) - 1 - self.tiles
         for key, q in body["questions"].items():
             if key.startswith("leak_"):
-                seen = looks[1 + int(key[5:])]
-                answers[key] = {"noul": 0.9 if any(self._known(i, r, s) and share > 0.15 for i, r, _, s, share in seen) else 0.1}
+                n = int(key[5:])
+                much = 0.1 if n < named else 0.3  # a tile with just the edge of a tree in it says little
+                leaks = any(self._known(i, r, s) and share > much for i, r, _, s, share in looks[1 + n])
+                answers[key] = {"noul": 0.9 if leaks else 0.1}
             elif q["type"] == "noul":
                 answers[key] = {"noul": 0.9 if key == "chk_searchable_town" and whole else 0.02}
             else:
@@ -299,7 +305,7 @@ class Bill:
 async def cost_of(drawing: Drawing, level: str = "normal", *, day: date | None = None, only_check: bool = False, **changes) -> Bill:
     """Run one photo through the server's own code and add up what it asked for."""
     settings = dataclasses.replace(Settings(), **{"providers": "live", "gemini_api_key": "none", **changes})
-    gemini = FakeGemini(drawing, day)
+    gemini = FakeGemini(drawing, day, tiles=(LEVELS[level].grid or settings.edit_grid) ** 2)
     with answering(gemini):
         check = build_pipeline(settings)
         fixer = build_fixer(settings, check)
@@ -316,17 +322,21 @@ async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--day", type=date.fromisoformat, help="prices of this day, e.g. 2027-01-02")
     ap.add_argument("--level", default="normal,strong,max")
+    ap.add_argument("--drawing", default="", help="only the drawings whose name holds this")
     args = ap.parse_args()
     kinds = ("image edit", "look", "decision", "plan", "proofread")
     print(f"{'drawing':<18}{'level':<8}" + "".join(f"{k + 's':>13}" for k in kinds) + f"{'cost':>9}  result")
     for name, drawing in DRAWINGS.items():
+        if args.drawing not in name:
+            continue
         for level in args.level.split(","):
             bill = await cost_of(drawing, level, day=args.day)
             v = bill.outcome.after.verdict
             print(
                 f"{name:<18}{level:<8}" + "".join(f"{bill.calls[k]:>13}" for k in kinds)
                 + f"{'$%.3f' % bill.usd:>9}  {'passed' if v.passed else 'did not pass'}"
-                + (f" ({bill.outcome.stopped})" if bill.outcome.stopped else "")
+                + (f" ({bill.outcome.stopped})" if bill.outcome.stopped else ""),
+                flush=True,
             )
     bill = await cost_of(DRAWINGS["front porch"], day=args.day, only_check=True)
     print(f"\na check alone: {sum(bill.calls.values())} calls, ${bill.usd:.4f}")
