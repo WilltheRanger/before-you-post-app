@@ -30,6 +30,59 @@ _NAMES = (
     "Whitlock", "Wildrose", "Yarrow",
 )
 _SUFFIXES = ("St", "Ave", "Ln", "Dr", "Ct", "Rd", "Way", "Pl")
+# For a second try on a small sign: short words letter more cleanly.
+_SHORT = tuple(n for n in _NAMES if len(n) <= 5)
+
+
+def fake_plate(original: str, rng: random.Random) -> str:
+    """Same shape as the original plate (letters for letters, digits for digits), never the same."""
+    shape = [c for c in original.upper() if c.isalnum()] or list("1ABC234")
+    shape = shape[:8]
+    while True:
+        out = "".join(
+            rng.choice("ABCDEFGHJKLMNPRSTUVWXYZ") if c.isalpha() else str(rng.randrange(10)) for c in shape
+        )
+        if out != "".join(shape):
+            return out
+
+
+# Words on ordinary signs that point nowhere by themselves.
+_GENERIC = {
+    "STREET", "AVENUE", "ROAD", "DRIVE", "LANE", "COURT", "PLACE", "PARKING", "ANYTIME", "TIME", "TOW",
+    "AWAY", "ZONE", "VEHICLES", "SWEEPING", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY",
+    "SATURDAY", "SUNDAY", "EXCEPT", "HOURS", "STOP", "SLOW", "SCHOOL", "PRIVATE", "PROPERTY", "SALE",
+    "OPEN", "CLOSED", "WELCOME", "NOTICE", "WARNING", "PERMIT", "ONLY", "LIMIT", "NORTH", "SOUTH",
+    "EAST", "WEST", "WITH", "FROM", "THIS", "THAT", "SIDE",
+}
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in "".join(c if c.isalnum() else " " for c in text.upper()).split() if len(w) >= 4}
+
+
+def lettering_leaks(kind: str, read: str | None, real: str) -> bool:
+    """Whether what the image model lettered still gives the real sign away.
+
+    Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
+    nothing could be read back to judge, or the read-back is the real text, contains it, or is
+    close to it.
+    """
+    import difflib
+
+    if read is None:
+        return True
+    got = "".join(c for c in read.upper() if c.isalnum())
+    if not got:
+        return False  # nothing legible: points nowhere
+    true = "".join(c for c in real.upper() if c.isalnum())
+    if not true:
+        return False
+    if kind in ("house_number", "license_plate"):
+        digits = "".join(c for c in true if c.isdigit())
+        return true in got or (len(digits) >= 2 and digits in "".join(c for c in got if c.isdigit()))
+    if true in got or difflib.SequenceMatcher(None, got, true).ratio() >= 0.6:
+        return True
+    return bool((_words(real) - _GENERIC) & _words(read))
 
 
 def fake_house_number(original: str, rng: random.Random) -> str:
@@ -42,9 +95,11 @@ def fake_house_number(original: str, rng: random.Random) -> str:
             return s
 
 
-async def fake_street_name(osm, lat: float, lon: float, rng: random.Random, tries: int = 4) -> str | None:
+async def fake_street_name(
+    osm, lat: float, lon: float, rng: random.Random, tries: int = 4, short: bool = False
+) -> str | None:
     for _ in range(tries):
-        name = f"{rng.choice(_NAMES)} {rng.choice(_SUFFIXES)}"
+        name = f"{rng.choice(_SHORT if short else _NAMES)} {rng.choice(_SUFFIXES)}"
         absent = await osm.street_absent(name, lat, lon, STREET_ABSENT_RADIUS_M)
         if absent is None:
             return None  # map unreachable: don't guess

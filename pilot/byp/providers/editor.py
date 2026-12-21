@@ -33,6 +33,10 @@ from ..fix.regions import Region
 from ..images import Box
 from .planner import Decoy, EditStep
 
+# Small crops are enlarged to at least this long edge before editing: at a few hundred pixels the
+# model reframes the picture and lettering on a small sign lands off its box (Dec 21, corner photo).
+MIN_EDIT_PX = 1024
+
 # Third-party price for one ~1-2K Nano Banana 3 edit (Dec 2026), rounded up.
 # Check Google's pricing page.
 EST_COST_PER_EDIT_USD = 0.06
@@ -64,6 +68,8 @@ class Write:
     box: "Box"
     text: str
     also: str = ""  # a second sign in the same box (a cross street), lettered with this
+    # Any other sign (no-parking, yard, business...): reword it with made-up wording, no set text.
+    generic: bool = False
 
 
 @dataclass
@@ -99,7 +105,16 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
     for w in letters:
         i += 1
         what = KIND_WORDS.get(w.kind, KIND_WORDS["other"])
-        part = "digits" if w.kind == "house_number" else "lettering"
+        if w.generic:
+            lines.append(
+                f"{i}. {_box_1000(w)}: a sign with writing on it. Keep the sign itself exactly as it is (same "
+                "shape, colours, border, layout, angle and light). Rewrite its wording so it names no real "
+                "place: replace every street, town, city, county, agency, business or person name, every "
+                "phone number and web address with ordinary made-up words in the same typeface, size and "
+                "layout. Keep plain generic words (like NO PARKING, TOW AWAY, FOR SALE) as they are."
+            )
+            continue
+        part = "digits" if w.kind == "house_number" else "characters" if w.kind == "license_plate" else "lettering"
         to = f'exactly "{w.text}"'
         if w.also:
             to = (
@@ -108,6 +123,7 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
             )
         lines.append(
             f"{i}. {_box_1000(w)}: {what}. Keep the {what[2:]} itself exactly as it is (same plate, colour, "
+            "design, frame, "
             f"border, shine, wear, angle and light) and change only its {part} to {to}. "
             f"Copy the original {part}' typeface, capitalisation, height, stroke weight, spacing and finish; "
             "if the street type (St, Ave, Ln...) is smaller on the original, keep it smaller. Add no new "
@@ -122,7 +138,12 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
             todo = "take the object out and continue the background behind it naturally"
         else:
             style = f", typical of {decoy.description}" if decoy else ""
-            todo = f"replace it with an ordinary look-alike{style}, with nothing readable"
+            todo = (
+                f"replace it with something clearly different but ordinary{style}, with nothing readable: "
+                "trees and plants become a different kind common there (palms become leafy shade trees, for "
+                "example), hillsides get that area's vegetation, towers and poles become plain ones, yard "
+                "decorations become lawn or shrubs, and a house keeps its size but takes that area's style"
+            )
         lines.append(f"{i}. {_box_1000(e)}: {what}. {todo[0].upper()}{todo[1:]}.")
     if decoy and any(e.action == "swap" for e in edits):
         lines.append(f"Where something is replaced, lean the details towards {decoy.description}.")
@@ -205,7 +226,12 @@ class NanoBananaEditor:
         return await self._call(rgb, edit_prompt(edits, decoy, letters))
 
     async def _call(self, rgb: np.ndarray, prompt: str) -> EditResult:
-        jpeg, _ = _encode(rgb, self._long_edge)
+        src = rgb
+        if max(rgb.shape[:2]) < MIN_EDIT_PX:
+            k = MIN_EDIT_PX / max(rgb.shape[:2])
+            img = Image.fromarray(rgb).resize((round(rgb.shape[1] * k), round(rgb.shape[0] * k)), Image.LANCZOS)
+            src = np.asarray(img)
+        jpeg, _ = _encode(src, self._long_edge)
         try:
             resp = await self._client.post(
                 self._url, json=self._request(jpeg, prompt), headers={"x-goog-api-key": self._api_key}
@@ -253,5 +279,5 @@ class FakeEditor:
         rgb = np.asarray(img)
         h, w = rgb.shape[:2]
         blank = Image.fromarray(self._fill.fill(rgb, box_mask(h, w, wr.box, 0.0)))
-        text = f"{wr.text} {wr.also}".strip()
+        text = f"{wr.text} {wr.also}".strip() or "NO PARKING"
         return draw_text(blank, Region(wr.kind, wr.box), text, (255, 255, 255))

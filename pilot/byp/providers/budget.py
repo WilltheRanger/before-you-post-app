@@ -74,6 +74,13 @@ class BudgetedReader:
             return Status.ERROR, [False] * len(boxes), 0.0  # unread stand-ins are blanked, never kept
         return await self._inner.confirm(rgb, boxes, expected)
 
+    async def read(self, rgb, boxes, expected=()):
+        if not boxes:
+            return Status.OK, [], 0.0
+        if not self._budget.take():
+            return Status.ERROR, [None] * len(boxes), 0.0  # unread stand-ins are made plain, never kept
+        return await self._inner.read(rgb, boxes, expected)
+
 
 class BudgetedSpotter:
     def __init__(self, inner, budget: CallBudget) -> None:

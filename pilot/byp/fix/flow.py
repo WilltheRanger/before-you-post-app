@@ -70,6 +70,8 @@ class FixOutcome:
     timings_ms: dict[str, int] = field(default_factory=dict)
     # Why editing stopped early, as an error class ("editor_blocked"); never model text.
     stopped: str = ""
+    # Stand-ins that couldn't be lettered safely after a retry and were made plain instead.
+    made_plain: int = 0
 
 
 class FixPipeline:

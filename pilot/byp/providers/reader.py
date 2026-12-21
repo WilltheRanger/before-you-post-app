@@ -121,10 +121,17 @@ class GeminiReader:
     async def confirm(
         self, rgb: np.ndarray, boxes: list, expected: list[tuple[str, str]]
     ) -> tuple[Status, list[bool], float]:
-        """``expected`` holds (text, also) per box."""
+        """``expected`` holds (text, also) per box. True only for an exact match."""
+        status, read, cost = await self.read(rgb, boxes, expected)
+        return status, [matches(r, t, a) for r, (t, a) in zip(read, expected)], cost
+
+    async def read(
+        self, rgb: np.ndarray, boxes: list, expected: list[tuple[str, str]] = ()
+    ) -> tuple[Status, list[str | None], float]:
+        """What each box says. The caller compares and drops it; never logged or returned."""
         if not boxes:
             return Status.OK, [], 0.0
-        fail = [False] * len(boxes)
+        fail: list[str | None] = [None] * len(boxes)
         try:
             resp = await self._client.post(
                 self._url, json=self.build_request(rgb, boxes), headers={"x-goog-api-key": self._api_key}
@@ -142,8 +149,7 @@ class GeminiReader:
             read = {int(it["n"]): str(it["text"]) for it in items}
         except (KeyError, IndexError, TypeError, ValueError):
             return Status.ERROR, fail, EST_COST_PER_READ_USD
-        ok = [matches(read.get(i), t, a) for i, (t, a) in enumerate(expected, 1)]
-        return Status.OK, ok, EST_COST_PER_READ_USD
+        return Status.OK, [read.get(i) for i in range(1, len(boxes) + 1)], EST_COST_PER_READ_USD
 
 
 class FakeReader:
@@ -151,10 +157,16 @@ class FakeReader:
 
     name = "fake-reader"
 
-    def __init__(self, ok: bool = True) -> None:
-        self._ok = ok
+    def __init__(self, ok: bool = True, read: str | None = None) -> None:
+        # ok: reads back exactly our stand-in. Otherwise it reads ``read`` (None: nothing usable).
+        self._ok, self._read = ok, read
 
     async def confirm(
         self, rgb: np.ndarray, boxes: list, expected: list[tuple[str, str]]
     ) -> tuple[Status, list[bool], float]:
         return Status.OK, [self._ok] * len(boxes), 0.0
+
+    async def read(self, rgb: np.ndarray, boxes: list, expected: list[tuple[str, str]] = ()):
+        if self._ok:
+            return Status.OK, [f"{t} {a}".strip() for t, a in expected], 0.0
+        return Status.OK, [self._read] * len(boxes), 0.0

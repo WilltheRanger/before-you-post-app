@@ -217,3 +217,27 @@ def test_fix_streams_progress_then_the_result():
     res.pop("photo")
     rest = json.dumps(lines[:-1] + [res])
     assert "Test Street" not in rest and "1234" not in rest  # sign text never leaves the server
+
+
+def test_garbled_decoys_are_kept_but_the_real_text_never_is():
+    from byp.fix.standins import lettering_leaks
+
+    real = "Example Creek Dr"
+    assert not lettering_leaks("street_sign", "LAURL ST", real)  # misspelled decoy: fine
+    assert not lettering_leaks("street_sign", "", real)  # nothing legible: fine
+    assert lettering_leaks("street_sign", "EXAMPLE CREEK DR", real)
+    assert lettering_leaks("street_sign", "EXAMPLE CRK", real)  # close to the real name
+    assert lettering_leaks("street_sign", None, real)  # couldn't read it back: can't judge
+    assert lettering_leaks("house_number", "2817", "2817") and not lettering_leaks("house_number", "4921", "2817")
+    assert lettering_leaks("license_plate", "8ABC123", "8ABC123")
+
+
+def test_fake_plates_keep_the_shape_and_never_the_real_one():
+    import random
+
+    from byp.fix.standins import fake_plate
+
+    rng = random.Random(1)
+    for _ in range(50):
+        p = fake_plate("8ABC123", rng)
+        assert len(p) == 7 and p[0].isdigit() and p[1:4].isalpha() and p != "8ABC123"

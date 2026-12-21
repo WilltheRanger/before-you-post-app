@@ -437,13 +437,13 @@ async def test_the_check_sees_plain_plates_and_never_our_text():
         assert _box_std(handed_back, w.box) > _box_std(checked, w.box) + 5.0
 
 
-async def test_a_stand_in_the_reader_cannot_confirm_is_blanked():
+async def test_a_stand_in_the_reader_cannot_read_is_retried_once_then_made_plain():
     from byp.providers.reader import FakeReader
 
     spy = SpyAttacker([two_clues(), AttackResult(Status.OK, guesses=FAR)])
     lp, writes = standin_loop([], FakeOsm(set()), reader=FakeReader(ok=False), attacker=spy)
     out = await lp.run(make_jpeg(seed=23), lat=LAT, lon=LON)
-    assert len(writes) == 2 and {f.action for f in out.fixes} == {"filled"}
+    assert len(writes) == 4 and {f.action for f in out.fixes} == {"filled"} and out.made_plain == 2
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     checked = spy.images[-1]
     for w in writes:

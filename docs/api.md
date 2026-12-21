@@ -65,7 +65,7 @@ Multipart form:
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
 | `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
 | `mode` | `photo` (default) or `screenshot` |
-| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes scene clues the planner is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
+| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes the scene: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
@@ -153,6 +153,13 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 ```
 
 ### How stand-ins are made (edit engine)
+
+No blanks (owner, Dec 21): every sign and plate the clue finder sees gets a decoy. Street signs,
+house numbers and plates get made-up text; other signs (no-parking, yard, business) get made-up
+wording. Lettering is done on its own enlarged crop. A misspelled or garbled decoy is kept; it is
+only rejected when the read-back is the real text, close to it, unreadable to judge, or (for street
+signs) a street that exists within 25 miles. A rejected one is retried once with a shorter name,
+and only then made plain.
 
 Street signs and house numbers get made-up stand-ins in the same edit that fixes the rest: the
 image model re-letters the original sign, so the plate, light and typeface stay the photo's own.
