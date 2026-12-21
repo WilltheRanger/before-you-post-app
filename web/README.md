@@ -1,22 +1,28 @@
-# Before You Post · web wireframe
+# Before You Post web app
 
-The phone web app's wireframe: a landing page and the check flow, inspired by signal.org and built with ui-forge-kit. The sample photos are AI-made and every place, name and person in them is made up; the ride screenshot is drawn in code. See `design/assets.md`.
+Run with Node 24 and npm. The first run fetches checksum-pinned OCR and fill weights. The app serves every model from its own origin.
 
 ```sh
 cd web
-npm install
-npm run dev        # http://localhost:5173
-npm run build      # typecheck, then a static build in dist/
+npm ci
+npm run dev
+npm test
+npm run typecheck
+npm run build
 ```
 
-| Route | What |
+Open [the photo fixer](http://localhost:5173/#/check) and choose a file for an on-device edit. Review, zoom, touch up or save the edited JPEG without a server. **Normal**, **Strong** and **Max** control the first zoom scan and small-object removal. The first model load needs a network connection.
+
+Set `VITE_API_BASE_URL=/` before the build to serve from FastAPI, or use a separate HTTPS API origin. A connected build still starts with the local editor. **Check this copy online** checks just the edited copy. **Online fix options** opens a separate consent screen for uploading the original. See the [seven stages and setup](../docs/photo-fixer.md) and [API](../docs/api.md).
+
+| Route | Purpose |
 |---|---|
-| `#/` | landing page |
-| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=consent\|found\|result\|miss\|unknown` jump to a state |
-| `#/screens` | every app screen in phone frames |
+| `#/` | Landing page |
+| `#/check` | Camera, photo picker and fixer |
+| `#/check?sample=porch` | Scripted sample flow. Also accepts `pass` and `screenshot`. |
+| `#/screens` | Design previews in phone frames |
+| `/tests/phone.html?mode=qr` | Development smoke test. Also try `texture` and `large`. |
 
-The page opens light. The footer has a Light, Dark, System switch, saved on the device. Take full-page screenshots with reduced motion on, or sections below the fold will still be waiting to rise in.
+The sample photos and names are fictional. See [asset notes](design/assets.md) and [design guidance](design/DESIGN.md). The footer saves the selected theme on this device.
 
-Design notes (ui-forge files) are in `design/`: start with `DESIGN.md`, then `review.md`.
-
-This is a design wireframe, kept apart from the planned `app/` (see AGENTS.md). When the real app starts, its tokens and components can move there.
+Keep `public/_headers` on static hosts. Camera and geolocation need HTTPS or localhost. `npm run models` prepares the browser assets explicitly, including their licence notices. The tracked [town model](../training/README.md) is separate from the downloaded assets.

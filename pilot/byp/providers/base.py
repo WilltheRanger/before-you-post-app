@@ -105,7 +105,13 @@ class ChoiceScore:
         return 1.0 / self.n_options if self.n_options else None
 
     def near_chance(self, multiple: float) -> bool | None:
-        if self.status is not Status.OK or self.p_true is None or not self.n_options:
+        if (
+            self.status is not Status.OK
+            or type(self.p_true) not in (int, float)
+            or not 0 <= self.p_true <= 1
+            or type(self.n_options) is not int
+            or self.n_options < 2
+        ):
             return None
         return self.p_true <= multiple / self.n_options
 

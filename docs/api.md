@@ -21,8 +21,13 @@ Nothing leaves your machine in fake mode. The photo's main colour picks the resu
 | anything else | `town` | `town`, not passed | miss |
 | mostly blue | `far` | `far`, passed, no fixes | nothing to fix |
 
-Limits apply in fake mode too: 6 requests an hour, 2 results per photo a week. Restart the server
-to reset them.
+Limits apply in fake mode too. Each client gets 6 requests an hour and each photo gets 2 scored results per week.
+
+## `GET /healthz`
+
+Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `nano`, `geo`,
+`deep` and `turnstile`. Only offer available features. Fake mode never earns a live verdict.
+When Turnstile is enabled, every POST needs its own proof. API replies use `Cache-Control: private, no-store`.
 
 ## `POST /v1/fix`: one photo end to end
 
@@ -92,7 +97,9 @@ const result = await res.json() // on an error: { detail }
 }
 ```
 
-- `photo` goes straight into an `<img src>`. It has the original's size and no metadata.
+- `photo` is a JPEG data URL. The app checks the JPEG frame, metadata and decodability before display.
+- Only the bytes actually checked can carry a pass. Lettering uses a spare round. If it fails, the
+  server returns the earlier checked fill. With no rounds left the sign stays blank.
 - `box` is `[x0, y0, x1, y1]` from 0 to 1. For `samples.ts` rects, multiply by 100:
   `x = x0`, `y = y0`, `w = x1 - x0`, `h = y1 - y0`.
 - `hidden_data` describes the photo that was sent. All of it is gone from `photo`.
@@ -115,7 +122,33 @@ An error after streaming started ends with `{"type": "error", "detail": "..."}`.
 
 ## `POST /v1/check`: check an already-fixed photo
 
-Fields and response are in the [root README](../README.md#the-check-api).
+Fields and response are in the [root README](../README.md#the-check-api). Send `ocr_texts` as
+a JSON array of up to 60 strings of at most 120 characters. Include remaining readable evidence only.
+`deep=true` asks for a searching attack after a passing pre-screen. `geo=true` checks GeoCLIP's
+top three guesses on the exact upload and [three social re-encodes](photo-fixer.md#geoclip). A nearby guess can fail early
+with `tested_against=local`. A pass still requires the normal check.
+
+`business_searchable` means the blind Maps probe cited the name. `confirmed_clue` covers a
+nearby match. `business_lookup_unknown` means the name checks were inconclusive. None of these
+reasons permits a pass. Missing guesses, incomplete town or street distributions and partial
+checklists cannot pass either. See [business checks](photo-fixer.md#business-names).
+
+## `POST /v1/enhance`
+
+An optional edit of the already cleaned JPEG. Send multipart form data. The endpoint does not
+take a location, evidence strings or a custom prompt.
+
+| Field | Required value |
+|---|---|
+| `image` | Clean JPEG up to 2,048 pixels per side and the upload size limit |
+| `age_18_plus`, `consent`, `consent_edit` | All `true` |
+| `nano`, `geo` | At least one `true`. If both, the masked repair happens first. |
+| `box` | For `nano`, a JSON array `[left,top,right,bottom]` in [0,1]. The padded area must fit within 15% of the photo and leave context for a square crop. |
+| `turnstile_token` | Required when the server enables Turnstile |
+
+The response is an unscored `image/jpeg`. Verify the frame, surrounding scene and zoomed text,
+then send those exact bytes through `/v1/check`. Keep the local copy on failure. This request
+uses the hourly and spend limits but does not consume a scored result.
 
 ## Showing the result
 
@@ -136,16 +169,18 @@ server doesn't send either.
 |---|---|
 | 400 | bad file, missing consent, bad location |
 | 403 | under 18, or the bot check failed |
-| 404 | `/v1/fix` isn't switched on |
+| 404 | Requested edit or server fixer is disabled |
+| 422 | Invalid fields. The error never echoes submitted values. |
 | 429 | hourly or weekly limit reached |
-| 503 | today's checks are used up; show `detail`, which is written for users |
+| 503 | Budget exhausted, provider unavailable or output could not be verified. Keep the local copy without awarding a pass. |
 
 ## Running the app against the server
 
 `web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
 when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
-Unset, the app plays its samples only. A picked photo goes through the consent step, the phone's
-live location is read once, and `/v1/fix` is called with `compare=true`.
+The file picker always starts with on-device editing. A connected build can check just the edited
+JPEG. **Online fix options** also offers `/v1/fix` with `compare=true` after original-file consent.
+See [setup and verification](photo-fixer.md).
 
 ```bash
 cd web && npm ci && VITE_API_BASE_URL=/ npm run build

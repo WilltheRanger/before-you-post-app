@@ -3,7 +3,6 @@ import json
 
 import httpx
 import pytest
-
 from byp.osm import OsmClient, name_regex, pick_streets, pick_towns
 from byp.prompts import PHOTO_CHECKLIST
 from byp.providers.base import Option, Status
@@ -93,8 +92,9 @@ async def test_decisions_request_and_parse():
         answers = {}
         for name in ("town_a", "town_b"):
             keys = list(q[name]["criteria"])
-            probs = {k: 0.5 / (len(keys) - 1) for k in keys}
-            probs["t003"] = 0.5 if name == "town_a" else 0.3
+            chosen = 0.5 if name == "town_a" else 0.3
+            probs = {k: (1 - chosen) / (len(keys) - 1) for k in keys}
+            probs["t003"] = chosen
             answers[name] = {"type": "choice", "choice": "t003", "probabilities": probs, "confidence": 0.5}
         for k in q:
             if k.startswith("chk_"):
@@ -204,7 +204,14 @@ async def test_decisions_drops_store_if_api_rejects_it():
         return httpx.Response(200, json={"answers": {}})
 
     scorer = DecisionScorer(api_key="k", model="m", client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    kw = dict(towns=[], true_town=None, streets=[], true_street=None, checklist={}, ocr_texts=[])
+    kw = {
+        "towns": [],
+        "true_town": None,
+        "streets": [],
+        "true_street": None,
+        "checklist": {},
+        "ocr_texts": [],
+    }
     res = await scorer.score(make_jpeg(), **kw)
     assert res.status is Status.OK and "store" in bodies[0] and "store" not in bodies[1]
     await scorer.score(make_jpeg(), **kw)
