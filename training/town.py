@@ -1,8 +1,9 @@
-"""Distil SAM 3 object masks into a small fully convolutional phone model.
+"""First stage of the phone model. Learn shapes from SAM 3 masks.
 
 All backgrounds are procedurally drawn or the project's fictional illustrations.
 Only the train masks from fetch_masks.py are accepted. Development scenes use
-a disjoint subset of these masks and their own fixed seeds.
+a disjoint subset of these masks and their own fixed seeds. street.py adds
+real street images in a separate training stage before the final export.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-import { clamp, type Box, type Hit } from './regions.ts'
+import { area, clamp, type Box, type Hit } from './regions.ts'
 
 // The segmenter emits six 64x64 planes. Only a connected, high-confidence
 // component may drive a colour change, never its entire bounding rectangle.
@@ -47,14 +47,20 @@ function fringe(hit: Hit, whole: Float32Array, zoom: Float32Array) {
       const i = y * side + x,
         j = plane + i
       if (mask[i] || !(whole[j] >= 0.35 || (whole[j] > 0.025 && zoom[j] >= 0.6))) continue
-      let distance = 3
+      let distance = 3,
+        connected = false
       for (let v = Math.max(0, y - 2); v <= Math.min(side - 1, y + 2); v++)
-        for (let u = Math.max(0, x - 2); u <= Math.min(side - 1, x + 2); u++)
-          if (mask[v * side + u]) distance = Math.min(distance, Math.max(Math.abs(u - x), Math.abs(v - y)))
+        for (let u = Math.max(0, x - 2); u <= Math.min(side - 1, x + 2); u++) {
+          const cell = v * side + u
+          const d = Math.max(Math.abs(u - x), Math.abs(v - y))
+          if (mask[cell]) distance = Math.min(distance, d)
+          if (d === 1 && (mask[cell] || (whole[plane + cell] >= 0.35 && zoom[plane + cell] >= 0.6)))
+            connected = true
+        }
       if (distance === 2) extra.add(i)
-      // A sharp but detached tip fell below the minimum component size.
-      // Match the core's margin without recursively growing the outline.
-      if (distance <= 2 && whole[j] > confidence) {
+      // A narrow lid or tip needs the same margin as the body. Require
+      // support in a neighbouring cell before trusting a close view alone.
+      if (distance <= 2 && (whole[j] > confidence || (connected && zoom[j] > 0.8))) {
         for (let v = Math.max(0, y - 1); v <= Math.min(side - 1, y + 1); v++)
           for (let u = Math.max(0, x - 1); u <= Math.min(side - 1, x + 1); u++) extra.add(v * side + u)
       }
@@ -65,11 +71,15 @@ function fringe(hit: Hit, whole: Float32Array, zoom: Float32Array) {
 
 export function components(whole: Float32Array, windows: Float32Array[] = []) {
   const zoom = windows.length ? zoomScores(windows) : null
-  const probabilities = zoom ? whole.map((p, j) => (p > 0.05 && zoom[j] > 0.94 ? Math.max(p, zoom[j]) : p)) : whole
+  // A street detail can be easier to recognise close up. Retain very strong
+  // zooms, otherwise use the geometric mean to penalise disagreement.
+  const probabilities = zoom
+    ? whole.map((p, j) => (p > 0.1 && zoom[j] > 0.94 ? Math.max(p, zoom[j]) : Math.sqrt(p * zoom[j])))
+    : whole
   if (probabilities.length !== count * 6) throw new Error('Invalid town model')
   const labels = new Uint8Array(count)
   for (let i = 0; i < count; i++) {
-    let best = confidence
+    let best = zoom ? 0.5 : confidence
     for (let k = 1; k <= 5; k++) {
       const p = probabilities[k * count + i]
       if (p > best) {
@@ -107,34 +117,61 @@ export function components(whole: Float32Array, windows: Float32Array[] = []) {
         }
       }
     }
-    if (peak < 0.97 || cells.length < 11 || cells.length > count * 0.14 || Math.min(r - l, b - t) < 2) continue
+    if (
+      peak < (zoom ? 0.82 : 0.97) ||
+      cells.length < 11 ||
+      cells.length > count * 0.14 ||
+      Math.min(r - l, b - t) < 2
+    )
+      continue
     // Confirm zoom-only components against the original frame. This drops
     // isolated texture on façades and windows.
-    if (windows.length) {
-      if (cells.filter((c) => whole[k * count + c] > 0.6).length < 18) continue
+    if (zoom) {
+      let core = 0,
+        agreement = 0
+      for (const c of cells) {
+        const j = k * count + c
+        if (whole[j] > 0.6) {
+          core++
+          if (zoom[j] > 0.8) agreement++
+        }
+      }
+      if (core < 18 || agreement < Math.max(5, 0.3 * cells.length)) continue
       if (result.some((hit) => cells.some((c) => hit.mask![c]))) continue
     }
     const mask = new Uint8Array(count)
     for (const c of cells) mask[c] = 1
-    result.push({ kind: kinds[k - 1], box: [l / side, t / side, r / side, b / side], mask })
+    result.push({ kind: kinds[k - 1], box: [l / side, t / side, r / side, b / side], mask, canErase: !zoom })
   }
   if (zoom) for (const hit of result) hit.fringe = fringe(hit, whole, zoom)
   return result.sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
 }
 
+// A detection rescued by a closer view qualifies for a colour change only.
+// Max may remove a small object only when the full frame alone supported it.
+export function townAction(hit: Hit, erase: boolean, budget: number) {
+  const size = area(hit.box)
+  if (size > budget || size > 0.12) return 'remaining'
+  return erase && hit.canErase && size < 0.065 && hit.kind !== 'signal' ? 'filled' : 'recoloured'
+}
+
 export function silhouette(w: number, h: number, hit: Hit) {
   const out = new Uint8Array(w * h)
   if (!hit.mask) return out
-  function paint(i: number, pad: number) {
+  function paint(i: number, pad: number, margin = 0) {
     const x = i % side,
       y = Math.floor(i / side)
-    const l = Math.max(0, Math.floor(((x - pad) * w) / side)),
-      r = Math.min(w, Math.ceil(((x + 1 + pad) * w) / side))
-    for (let v = Math.max(0, Math.floor(((y - pad) * h) / side)); v < Math.min(h, ((y + 1 + pad) * h) / side); v++)
-      out.fill(1, v * w + l, v * w + r)
+    const l = Math.max(0, Math.floor(((x - pad) * w) / side) - margin),
+      r = Math.min(w, Math.ceil(((x + 1 + pad) * w) / side) + margin)
+    const top = Math.max(0, Math.floor(((y - pad) * h) / side) - margin)
+    const bottom = Math.min(h, Math.ceil(((y + 1 + pad) * h) / side) + margin)
+    for (let v = top; v < bottom; v++) out.fill(1, v * w + l, v * w + r)
   }
   for (let i = 0; i < count; i++) if (hit.mask[i]) paint(i, 1)
-  for (const i of hit.fringe ?? []) paint(i, 0)
+  // The last predicted cell can end partway through a curved edge in
+  // the original. Pad just these supported tips by less than one cell.
+  const margin = Math.min(10, Math.floor((0.75 * Math.min(w, h)) / side))
+  for (const i of hit.fringe ?? []) paint(i, 0, margin)
   return out
 }
 

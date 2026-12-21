@@ -33,6 +33,7 @@ export type Hit = {
   quad?: Point[]
   mask?: Uint8Array
   fringe?: number[]
+  canErase?: boolean
 }
 export type Change = { kind: Kind; box: Box; action: 'filled' | 'swapped' | 'recoloured' | 'remaining' }
 export type Position = { latitude: number; longitude: number }

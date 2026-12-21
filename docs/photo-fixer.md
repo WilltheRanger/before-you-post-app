@@ -42,7 +42,11 @@ Open [the combined app](http://127.0.0.1:8000/#/check). Fake providers use the r
 | 6. Refine | Use actionable returned boxes for one stronger local pass. With separate permission, request a masked Nano Banana edit, GeoCLIP adjustment or both. Check the returned JPEG’s structure, dimensions, scene and zoomed text. |
 | 7. Verify | If the bytes changed, submit the actual export for a second check. Otherwise use the result for the same bytes. Never re-encode after that check. A failed edit or missing reply restores the local copy with any earlier warnings and no pass. |
 
-**Normal** scans the full frame first. **Strong** adds tiles on the first read. **Max** also fills small detected objects and preserves the shape of traffic lights. All levels re-read the finished JPEG at higher zoom. Stand-ins, local detail edits and the notice have individual switches. The phone uses generic words, changed digits or visibly dummy code data. It leaves street text blank because it cannot verify an invented name offline. A locally recognised replacement must match both its text and its location.
+**Normal** starts with a full-frame text scan. **Strong** adds tiles on the first read. **Max** can also fill a small street object when the full view identifies it independently. Traffic lights and objects that needed a closer view are eligible only for recolouring. All levels re-read the finished JPEG at higher zoom.
+
+Stand-ins, local detail edits and the notice have individual switches. The phone uses generic words, changed digits or visibly dummy code data. It leaves street text blank because it cannot verify an invented name offline. A locally recognised replacement must match both its text and its location.
+
+In a [held-out Open Images check](../training/README.md#what-was-measured) the detector found 55 of 98 eligible targets before editing. Zoom in on small or partially hidden signs, bins and street furniture. Use **Touch up an area** to remove any misses.
 
 A last-resort crop is a preview. When there are boxes, the crop must avoid them, keep the centre and retain at least 55% of the image. With a failed check but no boxes, the app can suggest a mild centre crop. Applying a crop starts a new local scan and drops any earlier online verdict. A manual repair does the same. Undo restores the previous JPEG byte for byte. Inspect the result before sharing. The detector can miss distant clues or change an unrelated detail.
 

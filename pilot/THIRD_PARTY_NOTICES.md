@@ -24,7 +24,11 @@ The phone build includes PaddleOCR.js and PP-OCRv5 (Apache-2.0), OpenCV.js (Apac
 ZXing-WASM (MIT, ZXing-C++ Apache-2.0), exifr (MIT), ONNX Runtime Web (MIT) and
 [MI-GAN model weights](https://github.com/Picsart-AI-Research/MI-GAN/blob/main/LICENSE-WEIGHTS) (MIT).
 The web build emits `models/NOTICE.txt`. The separately trained town graph is described in the
-[model card](../training/README.md).
+[model card](../training/README.md). The training tools also use HTTPX (BSD-3-Clause) to
+read a subset of [Open Images](https://storage.googleapis.com/openimages/web/factsfigures_v7.html).
+Google LLC licenses its annotations under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+We filtered and resized them and grouped the labels. The source photos have individual
+rights holders. No photos or annotations ship in the repository.
 
 **Don't swap pi-heif for pillow-heif.** pillow-heif's source is BSD, but its installable package
 bundles x265 and is GPL-2.0. pi-heif is decode-only and no longer updated, so before a public
@@ -32,7 +36,7 @@ launch convert HEIC on the phone, as planned, or find a maintained decoder.
 
 **To clear before any commercial use:**
 
-- The SAM 3 training-mask dataset lists no separate mask licence. Review the training sources and pretrained backbone.
+- The SAM 3 training-mask dataset lists no separate mask licence. Review the training sources, individual Open Images photo licences and pretrained backbone.
 - MI-GAN's weights are MIT, but were trained on the Places2 photo set, which has its own terms.
 - open-image-models doesn't state a licence for its plate model weights. They use the YOLOv9 design,
   whose original code is GPL-3.0. Ask the author, or leave `plates` out of `BYP_FINDERS`.

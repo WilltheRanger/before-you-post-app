@@ -6,7 +6,7 @@ import { dummyCode } from './vision.ts'
 import { inpaint } from './neural.ts'
 import { paper, restore, margin } from './surface.ts'
 import { symbolFormat } from './codes.ts'
-import { recolour, silhouette } from './town.ts'
+import { recolour, silhouette, townAction } from './town.ts'
 
 export type Preferences = {
   standIns: boolean
@@ -177,11 +177,12 @@ export async function repair(
     // A tiny predicted part of a much larger sign is often a logo or a
     // glyph. The OCR pass will already rebuild that area.
     if (hits.some((r) => intersect(r.box, hit.box) > 0.28 * area(hit.box))) continue
-    if (area(hit.box) > budget || area(hit.box) > 0.12) {
+    const action = townAction(hit, !!options.erase, budget)
+    if (action === 'remaining') {
       skipped.push(hit)
       continue
     }
-    if (options.erase && area(hit.box) < 0.065 && hit.kind !== 'signal') {
+    if (action === 'filled') {
       patches.push(hit)
     } else {
       recolour(image.data, w, h, hit, edited)

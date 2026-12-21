@@ -27,47 +27,56 @@ def report(matrix: np.ndarray):
     }
 
 
-def evaluate(split: str, path: Path):
-    _, dev, audit = masks(ROOT)
-    objects = dev if split == "dev" else audit
-    backgrounds = illustration_crops(split)
-    rng = np.random.default_rng(44117 if split == "dev" else 471396)
+def phone(path: Path, images):
+    """Apply the shipped network and actual phone postprocessor in small batches."""
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 2
     model = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
-    print("Held-out train masks", list(map(len, objects)))
-    labels, outputs, filtered, views = [], [], [], []
-    for _ in range(384):
-        rgb, y = scene(objects, backgrounds, rng)
+    raw, filtered, views = [], [], []
 
-        def predict(image):
-            x = image.transpose(2, 0, 1)[None].astype(np.float32) / 255
-            (scores,) = model.run(["masks"], {"image": x})
-            return scores[0]
+    def predict(image):
+        x = image.transpose(2, 0, 1)[None].astype(np.float32) / 255
+        (scores,) = model.run(["masks"], {"image": x})
+        return scores[0]
 
+    def flush():
+        data = subprocess.run(
+            ["node", str(HERE / "filter.mjs")],
+            input=np.stack(views).tobytes(),
+            stdout=subprocess.PIPE,
+            check=True,
+        )
+        filtered.append(np.frombuffer(data.stdout, dtype=np.uint8).reshape(-1, 64, 64))
+        views.clear()
+
+    for rgb in images:
         scores = predict(rgb)
-        labels.append(y)
-        outputs.append(scores)
+        raw.append(scores.argmax(axis=0).astype(np.uint8))
         views.append(scores)
         for top in [0, 64]:
             for left in [0, 64]:
                 tile = Image.fromarray(rgb[top : top + 192, left : left + 192])
                 views.append(predict(np.asarray(tile.resize((256, 256), Image.Resampling.BILINEAR))))
-        if len(labels) % 32 == 0:
-            data = subprocess.run(
-                ["node", str(HERE / "filter.mjs")],
-                input=np.stack(views).tobytes(),
-                stdout=subprocess.PIPE,
-                check=True,
-            )
-            filtered.append(np.frombuffer(data.stdout, dtype=np.uint8))
-            views.clear()
+        if len(raw) % 32 == 0:
+            flush()
+    if views:
+        flush()
+    return np.stack(raw), np.concatenate(filtered)
+
+
+def evaluate(split: str, path: Path):
+    _, dev, audit = masks(ROOT)
+    objects = dev if split == "dev" else audit
+    backgrounds = illustration_crops(split)
+    rng = np.random.default_rng(44117 if split == "dev" else 471396)
+    print("Held-out train masks", list(map(len, objects)))
+    images, labels = zip(*(scene(objects, backgrounds, rng) for _ in range(384)))
     expected = np.stack(labels).ravel()
-    probabilities = np.stack(outputs)
+    raw, filtered = phone(path, images)
     print("Classes", *CLASSES.values())
     for name, actual in [
-        ("Raw graph", probabilities.argmax(axis=1).ravel()),
-        ("Phone components", np.concatenate(filtered)),
+        ("Raw graph", raw.ravel()),
+        ("Phone components", filtered.ravel()),
     ]:
         if expected.shape != actual.shape:
             raise ValueError("Mismatched mask count")

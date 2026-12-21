@@ -210,6 +210,34 @@ test('a strong detached tip of the same object gets the same one-cell margin as 
   assert.equal(changed[64 * 9 + 12], 0)
 })
 
+test('Max carries the fill past a connected lip that the close view sees best', async () => {
+  const { components, silhouette } = await import('../src/worker/town.ts')
+  const base = new Float32Array(6 * 4096),
+    zoom = base.slice()
+  for (let y = 14; y < 26; y++) for (let x = 18; x < 26; x++) base[4096 + y * 64 + x] = 0.99
+  base[4096 + 17 * 64 + 17] = 0.62
+  base[4096 + 17 * 64 + 16] = 0.06
+  zoom[4096 + 23 * 64 + 23] = 0.92
+  zoom[4096 + 23 * 64 + 22] = 0.87
+  const [found] = components(base, [zoom])
+  const erased = silhouette(64, 64, found)
+  assert.equal(found.mask[17 * 64 + 16], 0)
+  assert.equal(erased[17 * 64 + 15], 1)
+  assert.equal(erased[17 * 64 + 14], 0)
+  assert.equal(erased[22 * 64 + 15], 0)
+})
+
+test('the high resolution fringe includes antialiased edge pixels without widening the whole object', async () => {
+  const { silhouette } = await import('../src/worker/town.ts')
+  const mask = new Uint8Array(64 * 64)
+  mask[12 * 64 + 12] = 1
+  const edge = 12 * 64 + 14
+  const filled = silhouette(768, 768, { kind: 'bin', mask, fringe: [edge] })
+  assert.equal(filled[150 * 768 + 185], 1)
+  assert.equal(filled[150 * 768 + 193], 0)
+  assert.equal(filled[150 * 768 + 131], 0)
+})
+
 test('small uncertain regions do not trigger changes across a whole object', async () => {
   const { components } = await import('../src/worker/town.ts')
   const prob = new Float32Array(6 * 4096)
@@ -258,6 +286,33 @@ test('weak hints need a substantial core to accept a zoom-only detection', async
   assert.equal(components(base, [close]).length, 0)
   for (let x = 10; x < 16; x++) base[64 * 64 + 12 * 64 + x] = 0.8
   assert.deepEqual(components(base, [close])[0].box, [10 / 64, 10 / 64, 16 / 64, 16 / 64])
+})
+
+test('matching shapes in both views can be recoloured without qualifying for erasure', async () => {
+  const { components, townAction } = await import('../src/worker/town.ts')
+  const whole = new Float32Array(6 * 4096)
+  const tile = whole.slice()
+  for (let y = 12; y < 18; y++) whole.fill(0.85, 4096 + 64 * y + 12, 4096 + 64 * y + 18)
+  for (let y = 16; y < 24; y++) tile.fill(0.87, 4096 + 64 * y + 16, 4096 + 64 * y + 24)
+  assert.deepEqual(components(whole), [])
+  const matching = components(whole, [tile])
+  assert.equal(matching.length, 1)
+  assert.equal(townAction(matching[0], true, 0.25), 'recoloured')
+  assert.equal(townAction(matching[0], true, 0.001), 'remaining')
+  assert.deepEqual(components(whole, [new Float32Array(tile.length)]), [])
+  assert.deepEqual(components(whole, [tile.map((n) => n * 0.75)]), [])
+})
+
+test('only a small, high-confidence non-signal may be erased in Max', async () => {
+  const { components, townAction } = await import('../src/worker/town.ts')
+  const whole = new Float32Array(6 * 4096)
+  for (let y = 15; y < 27; y++) whole.fill(0.99, 4096 + 64 * y + 8, 4096 + 64 * y + 14)
+  const [hit] = components(whole)
+  assert.equal(townAction(hit, true, 0.25), 'filled')
+  assert.equal(townAction(hit, false, 0.25), 'recoloured')
+  assert.equal(townAction({ ...hit, kind: 'signal' }, true, 0.25), 'recoloured')
+  assert.equal(townAction({ ...hit, box: [0, 0, 0.38, 0.3] }, true, 0.25), 'recoloured')
+  assert.equal(townAction({ ...hit, box: [0, 0, 0.8, 0.5] }, true, 0.25), 'remaining')
 })
 
 test('a cropped view cannot overwrite a strong full-frame detection with an oversize mask', async () => {
