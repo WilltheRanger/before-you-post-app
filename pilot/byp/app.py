@@ -18,6 +18,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -32,19 +33,19 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .business import BusinessChecks, OfflineBusinesses
 from .config import Settings, get_settings
-from .fix.edit_loop import EditLoop
+from .fix.edit_loop import LEVELS, EditLoop
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
-from .fix.edit_loop import LEVELS, MAX_EDIT_CALLS, EditLoop
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
-from .limits import CallBudget, Reservation, SpendGuard, client_limiter, photo_limiter
+from .limits import CallBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
 from .metadata import scan_hidden_data
 from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
 from .osm import OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
+from .providers.base import HARD_TEXT_CLUES
 from .providers.budget import (
     BudgetedAttacker,
     BudgetedEditor,
@@ -66,8 +67,15 @@ log = logging.getLogger("byp")
 MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
-# Rough worst case for one check (pre-screen ~2 cents; the searching
-# attacker is capped separately by BYP_SEARCH_MAX_COST_USD).
+OUR_FAULT = "Something went wrong on our side. Please try again."
+# Rough worst case for one check (the searching attacker is capped separately by
+# BYP_SEARCH_MAX_COST_USD).
+CHECK_USD = 0.02
+# Image edits in a typical round of the fix. A fix sets one such round aside; a busier photo or a
+# further round draws more as it goes (limits.Reservation), so the daily cap holds for every call
+# without each fix locking up its worst case.
+TYPICAL_EDITS = 6
+KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
 
 
 def build_local_attacker(settings: Settings):
@@ -132,7 +140,9 @@ def build_pipeline(
                 thinking_level=settings.search_thinking or None,
             )
             # Each step is one model call, and may trigger a Maps lookup of its own.
-            searcher = BudgetedAttacker(searcher, calls, calls=2 * settings.search_max_steps)
+            searcher = BudgetedAttacker(
+                searcher, calls, calls=2 * settings.search_max_steps, usd=settings.search_max_cost_usd
+            )
         return CheckPipeline(
             settings=settings,
             attacker=BudgetedAttacker(attacker, calls),
@@ -202,6 +212,8 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
 def check_body(outcome: CheckOutcome) -> dict:
     """Everything the app may learn about a check. Adding to this is a threat-model change."""
     v = outcome.verdict
+    # A street sign or number plaque with nothing left to read on it is not a clue.
+    listed = [c for c in v.clues if c.has_text or c.kind not in HARD_TEXT_CLUES]
     return {
         "band": v.band.value,
         "passed": v.passed,
@@ -213,7 +225,7 @@ def check_body(outcome: CheckOutcome) -> dict:
                 "confirmed": c.confirmed,
                 "warning_only": c.warning_only,
             }
-            for c in v.clues
+            for c in listed
         ],
         "checklist_hits": v.checklist_hits,
         # Kind and a fixed sentence, never the value found.
@@ -224,6 +236,24 @@ def check_body(outcome: CheckOutcome) -> dict:
         "tested_against": outcome.tested_against,
         "timings_ms": outcome.timings_ms,
     }
+
+
+def visitor(request: Request, trusted_proxies: int) -> str:
+    """The address to count checks against: one per device, or per home network for IPv6."""
+    ip = request.client.host if request.client else "?"
+    if trusted_proxies > 0:
+        # Each proxy adds the address it saw to the end; everything before ours can be made up.
+        hops = [h.strip() for h in ",".join(request.headers.getlist("x-forwarded-for")).split(",") if h.strip()]
+        if len(hops) >= trusted_proxies:
+            ip = hops[-trusted_proxies]
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 6 and addr.ipv4_mapped is None:
+        # One phone can use billions of addresses inside its own /64.
+        return str(ipaddress.ip_network((addr, 64), strict=False))
+    return str(addr.ipv4_mapped if addr.version == 6 else addr)
 
 
 def create_app(
@@ -252,6 +282,7 @@ def create_app(
             CORSMiddleware, allow_origins=origins, allow_methods=["POST", "GET"], allow_headers=["*"]
         )
 
+    working: set[asyncio.Task] = set()  # streamed fixes in progress; the event loop alone may forget a task
     per_client = client_limiter(settings.checks_per_client_per_hour)
     per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
     if store is None and settings.supabase_url and settings.supabase_secret_key:
@@ -278,8 +309,7 @@ def create_app(
         return response
 
     def client_key(request: Request) -> str:
-        fwd = request.headers.get("x-forwarded-for", "")
-        ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")
+        ip = visitor(request, settings.trusted_proxies)
         return hmac.new(settings.fingerprint_salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
 
     async def verify_turnstile(token: str | None, request: Request) -> None:
@@ -287,12 +317,18 @@ def create_app(
             return
         if not token:
             raise HTTPException(403, "bot check required")
-        async with httpx.AsyncClient(timeout=10) as c:
-            r = await c.post(
-                "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-                data={"secret": settings.turnstile_secret, "response": token},
-            )
-        if r.status_code != 200 or not r.json().get("success"):
+        try:
+            async with httpx.AsyncClient(timeout=10) as c:
+                r = await c.post(
+                    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                    data={"secret": settings.turnstile_secret, "response": token},
+                )
+            passed = r.json().get("success") is True if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            passed = None
+        if passed is None:  # Cloudflare is down, which says nothing about this visitor: still no check
+            raise HTTPException(503, "the bot check isn't answering; please try again")
+        if not passed:
             raise HTTPException(403, "bot check failed")
 
     def parse_common(lat: float, lon: float, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool) -> list[str]:
@@ -319,6 +355,10 @@ def create_app(
         if not per_client.allow(client_key(request)):
             raise HTTPException(429, "too many checks from this device; try again later")
 
+    def fingerprint(image_bytes: bytes) -> str:
+        img = decode_safely(image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels)
+        return salted_fingerprint(img, settings.fingerprint_salt)
+
     async def gate(
         request: Request,
         image_bytes: bytes,
@@ -332,16 +372,13 @@ def create_app(
     ) -> Reservation:
         """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
         await admit(request, turnstile_token)
-        estimate = 0.02 * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
+        estimate = CHECK_USD * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
         if not spend.can_spend(estimate):
             raise HTTPException(503, TRY_LATER)
         # Two model calls a check; a deep check can add two per step.
         if calls.left() < 2 * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
             raise HTTPException(503, TRY_LATER)
-        img = decode_safely(
-            image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels
-        )
-        slot = await photo_slots.take(salted_fingerprint(img, settings.fingerprint_salt), scored)
+        slot = await photo_slots.take(await asyncio.to_thread(fingerprint, image_bytes), scored)
         if slot is None:
             raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
         if not slot:
@@ -462,11 +499,12 @@ def create_app(
             raise HTTPException(503, TRY_LATER)
         extra = settings.trap_cost_usd if geo else 0.0
         pending = await gate(request, data, turnstile_token, deep=deep, extra_usd=extra)
-        outcome = await pipeline.run(
-            data, lat=lat, lon=lon, mode=mode, ocr_texts=texts, deep=deep, verify_geo=trap if geo else None
-        )
+        with paid_from(pending):
+            pending.draw(extra)
+            outcome = await pipeline.run(
+                data, lat=lat, lon=lon, mode=mode, ocr_texts=texts, deep=deep, verify_geo=trap if geo else None
+            )
         del data
-        pending.settle(outcome.cost_usd + extra)
         v = outcome.verdict
         log.info(
             "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s",
@@ -515,28 +553,25 @@ def create_app(
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
-            # A fast clue spot, then up to 1 + extra rounds of: plan, edits in parallel (stand-ins and
-            # scene edits on the photo, plain signs for the checked twin, re-wipes), proofread, check.
-            lv = LEVELS[level]
-            edit_rounds = 1 + (settings.fix_extra_rounds if lv.extra_rounds is None else lv.extra_rounds)
-            deep = lv.deep and pipeline.searcher is not None
+            # One look for clues, then a round of plan, edits (stand-ins and scene edits on the photo,
+            # plain signs for the checked twin), proofread and check. Later rounds, re-wipes and
+            # retries come out of the same daily limits, call by call.
+            deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
             pending = await gate(
                 request,
                 data,
                 turnstile_token,
-                checks=(1 if compare else 0) + edit_rounds,
+                checks=2 if compare else 1,
                 scored=shown,
-                extra_calls=1 + edit_rounds * (3 + 3 * MAX_EDIT_CALLS)  # +1: a firmer scene retry
-                + (2 * settings.search_max_steps * (edit_rounds - 1) if deep else 0),
-                # Usually two to five crop edits a round; the cap is a bound, not the typical cost.
-                extra_usd=edit_rounds * (2 * MAX_EDIT_CALLS + 1) * EST_COST_PER_EDIT_USD
-                + (settings.search_max_cost_usd * (edit_rounds - 1) if deep else 0),
+                extra_calls=3 + TYPICAL_EDITS,
+                extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
                 deep=deep,
             )
         else:
             pending = await gate(
                 request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
             )
+
         async def finish(data: bytes, on_event=None) -> dict:
             return await finish_fix(
                 data, rid, pending, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
@@ -553,29 +588,46 @@ def create_app(
                     await queue.put({"type": "result", **(await finish(data, on_event))})
                 except Exception as exc:  # noqa: BLE001 - the stream must still end
                     log.warning("fix rid=%s error=%s", rid, type(exc).__name__)
-                    await queue.put({"type": "error", "detail": TRY_LATER})
+                    await queue.put({"type": "error", "detail": OUR_FAULT})
+
+            # Started here, not by the first read: a phone that hangs up before then must not leave
+            # the money set aside for this fix locked up for the day.
+            task = asyncio.create_task(work())
+            working.add(task)
+            task.add_done_callback(working.discard)
 
             async def lines():
-                task = asyncio.create_task(work())
+                upcoming = asyncio.create_task(queue.get())
                 try:
                     while True:
-                        ev = await queue.get()
+                        # The image model can be quiet for a minute. An empty line now and then keeps
+                        # phones and proxies from giving up on the connection; readers skip it.
+                        done, _ = await asyncio.wait({upcoming}, timeout=KEEP_ALIVE_S)
+                        if not done:
+                            yield "\n"
+                            continue
+                        ev = upcoming.result()
                         yield json.dumps(ev) + "\n"
                         if ev["type"] in ("result", "error"):
                             break
+                        upcoming = asyncio.create_task(queue.get())
                 finally:
-                    await task
+                    # The phone hung up: nobody will see the result, so don't pay for the rest.
+                    upcoming.cancel()
+                    task.cancel()
 
             return StreamingResponse(lines(), media_type="application/x-ndjson")
         return await finish(data)
 
     async def finish_fix(data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, on_event=None) -> dict:
-        if isinstance(fixer, EditLoop):
-            out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event)
-        else:
-            out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
+        with paid_from(pending):
+            if isinstance(fixer, EditLoop):
+                out = await fixer.run(
+                    data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
+                )
+            else:
+                out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
-        pending.settle(out.cost_usd)
         log.info(
             "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
             rid,
@@ -615,15 +667,17 @@ def create_app(
         age_18_plus: bool = Form(False),
         turnstile_token: str | None = Form(None),
     ):
-        """Fast loop round between fixes: Decision 2 only, no attacker."""
+        """Fast loop round between fixes: Decision 2 only, no attacker. Off unless BYP_SCORE_ENDPOINT=1."""
+        if not settings.score_endpoint:
+            raise HTTPException(404, "scoring alone is not enabled")
         texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
         data = await image.read(settings.max_upload_bytes + 1)
         await admit(request, turnstile_token)
         if calls.left() < 1 or (pending := spend.reserve(0.001)) is None:
             raise HTTPException(503, TRY_LATER)
-        result, cost = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
+        with paid_from(pending):
+            result, _ = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
         del data
-        pending.settle(cost)
         s = settings
         if result is None or result.status.value != "ok":
             return {"status": result.status.value if result else "unavailable", "near_chance": None, "checklist_hits": []}

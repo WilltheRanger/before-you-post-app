@@ -25,7 +25,7 @@ def test_budget_resets_each_day_and_takes_all_or_nothing():
 
 
 def test_checks_stop_with_a_plain_message_when_calls_run_out():
-    c = client(gemini_daily_max=3)
+    c = client(gemini_daily_max=3, score_endpoint=True)
     assert post(c, make_jpeg(BLUE, seed=1)).status_code == 200  # two calls
     r = post(c, make_jpeg(BLUE, seed=2))
     assert r.status_code == 503 and r.json()["detail"] == TRY_LATER

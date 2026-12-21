@@ -73,12 +73,19 @@ app = modal.App("byp-pilot")
     secrets=[modal.Secret.from_name("byp-pilot"), modal.Secret.from_name("byp-supabase")],
     gpu=gpu,
     volumes=volumes,
+    # A 12-megapixel photo needs a few hundred MB while it is edited; the default request is 128 MB
+    # and an eighth of a core. Billed only while the container is awake.
+    cpu=1.0,
+    memory=2048,
     min_containers=0,
     max_containers=1,
     scaledown_window=60 if gpu else None,
-    # One fix is a first check plus up to three rounds of plan, edit and re-check: 1 to 3 minutes.
-    timeout=300,
+    # One fix is up to four rounds of plan, edit and check: usually under a minute, a few at worst.
+    timeout=600,
 )
+# One container, many visitors. Without this it serves a single request at a time, so everyone else
+# (even the page itself) waits while somebody's photo is being fixed.
+@modal.concurrent(max_inputs=20)
 @modal.asgi_app()
 def web():
     from byp.app import app as api

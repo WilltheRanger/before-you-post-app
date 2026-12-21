@@ -157,6 +157,9 @@ class Settings:
     # Social-app style re-encode before any attack.
     social_long_edge: int = field(default_factory=lambda: _int("BYP_SOCIAL_LONG_EDGE", 1080))
     social_jpeg_quality: int = field(default_factory=lambda: _int("BYP_SOCIAL_JPEG_Q", 75))
+    # The clue finder reads a sharper copy: a small sign lost at 1,080 px is still in the photo.
+    finder_long_edge: int = field(default_factory=lambda: _int("BYP_FINDER_LONG_EDGE", 2048))
+    finder_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FINDER_JPEG_Q", 90))
 
     # Abuse and spend limits.
     scored_checks_per_photo_per_week: int = field(
@@ -228,6 +231,13 @@ class Settings:
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 
     turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""))
+    # Proxies of our own between the internet and this server. 0 (Modal): the address that connected
+    # is the visitor. The X-Forwarded-For header is only believed that many hops back, because
+    # anyone can send one, and a made-up address would be a new device for the hourly limit.
+    trusted_proxies: int = field(default_factory=lambda: _int("BYP_TRUSTED_PROXIES", 0))
+    # /v1/score: Decision 2's answer alone. Off: the app doesn't use it, and it has no weekly limit
+    # per photo, so it would let someone try a stranger's photo against one place after another.
+    score_endpoint: bool = field(default_factory=lambda: _bool("BYP_SCORE_ENDPOINT", False))
 
     # OpenStreetMap.
     overpass_url: str = field(

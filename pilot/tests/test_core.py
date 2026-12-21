@@ -1,11 +1,13 @@
 import io
 import math
+import re
+from pathlib import Path
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M
+from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M, Settings
 from byp.geo import Band, band_for_distance, haversine_m, round_location
 from byp.images import ImageRejected, box_from_gemini, decode_safely, read_exif_gps, salted_fingerprint, social_compress
 from byp.limits import SlidingWindowLimiter, SpendGuard
@@ -264,3 +266,31 @@ def test_normalize_kind(raw, kind):
     from byp.providers.base import normalize_kind
 
     assert normalize_kind(raw) == kind
+
+
+# --- the settings template ----------------------------------------------------
+
+
+def _env_example() -> tuple[dict[str, str], str]:
+    text = (Path(__file__).parents[1] / ".env.example").read_text()
+    rows = re.findall(r"^([A-Z][A-Z0-9_]+)=([^\s#]*)", text, re.MULTILINE)
+    return dict(rows), text
+
+
+def test_the_env_template_lists_every_variable_the_server_reads():
+    root = Path(__file__).parents[1]
+    code = "".join(p.read_text() for p in [*root.glob("byp/**/*.py"), *root.glob("eval/*.py"), root / "modal_app.py"])
+    read = set(re.findall(r"""(?:_env|_float|_int|_bool|environ\.get)\(\s*["']([A-Z][A-Z0-9_]+)["']""", code))
+    _, text = _env_example()
+    assert len(read) > 60 and {name for name in read if name not in text} == set()
+
+
+def test_the_env_template_shows_the_servers_own_defaults(monkeypatch):
+    listed, _ = _env_example()
+    for name in listed:
+        monkeypatch.delenv(name, raising=False)
+    plain = Settings()
+    for name, value in listed.items():
+        monkeypatch.setenv(name, value)
+    different = {f for f in vars(plain) if getattr(plain, f) != getattr(Settings(), f)}
+    assert different <= {"fingerprint_salt"}  # a placeholder in both
