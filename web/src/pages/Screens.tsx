@@ -40,7 +40,8 @@ const BOARD = [
       own: { ...own, scored: false, why: UNSCORED.no_location },
     }),
   },
-  { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
+  { title: 'It still shows, one level up to try', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
+  { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
   { title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown', own }) },
   { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', adult: true, level: 'max', own }) },
   { title: 'A sample, checking', ctx: staticCtx({ sample: porch, step: 'scan' }) },
@@ -89,27 +90,27 @@ export default function Screens() {
             <PhoneScreen ctx={b.ctx} scale={scale} label={b.title} />
           </Board>
         ))}
-        <Board n={15} title="Log in">
+        <Board n={16} title="Log in">
           <AuthPhone label="Log in" mode="login" />
         </Board>
-        <Board n={16} title="Check your email">
+        <Board n={17} title="Check your email">
           <AuthPhone label="Check your email" mode="login" initial={{ step: 'code', email: 'you@example.com', code: '4821' }} />
         </Board>
-        <Board n={17} title="Create an account">
+        <Board n={18} title="Create an account">
           <AuthPhone label="Create an account" mode="signup" initial={{ email: 'you@example.com' }} />
         </Board>
-        <Board n={18} title="Save to your account">
+        <Board n={19} title="Save to your account">
           <SavePromptPhone />
         </Board>
-        <Board n={19} title="Saved photos">
+        <Board n={20} title="Saved photos">
           <AccountPhone label="Saved photos">
             <SavedScreen items={SAVED} loggedIn onOpen={() => {}} />
           </AccountPhone>
         </Board>
-        <Board n={20} title="A saved photo">
+        <Board n={21} title="A saved photo">
           <ViewerPhone />
         </Board>
-        <Board n={21} title="Settings">
+        <Board n={22} title="Settings">
           <AccountPhone label="Settings">
             <SettingsScreen
               session={{ email: 'you@example.com' }}
@@ -123,20 +124,20 @@ export default function Screens() {
             />
           </AccountPhone>
         </Board>
-        <Board n={22} title="Screen security on">
+        <Board n={23} title="Screen security on">
           <GuardContext.Provider value={GUARDED}>
             <PhoneScreen ctx={staticCtx({ sample: porch, step: 'found' })} scale={scale} label="Screen security on" />
           </GuardContext.Provider>
         </Board>
-        <Board n={23} title="Holding to see the original">
+        <Board n={24} title="Holding to see the original">
           <GuardContext.Provider value={{ ...GUARDED, shown: true }}>
             <PhoneScreen ctx={staticCtx({ sample: porch, step: 'found' })} scale={scale} label="Holding to see the original" />
           </GuardContext.Provider>
         </Board>
-        <Board n={24} title="Phone app, sharing the original (planned)">
+        <Board n={25} title="Phone app, sharing the original (planned)">
           <SharePromptPhone />
         </Board>
-        <Board n={25} title="Phone app, while recording (planned)">
+        <Board n={26} title="Phone app, while recording (planned)">
           <RecordingPhone />
         </Board>
       </main>

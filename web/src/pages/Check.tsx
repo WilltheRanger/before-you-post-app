@@ -126,9 +126,10 @@ export default function Check() {
     return () => window.clearTimeout(t)
   }, [step, progress, upload])
 
-  const go = (s: StepId) =>
+  const go = (s: StepId, at?: Level) =>
     softly(() => {
       if (s === 'start') return reset()
+      if (at) setLevel(at)
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan' && upload) {
         setClues([])

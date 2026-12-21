@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Brush, Camera, ChevronRight, FileIcon, Locate, Server, Trash2 } from 'lucide-react'
+import { Brush, Camera, ChevronRight, Download, FileIcon, Locate, Server, Share, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BAND_LABEL } from '@/components/brand/band'
@@ -12,13 +12,13 @@ import { StepList } from './step-list'
 import { Findings } from './findings'
 import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
-import { PrivacyLevel, type Level } from './privacy-level'
+import { LEVELS, LEVEL_NAME, PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
 import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard, useOriginalHidden } from './guard'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
-import { kept, missLead, showing } from '@/lib/outcome'
+import { kept, missLead, missTitle, showing } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
 
@@ -34,7 +34,7 @@ export type FlowCtx = {
   setLevel: (l: Level) => void
   hovered: number | null
   setHovered: (n: number | null) => void
-  go: (s: StepId) => void
+  go: (s: StepId, level?: Level) => void // with a level: fix it again, at that one
   pick: (id: Sample['id']) => void
   share: () => void // share or save the fixed copy of their own photo
   compact?: boolean // inside a phone frame
@@ -79,13 +79,14 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const ctx = { ...given, compact: given.compact || compactPage }
   const { sample, step } = ctx
   // on desktop the photo takes the column's full height (header 64 + 32 above and below). On a phone it
-  // is one size through the steps, and the found list sits in two columns so every clue and the level
-  // picker fit under it on a 390 by 844 screen (it was 240 px tall there, the audit found it too small)
-  // (318 in the drawn phones, whose status bar and app bar stand 22 px taller than the page's header)
-  const maxH = ctx.compact ? (given.compact ? '318px' : '340px') : 'calc(100dvh - 128px)'
+  // is one size through the steps, and the found list sits in two columns so every clue fits under it on
+  // a 390 by 844 screen (it was 240 px tall there, the audit found it too small)
+  // (318 in the drawn phones, whose status bar and app bar stand 22 px taller than the page's header).
+  // With the browser's own bars showing, a phone's window is as short as 550 px, so there it gives way.
+  const maxH = ctx.compact ? (given.compact ? '318px' : 'min(340px, 40svh)') : 'calc(100dvh - 128px)'
   // there is no photo yet: desktop starts on StartScreen below, phones on the panel
   if (step === 'start') return null
-  if (isEnding(step)) return <Bleed ctx={ctx} className={className} />
+  if (isEnding(step)) return <Bleed ctx={ctx} drawn={given.compact} className={className} />
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
   const rectClues = sample.clues.filter((c) => c.rect)
@@ -159,9 +160,10 @@ export const isEnding = (s: StepId) => ENDINGS.includes(s)
   and no radius; it stays put if the words run longer than the window. On a phone it runs edge to
   edge across the screen. The answer sits flush in its bottom right corner, over the fixed half of
   the slider. A very tall window caps it at 62% of the width and centres it. A screenshot pair can't
-  fill a photo's shape, so it sits in the middle of the same space on a quiet ground.
+  fill a photo's shape, so it sits in the middle of the same space on a quiet ground. So does a photo
+  too tall for a phone's window, so the headline under it always shows without scrolling.
 */
-function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
+function Bleed({ ctx, drawn, className }: { ctx: FlowCtx; drawn?: boolean; className?: string }) {
   const { sample, step, compact } = ctx
   const screenshot = sample.mode === 'screenshot'
   const guard = useGuard()
@@ -183,7 +185,7 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
         {label}
       </div>
     ) : (
-      <div className={cn('relative', screenshot ? 'mx-auto w-[56%]' : 'w-full')}>
+      <div className={cn('relative', screenshot && !compact ? 'mx-auto w-[56%]' : 'w-full')}>
         <PhotoSlot
           aspect={sample.aspect}
           slot={sample.slot}
@@ -202,9 +204,21 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
         {label}
       </div>
     )
-  // on a phone it spans the screen and starts right under the bar, whatever spacing the stage was given
-  if (compact)
-    return <div className={cn(className, '-mx-4 mt-0 w-auto', screenshot && 'bg-sunken px-4 py-5')}>{photo}</div>
+  // On a phone it spans the screen and starts right under the header, whatever spacing the stage was given.
+  // The 296 px are what has to show with it: the header, the headline with three lines, and the buttons
+  // (svh: with the browser's bars showing). A drawn phone leaves it the same room.
+  if (compact) {
+    const room = drawn ? '516px' : 'max(240px, 100svh - 296px)'
+    const pair = compared && screenshot
+    return (
+      <div className={cn(className, '-mx-4 mt-0 w-auto bg-sunken', screenshot && 'px-4 py-5')}>
+        {/* the screenshots' own margins and captions take 68 of it */}
+        <Fit aspect={sample.aspect} maxH={screenshot ? `(${room} - 68px)` : room} count={pair ? 2 : 1}>
+          {photo}
+        </Fit>
+      </div>
+    )
+  }
   return (
     <div
       className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken', className)}
@@ -526,11 +540,32 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
   const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
-  const another = (className = 'w-full') => (
-    <Button size="tall" variant="ghost" className={className} onClick={() => ctx.go('start')}>
-      Choose another photo
+  // The buttons at a step's end: the main one, and at most one beside it. On a phone they share a row, the
+  // main one on the right, so the bar stays short and the words above it stay in view (a narrow screen or
+  // big text puts the main one on top instead). A desktop stacks them.
+  const main = (label: string, onClick: () => void, disabled = false) => (
+    <Button size="tall" className={compact ? 'grow-[99] px-4' : 'w-full'} disabled={disabled} onClick={onClick}>
+      {label}
     </Button>
   )
+  const other = (label: string, onClick: () => void) => (
+    <Button size="tall" variant="ghost" className={compact ? 'grow px-3' : 'w-full'} onClick={onClick}>
+      {label}
+    </Button>
+  )
+  const row = (first: React.ReactNode, second: React.ReactNode) =>
+    compact ? (
+      <div className="flex flex-wrap-reverse gap-x-2 gap-y-1">
+        {second}
+        {first}
+      </div>
+    ) : (
+      <>
+        {first}
+        {second}
+      </>
+    )
+  const another = () => other(compact ? 'Another photo' : 'Choose another photo', () => ctx.go('start'))
   switch (step) {
     case 'start':
       // phones only: a desktop starts on StartScreen. A phone leads with its camera.
@@ -567,12 +602,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 <Checkbox checked={ctx.adult} onCheckedChange={(v) => ctx.setAdult(v === true)} />
                 <span className="text-body text-ink-1">I’m 18 or older</span>
               </label>
-              <Button size="tall" className="w-full" disabled={!ctx.adult} onClick={() => ctx.go('scan')}>
-                Agree and fix
-              </Button>
-              <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
-                Not now
-              </Button>
+              {row(
+                main('Agree and fix', () => ctx.go('scan'), !ctx.adult),
+                other('Not now', () => ctx.go('start')),
+              )}
             </>
           }
         >
@@ -615,11 +648,6 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     // only a sample stops here: their own photo is found, fixed and checked again in one go
     case 'found': {
       const n = sample.clues.filter((c) => c.rect).length
-      const fix = (
-        <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-          Fix quietly
-        </Button>
-      )
       return (
         <PanelShell
           title={`This ${word} shows your ${sample.before}`}
@@ -628,20 +656,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? `An AI could place it from these ${n} clues` // short on phones so every clue fits above the actions
               : `An AI could place it from ${n} clues. Each one can be swapped for a believable stand-in.`
           }
-          actions={
-            compact ? (
-              // on phones the two buttons share a row, so the bar stays short
-              <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-                {another('px-3')}
-                {fix}
-              </div>
-            ) : (
-              <>
-                {fix}
-                {another()}
-              </>
-            )
-          }
+          actions={row(main('Fix quietly', () => ctx.go('fixing')), another())}
         >
           <Findings clues={sample.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
         </PanelShell>
@@ -674,24 +689,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 : proof
           }
           actions={
-            own ? (
-              <>
-                <Button size="tall" className="w-full" onClick={ctx.share}>
-                  {own.shares ? 'Share' : 'Save'} fixed {word}
-                </Button>
-                {another()}
-              </>
-            ) : (
-              // a made-up photo is nothing to share or save, so a sample leads on to their own
-              <>
-                <Button size="tall" className="w-full" onClick={() => ctx.go('start')}>
-                  Fix your own photo
-                </Button>
-                <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.pick(next.id)}>
-                  Try another sample
-                </Button>
-              </>
-            )
+            own
+              ? row(main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share), another())
+              : // a made-up photo is nothing to share or save, so a sample leads on to their own
+                row(
+                  main('Fix your own photo', () => ctx.go('start')),
+                  other(compact ? 'Another sample' : 'Try another sample', () => ctx.pick(next.id)),
+                )
           }
         >
           {own ? (
@@ -707,35 +711,37 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         </PanelShell>
       )
     }
-    case 'miss':
+    case 'miss': {
+      // The next level up changes more of the photo, so it gets a try before we give up on it.
+      const next = own && LEVELS[LEVELS.indexOf(ctx.level) + 1]
+      const band = own ? sample.after : 'town'
       return (
         <PanelShell
-          title="We can’t hide this one quietly"
-          lead={missLead(sample.clues, own ? sample.after : 'town')}
+          title={missTitle(band, next)}
+          lead={missLead(sample.clues, band, next)}
           actions={
-            <>
-              {own ? (
-                <>
-                  <Button size="tall" className="w-full" onClick={() => ctx.go('start')}>
-                    Choose another photo
-                  </Button>
-                  {/* still better than posting the original, and the lead says what it gives away */}
-                  <Button size="tall" variant="ghost" className="w-full" onClick={ctx.share}>
-                    {own.shares ? 'Share' : 'Save'} this copy anyway
-                  </Button>
-                </>
-              ) : (
-                another()
-              )}
-            </>
+            next
+              ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
+              : main('Choose another photo', () => ctx.go('start'))
           }
         >
+          {/* still better than posting the original, and the lead says what it gives away: a quiet row, like
+              "Save to your account" under a pass */}
+          {own ? (
+            <div className="-my-2 flex min-h-11 items-center">
+              <Button variant="ghost" className="-ml-2 px-2" onClick={ctx.share}>
+                {own.shares ? <Share strokeWidth={1.5} /> : <Download strokeWidth={1.5} />}
+                {own.shares ? 'Share' : 'Save'} this copy anyway
+              </Button>
+            </div>
+          ) : null}
           {sample.clues.length ? (
             <CropList sample={sample} clues={[...sample.clues.filter(showing), ...sample.clues.filter((c) => !showing(c))]} />
           ) : null}
           {own ? <MapCredits /> : null}
         </PanelShell>
       )
+    }
     case 'unknown':
       return (
         <PanelShell
@@ -747,16 +753,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 ? `${own.why} A check that didn’t finish never counts as a pass.`
                 : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'
           }
-          actions={
-            <>
-              {own?.demo ? null : (
-                <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>
-                  Try again
-                </Button>
-              )}
-              {another()}
-            </>
-          }
+          actions={own?.demo ? main('Choose another photo', () => ctx.go('start')) : row(main('Try again', () => ctx.go('scan')), another())}
         />
       )
   }

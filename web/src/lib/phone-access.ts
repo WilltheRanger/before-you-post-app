@@ -27,12 +27,17 @@ export function locationReading(): Promise<Live | null> {
 export const savedPosition = async (file: Blob): Promise<Position | null> =>
   (await (await import('exifr')).default.gps(file).catch(() => null)) ?? null
 
+// How long a photo from the in-app camera counts as taken here. Somebody who fixes it again later, at a
+// stronger level say, may have left, and a photo of home scored from across town would look far off.
+const STILL_HERE_MS = 10 * 60_000
+
 /*
   The location a photo may be scored against: the phone's own, read now, and only for a photo taken
-  here (with the in-app camera, or with a saved GPS that matches). Anything else gets null and is
-  sent without a location, so nobody can test where somebody else's photo was taken.
+  here (with the in-app camera minutes ago, or with a saved GPS that matches). Anything else gets null
+  and is sent without a location, so nobody can test where somebody else's photo was taken.
 */
-export async function eligibleUpload(file: Blob, camera: boolean, read = locationReading) {
+export async function eligibleUpload(file: File, camera: boolean, read = locationReading) {
+  if (camera && !(Date.now() - file.lastModified < STILL_HERE_MS)) return null
   const saved = camera ? null : await savedPosition(file)
   if (!camera && !saved) return null
   const live = await read()

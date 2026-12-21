@@ -73,6 +73,9 @@ record; this is the short list. Newest first within each section.
 - **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
   time and camera saved in the file stay on the phone.
 - **No pins.** Live location only.
+- **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
+  photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
+  changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
 - **Samples say they are samples** (review, Dec 21): a made-up photo with prepared answers, said on its
   first and last screen. Nothing is sent, so there is no consent step and no 18+ box; a photo of the
   person's own still has both. A sample has no button that only pretends to share, save or set a level.
@@ -105,8 +108,6 @@ Don't decide these in code. If your work depends on one, ask.
 - **Stand-ins against the sign rule:** a swapped house number or street name is still readable, so the
   hard block on readable signs fails it. On `h1matthew` clues are left blank by default. Keep blanks,
   or let the check accept text we wrote ourselves?
-- **Privacy levels:** the frontend has Normal, Strong and Max, but no doc says what each one changes
-  on the server, so `/v1/fix` ignores them for now.
 - **OpenAI key:** without it, OpenAI Decisions drops out and Claude Sonnet 5.5 is the second
   attacker family.
 - **Fastino (GLiDE) terms:** an adult reads them before real photos go to it.

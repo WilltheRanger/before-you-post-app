@@ -52,11 +52,16 @@ test('location matching rejects missing, stale, remote and inaccurate readings',
 test('only a matching library photo or a direct capture gets a rounded location for a score', async () => {
   const { eligibleUpload } = await import('../src/lib/phone-access.ts')
   const live = { latitude: 0.01012345, longitude: 0.01056789, accuracy: 5, timestamp: Date.now() }
-  const position = await eligibleUpload(new Blob(), true, async () => live)
+  const shot = (minutes) => new File(['x'], 'capture.jpg', { lastModified: Date.now() - minutes * 60_000 })
+  const position = await eligibleUpload(shot(0), true, async () => live)
   assert.ok(position)
   assert.notEqual(position.lat, live.latitude)
   assert.notEqual(position.lon, live.longitude)
-  assert.equal(await eligibleUpload(new Blob(), true, async () => null), null)
+  assert.equal(await eligibleUpload(shot(0), true, async () => null), null)
+  // Somebody who comes back to a photo later may have left the place it shows. The same photo a
+  // minute on, at a stronger level, still counts.
+  assert.ok(await eligibleUpload(shot(5), true, async () => live))
+  assert.equal(await eligibleUpload(shot(11), true, () => assert.fail('asked for the location')), null)
   // no location in the file, so the person isn't asked for theirs
   assert.equal(await eligibleUpload(new Blob(), false, () => assert.fail('asked for the location')), null)
 })
@@ -272,4 +277,22 @@ test('the reason a photo stays findable names what was swapped only when somethi
   assert.match(missLead([sign, sign, tower]), /^We swapped the street sign\. /)
   assert.match(missLead([sign, tower]), /^We swapped the street sign\. The skyline still gives/)
   assert.match(missLead([sign, gps]), /^The view itself/)
+})
+
+test('a fix that was not enough offers the next level, and only the last one gives up', async () => {
+  const { missLead, missTitle } = await import('../src/lib/outcome.ts')
+  const rect = { x: 1, y: 1, w: 1, h: 1 }
+  const sign = { n: 1, type: 'Street sign', group: '', rect, fix: 'Swapped' }
+  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it is part of the view' }
+  assert.equal(missTitle('town', 'strong'), 'It still gives your town away')
+  assert.equal(missTitle(undefined, 'max'), 'It still gives the place away') // no score, so no telling how near
+  assert.equal(missTitle('town'), 'We can’t hide this one quietly')
+  assert.equal(
+    missLead([sign, tower], 'town', 'strong'),
+    'We swapped the street sign. The skyline still shows. Strong changes more of the photo.',
+  )
+  assert.equal(
+    missLead([sign], 'town', 'max'),
+    'We swapped the street sign. What’s left is the view itself. Max changes more of the photo. It may look edited.',
+  )
 })
