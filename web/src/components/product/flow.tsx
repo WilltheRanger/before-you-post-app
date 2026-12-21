@@ -201,7 +201,12 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
     </div>
   )
 }
-const pad = (r: Rect, p = 2): Rect => ({ ...r, x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p })
+// A little room around the clue, as far as the photo goes.
+function pad(r: Rect, p = 2): Rect {
+  const x = Math.max(0, r.x - p)
+  const y = Math.max(0, r.y - p)
+  return { ...r, x, y, w: Math.min(100, r.x + r.w + p) - x, h: Math.min(100, r.y + r.h + p) - y }
+}
 
 /* A window onto one clue, twice its width and a little taller, kept inside the picture. */
 function crop(r: Rect, W: number, H: number, aspect = 2) {

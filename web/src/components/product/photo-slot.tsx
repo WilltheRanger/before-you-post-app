@@ -166,6 +166,14 @@ export function ClueOutline({
   const t = TONE[tone]
   // a label sits above the box, flush with whichever side keeps it inside the photo
   const flushRight = rect.x + rect.w / 2 > 58
+  // a box at the photo's edge (a skyline, say) takes its label inside: the frame would cut it off
+  const inset = (gap: number, size: number) => `calc(${((-gap / size) * 100).toFixed(2)}% + 6px)`
+  const labelAt: React.CSSProperties = {
+    top: labelBelow ? undefined : `max(-30px, ${inset(rect.y, rect.h)})`,
+    ...(flushRight
+      ? { right: `max(0px, ${inset(100 - rect.x - rect.w, rect.w)})` }
+      : { left: `max(0px, ${inset(rect.x, rect.w)})` }),
+  }
   return (
     <div
       aria-hidden
@@ -194,11 +202,10 @@ export function ClueOutline({
         <span
           className={cn(
             'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
-            labelBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
-            flushRight ? 'right-0' : 'left-0',
+            labelBelow && 'top-full mt-1.5',
             tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
           )}
-          style={labelStyle}
+          style={{ ...labelAt, ...labelStyle }}
         >
           {label}
         </span>
