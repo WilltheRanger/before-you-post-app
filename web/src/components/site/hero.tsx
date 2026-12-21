@@ -44,7 +44,7 @@ export function Hero() {
         <div data-copy className="scheme-night flex flex-col items-start gap-6">
           <h1
             id="hero-title"
-            className="intro text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-white md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
+            className="intro text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-white md:text-display md:leading-[62px] md:tracking-[-0.035em] lg:text-[54px] lg:leading-[58px] min-[68.75rem]:text-display min-[68.75rem]:leading-[62px] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
           >
             Post the{' '}
             <span className="whitespace-nowrap">
@@ -224,6 +224,8 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
 
   const phase: Phase = reduced ? 'far' : BEATS[beat][0]
   const turning = phase === 'fixing'
+  // on a phone the names of the cross street and the number would touch, so the number's goes under it too
+  const under = (type: string) => type === 'Cross street' || (type === 'House number' && scale < 0.42)
 
   return (
     <div ref={ref} data-hero-photo className="intro-photo relative mx-auto w-full max-w-[472px] lg:mx-0 lg:ml-auto">
@@ -249,7 +251,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
           {/* the outlines and their names go as the clues lift off */}
           <div className={cn('absolute inset-0', turning && 'opacity-0 transition-opacity duration-150')}>
             {marked.slice(0, SHOWN[phase]).map((c) => (
-              <ClueOutline key={c.n} rect={c.rect!} label={c.type} labelBelow={c.type === 'Cross street'} tone="clue" animate={phase.startsWith('scan')} />
+              <ClueOutline key={c.n} rect={c.rect!} label={c.type} labelBelow={under(c.type)} tone="clue" animate={phase.startsWith('scan')} />
             ))}
           </div>
           {/* the fixed photo takes over the moment the pieces are back in their places, then fades away when the loop starts again */}
@@ -260,7 +262,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
             className="absolute inset-0 size-full select-none object-cover"
             style={{ opacity: phase === 'far' ? 1 : 0, transition: phase === 'reset' ? 'opacity 600ms var(--ease)' : 'none' }}
           />
-          {reduced ? marked.map((c) => <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={c.type === 'Cross street'} tone="change" />) : null}
+          {reduced ? marked.map((c) => <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={under(c.type)} tone="change" />) : null}
           <VerdictChip state={CHIP[phase]} size="hero" corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
         </div>
       </div>

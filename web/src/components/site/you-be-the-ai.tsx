@@ -108,19 +108,20 @@ export function YouBeTheAI() {
     const { at, g, state, swapped, all } = L
     const px = (at.x - g.x) / g.s
     const py = (at.y - g.y) / g.s
-    let best = Infinity
+    let any = Infinity // to the nearest clue
+    let best = Infinity // to the nearest one still to find
     let hit: Clue | undefined
     for (const c of CLUES) {
-      if (state.found.includes(c.id)) continue
       const [x0, y0, x1, y1] = c.box
       const d = Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(y0 - py, 0, py - y1))
-      if (d < best) {
+      any = Math.min(any, d)
+      if (d < best && !state.found.includes(c.id)) {
         best = d
         hit = c
       }
     }
     // the ring warms smoothly with the distance; the word and the sky go in steps
-    const heat = swapped ? 0 : all || !hit ? 1 : Math.max(0, 1 - best / 330)
+    const heat = swapped ? 0 : all ? 1 : Math.max(0, 1 - any / 330)
     const mix = heat < 0.5 ? [RING[1], RING[0], heat * 2] : [RING[2], RING[1], heat * 2 - 1]
     lens.current?.style.setProperty('--lens', `color-mix(in oklab, ${mix[0]} ${(Number(mix[2]) * 100).toFixed(0)}%, ${mix[1]})`)
     if (swapped || all || !hit) return
@@ -153,6 +154,8 @@ export function YouBeTheAI() {
     L.raf = requestAnimationFrame(tick)
   }, [draw, sense])
   React.useEffect(() => () => cancelAnimationFrame(live.current.raf), [])
+  // the ring follows the game too, not only the light: ember at "Home", cold after the swap
+  React.useEffect(() => sense(0), [sense, swapped, all])
 
   // a resting place for the light, between the bushes and the porch, where it is still cold
   const placed = React.useRef(false)
@@ -216,12 +219,22 @@ export function YouBeTheAI() {
     }
   }
 
+  // the buttons change places as the game goes on, so the keyboard's focus is handed to the new first one
+  const actions = React.useRef<HTMLDivElement>(null)
+  const handOver = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (handOver.current) actions.current?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
+    handOver.current = false
+  }, [swapped])
+
   const next = CLUES.find((c) => !state.found.includes(c.id))
   const swap = () => {
+    handOver.current = true
     dispatch({ type: 'swap' })
-    setSaid('The signs and the number now show stand-ins. The sky is cold wherever you look.')
+    setSaid('The signs and the number now show stand-ins, and the sky is cold wherever you look')
   }
   const again = () => {
+    handOver.current = true
     dispatch({ type: 'again' })
     setSaid('')
   }
@@ -317,7 +330,7 @@ export function YouBeTheAI() {
             </p>
           </div>
           <Address found={state.found} swapped={swapped} />
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div ref={actions} className="flex flex-wrap items-center gap-x-6 gap-y-3">
             {swapped ? (
               <>
                 <Button asChild>
