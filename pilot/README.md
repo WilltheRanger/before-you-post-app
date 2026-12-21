@@ -178,11 +178,16 @@ python -m eval.run_attack --manifest data/splits.csv --versions out/versions/ver
     --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
 #    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>,
 #    geoclip (free, local; first: pip install -e ".[geoclip]", then use --runs 1)
+#    add @2048 for a sharper copy than the usual 1,080 px one, e.g. opus@2048
 # 3b. record runs of the strongest agent (a model with a browser), done by hand
 python -m eval.add_manual_result -o out/results.jsonl --manifest data/splits.csv \
     --photo p07 --version fix --attacker opus-agent --lat 10.01 --lon -140.30
-# 4. tables, McNemar, go/no-go
-python -m eval.report out/results.jsonl --versions out/versions/versions.csv --fix fix -o out/report.md
+# 4. our own check on the same versions: how many did it let through, how many were false alarms?
+python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
+    --budget-usd 5 -o out/check.jsonl
+# 5. tables, McNemar, what a pass is worth, go/no-go
+python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
+    --fix fix -o out/report.md
 ```
 
 `data/` and `out/` are git-ignored: they come from teammates' home photos.
