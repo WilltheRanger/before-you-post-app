@@ -41,7 +41,7 @@ const SAY: Record<number, string> = {
   400: 'We couldn’t read that photo. Try a JPEG or PNG.',
   403: 'We couldn’t verify this browser. Reload the page and try again.', // the app always sends 18+
   404: 'Fixing isn’t switched on for this server.',
-  429: 'That’s the limit for now. Try again in an hour, or with another photo.',
+  429: 'That’s the limit for now. Try again in an hour.',
   503: 'We’ve used up today’s checks. Please try again tomorrow.',
 }
 

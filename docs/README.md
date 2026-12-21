@@ -8,7 +8,7 @@ what has already been decided, what we have measured, and how the environment be
 |---|---|
 | [decisions.md](decisions.md) | before proposing a change to scope, models, rules or the UI; settled questions and open ones |
 | [api.md](api.md) | before wiring the app to the server; fields, responses and fake mode |
-| [photo-fixer.md](photo-fixer.md) | to run the on-device editor, connect optional providers or check the seven stages |
+| [photo-fixer.md](photo-fixer.md) | to see what happens to a photo, run the app with the server, or connect optional providers |
 | [live-testing.md](live-testing.md) | before touching the attacker, rules or thresholds; what real API runs showed |
 | [environment.md](environment.md) | before running anything in a Claude Code cloud session or against live APIs |
 | [status.md](status.md) | at the start of a work session; what's in progress and who owns it |

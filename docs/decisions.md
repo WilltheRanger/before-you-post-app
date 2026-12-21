@@ -67,6 +67,11 @@ record; this is the short list. Newest first within each section.
   "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft
   from you", "Safe to post").
 - **It never blurs.** Fills and stand-ins only; if nothing passes quietly, say so.
+- **No fixing on the phone, and nothing without an upload** (owner, Dec 21: the lettering the phone drew
+  "makes it look worse"). The app has no scanner, no models and no offline mode: it can only say that it
+  couldn't check a photo it can't send. Consent covers sending the unfixed photo.
+- **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
+  time and camera saved in the file stay on the phone.
 - **No pins.** Live location only.
 
 ### Design
@@ -94,17 +99,11 @@ Don't decide these in code. If your work depends on one, ask.
 - **GPS left in the file:** on branch `h1matthew` it fails the check (`gps_in_file`, band `block`), and
   the response lists hidden data by kind (`hidden_data`). Needs the attack and rules owner's OK
   before it reaches `main`.
-- **Fixing on the server:** branch `h1matthew` has `/v1/fix`, off by default, because it needs the
-  unfixed photo and the plan says that never leaves the phone. Keep it for development only, or ship it
-  with its own consent?
 - **Stand-ins against the sign rule:** a swapped house number or street name is still readable, so the
   hard block on readable signs fails it. On `h1matthew` clues are left blank by default. Keep blanks,
   or let the check accept text we wrote ourselves?
 - **Privacy levels:** the frontend has Normal, Strong and Max, but no doc says what each one changes
   on the server, so `/v1/fix` ignores them for now.
-- **Yard and campaign signs:** the pilot passed a photo near chance that showed a readable street
-  sign and a campaign yard sign. The strict rules now block on readable signs; whether yard/campaign
-  signs need their own fix route on the phone is open.
 - **OpenAI key:** without it, OpenAI Decisions drops out and Claude Sonnet 5.5 is the second
   attacker family.
 - **Fastino (GLiDE) terms:** an adult reads them before real photos go to it.

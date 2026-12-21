@@ -38,7 +38,7 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
 | Anthropic Console | Opus 5.5 / Sonnet 5.5 eval attackers | eval only, never in the app |
 | Modal | server, deep fix, GeoCLIP, learned layer | Starter plan has no budget cap: server is capped at one container |
 | Supabase | counts table | free tier |
-| Cloudflare Pages | the app | COOP/COEP via `_headers` |
+| Cloudflare Pages | the app | headers in `web/public/_headers` |
 | 21st.dev | UI components | `API_KEY_21ST` as an environment secret |
 
 ## Cost guards

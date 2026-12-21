@@ -63,8 +63,7 @@ doesn't cost somebody their check, a look (or a question to Decisions) that hasn
 (`BYP_EXPORT_LONG_EDGE`), the size that was checked: a sharper copy could show what we never saw.
 
 Signs whose words are the same in every town (STOP, ONE WAY, NO PARKING, HAPPY BIRTHDAY) are not
-clues: they are not listed, looked up or changed. The phone skips the same list
-(`byp/names.py` and `web/src/worker/common.ts` have to agree).
+clues: they are not listed, looked up or changed (`byp/names.py`).
 
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
@@ -197,9 +196,10 @@ server doesn't send either.
 
 `web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
 when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
-The file picker always starts with on-device editing. A connected build can check just the edited
-JPEG. **Online fix options** also offers `/v1/fix` with `compare=true` after original-file consent.
-See [setup and verification](photo-fixer.md).
+It uses two routes: `/healthz`, asked when somebody picks a photo, and `/v1/fix` with `stream=true` once
+they agree. It sends `compare=true` with a location, and neither without one. The 18+ box and the consent
+step cover `consent_original`, and the image is a copy drawn again without the file's own data.
+See [how a photo gets fixed](photo-fixer.md).
 
 ```bash
 cd web && npm ci && VITE_API_BASE_URL=/ npm run build
