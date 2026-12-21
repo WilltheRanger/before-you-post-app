@@ -86,7 +86,7 @@ async def test_edits_until_far_off_then_stops():
     lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)])
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "far" and out.after.verdict.passed
-    assert out.rounds == 1 and ed.calls == 2  # the stand-in, and a plain twin for the check
+    assert out.rounds == 1 and ed.calls == 1  # the stand-in; our own code paints the plain twin
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
 
 
@@ -112,13 +112,39 @@ async def test_at_most_two_extra_rounds_and_a_still_readable_sign_fails():
     assert [n.reason for n in out.not_fixed] == ["still_found"]
 
 
-async def test_editor_refusal_or_block_stops_and_never_passes():
-    for status in (Status.REFUSED, Status.BLOCKED, Status.ERROR):
-        lp, ed = loop([sign_attack()], editor=CountingEditor(EditResult(status=status)))
-        out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
-        # The stand-in and the checked twin's plain sign are asked for at once.
-        assert ed.calls == 2 and out.stopped == f"editor_{status.value}"
-        assert not out.after.verdict.passed and out.fixes == []
+@pytest.mark.parametrize(
+    ("answer", "calls"),
+    [
+        # It may still letter something else on the sign, or make it plain.
+        (EditResult(Status.REFUSED), 3),
+        (EditResult(Status.BLOCKED), 3),
+        # Nobody there: asking for something else is no use.
+        (EditResult(Status.ERROR, detail="http_503"), 1),
+        (EditResult(Status.ERROR, detail="ReadTimeout"), 1),
+        (EditResult(Status.ERROR, detail="daily_limit"), 1),
+    ],
+)
+async def test_editor_refusal_or_block_stops_and_never_passes(answer, calls):
+    img = make_jpeg(seed=4)
+    lp, ed = loop([sign_attack()], editor=CountingEditor(answer))
+    out = await lp.run(img, lat=LAT, lon=LON)
+    assert ed.calls == calls and out.stopped == f"editor_{answer.status.value}"
+    assert not out.after.verdict.passed and out.fixes == [] and out.made_plain == 0
+    # A sign that couldn't be changed at all goes back as it was, not as a painted-over board.
+    before, after = (np.asarray(Image.open(io.BytesIO(d)).convert("RGB")).astype(int) for d in (img, out.photo))
+    assert np.abs(before - after).mean() < 3.0
+
+
+async def test_a_sign_the_model_turns_down_once_is_lettered_on_the_second_try():
+    class Fussy(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            self.result = EditResult(Status.REFUSED) if self.calls == 0 else None
+            return await super().edit(rgb, edits, decoy, letters)
+
+    lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], editor=Fussy())
+    out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
+    assert out.after.verdict.passed and ed.calls == 2 and lp.check.attacker.calls == 2
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
 
 
 async def test_planner_block_stops_and_never_passes():
@@ -137,7 +163,7 @@ async def test_refused_recheck_is_unknown_and_stops():
     lp, ed = loop([sign_attack(), AttackResult(Status.REFUSED)])
     out = await lp.run(make_jpeg(seed=6), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "unknown" and not out.after.verdict.passed
-    assert ed.calls == 2 and out.stopped == "attacker_refused"
+    assert ed.calls == 1 and out.stopped == "attacker_refused"
 
 
 async def test_oversized_edits_are_reported_not_made():
@@ -313,7 +339,7 @@ def test_endpoint_response_has_nothing_private():
 
 
 def test_endpoint_spend_cap_counts_every_edit_round():
-    assert post(client(daily_spend_limit_usd=0.2), make_jpeg(seed=13)).status_code == 503
+    assert post(client(daily_spend_limit_usd=0.15), make_jpeg(seed=13)).status_code == 503
 
 
 def test_endpoint_logs_nothing_private(caplog):
@@ -542,12 +568,13 @@ async def test_two_signs_in_one_box_both_get_made_up_names_in_the_signs_capitals
     assert "MAPLE" not in w.text + w.also and "FIRST" not in w.text + w.also
 
 
-async def test_a_lettered_sign_still_flagged_is_wiped_again_on_the_twin_only():
+async def test_a_lettered_sign_still_flagged_is_not_bought_again():
+    # The check saw the sign perfectly plain. No sign is plainer than that, so it isn't the sign.
     still = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", None, SIGN)])
-    spy = SpyAttacker([sign_attack(), still, AttackResult(Status.OK, guesses=FAR)])
+    spy = SpyAttacker([sign_attack(), still])
     lp, writes = standin_loop([], FakeOsm(set()), attacker=spy)
     out = await lp.run(make_jpeg(seed=27), lat=LAT, lon=LON)
-    assert out.rounds == 2 and out.after.verdict.passed
+    assert lp.editor.calls == 1 and spy.calls == 2 and out.stopped == "nothing_to_edit" and not out.after.verdict.passed
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     assert _box_std(handed_back, SIGN) > _box_std(spy.images[-1], SIGN) + 5.0  # our lettering stays

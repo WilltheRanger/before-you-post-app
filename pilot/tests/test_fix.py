@@ -150,7 +150,7 @@ def test_fix_shares_the_weekly_photo_limit_with_check():
 
 
 def test_spend_limit_counts_every_possible_round():
-    assert post(client(daily_spend_limit_usd=0.05), make_jpeg(seed=4)).status_code == 503
+    assert post(client(daily_spend_limit_usd=0.025), make_jpeg(seed=4)).status_code == 503
 
 
 def test_fix_logs_nothing_private(caplog):

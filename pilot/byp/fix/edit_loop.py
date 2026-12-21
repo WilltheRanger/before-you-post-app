@@ -735,6 +735,10 @@ class EditLoop:
                 elif last.times < MAX_TRIES:
                     # Asked for the very same thing again, the model would do the very same again.
                     edits.append(replace(e, firm=last.barely))
+            if s.scenery_last and not lv.every_clue and rounds == 1:
+                # Only if the photo still fails without its signs. (Nothing but scenery: no reason to wait.)
+                now = [e for e in edits if not _is_scene(e) or e.kind in SIGN_KINDS | NO_SWAP]
+                edits = now if now or letters else edits
             if not edits and not letters:
                 if not stopped:
                     stopped = "nothing_to_edit"

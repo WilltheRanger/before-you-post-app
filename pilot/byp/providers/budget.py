@@ -112,8 +112,12 @@ class BudgetedEditor:
         return out or EditResult(status=Status.ERROR, detail=DETAIL)
 
 
+READ_TRIES = 2
+
+
 class BudgetedReader:
-    """An unread stand-in is never kept: without a reading it is made plain."""
+    """An unread stand-in is never kept: without a reading it is lettered again, and then made plain. That
+    costs ten times what reading it a second time does, so a reading that failed is asked for once more."""
 
     def __init__(self, inner, budget: CallBudget) -> None:
         self.name = inner.name
@@ -130,8 +134,16 @@ class BudgetedReader:
         if not boxes:
             return Status.OK, [], 0.0
         call = lambda: self._inner.read(rgb, boxes, expected)  # noqa: E731
-        out = await paid(self._budget, EST_COST_PER_READ_USD, call, lambda r: r[2])
-        return out or (Status.ERROR, [None] * len(boxes), 0.0)
+        cost = 0.0
+        for _ in range(READ_TRIES):
+            out = await paid(self._budget, EST_COST_PER_READ_USD, call, lambda r: r[2])
+            if out is None:
+                break
+            status, reads, usd = out
+            cost += usd
+            if status is Status.OK:
+                return status, reads, cost
+        return Status.ERROR, [None] * len(boxes), cost
 
 
 class BudgetedSpotter:

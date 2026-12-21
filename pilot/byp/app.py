@@ -70,13 +70,13 @@ MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
 OUR_FAULT = "Something went wrong on our side. Please try again."
-# Rough worst case for one check that looks at the photo once. Each close-up adds a call, and the
-# searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
-CHECK_USD = 0.02
-# Image edits in a typical round of the fix. A fix sets one such round aside; a busier photo or a
-# further round draws more as it goes (limits.Reservation), so the daily cap holds for every call
-# without each fix locking up its worst case.
-TYPICAL_EDITS = 6
+# Set aside for one check that looks at the photo once: the look and a question to Decisions. Each close-up
+# adds a call, and the searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
+CHECK_USD = 0.01
+# Image edits in the first round of a photo with a few signs and some trees (scripts/cost_of_a_fix.py). A fix
+# sets one such round aside; a busier photo or a further round draws more as it goes (limits.Reservation),
+# so the daily cap holds for every call without each fix locking up its worst case.
+TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
 
 
@@ -544,7 +544,7 @@ def create_app(
         del data
         v = outcome.verdict
         log.info(
-            "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s",
+            "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s usd=%.4f",
             rid,
             mode,
             v.band.value,
@@ -553,6 +553,7 @@ def create_app(
             outcome.attack_status.value,
             outcome.score_status.value if outcome.score_status else "none",
             outcome.timings_ms.get("total"),
+            pending.spent,
         )
         await counts.count(v.band.value, v.passed, after_fix=False)
         return {"request_id": rid, **check_body(outcome)}
@@ -595,17 +596,16 @@ def create_app(
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
-            # A look for clues, then a round of plan, edits (stand-ins and scene edits on the photo,
-            # plain signs for the checked twin), proofread and check. Later rounds, re-wipes and
-            # retries come out of the same daily limits, call by call.
+            # A look for clues (which the "before" result shares), then a round of plan, edits, proofread and
+            # check. Later rounds and retries come out of the same daily limits, call by call.
             deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
             pending, fp = await gate(
                 request,
                 data,
                 turnstile_token,
-                checks=2 if compare else 1,
+                checks=2,
                 scored=shown,
-                extra_calls=looks + 2 + TYPICAL_EDITS,
+                extra_calls=2 + TYPICAL_EDITS,
                 extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
                 deep=deep,
             )
@@ -688,7 +688,7 @@ def create_app(
         del data
         v = out.after.verdict
         log.info(
-            "fix rid=%s mode=%s unscored=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
+            "fix rid=%s mode=%s unscored=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s usd=%.4f",
             rid,
             mode,
             "-" if v.scored else v.reasons[0],
@@ -699,6 +699,7 @@ def create_app(
             out.after.attack_status.value,
             out.stopped or "-",
             out.timings_ms.get("total"),
+            pending.spent,
         )
         if out.before is not None:
             await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
