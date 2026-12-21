@@ -19,6 +19,7 @@ import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard, useOriginalHidden } from './guard'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
+import { kept, missLead } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
 
@@ -43,6 +44,7 @@ export type FlowCtx = {
   choose?: (camera: boolean) => void // opens the camera or the photo library
   onDevice?: () => void
   demo?: boolean
+  why?: string // why the check didn't finish, for the "couldn't check" ending
   /** what "Save to your account" keeps: the fixed copy only. Samples default to their own picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
 }
@@ -139,7 +141,6 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
 
 const ENDINGS: StepId[] = ['result', 'miss', 'unknown']
 export const isEnding = (s: StepId) => ENDINGS.includes(s)
-const kept = (c: Clue) => c.fix.startsWith('Kept')
 
 /*
   The endings (option C "Full bleed", the owner's pick, Dec 20). On a desktop the photo is the whole
@@ -559,7 +560,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         >
           <ul className="flex flex-col gap-4">
             <Fact icon={Server}>Our server receives the original file, including any location saved in it.</Fact>
-            <Fact icon={Locate}>We check your current location and send a rounded location to compare with the AI’s guess.</Fact>
+            <Fact icon={Locate}>We check your current location and send a rounded one, to test whether the clues point near you.</Fact>
             <Fact icon={EyeOff}>AI services can see the photo. We may look up visible names with map services.</Fact>
             <Fact icon={Trash2}>We discard the file after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
           </ul>
@@ -658,17 +659,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       )
     }
     case 'miss': {
-      // what the quick fix swapped, and what it had to keep because painting it out would show
-      const swapped = sample.clues.filter((c) => c.rect && !kept(c))
-      const still = sample.clues.filter((c) => c.rect && kept(c))
-      const names = (cs: Clue[]) => cs.map((c) => `the ${c.type.toLowerCase()}`).join(', ').replace(/, ([^,]*)$/, ' and $1')
-      const lead = still.length
-        ? `We swapped ${names(swapped)}. ${names(still).replace(/^t/, 'T')} still ${still.length > 1 ? 'give' : 'gives'} your town away, and painting ${still.length > 1 ? 'them' : 'it'} out would show.`
-        : 'The view itself gives the place away. Blurring it would show, so we don’t.'
       return (
         <PanelShell
           title="We can’t hide this one quietly"
-          lead={ctx.onDevice ? 'The edited photo still gives away location clues. You can try a local edit and review each change.' : lead}
+          lead={ctx.onDevice ? 'The edited photo still gives away location clues. You can try a local edit and review each change.' : missLead(sample.clues)}
           actions={
             <>
               {ctx.onDevice && (
@@ -693,13 +687,18 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           title={ctx.demo ? 'Test run complete' : 'We couldn’t check this one'}
           lead={ctx.demo
             ? 'This server uses example results. Your photo has no live verdict.'
-            : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'}
+            : ctx.why
+              ? `${ctx.why} A check that didn’t finish never counts as a pass.`
+              : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'}
           actions={
             <>
               {ctx.onDevice ? (
                 <Button size="tall" className="w-full" onClick={ctx.onDevice}>Fix on this device</Button>
-              ) : (
-                <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>Try again</Button>
+              ) : null}
+              {ctx.demo ? null : (
+                <Button size="tall" variant={ctx.onDevice ? 'secondary' : 'primary'} className="w-full" onClick={() => ctx.go('scan')}>
+                  Try again
+                </Button>
               )}
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Choose another photo

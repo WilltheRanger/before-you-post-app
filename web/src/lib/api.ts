@@ -80,12 +80,16 @@ export async function fixPhoto(
     throw new ApiError('We couldn’t reach the checker. Check your connection and try again.', 0)
   }
   if (!res.ok) throw new ApiError(SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.', res.status)
+  return readFix(res, onProgress)
+}
+
+/* The answer: one JSON object, or a stream of one a line with progress first and the result last. */
+export async function readFix(res: Response, onProgress?: (p: FixProgress) => void): Promise<FixResponse> {
   if (!res.body || !(res.headers.get('content-type') ?? '').includes('ndjson')) {
     const result = (await res.json()) as FixResponse
     await verifyServerPhoto(result?.photo)
     return result
   }
-  // Streamed: one JSON object a line, progress first, the result last.
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buf = ''
   for (;;) {
@@ -107,7 +111,8 @@ export async function fixPhoto(
         await verifyServerPhoto(ev.photo)
         return ev
       }
-      if (ev.type === 'error') throw new ApiError(SAY[503], 503)
+      // The daily limit answers before a stream starts, so an error in one is a check that broke.
+      if (ev.type === 'error') throw new ApiError('The check didn’t finish. Try again in a few minutes.', 500)
       onProgress?.(ev)
     }
   }
