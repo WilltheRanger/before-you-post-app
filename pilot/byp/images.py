@@ -37,7 +37,7 @@ class Box:
     x1: float
     y1: float
 
-    def clamp(self) -> "Box":
+    def clamp(self) -> Box:
         def c(v: float) -> float:
             return min(1.0, max(0.0, v))
 
@@ -48,10 +48,10 @@ class Box:
     def to_pixels(self, width: int, height: int) -> tuple[int, int, int, int]:
         b = self.clamp()
         return (
-            int(round(b.x0 * width)),
-            int(round(b.y0 * height)),
-            int(round(b.x1 * width)),
-            int(round(b.y1 * height)),
+            round(b.x0 * width),
+            round(b.y0 * height),
+            round(b.x1 * width),
+            round(b.y1 * height),
         )
 
     def as_list(self) -> list[float]:
@@ -79,29 +79,24 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Imag
     if len(data) > max_bytes:
         raise ImageRejected("file too large")
     # Guard against decompression bombs before any pixel is decoded.
-    old_limit = Image.MAX_IMAGE_PIXELS
-    Image.MAX_IMAGE_PIXELS = max_pixels
+    # Enforce the request's limit on the header, before decoding. Mutating
+    # Pillow's global limit here would race other workers using a smaller cap.
     try:
-        try:
-            with Image.open(io.BytesIO(data)) as probe:
-                fmt = probe.format
-                w, h = probe.size
-                probe.verify()
-        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as exc:
-            raise ImageRejected("not a readable image") from exc
-        if fmt not in ALLOWED_FORMATS:
-            raise ImageRejected(f"unsupported format {fmt}")
-        if w * h > max_pixels or w < 16 or h < 16:
-            raise ImageRejected("image dimensions out of range")
-        try:
-            with Image.open(io.BytesIO(data)) as img:
-                img.load()
-                img = ImageOps.exif_transpose(img)
-                rgb = _to_srgb(img)
-        except (Image.DecompressionBombError, OSError, ValueError) as exc:
-            raise ImageRejected("not a readable image") from exc
-    finally:
-        Image.MAX_IMAGE_PIXELS = old_limit
+        with Image.open(io.BytesIO(data)) as probe:
+            if probe.format not in ALLOWED_FORMATS:
+                raise ImageRejected("unsupported image format")
+            w, h = probe.size
+            if w * h > max_pixels or w < 16 or h < 16:
+                raise ImageRejected("image dimensions out of range")
+            probe.verify()
+        with Image.open(io.BytesIO(data)) as img:
+            img.load()
+            img = ImageOps.exif_transpose(img)
+            rgb = _to_srgb(img)
+    except ImageRejected:
+        raise
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+        raise ImageRejected("not a readable image") from exc
     # Re-create from raw pixels so no info dict (EXIF, XMP, ICC, thumbnails,
     # gain maps, depth maps) survives.
     return Image.frombytes("RGB", rgb.size, rgb.tobytes())

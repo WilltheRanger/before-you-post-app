@@ -27,10 +27,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .geo import Band, band_for_distance, haversine_m
+from .business import Match
+from .geo import Band, band_for_distance, haversine_m, valid_lat_lon
 from .images import Box
 from .prompts import SEARCHABLE_QUESTIONS, STRONG_CHECKLIST
-from .providers.base import HARD_TEXT_CLUES, WARNING_ONLY, AttackResult, ScoreResult, Status
+from .providers.base import (
+    HARD_TEXT_CLUES,
+    WARNING_ONLY,
+    AttackResult,
+    ScoreResult,
+    Status,
+)
 
 
 @dataclass(frozen=True)
@@ -41,6 +48,7 @@ class CheckedClue:
     confirmed: bool | None  # None: could not check (OSM down or not checkable)
     warning_only: bool  # scene clue our edits don't change
     instructions: bool = False  # its text reads like orders to an AI (internal only)
+    business: Match | None = None
 
 
 @dataclass
@@ -60,6 +68,11 @@ class Verdict:
 def closest_guess_m(attack: AttackResult, lat: float, lon: float) -> float | None:
     if attack.status is not Status.OK or not attack.guesses:
         return None
+    if any(
+        type(g.lat) not in (int, float) or type(g.lon) not in (int, float) or not valid_lat_lon(g.lat, g.lon)
+        for g in attack.guesses
+    ):
+        return None
     return min(haversine_m(lat, lon, g.lat, g.lon) for g in attack.guesses)
 
 
@@ -77,6 +90,7 @@ def decide(
     checklist_yes_cutoff: float,
     checklist_block_cutoff: float = 0.8,
     require_score: bool = True,
+    require_street: bool = False,
     gps_in_file: bool = False,
 ) -> Verdict:
     reasons: list[str] = []
@@ -87,6 +101,8 @@ def decide(
         band = Band.UNKNOWN
     else:
         band = band_for_distance(dist, block_radius_m, town_radius_m)
+        if dist is None:
+            reasons.append("guess_missing")
 
     floor: Band | None = None
 
@@ -109,6 +125,11 @@ def decide(
     if confirmed:
         reasons.append("confirmed_clue")
         floor = Band.BLOCK
+    if any(c.business is Match.UNKNOWN for c in clues):
+        reasons.append("business_lookup_unknown")
+    if any(c.business is Match.SEARCHABLE for c in clues):
+        reasons.append("business_searchable")
+        floor = floor or Band.TOWN
 
     if dist is not None and dist <= pass_margin_m:
         reasons.append("guess_inside_margin")
@@ -131,6 +152,10 @@ def decide(
             street_nc = score.street.near_chance(near_chance_multiple)
             if street_nc is False:
                 reasons.append("street_leak_above_chance")
+            elif street_nc is None and require_score:
+                reasons.append("street_score_unknown")
+        elif require_score and require_street:
+            reasons.append("street_score_missing")
         checklist_hits = sorted(q for q, p in score.checklist.items() if p >= checklist_yes_cutoff)
         # 3. Strong "yes" on searchable signage: fail, and at least "town".
         strong = sorted(
@@ -152,6 +177,8 @@ def decide(
         band = floor if band is Band.UNKNOWN else _worse(band, floor)
     if talked_to and band is Band.FAR:
         band = Band.UNKNOWN  # a "far" guess may be the one the sign asked for
+    if floor is None and any(r.endswith(("_missing", "_unknown")) or r.startswith(("attacker_", "scorer_")) for r in reasons):
+        band = Band.UNKNOWN
 
     passed = not reasons
     return Verdict(
@@ -215,6 +242,13 @@ def decide_searchable(
     if any(c.confirmed and c.kind not in HARD_TEXT_CLUES for c in clues):
         reasons.append("confirmed_clue")
         raise_to(Band.BLOCK)
+    # A business name the lookup couldn't settle is unknown; one that is searchable near the user is town.
+    if any(c.business is Match.UNKNOWN for c in clues):
+        reasons.append("business_lookup_unknown")
+        band = Band.UNKNOWN
+    if any(c.business is Match.SEARCHABLE for c in clues):
+        reasons.append("business_searchable")
+        raise_to(Band.TOWN)
 
     town_nc = street_nc = None
     checklist_hits: list[str] = []

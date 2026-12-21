@@ -24,7 +24,7 @@ export function CompareSlider({
   before,
   after,
 }: {
-  sample: Sample
+  sample: Pick<Sample,'aspect'|'slot'|'photo'|'screen'|'clues'>
   showChanges?: boolean
   initial?: number
   className?: string

@@ -18,7 +18,7 @@ const PROBLEM = {
   the whole card. A modest white card with the page's hairline, never a grey slab; while a file is
   dragged over the page it lights up in the brand blue. Anything that isn't a photo, or is too big,
   gets one line saying so. Modelled on 21st.dev's File Dropzone (joyco), without an animation
-  library. The wireframe has no checker behind it yet, so a photo moves on to the consent step.
+  library. A file selection by itself never sends the photo.
 */
 export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => void; className?: string }) {
   const [over, setOver] = React.useState(false)

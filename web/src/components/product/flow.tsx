@@ -14,6 +14,7 @@ import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
+import { MapCredits } from './check-consent'
 import { CompactContext, PageHeadingContext } from './layout-context'
 
 export { CompactContext, PageHeadingContext }
@@ -37,6 +38,8 @@ export type FlowCtx = {
   compact?: boolean // inside a phone frame
   onPhoto?: (file: File) => void // a photo of the user's own, checked live (api.ts)
   choose?: (camera: boolean) => void // opens the camera or the photo library
+  onDevice?: () => void
+  demo?: boolean
 }
 
 /* ---------- stage: what sits in the photo area ---------- */
@@ -509,7 +512,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     case 'consent':
       return (
         <PanelShell
-          title="Your photo will be sent to our server"
+          title={ctx.onDevice ? 'Send the original for an online fix?' : 'Your photo will be sent to our server'}
           actions={
             <>
               <label className="mb-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-raised px-4 py-3">
@@ -517,8 +520,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 <span className="text-body text-ink-1">I’m 18 or older</span>
               </label>
               <Button size="tall" className="w-full" disabled={!ctx.adult} onClick={() => ctx.go('scan')}>
-                Agree and check
+                {ctx.onDevice ? 'Agree and send original' : 'Agree and check'}
               </Button>
+              {ctx.onDevice && (
+                <Button size="tall" variant="secondary" className="w-full" onClick={ctx.onDevice}>
+                  Fix on this device instead
+                </Button>
+              )}
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Not now
               </Button>
@@ -526,10 +534,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <ul className="flex flex-col gap-4">
-            <Fact icon={Server}>On our server, AI checks your photo and edits anything that could reveal where you live.</Fact>
-            <Fact icon={Trash2}>We delete your photo as soon as your fix is ready.</Fact>
-            <Fact icon={Locate}>We read your location once, to know what counts as near you. We never keep it.</Fact>
-            <Fact icon={EyeOff}>We keep counts only. Never your photo, your place or the AI’s guess.</Fact>
+            <Fact icon={Server}>Our server receives the original file, including any location saved in it.</Fact>
+            <Fact icon={Locate}>We check your current location and send a rounded location to compare with the AI’s guess.</Fact>
+            <Fact icon={EyeOff}>AI services can see the photo. We may look up visible names with Google and other map services.</Fact>
+            <Fact icon={Trash2}>We discard the file after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
           </ul>
         </PanelShell>
       )
@@ -543,7 +551,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       const n = sample.clues.filter((c) => c.rect).length
       const fix = (
         <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-          {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
+          {ctx.onDevice ? 'See the result' : ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
         </Button>
       )
       const another = (
@@ -561,7 +569,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 : 'The AI was far off, but it found clues'
           }
           lead={
-            compact
+            ctx.onDevice ? 'Review the areas the checker found in the original.' : compact
               ? `An AI placed it from these ${n} clues` // short on phones so every clue fits above the actions
               : `An AI placed it from ${n} clues. Each one can be swapped for a believable stand-in.`
           }
@@ -569,7 +577,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <>
               {/* Right above the button it sets, on phones too: under the clues it fell below the fold
                   (audit, Dec 20). On phones the two buttons share a row, so the bar stays short. */}
-              <div className={compact ? 'mb-1' : 'mb-2'}>{picker}</div>
+              {!ctx.onDevice && <div className={compact ? 'mb-1' : 'mb-2'}>{picker}</div>}
               {compact ? (
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
                   {another}
@@ -606,16 +614,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           actions={
             <>
               <Button size="tall" className="w-full" onClick={ctx.share}>
-                {sample.mode === 'screenshot' ? 'Share fixed screenshot' : 'Share fixed photo'}
+                {ctx.onDevice ? 'Save fixed photo' : sample.mode === 'screenshot' ? 'Share fixed screenshot' : 'Share fixed photo'}
               </Button>
-              <Button size="tall" variant="ghost" className="w-full" onClick={ctx.shareOriginal}>
-                Share original anyway
+              <Button size="tall" variant="ghost" className="w-full" onClick={ctx.onDevice ? () => ctx.go('start') : ctx.shareOriginal}>
+                {ctx.onDevice ? 'Choose another photo' : 'Share original anyway'}
               </Button>
             </>
           }
         >
           <CropList sample={sample} clues={sample.clues} />
-          <p className="-mt-2 text-small text-ink-3">Clues checked against map data © OpenStreetMap contributors</p>
+          <MapCredits />
         </PanelShell>
       )
     }
@@ -630,12 +638,14 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title="We can’t hide this one quietly"
-          lead={lead}
+          lead={ctx.onDevice ? 'The edited photo still gives away location clues. You can try a local edit and review each change.' : lead}
           actions={
             <>
-              <Button size="tall" className="w-full">
-                Try the deep fix
-              </Button>
+              {ctx.onDevice && (
+                <Button size="tall" className="w-full" onClick={ctx.onDevice}>
+                  Try a local edit
+                </Button>
+              )}
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Choose another photo
               </Button>
@@ -643,19 +653,24 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <CropList sample={sample} clues={[...sample.clues.filter(kept), ...sample.clues.filter((c) => !kept(c))]} />
+          {ctx.onDevice && <MapCredits />}
         </PanelShell>
       )
     }
     case 'unknown':
       return (
         <PanelShell
-          title="We couldn’t check this one"
-          lead="The AI refused it or took too long. That never counts as a pass. Nothing was saved."
+          title={ctx.demo ? 'Test run complete' : 'We couldn’t check this one'}
+          lead={ctx.demo
+            ? 'This server uses example results. Your photo has no live verdict.'
+            : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'}
           actions={
             <>
-              <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>
-                Try again
-              </Button>
+              {ctx.onDevice ? (
+                <Button size="tall" className="w-full" onClick={ctx.onDevice}>Fix on this device</Button>
+              ) : (
+                <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>Try again</Button>
+              )}
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Choose another photo
               </Button>
@@ -666,7 +681,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   }
 }
 
-function PanelShell({
+export function PanelShell({
   title,
   lead,
   band = false,
