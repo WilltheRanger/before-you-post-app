@@ -1,10 +1,10 @@
 import * as React from 'react'
-import { Camera, ChevronRight, EyeOff, FileIcon, Locate, Server, Trash2 } from 'lucide-react'
+import { Brush, Camera, ChevronRight, FileIcon, Locate, Server, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BAND_LABEL } from '@/components/brand/band'
 import { cn } from '@/lib/utils'
-import { FIX_STEPS, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
+import { FIX_STEPS, LIVE_STEPS, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
 import { VerdictChip, type ChipState } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
@@ -14,16 +14,15 @@ import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
-import { MapCredits } from './check-consent'
 import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard, useOriginalHidden } from './guard'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
-import { kept, missLead } from '@/lib/outcome'
+import { kept, missLead, showing } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
 
-export type StepId = 'start' | 'consent' | 'scan' | 'found' | 'fixing' | 'result' | 'miss' | 'unknown'
+export type StepId = 'start' | 'consent' | 'scan' | 'found' | 'fixing' | 'result' | 'miss' | 'unscored' | 'unknown'
 
 export type FlowCtx = {
   sample: Sample
@@ -40,11 +39,16 @@ export type FlowCtx = {
   share: () => void // share the fixed photo
   shareOriginal: () => void // one light prompt first
   compact?: boolean // inside a phone frame
-  onPhoto?: (file: File) => void // a photo of the user's own, checked live (api.ts)
+  onPhoto?: (file: File) => void // a photo of the user's own, fixed on the server (api.ts)
   choose?: (camera: boolean) => void // opens the camera or the photo library
-  onDevice?: () => void
-  demo?: boolean
-  why?: string // why the check didn't finish, for the "couldn't check" ending
+  /** Set for the person's own photo. A sample plays prepared steps; here everything comes from the server. */
+  own?: {
+    scored: boolean // taken where they may be standing now, so the fixed copy can get a score
+    clues: Clue[] // what the server has found and changed so far
+    shares: boolean // this device opens its share sheet; others download the copy
+    demo?: boolean // the server gives example answers
+    why?: string // why the check didn't finish, or why there is no score
+  }
   /** what "Save to your account" keeps: the fixed copy only. Samples default to their own picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
 }
@@ -85,7 +89,11 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
   const rectClues = sample.clues.filter((c) => c.rect)
-  const chip = step === 'consent' ? null : step === 'scan' ? 'checking' : step === 'fixing' ? 'fixing' : sample.before
+  // the person's own photo is found, fixed and checked again in one go
+  const own = step === 'scan' ? ctx.own : undefined
+  const swapping = !!own && ctx.progress === 1
+  const chip =
+    step === 'consent' ? null : step === 'fixing' || swapping ? 'fixing' : step === 'scan' ? 'checking' : sample.before
   return (
     <div className={className}>
       <Fit aspect={sample.aspect} maxH={maxH}>
@@ -99,8 +107,11 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           // (the result pair does the same)
           className={ctx.compact && sample.mode === 'screenshot' ? '[--badge:16px]' : undefined}
         >
-          {step === 'scan' ? <ScanSweep /> : null}
-          {step === 'scan'
+          {step === 'scan' && !swapping ? <ScanSweep /> : null}
+          {own?.clues.map((c) => (
+            <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone={c.changed ? 'change' : 'scan'} animate highlight={ctx.hovered === c.n} />
+          ))}
+          {step === 'scan' && !own
             ? rectClues.slice(0, Math.max(0, ctx.progress)).map((c, i) => (
                 <ClueOutline key={c.n} rect={c.rect!} tone="scan" animate delay={i * 60} />
               ))
@@ -137,9 +148,9 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   )
 }
 
-/* ---------- the endings: the result, can't hide quietly, couldn't check ---------- */
+/* ---------- the endings: the result, can't hide quietly, fixed but not scored, couldn't check ---------- */
 
-const ENDINGS: StepId[] = ['result', 'miss', 'unknown']
+const ENDINGS: StepId[] = ['result', 'miss', 'unscored', 'unknown']
 export const isEnding = (s: StepId) => ENDINGS.includes(s)
 
 /*
@@ -154,17 +165,19 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
   const { sample, step, compact } = ctx
   const screenshot = sample.mode === 'screenshot'
   const guard = useGuard()
+  // both compare the two copies: with a score, and without one
+  const compared = step === 'result' || step === 'unscored'
   // a checked photo of the user's own says what the last attack found; the sample's miss shows its town
-  const chip: ChipState = step === 'result' ? sample.after : step === 'miss' ? (sample.id === 'upload' ? sample.after : 'town') : 'unknown'
+  const chip: ChipState = step === 'unknown' ? 'unknown' : step === 'miss' && !ctx.own ? 'town' : (sample.after ?? 'unscored')
   // the after label belongs to the fixed copy, so it steps away while screen security shows the original
   const label =
-    step === 'result' && guard.on && guard.shown ? null : (
+    compared && guard.on && guard.shown ? null : (
       <VerdictChip state={chip} corner="br" radius={screenshot ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 right-0" />
     )
   const photo =
-    step === 'result' && screenshot ? (
+    compared && screenshot ? (
       <ScreenshotPair sample={sample} label={label} className={cn('w-full', compact ? '[--badge:16px]' : 'px-[8%] py-[6%]')} />
-    ) : step === 'result' ? (
+    ) : compared ? (
       <div className="relative w-full">
         <CompareSlider sample={sample} initial={compact ? 46 : 50} radius="rounded-none" eager />
         {label}
@@ -180,9 +193,9 @@ function Bleed({ ctx, className }: { ctx: FlowCtx; className?: string }) {
           radius={screenshot ? 'rounded-xl' : 'rounded-none'}
           eager
         >
-          {/* what the quiet fix had to leave: the clues it kept, which still place the photo */}
+          {/* what still places the photo after the quiet fix */}
           {step === 'miss'
-            ? sample.clues.filter((c) => c.rect && kept(c)).map((c) => <ClueOutline key={c.n} rect={pad(c.rect!)} tone="clue" label="Still shows" />)
+            ? sample.clues.filter((c) => c.rect && showing(c)).map((c) => <ClueOutline key={c.n} rect={pad(c.rect!)} tone="clue" label="Still shows" />)
             : null}
         </PhotoSlot>
         {step === 'unknown' ? <HoldToSee place="center" radius={screenshot ? 'xl' : 'none'} /> : null}
@@ -301,8 +314,8 @@ export function WhichOneGoesOut({
       <div className="grid grid-cols-2 gap-4">
         {(
           [
-            ['Fixed', sample.after, true],
-            ['Original', sample.before, false],
+            ['Fixed', sample.after ?? 'unscored', true],
+            ['Original', sample.before ?? 'unscored', false],
           ] as const
         ).map(([name, band, picked]) => (
           <figure key={name} className="flex flex-col">
@@ -347,6 +360,8 @@ export function WhichOneGoesOut({
   )
 }
 
+const START_LEAD = 'We find what gives your place away and swap it for something believable'
+
 /*
   The desktop start: one centred column of the heading, the drop area (which is also the button
   that opens the file picker) and the samples under it. The owner found the old one redundant
@@ -360,7 +375,7 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
       <h1 className="scheme-night text-[44px] font-semibold leading-[52px] tracking-[-0.02em] text-ink-1">
         Fix a photo before you post it
       </h1>
-      <p className="scheme-night mt-3 text-lead text-ink-2">Pick one you took where you’re standing now</p>
+      <p className="scheme-night mt-3 text-lead text-ink-2">{START_LEAD}</p>
       {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
       <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
         <StartBand />
@@ -504,7 +519,7 @@ function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: 
 /* ---------- panel: words, lists and actions ---------- */
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
-  const { sample, step } = ctx
+  const { sample, step, own } = ctx
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
   // Names only, like a model's effort picker. Max warns before it runs, as the plan asks.
@@ -514,13 +529,18 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
     </div>
   )
+  const another = (className = 'w-full') => (
+    <Button size="tall" variant="ghost" className={className} onClick={() => ctx.go('start')}>
+      Choose another photo
+    </Button>
+  )
   switch (step) {
     case 'start':
       // phones only: a desktop starts on StartScreen. A phone leads with its camera.
       return (
         <PanelShell
           title="Fix a photo before you post it"
-          lead="Take it here, or pick one you took where you’re standing now"
+          lead={START_LEAD}
           band
           actions={
             <>
@@ -542,7 +562,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     case 'consent':
       return (
         <PanelShell
-          title={ctx.onDevice ? 'Send the original for an online fix?' : 'Your photo will be sent to our server'}
+          title="Your photo will be sent to our server"
           actions={
             <>
               <label className="mb-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-raised px-4 py-3">
@@ -550,13 +570,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 <span className="text-body text-ink-1">I’m 18 or older</span>
               </label>
               <Button size="tall" className="w-full" disabled={!ctx.adult} onClick={() => ctx.go('scan')}>
-                {ctx.onDevice ? 'Agree and send original' : 'Agree and check'}
+                {own ? 'Agree and fix' : 'Agree and check'}
               </Button>
-              {ctx.onDevice && (
-                <Button size="tall" variant="secondary" className="w-full" onClick={ctx.onDevice}>
-                  Fix on this device instead
-                </Button>
-              )}
               <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
                 Not now
               </Button>
@@ -564,15 +579,34 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           }
         >
           <ul className="flex flex-col gap-4">
-            <Fact icon={Server}>Our server receives the original file, including any location saved in it.</Fact>
-            <Fact icon={Locate}>We check your current location and send a rounded one, to test whether the clues point near you.</Fact>
-            <Fact icon={EyeOff}>AI services can see the photo. We may look up visible names with map services.</Fact>
-            <Fact icon={Trash2}>We discard the file after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
+            <Fact icon={Server}>
+              {sample.clues.some((c) => c.group === 'Hidden data') && own
+                ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
+                : 'Our server gets a copy of the picture, without the details saved in the file.'}
+            </Fact>
+            <Fact icon={Brush}>AI services see the photo and edit what gives you away. We may look up visible names with map services.</Fact>
+            <Fact icon={Locate}>
+              {own?.scored === false
+                ? 'We only score a photo taken where you are now. This one has no location saved in it, so we fix it without a score.'
+                : 'We check your current location and send a rounded one, to test whether the clues point near you.'}
+            </Fact>
+            <Fact icon={Trash2}>We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
           </ul>
+          {own ? (
+            <div>
+              <p className="mb-2 text-small text-ink-3">Privacy level</p>
+              {picker}
+            </div>
+          ) : null}
         </PanelShell>
       )
     case 'scan':
-      return (
+      return own ? (
+        <PanelShell title="Fixing your photo" lead="This usually takes about a minute">
+          <StepList steps={LIVE_STEPS} active={ctx.progress} />
+          <Findings clues={own.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
+        </PanelShell>
+      ) : (
         <PanelShell title="Checking your photo" lead="Each step lights up as it finishes">
           <StepList steps={SCAN_STEPS} active={ctx.progress} />
         </PanelShell>
@@ -581,12 +615,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       const n = sample.clues.filter((c) => c.rect).length
       const fix = (
         <Button size="tall" className="w-full" onClick={() => ctx.go('fixing')}>
-          {ctx.onDevice ? 'See the result' : ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
-        </Button>
-      )
-      const another = (
-        <Button size="tall" variant="ghost" className={compact ? 'px-3' : 'w-full'} onClick={() => ctx.go('start')}>
-          Choose another photo
+          {ctx.level === 'max' ? 'Fix with Max' : 'Fix quietly'}
         </Button>
       )
       return (
@@ -599,7 +628,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 : 'The AI was far off, but it found clues'
           }
           lead={
-            ctx.onDevice ? 'Review the areas the checker found in the original.' : compact
+            compact
               ? `An AI placed it from these ${n} clues` // short on phones so every clue fits above the actions
               : `An AI placed it from ${n} clues. Each one can be swapped for a believable stand-in.`
           }
@@ -607,16 +636,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <>
               {/* Right above the button it sets, on phones too: under the clues it fell below the fold
                   (audit, Dec 20). On phones the two buttons share a row, so the bar stays short. */}
-              {!ctx.onDevice && <div className={compact ? 'mb-1' : 'mb-2'}>{picker}</div>}
+              <div className={compact ? 'mb-1' : 'mb-2'}>{picker}</div>
               {compact ? (
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-                  {another}
+                  {another('px-3')}
                   {fix}
                 </div>
               ) : (
                 <>
                   {fix}
-                  {another}
+                  {another()}
                 </>
               )}
             </>
@@ -635,20 +664,37 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           <StepList steps={FIX_STEPS} active={ctx.progress} />
         </PanelShell>
       )
-    case 'result': {
-      const proof = `First try: ${BAND_LABEL[sample.before].toLowerCase()}. After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`
+    case 'result':
+    case 'unscored': {
+      const proof = [
+        sample.before && `First try: ${BAND_LABEL[sample.before].toLowerCase()}.`,
+        sample.clues.every(kept) ? 'We found nothing to swap.' : sample.after && `After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`,
+      ]
+        .filter(Boolean)
+        .join(' ')
+      const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
       return (
         <PanelShell
-          title={sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
-          lead={sample.mode === 'screenshot' ? `Every leak now points to one decoy town. ${proof}` : proof}
+          title={step === 'unscored' ? 'Fixed, but not scored' : sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
+          lead={
+            step === 'unscored'
+              ? own?.why
+              : sample.mode === 'screenshot'
+                ? `Every leak now points to one decoy town. ${proof}`
+                : proof
+          }
           actions={
             <>
               <Button size="tall" className="w-full" onClick={ctx.share}>
-                {ctx.onDevice ? 'Save fixed photo' : sample.mode === 'screenshot' ? 'Share fixed screenshot' : 'Share fixed photo'}
+                {own && !own.shares ? 'Save' : 'Share'} fixed {word}
               </Button>
-              <Button size="tall" variant="ghost" className="w-full" onClick={ctx.onDevice ? () => ctx.go('start') : ctx.shareOriginal}>
-                {ctx.onDevice ? 'Choose another photo' : 'Share original anyway'}
-              </Button>
+              {own ? (
+                another()
+              ) : (
+                <Button size="tall" variant="ghost" className="w-full" onClick={ctx.shareOriginal}>
+                  Share original anyway
+                </Button>
+              )}
             </>
           }
         >
@@ -658,61 +704,79 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
             }
           />
-          <CropList sample={sample} clues={sample.clues} />
+          {sample.clues.length ? <CropList sample={sample} clues={sample.clues} /> : null}
           <MapCredits />
         </PanelShell>
       )
     }
-    case 'miss': {
+    case 'miss':
       return (
         <PanelShell
           title="We can’t hide this one quietly"
-          lead={ctx.onDevice ? 'The edited photo still gives away location clues. You can try a local edit and review each change.' : missLead(sample.clues)}
+          lead={missLead(sample.clues, own ? sample.after : 'town')}
           actions={
             <>
-              {ctx.onDevice && (
-                <Button size="tall" className="w-full" onClick={ctx.onDevice}>
-                  Try a local edit
-                </Button>
+              {own ? (
+                <>
+                  <Button size="tall" className="w-full" onClick={() => ctx.go('start')}>
+                    Choose another photo
+                  </Button>
+                  {/* still better than posting the original, and the lead says what it gives away */}
+                  <Button size="tall" variant="ghost" className="w-full" onClick={ctx.share}>
+                    {own.shares ? 'Share' : 'Save'} this copy anyway
+                  </Button>
+                </>
+              ) : (
+                another()
               )}
-              <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
-                Choose another photo
-              </Button>
             </>
           }
         >
-          <CropList sample={sample} clues={[...sample.clues.filter(kept), ...sample.clues.filter((c) => !kept(c))]} />
-          {ctx.onDevice && <MapCredits />}
+          {sample.clues.length ? (
+            <CropList sample={sample} clues={[...sample.clues.filter(showing), ...sample.clues.filter((c) => !showing(c))]} />
+          ) : null}
+          {own ? <MapCredits /> : null}
         </PanelShell>
       )
-    }
     case 'unknown':
       return (
         <PanelShell
-          title={ctx.demo ? 'Test run complete' : 'We couldn’t check this one'}
-          lead={ctx.demo
-            ? 'This server uses example results. Your photo has no live verdict.'
-            : ctx.why
-              ? `${ctx.why} A check that didn’t finish never counts as a pass.`
-              : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'}
+          title={own?.demo ? 'Test run complete' : 'We couldn’t check this one'}
+          lead={
+            own?.demo
+              ? 'This server uses example results. Your photo has no live verdict.'
+              : own?.why
+                ? `${own.why} A check that didn’t finish never counts as a pass.`
+                : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'
+          }
           actions={
             <>
-              {ctx.onDevice ? (
-                <Button size="tall" className="w-full" onClick={ctx.onDevice}>Fix on this device</Button>
-              ) : null}
-              {ctx.demo ? null : (
-                <Button size="tall" variant={ctx.onDevice ? 'secondary' : 'primary'} className="w-full" onClick={() => ctx.go('scan')}>
+              {own?.demo ? null : (
+                <Button size="tall" className="w-full" onClick={() => ctx.go('scan')}>
                   Try again
                 </Button>
               )}
-              <Button size="tall" variant="ghost" className="w-full" onClick={() => ctx.go('start')}>
-                Choose another photo
-              </Button>
+              {another()}
             </>
           }
         />
       )
   }
+}
+
+function MapCredits() {
+  return (
+    <p className="text-small text-ink-3">
+      Map data from{' '}
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+        © OpenStreetMap contributors
+      </a>{' '}
+      and{' '}
+      <a href="https://overturemaps.org/attribution/" target="_blank" rel="noreferrer" className="underline">
+        Overture Maps
+      </a>
+    </p>
+  )
 }
 
 export function PanelShell({

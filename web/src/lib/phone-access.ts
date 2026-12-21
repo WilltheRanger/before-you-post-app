@@ -1,4 +1,7 @@
-import { permittedPosition, type Live } from '../worker/regions.ts'
+/* What the browser can tell us: where the phone is, where a photo says it was taken, and the bot check. */
+
+type Position = { latitude: number; longitude: number }
+type Live = Position & { accuracy: number; timestamp: number }
 
 export function locationReading(): Promise<Live | null> {
   return new Promise((resolve) => {
@@ -20,15 +23,64 @@ export function locationReading(): Promise<Live | null> {
   })
 }
 
-// The original-upload route has the same freshness, accuracy and camera-roll
-// requirements as the on-device editor's optional check. Never use file GPS
-// as the location to score against.
+/* The GPS saved in the file, read here. It only ever decides whether the photo was taken where the phone is. */
+export const savedPosition = async (file: Blob): Promise<Position | null> =>
+  (await (await import('exifr')).default.gps(file).catch(() => null)) ?? null
+
+/*
+  The location a photo may be scored against: the phone's own, read now, and only for a photo taken
+  here (with the in-app camera, or with a saved GPS that matches). Anything else gets null and is
+  sent without a location, so nobody can test where somebody else's photo was taken.
+*/
 export async function eligibleUpload(file: Blob, camera: boolean, read = locationReading) {
-  const saved = camera ? null : await (await import('exifr')).default.gps(file).catch(() => null)
+  const saved = camera ? null : await savedPosition(file)
   if (!camera && !saved) return null
   const live = await read()
-  const point = live && permittedPosition(live, saved ?? null, camera)
+  const point = live && permittedPosition(live, saved, camera)
   return point ? { lat: point.latitude, lon: point.longitude } : null
+}
+
+function validPosition(p: Position) {
+  return (
+    Number.isFinite(p.latitude) &&
+    Math.abs(p.latitude) <= 90 &&
+    Number.isFinite(p.longitude) &&
+    Math.abs(p.longitude) <= 180
+  )
+}
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
+
+/* A fresh, accurate reading within 100 m of the photo's own GPS, rounded to about 100 m. */
+export function permittedPosition(
+  live: Live,
+  photo: Position | null,
+  camera: boolean,
+  now = Date.now(),
+): Position | null {
+  if (
+    !validPosition(live) ||
+    !Number.isFinite(live.accuracy) ||
+    live.accuracy < 0 ||
+    live.accuracy > 100 ||
+    !Number.isFinite(live.timestamp) ||
+    Math.abs(now - live.timestamp) > 30_000
+  )
+    return null
+  const rad = Math.PI / 180
+  if (!camera || photo) {
+    if (!photo || !validPosition(photo)) return null
+    const a =
+      Math.sin(((photo.latitude - live.latitude) * rad) / 2) ** 2 +
+      Math.cos(photo.latitude * rad) *
+        Math.cos(live.latitude * rad) *
+        Math.sin(((photo.longitude - live.longitude) * rad) / 2) ** 2
+    if (2 * 6371008.8 * Math.asin(Math.sqrt(clamp(a, 0, 1))) > 100) return null
+  }
+  const step = 100 / 6371008.8 / rad
+  const latitude = clamp(Math.round(live.latitude / step) * step, -90, 90)
+  const lonStep = step / Math.max(1e-6, Math.cos(latitude * rad))
+  return { latitude, longitude: clamp(Math.round(live.longitude / lonStep) * lonStep, -180, 180) }
 }
 
 type Turnstile = {
@@ -48,7 +100,6 @@ function loadChallenge() {
     const script = document.createElement('script')
     script.async = true
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-    script.crossOrigin = 'anonymous'
     script.onload = () => resolve()
     script.onerror = () => {
       loaded = undefined

@@ -47,7 +47,7 @@ export function SettingsScreen(s: SettingsState) {
         >
           Settings
         </Heading>
-        <p className="text-body text-ink-2">Your account, and how this device shows and fixes photos</p>
+        <p className="text-body text-ink-2">Your account, and how photos are shown and fixed</p>
       </div>
 
       <div className={cn('flex flex-col gap-10', !compact && 'lg:col-span-2 lg:max-w-[720px]')}>

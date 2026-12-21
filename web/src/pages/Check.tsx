@@ -17,21 +17,23 @@ import {
 } from '@/components/product/flow'
 import { ResponsiveSheet } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
-import { FIX_STEPS, SCAN_STEPS, getSample, type Sample } from '@/lib/samples'
+import { FIX_STEPS, LIVE_STEPS, SCAN_STEPS, getSample, type Clue, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
-import { ApiError, fixPhoto, liveChecks, photoSize, resultSample, uploadSample } from '@/lib/api'
+import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample } from '@/lib/api'
 import { afterError } from '@/lib/outcome'
-import { challenge, eligibleUpload } from '@/lib/phone-access'
-import { capabilities } from '@/worker/transport'
+import { challenge, eligibleUpload, savedPosition } from '@/lib/phone-access'
+import { MAX_MB, copyToSend, openPhoto } from '@/lib/photo'
+import { capabilities, type Capabilities } from '@/lib/server'
 import { CameraCapture } from '@/components/product/camera-capture'
-import { PhotoFixer } from '@/components/product/photo-fixer'
 import { GuardProvider } from '@/components/product/guard'
 import { AccountMenu } from '@/components/account/account-menu'
 import { readPrefs } from '@/lib/preferences'
 
-type Live = ReturnType<typeof resultSample>
+// The person's own photo. It can only get a score if it was taken where they may be now: with the
+// in-app camera, or with a location saved in the file to compare with theirs.
+type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean }
 
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
@@ -39,12 +41,12 @@ type Live = ReturnType<typeof resultSample>
   simply change step.
 */
 function softly(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
-  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
-  doc.startViewTransition(() => flushSync(update))
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
+  // a change that comes before the last one has settled skips it, which is fine and not an error
+  document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }
 
-const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
+const STEPS: StepId[] = ['start', 'consent', 'scan', 'found', 'fixing', 'result', 'miss', 'unscored', 'unknown']
 const TICK = 900
 
 /*
@@ -73,20 +75,18 @@ export default function Check() {
   const [sheet, setSheet] = React.useState(false)
   const desktop = useMedia('(min-width: 1024px)', true)
   const [capturing, setCapturing] = React.useState(false)
-  const [device, setDevice] = React.useState(false)
-  const [demo, setDemo] = React.useState(false)
-  const [originalSent, setOriginalSent] = React.useState(false)
-  const [why, setWhy] = React.useState('') // why the last check didn't finish
-  const onBand = step === 'start' && desktop && !capturing && !device
+  const onBand = step === 'start' && desktop && !capturing
   // on a phone the start's heading sits on the grain band too, so the header goes over it the same way
-  const headerOnBand = step === 'start' && !capturing && !device
+  const headerOnBand = step === 'start' && !capturing
   // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
-  const bleed = isEnding(step) && desktop && !device
+  const bleed = isEnding(step) && desktop
 
-  // The server route and the device-only route share a file picker but never share consent.
-  const [upload, setUpload] = React.useState<{ file: File; sample: Sample; camera: boolean } | null>(null)
-  const [live, setLive] = React.useState<Live | null>(null)
-  const asked = React.useRef(false)
+  const [upload, setUpload] = React.useState<Upload | null>(null)
+  const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
+  const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
+  const [why, setWhy] = React.useState('')
+  const [demo, setDemo] = React.useState(false)
+  const server = React.useRef<Promise<Capabilities> | null>(null)
   const bot = React.useRef<HTMLDivElement>(null)
   const library = React.useRef<HTMLInputElement>(null)
   const sequence = React.useRef(0)
@@ -107,140 +107,132 @@ export default function Check() {
     sequence.current++
     setAdult(false)
     setUpload(null)
-    setLive(null)
+    setCopy(null)
     setSample(initialSample)
-    setDevice(false)
     setCapturing(false)
-    setDemo(false)
-    setOriginalSent(false)
     setStep('start')
     window.scrollTo({ top: 0 })
   }
 
-  function switchToDevice() {
-    setAdult(false)
-    setStep('consent')
-    setDevice(true)
-    window.scrollTo({ top: 0 })
-  }
-
-  // named steps advance one at a time, then the flow moves on. A live check holds on its last step
-  // until the server answers (it streams how far it got, which moves the steps on).
+  // a sample's steps advance one at a time, then the flow moves on
   React.useEffect(() => {
-    if (step !== 'scan' && step !== 'fixing') return
+    if (upload || (step !== 'scan' && step !== 'fixing')) return
     const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
-    const waiting = step === 'scan' && upload !== null && live === null
-    if (waiting && progress >= total - 1) return
     const t = window.setTimeout(
       () => {
         if (progress < total) setProgress((p) => p + 1)
         else
           softly(() => {
             setProgress(2)
-            if (step === 'fixing') return setStep(live ? live.outcome : 'result')
-            if (live) {
-              setSample(live.sample)
-              // nothing to show before the fix (the first check didn't finish, or found nothing to mark):
-              // go straight to the answer
-              if (live.firstUnknown || live.outcome === 'unknown' || !live.sample.clues.some((c) => c.rect))
-                return setStep(live.outcome)
-            }
-            setStep('found')
+            setStep(step === 'scan' ? 'found' : 'result')
           })
       },
       progress === total ? 500 : TICK,
     )
     return () => window.clearTimeout(t)
-  }, [step, progress, upload, live])
+  }, [step, progress, upload])
 
   const go = (s: StepId) =>
     softly(() => {
       if (s === 'start') return reset()
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan' && upload) {
-        setLive(null)
+        setClues([])
         setWhy('')
-        asked.current = false
         setSample(upload.sample)
       }
       setStep(s)
       window.scrollTo({ top: 0 })
     })
 
-  // the live check starts when the user agrees; the location is read once, here
+  // The person's own photo leaves here, once they have agreed. Their location is read now, only once
+  // and only if the photo can get a score; every step they see is something the server has said.
   React.useEffect(() => {
-    if (step !== 'scan' || !upload || asked.current || !adult || device) return
-    asked.current = true
+    if (step !== 'scan' || !upload || !adult) return
     const ctrl = new AbortController()
-    async function check(input: NonNullable<typeof upload>) {
-      const server = await capabilities()
-      if (ctrl.signal.aborted) return
-      if (!server.serverFix) {
-        toast('The server editor is unavailable. You can still fix this photo here.')
-        return switchToDevice()
-      }
-      const proof = server.turnstile ? await challenge(bot.current, ctrl.signal) : null
-      if (ctrl.signal.aborted) return
-      if (server.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)
-      const where = await eligibleUpload(input.file, input.camera)
-      if (ctrl.signal.aborted) return
-      if (!where) {
-        toast('We couldn’t match the photo to your location. You can still fix it here.')
-        return switchToDevice()
-      }
-      setOriginalSent(true)
-      const response = await fixPhoto(input.file, where, ctrl.signal, proof, level, (ev) => {
-        // the server says how far it got: clues found, parts fixed, the final check
-        const at = ev.type === 'found' ? 2 : ev.type === 'fixed' ? 3 : SCAN_STEPS.length - 1
-        setProgress((p) => Math.max(p, Math.min(at, SCAN_STEPS.length - 1)))
+    const { signal } = ctrl
+    async function fix({ file, sample, camera, scored }: Upload) {
+      // asked when they picked the photo; a server that was still waking up gets a second chance
+      const can = await (server.current ?? capabilities()).catch(capabilities)
+      server.current = null
+      if (signal.aborted) return
+      if (!can.fixes) throw new ApiError('Our photo fixer is switched off right now.', 0)
+      const proof = can.turnstile ? await challenge(bot.current, signal) : null
+      if (signal.aborted) return
+      if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)
+      const where = scored ? await eligibleUpload(file, camera) : null
+      if (signal.aborted) return
+      if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
+      const sent = await copyToSend(sample.photo!.original)
+      if (!sent) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
+      const response = await fixPhoto(sent, where, signal, proof, level, (p) => {
+        const show = () => {
+          setClues((seen) => track(seen, p))
+          setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
+        }
+        if (p.type === 'found') softly(show) // the list of clues moves the words
+        else show()
       })
-      if (ctrl.signal.aborted) return
-      setDemo(server.fake)
-      setLive(resultSample(input.sample, response, server.fake))
+      const result = resultSample(sample, response, can.fake)
+      const fixed = await (await fetch(response.photo)).blob()
+      setProgress(LIVE_STEPS.length)
+      await new Promise((done) => setTimeout(done, 500)) // the last step gets its tick
+      if (signal.aborted) return
+      setSample(result.sample)
+      setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
+      setWhy(result.why ?? '')
+      setDemo(can.fake)
+      go(result.outcome)
     }
-    check(upload).catch((e: unknown) => {
-      if (ctrl.signal.aborted) return
-      const why = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
+    fix(upload).catch((e: unknown) => {
+      if (signal.aborted) return
+      const reason = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
       const next = afterError(e)
-      if (next === 'consent') toast(why)
-      else setWhy(why)
       go(next)
+      if (next === 'consent') toast(reason)
+      else setWhy(reason)
     })
-    return () => {
-      // leaving the step (Close, another photo) drops the answer
-      if (!ctrl.signal.aborted) ctrl.abort()
-      asked.current = false
-    }
+    // leaving the step (Close, another photo) drops the answer
+    return () => ctrl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step === 'scan', upload, adult, device])
+  }, [step, upload, adult])
 
   const onPhoto = async (file: File, camera = false) => {
-    if (!file.size || file.size > 40 * 1024 * 1024) return void toast('Choose a photo up to 40 MB.')
+    if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
+    if (!file.size || file.size > MAX_MB * 1024 * 1024) return void toast(`Choose a photo up to ${MAX_MB} MB.`)
     const id = ++sequence.current
     const url = URL.createObjectURL(file)
-    const s = uploadSample(url, await photoSize(url))
-    if (sequence.current !== id) {
+    const [img, saved] = await Promise.all([openPhoto(url), savedPosition(file)])
+    if (sequence.current !== id || !img) {
       URL.revokeObjectURL(url)
+      if (!img) toast('This browser can’t open that photo. Try a JPEG or PNG.')
       return
     }
-    setUpload({ file, sample: s, camera })
+    // Asking what the server can do says nothing about the photo, and it wakes a sleeping server
+    // while the person reads what will be sent.
+    server.current = capabilities()
+    server.current.catch(() => {})
+    const s = uploadSample(url, [img.naturalWidth, img.naturalHeight], !!saved)
+    setUpload({ file, sample: s, camera, scored: camera || !!saved })
     setCapturing(false)
-    setOriginalSent(false)
-    // Picking a file always starts locally. The original-upload screen
-    // requires its own choice and its own age and consent confirmation.
-    setDevice(true)
     setAdult(false)
-    setLive(null)
+    setCopy(null)
     setSample(s)
     go('consent')
   }
 
-  const saveFixed = () => {
-    if (!live)
-      return toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+  // a phone opens its share sheet, which can also save the photo; a computer downloads it
+  const shares =
+    !!copy && matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [copy] })
+  const shareFixed = () => {
+    if (!copy) return void toast(sample.mode === 'screenshot' ? 'Fixed screenshot ready to share' : 'Fixed photo ready to share')
+    if (shares)
+      return void navigator.share({ files: [copy] }).catch((e: unknown) => {
+        if (!(e instanceof DOMException && e.name === 'AbortError')) toast('We couldn’t open the share sheet. Try again.')
+      })
     const a = document.createElement('a')
-    a.href = live.sample.photo!.fixed
-    a.download = 'fixed-photo.jpg'
+    a.href = sample.photo!.fixed
+    a.download = copy.name
     a.click()
   }
 
@@ -258,26 +250,17 @@ export default function Check() {
     pick: (id) => {
       sequence.current++
       setUpload(null)
-      setLive(null)
+      setCopy(null)
       setSample(getSample(id))
       go('consent')
     },
-    share: saveFixed,
+    share: shareFixed,
     shareOriginal: () => setSheet(true),
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
-    onDevice: upload ? switchToDevice : undefined,
-    demo,
-    why,
+    own: upload ? { scored: upload.scored, clues, shares, demo, why } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
-    saveInput: live
-      ? async () => ({
-          kind: live.sample.mode,
-          aspect: live.sample.aspect,
-          after: live.sample.after,
-          file: await (await fetch(live.sample.photo!.fixed)).blob(),
-        })
-      : undefined,
+    saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
   }
 
   return (
@@ -314,24 +297,6 @@ export default function Check() {
           <PageHeadingContext.Provider value={true}>
             {capturing ? (
               <CameraCapture onCapture={(file) => void onPhoto(file, true)} onCancel={reset} />
-            ) : device && upload ? (
-              <PhotoFixer
-                file={upload.file}
-                camera={upload.camera}
-                initialLevel={level}
-                reset={reset}
-                checkedBefore={originalSent}
-                onlineOptions={
-                  liveChecks && !originalSent && upload.file.size <= 15 * 1024 * 1024
-                    ? (selected) => {
-                        setLevel(selected)
-                        setAdult(false)
-                        setDevice(false)
-                        window.scrollTo({ top: 0 })
-                      }
-                    : undefined
-                }
-              />
             ) : onBand ? (
               // a little above the middle of the window, where the eye lands
               <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">
@@ -383,14 +348,14 @@ export default function Check() {
           open={sheet}
           onOpenChange={setSheet}
           title="Which one goes out?"
-          description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before].toLowerCase()}.`}
+          description={`They look the same to friends. Only one shows an AI ${BAND_LABEL[sample.before ?? 'block'].toLowerCase()}.`}
           width={600}
         >
           <WhichOneGoesOut
             sample={sample}
             onShareFixed={() => {
               setSheet(false)
-              saveFixed()
+              shareFixed()
             }}
             onShareOriginal={() => {
               setSheet(false)

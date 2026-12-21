@@ -1,26 +1,22 @@
 import type { Band } from '@/components/brand/band'
-import type { Clue, Sample } from '@/lib/samples'
-import { configured, endpoint } from '../worker/transport.ts'
-import { verdict } from '../worker/loop.ts'
-import { exportFrame } from '../worker/export.ts'
-import { validBox } from '../worker/regions.ts'
+import type { Clue, Rect, Sample } from '@/lib/samples'
+import { exportFrame } from './jpeg.ts'
+import { configured, endpoint } from './server.ts'
+import { KIND, validBox, verdict, type Box } from './verdict.ts'
 
 /*
   The check server's /v1/fix (docs/api.md). The server sends bands, clue kinds and boxes only:
   never the AI's guess, a distance, a place name or any text read from the photo.
 */
 
-// VITE_API_BASE_URL at build time: the server's address, or "/" when the server also serves this app.
-// Unset, photos can still be fixed and saved on this device.
+// Every photo is fixed on the server. Built without its address, the app can only show its samples.
 export const liveChecks = Boolean(configured)
 
 type ApiBand = Band | 'unknown'
-type Box = [number, number, number, number]
 
 export type FixResponse = {
   request_id: string
   photo: string // data URL of the fixed JPEG, no metadata
-  hidden_data: { kind: string; message: string }[]
   fixes: { kind: string; box: Box; action: 'filled' | 'swapped' }[]
   not_fixed: { kind: string; box: Box; reason: 'too_big' | 'still_found' | 'part_of_the_scene' }[]
   before: { band: ApiBand } | null
@@ -43,33 +39,44 @@ export class ApiError extends Error {
 
 const SAY: Record<number, string> = {
   400: 'We couldn’t read that photo. Try a JPEG or PNG.',
-  403: 'Before You Post is for adults (18+) only.',
+  403: 'We couldn’t verify this browser. Reload the page and try again.', // the app always sends 18+
   404: 'Fixing isn’t switched on for this server.',
   429: 'That’s the limit for now. Try again in an hour, or with another photo.',
   503: 'We’ve used up today’s checks. Please try again tomorrow.',
 }
 
-export async function fixPhoto(
-  file: File,
-  where: { lat: number; lon: number },
-  signal: AbortSignal,
-  proof: string | null,
-  level: 'normal' | 'strong' | 'max' = 'normal',
-  onProgress?: (p: FixProgress) => void,
-): Promise<FixResponse> {
+type Place = { lat: number; lon: number }
+
+/* Everything that leaves with a photo. It goes without the file's name, which can say where it was taken. */
+export function fixForm(photo: Blob, where: Place | null, proof: string | null, level: 'normal' | 'strong' | 'max') {
   const form = new FormData()
-  form.set('image', file, 'photo')
+  form.set('image', photo, 'photo')
   form.set('level', level) // how hard the fix works
   if (proof) form.set('turnstile_token', proof)
-  form.set('lat', String(where.lat))
-  form.set('lon', String(where.lon))
-  // The consent step covers sending this unfixed photo; compare shows the band before the fix.
-  for (const k of ['consent', 'consent_original', 'age_18_plus', 'compare', 'stream']) form.set(k, 'true')
+  // The consent step covers sending this unfixed photo.
+  for (const k of ['consent', 'consent_original', 'age_18_plus', 'stream']) form.set(k, 'true')
+  if (where) {
+    form.set('lat', String(where.lat))
+    form.set('lon', String(where.lon))
+    form.set('compare', 'true') // also answer for the photo as it was
+  }
+  return form
+}
+
+/* ``where`` is null for a photo that wasn't taken where the person is now: fixed, but not scored. */
+export async function fixPhoto(
+  photo: Blob,
+  where: Place | null,
+  signal: AbortSignal,
+  proof: string | null,
+  level: 'normal' | 'strong' | 'max',
+  onProgress?: (p: FixProgress) => void,
+): Promise<FixResponse> {
   let res: Response
   try {
     res = await fetch(`${endpoint()}/v1/fix`, {
       method: 'POST',
-      body: form,
+      body: fixForm(photo, where, proof, level),
       signal,
       credentials: 'omit',
       cache: 'no-store',
@@ -141,39 +148,15 @@ export async function verifyServerPhoto(
       bitmap.close()
     }
   } catch {
-    throw new ApiError('We couldn’t verify the edited copy. Try fixing it on this device.', 0)
+    throw new ApiError('We couldn’t verify the edited copy.', 0)
   }
-}
-
-const KIND: Record<string, [string, string]> = {
-  house_number: ['House number', 'Text'],
-  street_sign: ['Street sign', 'Text'],
-  map_or_address_text: ['Address text', 'Text'],
-  business_name: ['Business name', 'Text'],
-  yard_sign: ['Yard sign', 'Signs'],
-  community_sign: ['Neighbourhood sign', 'Signs'],
-  utility_tag: ['Utility tag', 'Signs'],
-  bin_hauler: ['Name on a bin or truck', 'Signs'],
-  license_plate: ['Licence plate', 'Plates and codes'],
-  qr_code: ['Barcode', 'Plates and codes'],
-  boarding_pass: ['Ticket', 'Plates and codes'],
-  landmark: ['Landmark', 'Landmarks'],
-  skyline: ['Skyline', 'Landmarks'],
-  reflection: ['Reflection', 'Landmarks'],
-  instruction_text: ['Note aimed at AI checkers', 'Signs'],
-  road_marking: ['Road paint', 'Scene'],
-  vegetation: ['Regional trees or plants', 'Scene'],
-  yard_decor: ['Yard decorations', 'Scene'],
-  tower: ['Power or radio tower', 'Scene'],
-  house: ['House style', 'Scene'],
-  other: ['Scene detail', 'Scene'],
 }
 
 const FIXED: Record<FixResponse['fixes'][number]['action'], string> = {
   filled: 'Cleared, so nothing on it can be read',
   swapped: 'Swapped for an ordinary look-alike',
 }
-// house numbers and street signs get stand-ins the server made up, never a real place
+// house numbers and street signs get stand-ins the server made up, never the real place
 const MADE_UP: Record<string, string> = {
   house_number: 'Swapped for a made-up number',
   street_sign: 'Swapped for a street that isn’t near you',
@@ -185,21 +168,45 @@ const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
   part_of_the_scene: 'Kept: it is part of the view',
 }
 
-const rect = ([x0, y0, x1, y1]: Box) => ({ x: x0 * 100, y: y0 * 100, w: (x1 - x0) * 100, h: (y1 - y0) * 100 })
-const band = (b: ApiBand | undefined): Band | null => (b === 'far' || b === 'town' || b === 'block' ? b : null)
-
-/* The photo's own size, for its ratio and for the close-ups. */
-export function photoSize(url: string): Promise<[number, number]> {
-  return new Promise((resolve) => {
-    const img = new Image()
-    img.onload = () => resolve([img.naturalWidth, img.naturalHeight])
-    img.onerror = () => resolve([4, 5])
-    img.src = url
-  })
+// Why a fixed photo has no score. The rest of the check ran, and found nothing.
+const UNSCORED: Record<string, string> = {
+  no_location: 'An AI found nothing left to search for. We only score a photo taken where you are now.',
+  no_checks_left: 'An AI found nothing left to search for. This photo has already had its scores for this week.',
 }
 
-/* A picked photo, before any check: shown on the consent step. */
-export function uploadSample(original: string, size: [number, number]): Sample {
+const rect = ([x0, y0, x1, y1]: Box) => ({ x: x0 * 100, y: y0 * 100, w: (x1 - x0) * 100, h: (y1 - y0) * 100 })
+
+/* How much of the smaller box the two share, so a box inside another is 1 (as the server counts it). */
+function overlap(a: Rect, b: Rect) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+  return w > 0 && h > 0 ? (w * h) / Math.min(a.w * a.h, b.w * b.h) : 0
+}
+
+const named = (kind: string) => {
+  const [type, group] = KIND[Object.hasOwn(KIND, kind) ? kind : 'other']
+  return { type, group }
+}
+
+/* The clues while the server works on the photo: each one it found, and whether it has changed yet. */
+export function track(clues: Clue[], p: FixProgress): Clue[] {
+  if (p.type === 'found')
+    return p.clues.filter((c) => validBox(c.box)).map((c, i) => ({ n: i + 1, ...named(c.kind), rect: rect(c.box), fix: '' }))
+  if (p.type !== 'fixed' || !validBox(p.box)) return clues
+  // a change can cover a little more than the clue, or several clues at once
+  const [l, t, r, b] = p.box.map((v) => v * 100)
+  const under = ({ rect: c }: Clue) => {
+    const [x, y] = [c!.x + c!.w / 2, c!.y + c!.h / 2]
+    return x >= l && x <= r && y >= t && y <= b
+  }
+  if (clues.some(under)) return clues.map((c) => (under(c) ? { ...c, changed: true } : c))
+  return [...clues, { n: clues.length + 1, ...named(p.kind), rect: rect(p.box), fix: '', changed: true }]
+}
+
+const band = (b: ApiBand | undefined): Band | undefined => (b === 'far' || b === 'town' || b === 'block' ? b : undefined)
+
+/* A picked photo, before any check: shown on the consent step. ``located``: its file says where it was taken. */
+export function uploadSample(original: string, size: [number, number], located = false): Sample {
   return {
     id: 'upload',
     name: 'Your photo',
@@ -209,69 +216,64 @@ export function uploadSample(original: string, size: [number, number]): Sample {
     size,
     slot: 'Your photo',
     photo: { original, fixed: original },
-    clues: [],
-    before: 'far',
-    after: 'far',
+    // left behind when the copy to send is drawn (photo.ts)
+    clues: located ? [{ n: 1, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }] : [],
   }
 }
 
-/* What the server said, in the shape the screens already draw. */
+/*
+  What the server said, in the shape the screens already draw. A band is only there when the server
+  gave one: a photo sent without a location has none, and a first check that didn't finish leaves
+  ``before`` out rather than guessing.
+*/
 export function resultSample(
   original: Sample,
   r: FixResponse,
   fake: boolean,
-): { sample: Sample; outcome: 'result' | 'miss' | 'unknown'; firstUnknown: boolean } {
+): { sample: Sample; outcome: 'result' | 'miss' | 'unscored' | 'unknown'; why?: string } {
   if (
     typeof r?.photo !== 'string' ||
     !r.photo.startsWith('data:image/jpeg;base64,/9j/') ||
     r.photo.length > 24 * 1024 * 1024 ||
     !Array.isArray(r.fixes) ||
     !Array.isArray(r.not_fixed) ||
-    !Array.isArray(r.hidden_data) ||
     !r.fixes.every((f) => f && Object.hasOwn(FIXED, f.action)) ||
     !r.not_fixed.every((f) => f && Object.hasOwn(KEPT, f.reason))
   )
     throw new ApiError('We couldn’t read the edited copy.', 0)
   const clues: Clue[] = []
   let n = 0
-  const add = (kind: string, box: Box, fix: string) => {
+  const checkedClue = (kind: string, box: Box) => {
     if (!Object.hasOwn(KIND, kind) || !validBox(box)) throw new ApiError('We couldn’t verify the edited areas.', 0)
-    const [type, group] = KIND[kind]
-    clues.push({ n: ++n, type, group, rect: rect(box), fix })
+    return { ...named(kind), rect: rect(box) }
   }
+  const checked = fake ? null : verdict(r.after)
+  const why = checked?.state === 'unscored' ? UNSCORED[r.after.reasons[0]] : undefined
+  // sent without a location, nothing was looked up near the person
+  const placed = r.after?.reasons?.[0] !== 'no_location'
+  const standIn = (kind: string) => (kind === 'street_sign' && !placed ? 'Swapped for another street name' : MADE_UP[kind])
   r.fixes.forEach((f) =>
-    add(
-      f.kind,
-      f.box,
-      f.action === 'swapped' && f.kind in MADE_UP ? MADE_UP[f.kind] : (FIXED[f.action] ?? FIXED.filled),
-    ),
+    clues.push({ n: ++n, ...checkedClue(f.kind, f.box), fix: (f.action === 'swapped' && standIn(f.kind)) || FIXED[f.action] }),
   )
-  r.not_fixed.forEach((f) => add(f.kind, f.box, KEPT[f.reason] ?? KEPT.still_found))
-  r.hidden_data.forEach((h) =>
-    clues.push({
-      n: ++n,
-      type: h.kind === 'gps' ? 'Location in the file' : 'Details in the file',
-      group: 'Hidden data',
-      fix: 'Removed',
-    }),
-  )
-  const checked = verdict(r.after)
-  const after = band(checked.band)
-  const outcome =
-    fake || checked.state === 'unknown' || band(r.before?.band) === null
-      ? 'unknown'
-      : checked.state === 'passed'
-        ? 'result'
-        : 'miss'
+  const changed = [...clues]
+  r.not_fixed.forEach((f) => {
+    const left = checkedClue(f.kind, f.box)
+    // changed, and the last attack still pointed at it: that is one clue, not two
+    const same = f.reason === 'still_found' && changed.find((c) => c.type === left.type && overlap(c.rect!, left.rect) > 0.6)
+    if (same) Object.assign(same, { still: true, fix: 'Changed, but it still gives a clue' })
+    else clues.push({ n: ++n, ...left, fix: KEPT[f.reason] })
+  })
+  original.clues.forEach((c) => clues.push({ ...c, n: ++n }))
+  const OUTCOME = { passed: 'result', failed: 'miss', unscored: 'unscored', unknown: 'unknown' } as const
   return {
     sample: {
       ...original,
       photo: { original: original.photo!.original, fixed: r.photo },
       clues,
-      before: band(r.before?.band) ?? 'far',
-      after: after ?? 'far',
+      before: checked ? band(r.before?.band) : undefined,
+      after: checked ? band(checked.band) : undefined,
     },
-    outcome,
-    firstUnknown: fake || band(r.before?.band) === null,
+    outcome: OUTCOME[checked?.state ?? 'unknown'],
+    why,
   }
 }

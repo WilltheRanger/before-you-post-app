@@ -44,13 +44,16 @@ export function Findings({
       <span
         className={cn(
           'tabular grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none',
-          mode === 'found' ? 'bg-marker text-marker-ink' : 'bg-change text-change-ink',
+          mode === 'found' && !c.changed ? 'bg-marker text-marker-ink' : 'bg-change text-change-ink',
         )}
       >
         {c.rect ? c.n : <File aria-hidden className="size-[11px]" strokeWidth={2.5} />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-body text-ink-1">{c.type}</span>
+        <span className="block text-body text-ink-1">
+          {c.type}
+          {c.changed ? <span className="sr-only"> swapped</span> : null}
+        </span>
         {mode === 'fixed' ? <span className="block text-small text-ink-3">{c.fix}</span> : null}
       </span>
     </li>

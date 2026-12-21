@@ -10,6 +10,7 @@ const TITLES: Record<StepId, string> = {
   fixing: 'Fixing',
   result: 'Ready to post',
   miss: 'Can’t fix quietly',
+  unscored: 'Fixed, not scored',
   unknown: 'Couldn’t check',
 }
 
