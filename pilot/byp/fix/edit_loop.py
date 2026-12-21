@@ -663,7 +663,6 @@ class EditLoop:
         if self.spotter is not None and self.check.searchable and not lv.every_clue and all(map(_harmless, clues)):
             # Nothing in it that we change whatever the check says, so it may well be fine as it is. Strong
             # and Max are for people who want the scene changed as well.
-            await emit({"type": "checking"})
             first = first or check_first()
             if (fine := await first) is not None:
                 fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
