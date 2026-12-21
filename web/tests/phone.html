@@ -10,6 +10,7 @@
     <script type="module">
       import { prepareZXingModule, readBarcodes, writeBarcode } from 'zxing-wasm'
       const mode = new URL(location.href).searchParams.get('mode')
+      const town = ['town', 'sky', 'junction', 'off', 'amber', 'night', 'mono'].includes(mode)
       const result = document.getElementById('result'),
         images = document.getElementById('images')
       const canvas = document.createElement('canvas')
@@ -80,6 +81,53 @@
         ctx.font = 'bold 124px sans-serif'
         ctx.fillText('8072', 2570, 1715)
       }
+      if (town) {
+        result.textContent = 'Checking the town detector and the exported photo'
+        canvas.width = canvas.height = 768
+        const backdrop = ctx.createLinearGradient(0, 0, 0, 768)
+        backdrop.addColorStop(0, 'rgb(125,172,203)')
+        backdrop.addColorStop(1, 'rgb(210,223,239)')
+        ctx.fillStyle = backdrop
+        ctx.fillRect(0, 0, 768, 768)
+        if (mode !== 'sky') {
+          ctx.fillStyle = '#515454'
+          ctx.fillRect(375, 372, 21, 396)
+          ctx.fillStyle = '#222123'
+          ctx.fillRect(333, 132, 105, 279)
+          for (const [y, colour] of [
+            [186, mode === 'amber' || mode === 'off' ? '#4f271c' : '#ee261b'],
+            [270, mode === 'amber' ? '#ffac0e' : '#504726'],
+            [354, '#1a3d33'],
+          ]) {
+            ctx.fillStyle = colour
+            ctx.beginPath()
+            ctx.arc(384, y, 33, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+        if (mode === 'mono' || mode === 'night') {
+          const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+          const p = image.data
+          for (let i = 0; i < p.length; i += 4) {
+            if (mode === 'mono') p[i] = p[i + 1] = p[i + 2] = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]
+            else for (let c = 0; c < 3; c++) p[i + c] = 5 + 182 * (p[i + c] / 255) ** 2.8
+          }
+          ctx.putImageData(image, 0, 0)
+        }
+        if (mode === 'junction') {
+          ctx.fillStyle = '#515454'
+          ctx.fillRect(300, 252, 42, 12)
+          ctx.fillStyle = '#17634a'
+          ctx.fillRect(26, 218, 278, 80)
+          ctx.strokeStyle = '#fff'
+          ctx.lineWidth = 3
+          ctx.strokeRect(31, 223, 268, 70)
+          ctx.fillStyle = '#fff'
+          ctx.textAlign = 'center'
+          ctx.font = 'bold 34px sans-serif'
+          ctx.fillText('TEST STREET', 165, 270)
+        }
+      }
       let fixture
       if (mode === 'paint' || mode === 'ticket') {
         const example =
@@ -121,8 +169,8 @@
           data.width === dimensions[0] &&
           data.height === dimensions[1] &&
           data.changes.every((c) => !('text' in c)) &&
-          (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number')) &&
-          types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign') &&
+          (town || (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number'))) &&
+          (town || types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign')) &&
           !JSON.stringify(data).includes('8072') &&
           !JSON.stringify(data).includes('TEST STREET') &&
           data.status === 'local' &&
@@ -134,14 +182,41 @@
             codes.length === (mode === 'ticket' ? 2 : 1) &&
             codes.every((c) => c.text === 'DEMO ONLY - LOCATION WITHHELD')
         }
-        if (fixture) {
+        if (fixture || town) {
           await img.decode()
           const reader = document.createElement('canvas')
           reader.width = data.width
           reader.height = data.height
           const surface = reader.getContext('2d')
           surface.drawImage(img, 0, 0)
-          if (mode === 'ticket') {
+          if (town) {
+            function sample(context, x, y) {
+              const block = context.getImageData(x - 5, y - 5, 10, 10).data
+              const sums = [0, 0, 0]
+              for (let i = 0; i < block.length; i += 4) for (let k = 0; k < 3; k++) sums[k] += block[i + k]
+              return sums.map((n) => n / 100)
+            }
+            function shift(x, y) {
+              const before = sample(ctx, x, y)
+              return Math.max(...sample(surface, x, y).map((c, i) => Math.abs(c - before[i])))
+            }
+            success = success && !data.submitted && shift(90, 190) < 5 && shift(635, 368) < 5
+            if (mode === 'sky') success = success && !types.length
+            else {
+              // Inactive lenses can appear to be digits or short words.
+              // Any such reading must stay in review, including on retry.
+              const untouched = mode === 'night' || mode === 'mono'
+              success =
+                success &&
+                data.changes.some((c) => c.kind === 'signal' && c.action === (untouched ? 'remaining' : 'recoloured')) &&
+                data.changes.every((c) =>
+                  c.kind === 'signal' || c.action === 'remaining' ||
+                  (mode === 'junction' && c.kind === 'street_sign' && c.action === 'filled'),
+                ) &&
+                (mode !== 'junction' || data.changes.some((c) => c.kind === 'street_sign' && c.action === 'filled')) &&
+                [186, 270, 354].every((y) => shift(384, y) < 7)
+            }
+          } else if (mode === 'ticket') {
             // The small coloured stamp is readable even when OCR sees no line.
             const stamp = surface.getImageData(570, 230, 66, 44).data
             let ink = 0
@@ -165,13 +240,7 @@
           }
         }
         result.textContent =
-          (success ? 'PASS ' : 'FAIL ') +
-          types.join(', ') +
-          ' — ' +
-          trace.join(' ') +
-          ' — ' +
-          data.jpeg.size +
-          ' B'
+          (success ? 'PASS ' : 'FAIL ') + types.join(', ') + ' — ' + trace.join(' ') + ' — ' + data.jpeg.size + ' B'
         worker.terminate()
       })
       const file = fixture ?? (await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96)))
@@ -181,7 +250,13 @@
         base: location.origin + '/',
         camera: false,
         adult: true,
-        options: { notice: true, standIns: true, town: true, neural: true, zoomFirst: mode === 'large' },
+        options: {
+          notice: true,
+          standIns: true,
+          town: true,
+          neural: true,
+          zoomFirst: mode === 'large' || mode === 'junction',
+        },
       })
     </script>
   </body>
