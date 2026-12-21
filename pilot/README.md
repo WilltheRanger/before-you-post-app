@@ -185,7 +185,10 @@ python -m eval.add_manual_result -o out/results.jsonl --manifest data/splits.csv
 # 4. our own check on the same versions: how many did it let through, how many were false alarms?
 python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
     --budget-usd 5 -o out/check.jsonl
-# 5. tables, McNemar, what a pass is worth, go/no-go
+# 5. free, no AI: does each version still match another picture of the same place?
+python -m eval.match_views --manifest data/splits.csv --versions out/versions/versions.csv \
+    --split tune [--second data/second] -o out/match.csv
+# 6. tables, McNemar, what a pass is worth, go/no-go
 python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
     --fix fix -o out/report.md
 ```
