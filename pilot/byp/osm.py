@@ -3,6 +3,14 @@
 - Nearby towns and streets become the answer options for Decision 2.
 - Named clues are confirmed only if OSM has them near the user's location;
   what can't be confirmed is dropped, as the plan says.
+- Stand-in street names are only used once the map shows no such street
+  within 25 miles.
+
+Overpass only narrows things down, with a coarse filter of plain letters; the
+names it finds are compared here (see ``names.py``). It can also answer "200
+OK" with an error note and no results when it runs out of time, so every
+question ends in a statement that always returns one element: no element, or a
+note, means "couldn't ask", never "nothing there".
 
 Requests are spaced at least ``min_interval_s`` apart (OSM's usage policy)
 and cached in memory only. Nothing is written to disk.
@@ -11,70 +19,48 @@ and cached in memory only. Nothing is written to disk.
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import time
 from collections import OrderedDict
+from collections.abc import Iterable
 from typing import Any
 
 import httpx
 
 from .geo import haversine_m
+from .names import coarse_filter, same_place, street, street_on_map, words
 from .providers.base import OSM_CHECKABLE, Option
 
 TOWN_PLACE_RE = "^(city|town|village|suburb)$"
-NAME_KEYS_RE = "^(name|official_name|alt_name|addr:street|brand|operator)$"
-
-STREET_ABBREV = {
-    "st": "st(reet)?",
-    "street": "st(reet)?",
-    "ave": "av(e(nue)?)?",
-    "av": "av(e(nue)?)?",
-    "avenue": "av(e(nue)?)?",
-    "blvd": "b(ou)?l(e)?v(ar)?d",
-    "boulevard": "b(ou)?l(e)?v(ar)?d",
-    "dr": "dr(ive)?",
-    "drive": "dr(ive)?",
-    "rd": "r(oa)?d",
-    "road": "r(oa)?d",
-    "ln": "l(a)?n(e)?",
-    "lane": "l(a)?n(e)?",
-    "ct": "c(our)?t",
-    "court": "c(our)?t",
-    "pl": "pl(ace)?",
-    "place": "pl(ace)?",
-    "pkwy": "p(ar)?kw(a)?y",
-    "parkway": "p(ar)?kw(a)?y",
-    "hwy": "h(igh)?w(a)?y",
-    "highway": "h(igh)?w(a)?y",
-}
-
-
-def _escape_overpass_regex(text: str) -> str:
-    escaped = re.escape(text)
-    # Overpass strings are double-quoted; keep quotes and backslashes safe.
-    return escaped.replace('"', '\\"')
-
-
-def name_regex(text: str) -> str | None:
-    """Build a case-insensitive Overpass regex for a clue's text."""
-    tokens = re.findall(r"[A-Za-z0-9']+", text)
-    if not tokens:
-        return None
-    parts = []
-    for tok in tokens:
-        low = tok.lower()
-        parts.append(STREET_ABBREV.get(low, _escape_overpass_regex(low)))
-    body = r"[\s.,'-]+".join(parts)
-    joined = "".join(tokens)
-    if len(joined) < 3:
-        return None
-    # Short strings must match a whole name; longer ones may be part of one.
-    return f"^{body}$" if len(joined) < 5 else body
+NAME_KEYS = ("name", "official_name", "alt_name", "addr:street", "brand", "operator")
+NAME_KEYS_RE = "^(" + "|".join(NAME_KEYS) + ")$"
+_STREET_KINDS = {"street_sign", "map_or_address_text"}
+# Worth one more try: too many requests, or the server is busy.
+_BUSY = {429, 502, 503, 504}
+RETRY_WAIT_S = 2.0
 
 
 def _house_number(text: str) -> str | None:
-    m = re.fullmatch(r"\s*(\d{1,6}[A-Za-z]?)\s*", text or "")
-    return m.group(1) if m else None
+    m = re.fullmatch(r"\s*#?\s*(\d{1,6}[A-Za-z]?)\s*", text or "")
+    return m.group(1).lower() if m else None
+
+
+def _has_number(wanted: str, on_map: Iterable[str]) -> bool:
+    """Whether a house number is on the map, also inside a list ("12;14") or a range ("12-18")."""
+    for value in on_map:
+        for part in re.split(r"[;,]", value.lower()):
+            part = part.strip()
+            if part == wanted:
+                return True
+            ends = re.fullmatch(r"(\d+)\s*[-–]\s*(\d+)", part)
+            if ends and wanted.isdigit() and int(ends[1]) <= int(wanted) <= int(ends[2]):
+                return True
+    return False
+
+
+def _around(radius_m: float, lat: float, lon: float) -> str:
+    return f"(around:{radius_m:.0f},{lat:.6f},{lon:.6f})"
 
 
 class OsmClient:
@@ -88,43 +74,90 @@ class OsmClient:
         cache_size: int = 2000,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        self._url = overpass_url
+        # More than one address, comma separated: the next is tried when one is down. Each address
+        # added is one more service that sees the (rounded) location.
+        self._urls = [u.strip() for u in overpass_url.split(",") if u.strip()]
         self._client = client or httpx.AsyncClient(
-            timeout=30.0, headers={"User-Agent": user_agent}
+            timeout=45.0, headers={"User-Agent": user_agent}
         )
         self._min_interval = min_interval_s
         self._ttl = cache_ttl_s
         self._cache_size = cache_size
         self._cache: OrderedDict[str, tuple[float, Any]] = OrderedDict()
+        self._slots = asyncio.Semaphore(2)  # what the public server allows one visitor at a time
         self._lock = asyncio.Lock()
         self._last = 0.0
 
     async def _query(self, ql: str) -> list[dict[str, Any]] | None:
+        """The elements found, or None if the map couldn't answer."""
         now = time.monotonic()
         hit = self._cache.get(ql)
         if hit and hit[0] > now:
             self._cache.move_to_end(ql)
             return hit[1]
-        async with self._lock:
-            wait = self._min_interval - (time.monotonic() - self._last)
-            if wait > 0:
-                await asyncio.sleep(wait)
-            try:
-                resp = await self._client.post(self._url, data={"data": ql})
-            except httpx.HTTPError:
+        # Every address once; with a single one, that one a second time. Never more.
+        tries = self._urls if len(self._urls) > 1 else self._urls * 2
+        for i, url in enumerate(tries):
+            if i and self._min_interval and tries[i - 1] == url:
+                await asyncio.sleep(RETRY_WAIT_S)
+            elements, again = await self._ask(url, ql)
+            if elements is not None:
+                break
+            if not again:
                 return None
-            finally:
-                self._last = time.monotonic()
-        if resp.status_code != 200:
-            return None
-        try:
-            elements = resp.json().get("elements", [])
-        except ValueError:
+        else:
             return None
         self._cache[ql] = (time.monotonic() + self._ttl, elements)
         while len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)
         return elements
+
+    async def _ask(self, url: str, ql: str) -> tuple[list[dict[str, Any]] | None, bool]:
+        """One request: the elements (None if it failed), and whether another try could help."""
+        async with self._slots:
+            async with self._lock:
+                wait = self._min_interval - (time.monotonic() - self._last)
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                self._last = time.monotonic()
+            try:
+                resp = await self._client.post(url, data={"data": ql})
+            except httpx.TimeoutException:
+                return None, len(self._urls) > 1  # asking the same slow server again only costs time
+            except httpx.HTTPError:
+                return None, True
+        if resp.status_code != 200:
+            return None, resp.status_code in _BUSY
+        try:
+            body = resp.json()
+        except (ValueError, RecursionError):
+            return None, True
+        elements = body.get("elements") if isinstance(body, dict) else None
+        # Out of time or memory comes back as "200 OK" with a note and no (or half the) results.
+        if not isinstance(elements, list) or "error" in str(body.get("remark") or "").lower():
+            return None, len(self._urls) > 1
+        return elements, False
+
+    async def _values(self, wanted: list[tuple[str, tuple[str, ...]]], timeout_s: int = 25) -> list[set[str]] | None:
+        """The different values of some tags: one set per (what to select, which tags).
+
+        ``make`` always returns one element, also when nothing matched, so an answer without it
+        is a failure and not an empty map.
+        """
+        ql = [f"[out:json][timeout:{timeout_s}];"]
+        for i, (select, keys) in enumerate(wanted):
+            sets = ",".join(f'v{j}=set(t["{k}"])' for j, k in enumerate(keys))
+            ql.append(f"{select};make found{i} {sets};out;")
+        elements = await self._query("".join(ql))
+        if elements is None:
+            return None
+        tags = {e.get("type"): e.get("tags") or {} for e in elements}
+        if any(f"found{i}" not in tags for i in range(len(wanted))):
+            return None
+        return [
+            {v.strip() for value in tags[f"found{i}"].values() for v in str(value).split(";") if v.strip()}
+            for i in range(len(wanted))
+        ]
 
     async def nearby_towns(
         self, lat: float, lon: float, n: int, radius_m: float
@@ -134,7 +167,7 @@ class OsmClient:
             f"is_in({lat:.6f},{lon:.6f})->.a;"
             'area.a["boundary"="administrative"]["admin_level"="8"]->.city;'
             ".city out tags;"
-            f'node["place"~"{TOWN_PLACE_RE}"]["name"](around:{radius_m:.0f},{lat:.6f},{lon:.6f});'
+            f'node["place"~"{TOWN_PLACE_RE}"]["name"]{_around(radius_m, lat, lon)};'
             "out body;"
         )
         elements = await self._query(ql)
@@ -147,7 +180,7 @@ class OsmClient:
     ) -> tuple[list[Option], str | None]:
         ql = (
             "[out:json][timeout:25];"
-            f'way["highway"]["name"](around:{radius_m:.0f},{lat:.6f},{lon:.6f});'
+            f'way["highway"]["name"]{_around(radius_m, lat, lon)};'
             "out tags geom;"
         )
         elements = await self._query(ql)
@@ -159,44 +192,77 @@ class OsmClient:
         self, kind: str, text: str, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0
     ) -> bool | None:
         """True if OSM has this clue near the user; None if OSM is unreachable."""
-        if kind == "house_number":
-            num = _house_number(text)
-            if not num:
-                return False
-            ql = (
-                "[out:json][timeout:25];"
-                f'nwr["addr:housenumber"="{num}"](around:{block_radius_m:.0f},{lat:.6f},{lon:.6f});'
-                "out ids;"
-            )
-        elif kind in OSM_CHECKABLE:
-            rx = name_regex(text)
-            if not rx:
-                return False
-            ql = (
-                "[out:json][timeout:25];"
-                f'nwr[~"{NAME_KEYS_RE}"~"{rx}",i](around:{radius_m:.0f},{lat:.6f},{lon:.6f});'
-                "out ids;"
-            )
-        else:
-            return False
-        elements = await self._query(ql)
-        if elements is None:
+        found = await self.confirm_clues([(kind, text)], lat, lon, radius_m, block_radius_m)
+        return found[(kind, text)]
+
+    async def confirm_clues(
+        self,
+        clues: Iterable[tuple[str, str]],
+        lat: float,
+        lon: float,
+        radius_m: float,
+        block_radius_m: float = 564.0,
+    ) -> dict[tuple[str, str], bool | None]:
+        """The same for every sign in the photo, in one request instead of one each."""
+        clues = list(clues)
+        numbers = {c: _house_number(c[1]) for c in clues if c[0] == "house_number"}
+        names = [c for c in clues if c[0] in OSM_CHECKABLE and words(c[1])]
+        streets = coarse_filter((t for k, t in names if k in _STREET_KINDS), streets=True)
+        places = coarse_filter(t for k, t in names if k not in _STREET_KINDS)
+        wanted: list[tuple[str, tuple[str, ...]]] = []
+        if any(numbers.values()):
+            wanted.append((f'nwr["addr:housenumber"]{_around(block_radius_m, lat, lon)}', ("addr:housenumber",)))
+        # Long names together, so a sign read as a shop still finds the street it names.
+        both = "|".join(p for p in (streets, places) if p)
+        if both:
+            wanted.append((f'nwr[~"{NAME_KEYS_RE}"~"{both}",i]{_around(radius_m, lat, lon)}', NAME_KEYS))
+        got = await self._values(wanted) if wanted else []
+        if got is None:
+            # Not asked: what we would have looked up stays unknown.
+            return {c: None if c in names or numbers.get(c) else False for c in clues}
+        on_street = got.pop(0) if any(numbers.values()) else set()
+        near = got.pop(0) if got else set()
+        out: dict[tuple[str, str], bool | None] = {}
+        for c in clues:
+            kind, text = c
+            if kind == "house_number":
+                out[c] = bool(numbers[c]) and _has_number(numbers[c], on_street)
+            elif c in names:
+                out[c] = any(same_place(text, n) for n in near) or (
+                    kind in _STREET_KINDS and street_on_map(text, near)
+                )
+            else:
+                out[c] = False
+        return out
+
+    async def streets_near(self, names: Iterable[str], lat: float, lon: float, radius_m: float) -> set[str] | None:
+        """Every street within the radius that shares a name word with ``names``, however it ends.
+
+        One request for a whole list of possible stand-ins. None if the map couldn't answer.
+        """
+        names = list(names)
+        # Allowing for accents makes the pattern several times longer: skipped only for a long list
+        # of names that have none ("Oak", "Maple"...).
+        accents = len(names) <= 20 or not all(n.isascii() for n in names)
+        rx = coarse_filter(names, streets=True, accents=accents)
+        if not rx:
             return None
-        return len(elements) > 0
+        # A square that holds the whole circle is much quicker to search than a circle this big.
+        dlat = radius_m / 110_000.0
+        dlon = dlat / max(0.01, math.cos(math.radians(min(89.0, abs(lat) + dlat))))
+        if abs(lat) + dlat < 85 and abs(lon) + dlon < 180:
+            where = f"({lat - dlat:.4f},{lon - dlon:.4f},{lat + dlat:.4f},{lon + dlon:.4f})"
+        else:
+            where = _around(radius_m, lat, lon)
+        got = await self._values([(f'way["highway"]["name"~"{rx}",i]{where}', ("name",))], timeout_s=40)
+        return None if got is None else got[0]
 
     async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
         """True if no street has this name within the radius; None if OSM is unreachable."""
-        rx = name_regex(name)
-        if not rx:
+        if not street(name).core:
             return False
-        body = rx.strip("^$")
-        ql = (
-            "[out:json][timeout:25];"
-            f'way["highway"]["name"~"^{body}$",i](around:{radius_m:.0f},{lat:.6f},{lon:.6f});'
-            "out ids 1;"
-        )
-        elements = await self._query(ql)
-        return None if elements is None else len(elements) == 0
+        near = await self.streets_near([name], lat, lon, radius_m)
+        return None if near is None else not street_on_map(name, near)
 
 
 def pick_towns(

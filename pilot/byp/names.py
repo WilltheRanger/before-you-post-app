@@ -1,0 +1,242 @@
+"""Names read off signs against names on the map.
+
+The map server matches text with an old, small pattern language and eats backslashes, so our old
+pattern for "Oak Street" (with ``\\s`` for the gap) could never match a space: every name of two
+or more words came back as "not on the map" (found Dec 21). The map server now only gets a coarse
+filter made of plain letters, and the comparing happens here, where tests can reach it: capitals,
+accents, "St" and "Street", "2nd" and "Second", and "East Oak St" all agree.
+
+Pure functions. Nothing here is logged, stored or sent anywhere.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+# Street types and their short forms, all compared as the first spelling.
+_TYPES = {
+    "street": "st str", "avenue": "ave av aven avenida avda avd", "boulevard": "blvd bvd boul", "drive": "dr drv",
+    "road": "rd", "lane": "ln", "court": "ct crt", "place": "pl", "parkway": "pkwy pky pkway", "highway": "hwy",
+    "way": "wy", "circle": "cir circ", "terrace": "ter terr tce", "trail": "trl", "square": "sq",
+    "crescent": "cres", "close": "", "alley": "aly", "loop": "lp", "row": "", "path": "", "walk": "", "run": "",
+    "pass": "", "point": "pt", "plaza": "plz", "mews": "", "grove": "grv", "gardens": "gdns",
+}
+# These come before the name instead: Calle Mayor, Rue de la Paix.
+_LEADING = {"calle", "camino", "paseo", "rue", "chemin", "allee", "via", "viale", "corso", "piazza", "rua", "travessa"}
+_EITHER_END = {"avenue", "boulevard", "place", "plaza"}
+TYPES = {s: full for full, short in _TYPES.items() for s in (full, *short.split())} | {t: t for t in _LEADING}
+_DIRECTIONS = set("n s e w ne nw se sw north south east west northeast northwest southeast southwest".split())
+_LITTLE = set("the of de del la las los el du des le les di da do dos das y".split())
+_WRITTEN_OUT = {"st": "saint", "ste": "sainte", "mt": "mount", "ft": "fort"}
+_ORDINALS = {
+    word: f"{n}{'th' if n > 3 else ('st', 'nd', 'rd')[n - 1]}"
+    for n, word in enumerate(
+        "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth "
+        "fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(),
+        1,
+    )
+}
+_ORDINAL_WORDS = {number: word for word, number in _ORDINALS.items()}
+
+# Words on signs and maps everywhere: sharing one says nothing about the place.
+GENERIC = (
+    set(TYPES)
+    | _DIRECTIONS
+    | _LITTLE
+    | set(
+        "and at to for in on by an a no not or with from this that your our you all any please keep off out only "
+        "welcome home homes house houses private property parking park tow away zone vehicle vehicles car cars sweeping "
+        "monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun except "
+        "anytime time hours hour minutes minute min stop slow school schools elementary primary middle high preschool "
+        "sale sold rent lease open closed notice warning caution danger permit required limit side speed mph kph yield "
+        "dead end exit entrance entry visitor visitors guest guests resident residents customer customers fire hydrant "
+        "loading bus taxi trespassing smoking dog dogs pet pets beware camera cameras video surveillance security alarm "
+        "watch neighborhood neighbourhood community association center centre church club estate estates village town "
+        "city county state public library hospital station store shop market cafe restaurant bar office building "
+        "company services service inc llc ltd co am pm one two vote elect hoa".split()
+    )
+)
+_LETTERS = str.maketrans({"ß": "ss", "æ": "ae", "œ": "oe", "ø": "o", "đ": "d", "ð": "d", "ł": "l", "þ": "th", "ı": "i"})
+_NO_SPACES = re.compile(r"[\u2e80-\u9fff\uac00-\ud7af\u1100-\u11ff\uf900-\ufaff]")  # Chinese, Japanese, Korean
+
+
+def fold(text: str) -> str:
+    """Lower case, accents off, apostrophes closed up: 'CALLE SAN JOSE' agrees with 'Calle San José'."""
+    t = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", text).casefold())
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    return re.sub(r"['’‘`´]", "", t).translate(_LETTERS)
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", fold(text))
+
+
+# --- streets ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Street:
+    """A street name taken apart."""
+
+    core: str  # the name itself, closed up: "oak", "meadowbrook", "2nd"
+    kind: str | None  # "street", "avenue"...; None when the sign leaves it out
+
+    def same(self, other: Street) -> bool:
+        """The same street, also when one side leaves out St or Ave."""
+        return self.core == other.core and (self.kind == other.kind or None in (self.kind, other.kind))
+
+
+def _street_words(text: str) -> list[str]:
+    toks = words(re.sub(r"\bc\s*/", "calle ", text, flags=re.IGNORECASE))
+    # "2 ND ST", read with a gap, is "2nd St".
+    for i in range(len(toks) - 3, -1, -1):
+        if toks[i].isdigit() and toks[i + 1] in {"st", "nd", "rd", "th"} and toks[i + 2] in TYPES:
+            toks[i : i + 2] = [toks[i] + toks[i + 1]]
+    # German names carry the type inside the word: Hauptstr. is Hauptstrasse.
+    return [t + "asse" if len(t) > 5 and t.endswith("str") else t for t in toks]
+
+
+def _without_directions(toks: list[str]) -> list[str]:
+    """'E Oak St NW' without its compass points; 'North Ave' and 'E St' keep theirs."""
+    named = lambda rest: any(t not in TYPES and t not in _DIRECTIONS for t in rest)  # noqa: E731
+    while len(toks) > 1 and toks[0] in _DIRECTIONS and named(toks[1:]):
+        toks = toks[1:]
+    while len(toks) > 1 and toks[-1] in _DIRECTIONS and named(toks[:-1]):
+        toks = toks[:-1]
+    return toks
+
+
+def street(text: str) -> Street:
+    toks = _without_directions(_street_words(text))
+    first, last = (TYPES.get(toks[0]), TYPES.get(toks[-1])) if toks else (None, None)
+    kind = None
+    if len(toks) > 1 and first in _LEADING:
+        kind, toks = first, toks[1:]
+    elif len(toks) > 1 and last:
+        kind, toks = last, toks[:-1]
+    elif len(toks) > 1 and first in _EITHER_END:
+        kind, toks = first, toks[1:]
+    toks = [t for t in toks if t not in _LITTLE] or toks
+    return Street("".join(_WRITTEN_OUT.get(t, _ORDINALS.get(t, t)) for t in toks), kind)
+
+
+def split_streets(text: str) -> list[str]:
+    """The separate names on one sign or corner post: 'OAK ST ELM AVE' is two."""
+    out: list[str] = []
+    for part in re.split(r"(?<!\bc)/|[&|;,\n•·+@]|\band\b|\bat\b", text, flags=re.IGNORECASE):
+        run: list[str] = []
+        for tok in _street_words(part):
+            leads = bool(run) and TYPES.get(run[0]) in _LEADING
+            if leads:
+                new = len(run) > 1 and TYPES.get(tok) in _LEADING | _EITHER_END - {"place", "plaza"}
+            else:
+                body = _without_directions(run)
+                new = len(body) > 1 and body[-1] in TYPES and tok not in TYPES and tok not in _DIRECTIONS
+            if new:
+                out.append(" ".join(run))
+                run = []
+            run.append(tok)
+        if run:
+            out.append(" ".join(run))
+    return out
+
+
+def streets_in(text: str) -> list[Street]:
+    out: list[Street] = []
+    for name in split_streets(text):
+        toks = name.split()
+        out.append(street(name))
+        if len(toks) > 2 and toks[0].isdigit():
+            out.append(street(" ".join(toks[1:])))  # an address: 4821 Oak St is on Oak St
+    return [s for s in out if s.core]
+
+
+def street_on_map(name: str, map_names: Iterable[str]) -> bool:
+    """Whether any street written in ``name`` is one of the streets on the map."""
+    wanted = streets_in(name)
+    return any(w.same(m) for m in (street(n) for n in map_names) for w in wanted)
+
+
+# --- other names --------------------------------------------------------------
+
+
+def _holds(long: list[str], short: list[str]) -> bool:
+    n = len(short)
+    return any(long[i : i + n] == short for i in range(len(long) - n + 1))
+
+
+def same_place(sign: str, map_name: str) -> bool:
+    """Whether a sign names this place on the map.
+
+    One has to hold all the other's words in order ("Welcome to Riverbend Estates" and "Riverbend
+    Estates"), or both start with the same two, and at least one shared word has to be more than
+    the kind found on signs everywhere. Short names have to match whole.
+    """
+    a, b = ([TYPES.get(w, w) for w in words(t)] for t in (sign, map_name))
+    if not a or not b:
+        return False
+    if _NO_SPACES.search(sign) or _NO_SPACES.search(map_name):
+        short, long = sorted(("".join(a), "".join(b)), key=len)
+        return len(short) > 1 and short in long
+    if a == b:
+        return len("".join(a)) > 2
+    short, long = sorted((a, b), key=len)
+    if len("".join(short)) < 5 or not any(_telling(w) for w in short):
+        return False
+    return _holds(long, short) or (len(short) > 1 and a[:2] == b[:2] and any(_telling(w) for w in a[:2]))
+
+
+def _telling(word: str) -> bool:
+    return word not in GENERIC and len(word) > 2
+
+
+# --- the map server's coarse filter ---------------------------------------------
+
+_ACCENTED = {"a": "áàâäãåā", "e": "éèêëē", "i": "íìîïī", "o": "óòôöõøō", "u": "úùûüū", "n": "ñ", "c": "ç", "y": "ýÿ", "s": "š", "z": "ž"}
+
+
+def _loose(word: str) -> str:
+    """The word with or without accents and apostrophes, as plain choices: no backslashes or ranges."""
+    out = []
+    for i, ch in enumerate(word):
+        if len(word) > 3 and ((i == 1 and word[0] in "dlo") or (i == len(word) - 1 and ch == "s")):
+            out.append("('|’)?")  # O'Farrell, King's
+        if ch in _ACCENTED:
+            out.append("(" + "|".join((ch, *_ACCENTED[ch], *_ACCENTED[ch].upper())) + ")")
+        elif ch.isascii():
+            out.append(ch)
+        else:  # other alphabets: the server may not know their capitals
+            out.append("(" + "|".join(sorted({ch, ch.upper(), ch.lower()})) + ")")
+    return "".join(out).replace("(s|š|Š)(s|š|Š)", "(ss|ß)")
+
+
+def filter_words(names: Iterable[str], streets: bool = False) -> list[str]:
+    """The words worth asking the map about: the ones that aren't on signs everywhere."""
+    out: list[str] = []
+    for name in names:
+        toks = words(name)
+        telling = [w for w in toks if _telling(w)]
+        if streets or not telling:
+            # A street can be called Park, Church or 2nd: keep the name itself, whatever it is.
+            for part in split_streets(name):
+                body = [t for t in _without_directions(part.split()) if t not in _LITTLE]
+                rest = [t for t in body if t not in TYPES] or body
+                telling += rest
+                if len(rest) > 1:
+                    telling.append("".join(rest))  # Meadow Brook is Meadowbrook on some maps
+        for w in telling:
+            for form in (w, _ORDINALS.get(w), _ORDINAL_WORDS.get(w)):
+                if form and form not in out:
+                    out.append(form)
+    return out
+
+
+def coarse_filter(names: Iterable[str], streets: bool = False, accents: bool = True) -> str | None:
+    """A pattern every matching map name fits (and some that don't). Letters, digits, brackets, bars."""
+    found = filter_words(names, streets)
+    if not found:
+        return None
+    return "(^|[^a-z0-9])(" + "|".join(_loose(w) if accents else w for w in found) + ")([^a-z0-9]|$)"

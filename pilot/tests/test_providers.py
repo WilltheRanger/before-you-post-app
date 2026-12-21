@@ -3,7 +3,7 @@ import json
 
 import httpx
 import pytest
-from byp.osm import OsmClient, name_regex, pick_streets, pick_towns
+from byp.osm import OsmClient, pick_streets, pick_towns
 from byp.prompts import PHOTO_CHECKLIST
 from byp.providers.base import Option, Status
 from byp.providers.decisions import DecisionScorer
@@ -158,19 +158,12 @@ def test_pick_streets_uses_nearest_vertex():
     assert next(o for o in opts if o.key == true_key).label == "Home St"
 
 
-def test_name_regex_expands_suffixes_and_escapes():
-    rx = name_regex("Example Ave.")
-    assert "av(e(nue)?)?" in rx
-    assert name_regex('a"b') is None or '\\"' in name_regex('ab"cdef')
-    assert name_regex("!!") is None
-
-
 async def test_osm_confirm_and_cache_and_failure():
     calls = []
 
     def handler(req: httpx.Request) -> httpx.Response:
         calls.append(req.content)
-        return httpx.Response(200, json={"elements": [{"type": "node", "id": 1}]})
+        return httpx.Response(200, json={"elements": [{"type": "found0", "id": 1, "tags": {"v0": "Example Avenue"}}]})
 
     osm = OsmClient(
         overpass_url="https://overpass.test/api",
