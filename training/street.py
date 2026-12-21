@@ -168,7 +168,7 @@ def paint_summary(data, actions):
     if len(actions) != len(data):
         raise ValueError("Mismatched paint count")
     photos = comparison = shifted = outside = 0
-    for (_, y), (edits, _, _, diff) in zip(data, actions):
+    for (_, y), (edits, _, _, _, diff) in zip(data, actions):
         photos += edits > 0
         comparison += edits > 0 and not y.any()
         shifted += int((diff >= 10).sum())
@@ -180,8 +180,9 @@ def paint_summary(data, actions):
         "comparison_photos": comparison,
         "shift_10": shifted,
         "outside_labels_10": outside,
-        "peak": int(max(a[3].max() for a in actions)),
+        "peak": int(max(a[4].max() for a in actions)),
         "peak_luma": max(a[2] for a in actions),
+        "sharp_transitions": sum(a[3] for a in actions),
     }
 
 
@@ -214,7 +215,7 @@ def compare(path, split, *, extra=False, wasm=False, paint=False, messaging=Fals
         # sampling the grid would change which targets are eligible.
         raw, actions = raw[:, :, ::-1], actions[:, :, ::-1]
         if edits is not None:
-            edits = [(a, b, light, diff[:, ::-1]) for a, b, light, diff in edits]
+            edits = [(a, b, light, sharp, diff[:, ::-1]) for a, b, light, sharp, diff in edits]
     print("Images", len(data))
     for label, y in [("Raw", raw), ("Phone", actions)]:
         print(label, measure(expected, y))

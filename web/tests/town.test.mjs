@@ -70,6 +70,28 @@ test('a mask ending across continuous paint fades over several cells without a h
   }
 })
 
+test('a nearby colour break cannot force a sharp cutoff across continuous paint', () => {
+  const green = [40, 140, 72]
+  for (const [edge, step] of [
+    [160, -1],
+    [239, 1],
+  ]) {
+    const { pixels, hit, w, h, read } = object('bin', green)
+    // A strip just beyond the mask trips the coarse edge samples. The
+    // original paint continues for two pixels past the actual mask edge.
+    for (let y = 80; y < 160; y++)
+      for (let d = 3; d <= 6; d++) pixels.set([181, 121, 94], 4 * (y * w + edge + step * d))
+    town.recolour(pixels, w, h, hit)
+    const at = (d) => read((edge + step * d) / 8, 30)
+    assert.deepEqual(at(1), green)
+    assert.ok(distance(at(-30), green) >= 18)
+    for (let d = 0; d >= -30; d--) {
+      assert.ok(distance(at(d + 1), at(d)) <= 4)
+      assert.ok(Math.abs(light(at(d)) - light(green)) < 0.51)
+    }
+  }
+})
+
 test('traffic lights keep the lit colours, white glare and black shadows', () => {
   const { pixels, hit, w, h, read, paint, index } = object('signal', [105, 114, 130])
   const colours = [

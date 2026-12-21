@@ -48,7 +48,8 @@ def test_paint_audit_counts_only_actual_changes_and_never_sends_labels(tmp_path,
     def respond(args, *, input, stdout, check):
         assert "--paint" in args and input == rgb.tobytes() * 2
         # One frame with two recolours, another with none, no Max erasure.
-        painted = bytes(2 * 64**2) + bytes([2, 0]) + (4200).to_bytes(2, "little") + delta.tobytes()
+        header = bytes([2, 0]) + (4200).to_bytes(2, "little") + (300).to_bytes(4, "little")
+        painted = bytes(2 * 64**2) + header + delta.tobytes()
         return evaluate.subprocess.CompletedProcess(args, 0, painted + bytes(len(painted)))
 
     monkeypatch.setattr(evaluate.subprocess, "run", respond)
@@ -63,6 +64,7 @@ def test_paint_audit_counts_only_actual_changes_and_never_sends_labels(tmp_path,
         "outside_labels_10": 1,
         "peak": 22,
         "peak_luma": 0.42,
+        "sharp_transitions": 300,
     }
     with pytest.raises(ValueError, match="count"):
         paint_summary([(rgb, known)], summary)

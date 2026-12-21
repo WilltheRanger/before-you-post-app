@@ -43,7 +43,7 @@ def wasm_phone(path: Path, images, *, context: bool, paint=None):
     if paint is not None:
         command.append("--paint")
     pixels = 2 * 64**2
-    record = pixels + (4 + 256**2 if paint is not None else 0)
+    record = pixels + (8 + 256**2 if paint is not None else 0)
     items = iter(images)
     batches = []
     while batch := list(islice(items, 64 if context else 16)):
@@ -64,7 +64,8 @@ def wasm_phone(path: Path, images, *, context: bool, paint=None):
         if paint is not None:
             for row in frames[:, pixels:]:
                 peak_luma = int.from_bytes(row[2:4], "little") / 10000
-                paint.append((int(row[0]), int(row[1]), peak_luma, row[4:].reshape(256, 256)))
+                sharp = int.from_bytes(row[4:8], "little")
+                paint.append((int(row[0]), int(row[1]), peak_luma, sharp, row[8:].reshape(256, 256)))
     out = np.concatenate(batches)
     return out[:, 0], out[:, 1]
 

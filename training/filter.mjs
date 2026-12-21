@@ -45,19 +45,35 @@ function changes(start, hits) {
   const output = source.data.slice()
   const result = applyTown(source, output, hits, false, 0.25)
   const max = applyTown(source, source.data.slice(), hits, true, 0.25)
-  const bytes = Buffer.alloc(pixels + 4)
+  const bytes = Buffer.alloc(pixels + 8)
   bytes[0] = result.recoloured.length
   bytes[1] = max.filled.length
-  let light = 0
+  // A boundary should follow a material change. Count horizontal and
+  // vertical pairs where the source was smooth (all channels within 6)
+  // but the applied colour shift jumps by 12 or more on any channel.
+  function sharp(a, b) {
+    let peak = 0
+    for (let c = 0; c < 3; c++) {
+      const before = source.data[a + c] - source.data[b + c]
+      if (Math.abs(before) > 6) return 0
+      peak = Math.max(peak, Math.abs(output[a + c] - output[b + c] - before))
+    }
+    return Number(peak >= 12)
+  }
+  let light = 0,
+    transitions = 0
   for (let i = 0; i < pixels; i++) {
     const j = 4 * i
     const r = output[j] - source.data[j]
     const g = output[j + 1] - source.data[j + 1]
     const b = output[j + 2] - source.data[j + 2]
-    bytes[4 + i] = Math.max(Math.abs(r), Math.abs(g), Math.abs(b))
+    bytes[8 + i] = Math.max(Math.abs(r), Math.abs(g), Math.abs(b))
+    if (i % 256) transitions += sharp(j, j - 4)
+    if (i >= 256) transitions += sharp(j, j - 4 * 256)
     light = Math.max(light, Math.abs(2126 * r + 7152 * g + 722 * b))
   }
   bytes.writeUInt16LE(light, 2)
+  bytes.writeUInt32LE(transitions, 4)
   return bytes
 }
 

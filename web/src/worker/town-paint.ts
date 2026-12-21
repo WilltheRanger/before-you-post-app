@@ -92,6 +92,47 @@ function falloff(mask: Uint8Array, guide: Uint8ClampedArray) {
   return alpha
 }
 
+// A coarse boundary can land on continuous paint even when the next
+// sample is on a different material. Limit the tint along smooth areas
+// of the original, allowing full strength where there is a real edge.
+// The fourth byte of each pending pixel holds the maximum channel shift.
+function taperTint(
+  p: Uint8ClampedArray,
+  w: number,
+  h: number,
+  left: number,
+  top: number,
+  width: number,
+  pending: Uint8ClampedArray,
+) {
+  const height = pending.length / (4 * width)
+  const slope = clamp(Math.round(800 / Math.min(w, h)), 1, 4)
+  function bound(i: number, j: number, limit: number) {
+    const contrast = Math.max(Math.abs(p[i] - p[j]), Math.abs(p[i + 1] - p[j + 1]), Math.abs(p[i + 2] - p[j + 2]))
+    return limit + slope + Math.max(0, contrast - 6)
+  }
+  // Sweep both ways twice so a small limit can travel around a corner.
+  // A neighbour outside the box has no tint. A missing neighbour at the
+  // edge of the photo places no restriction on the visible object.
+  for (const dir of [1, -1, 1, -1]) {
+    for (let row = 0; row < height; row++) {
+      const v = dir > 0 ? row : height - 1 - row
+      const y = top + v
+      for (let col = 0; col < width; col++) {
+        const u = dir > 0 ? col : width - 1 - col
+        const o = 4 * (v * width + u) + 3
+        if (!pending[o]) continue
+        const x = left + u
+        const i = 4 * (y * w + x)
+        if (x - dir >= 0 && x - dir < w)
+          pending[o] = Math.min(pending[o], bound(i, i - dir * 4, col ? pending[o - dir * 4] : 0))
+        if (y - dir >= 0 && y - dir < h)
+          pending[o] = Math.min(pending[o], bound(i, i - dir * 4 * w, row ? pending[o - dir * 4 * width] : 0))
+      }
+    }
+  }
+}
+
 export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, changed?: Uint8Array) {
   const { mask } = hit
   if (!mask) return 0
@@ -219,19 +260,29 @@ export function recolour(p: Uint8ClampedArray, w: number, h: number, hit: Hit, c
         Math.abs(pending[o + 1] - green),
         Math.abs(pending[o + 2] - blue),
       )
-      if (!delta) continue
-      if (delta >= 3) visible++
-      pending[o + 3] = 1
-      count++
+      pending[o + 3] = delta
     }
+  taperTint(p, w, h, left, top, width, pending)
+  for (let o = 3; o < pending.length; o += 4) if (pending[o] >= 3) visible++
   if (visible < Math.max(3, 0.01 * total)) return 0
   for (let y = top; y < bottom; y++)
     for (let x = left; x < right; x++) {
       const o = 4 * ((y - top) * width + x - left)
-      if (!pending[o + 3]) continue
-      const j = y * w + x
-      for (let c = 0; c < 3; c++) p[4 * j + c] = pending[o + c]
+      const limit = pending[o + 3]
+      if (!limit) continue
+      const j = y * w + x,
+        i = 4 * j
+      const dr = pending[o] - p[i],
+        db = pending[o + 2] - p[i + 2]
+      const peak = Math.max(Math.abs(dr), Math.abs(db))
+      if (limit < peak) {
+        pending[o] = p[i] + (dr * limit) / peak
+        pending[o + 2] = p[i + 2] + (db * limit) / peak
+        pending[o + 1] = p[i + 1] - (0.2126 * (pending[o] - p[i]) + 0.0722 * (pending[o + 2] - p[i + 2])) / 0.7152
+      }
+      for (let c = 0; c < 3; c++) p[i + c] = pending[o + c]
       if (changed) changed[j] = 1
+      count++
     }
   return count
 }
