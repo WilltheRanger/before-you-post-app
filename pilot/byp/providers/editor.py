@@ -173,9 +173,11 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
                 "sign in this area as "
                 + (w.style or "the plain style used all over the country: a flat green rectangle with a thin "
                    "white border and white capital letters")
-                + ". Take off any emblem, crest, "
-                f"logo, decorative or arched top and any small numbers. Letter it {to}. Keep the post, angle, "
-                "size, position and the photo's light, focus and grain."
+                + ". Change the blade's SHAPE too, not only its colour: it becomes a flat rectangle with "
+                "square corners. Any arched, curved, scalloped or decorative top, any cap or finial on it, "
+                "and any emblem, crest, logo or small block numbers are gone, and its old colour (black, "
+                f"brown or other) is gone. Letter it {to}. Keep the post, angle, size, position and the "
+                "photo's light, focus and grain; where the old top was, continue the background."
             )
             continue
         if w.style and w.kind == "license_plate":

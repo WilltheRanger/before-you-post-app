@@ -167,3 +167,24 @@ def test_changed_measures_inside_the_box_only():
     b[:10, :10] = 200
     assert changed(a, b, Box(0, 0, 0.1, 0.1)) == pytest.approx(200)
     assert changed(a, b, Box(0.5, 0.5, 1, 1)) == 0
+
+
+def test_a_restyled_sign_takes_in_its_arched_top_and_becomes_a_flat_blade():
+    from byp.fix.edit_loop import _blade_box
+
+    tight = Box(0.4, 0.3, 0.6, 0.35)
+    grown = _blade_box(tight)
+    assert grown.y0 < tight.y0 - 0.025 and grown.x0 < tight.x0 and grown.x1 > tight.x1
+    assert _blade_box(Box(0.0, 0.0, 1.0, 0.1)).y0 == 0.0  # stays inside the photo
+    p = edit_prompt([], None, [Write("street_sign", tight, "OAK ST", restyle=True)])
+    assert "SHAPE" in p and "flat rectangle with square corners" in p and "arched" in p
+
+
+async def test_the_lettered_sign_box_covers_the_top():
+    lp, letters = standin_loop(
+        [AttackResult(Status.OK, NEAR, [ClueFinding("street_sign", "Example Street", SIGN)]), AttackResult(Status.OK, FAR)],
+        FakeOsm(set()),
+    )
+    await lp.run(make_jpeg(seed=304), lat=LAT, lon=LON)
+    sign = next(w for w in letters if w.kind == "street_sign")
+    assert sign.box.y0 < SIGN.y0 and sign.box.y1 >= SIGN.y1

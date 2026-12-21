@@ -573,7 +573,8 @@ class EditLoop:
                 if s.edit_standins and e.kind in STAND_IN_KINDS and e.action != "remove":
                     pick = await self._stand_in(e.kind, e.box, seen, lat, lon, decoy=plan.decoy)
                 if pick:
-                    letters.append(Write(e.kind, e.box, pick[0], pick[1], restyle=True, **_look(e.kind, plan.decoy)))
+                    box = _blade_box(e.box) if e.kind == "street_sign" else e.box
+                    letters.append(Write(e.kind, box, pick[0], pick[1], restyle=True, **_look(e.kind, plan.decoy)))
                 elif s.edit_standins and e.action != "remove" and e.kind not in STAND_IN_KINDS and self._has_writing(e, seen):
                     # (A street sign the map can't vouch a made-up name for stays plain.)
                     letters.append(Write(e.kind, e.box, "", generic=True, **_look(e.kind, plan.decoy)))
@@ -787,6 +788,14 @@ MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
 SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery
 SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS)
 REMOVE_KINDS = {"road_marking", "yard_decor", "tower"}
+
+
+def _blade_box(box: Box) -> Box:
+    """A street sign's box grown to take in an arched or decorative top, so the restyled flat blade
+    replaces the whole outline (Dec 21 red team: the arched black blade with an emblem named the city
+    even after the names changed). The spotter's box is often tight on the lettering."""
+    w, h = box.x1 - box.x0, box.y1 - box.y0
+    return Box(box.x0 - 0.08 * w, box.y0 - 0.6 * h, box.x1 + 0.08 * w, box.y1 + 0.15 * h).clamp()
 
 
 def _look(kind: str, decoy: Decoy | None) -> dict:
