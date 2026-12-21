@@ -187,7 +187,7 @@ designed so that it gives far less than pasting the photo into a chatbot already
 | **The app never shows the AI's guess or a distance.** Only the band (`block` / `town` / `far` / `unknown`) and clue boxes come back. No coordinates, no "300 ft away", no place names, no model text. | A guess or distance lets anyone triangulate. |
 | **No pins.** The only reference point is the phone's live location, read fresh at check time. A camera-roll photo is scored only if its own GPS matches where the user stands; otherwise it gets fixes but no score. | Typed or dropped pins would let anyone probe the hidden guess. |
 | **Rate limits.** 6 checks per device per hour; 2 scored checks per photo per week (keyed by a salted perceptual-hash fingerprint kept 7 days); a daily spend kill switch. | Bounds probing and cost. |
-| **Sign text is untrusted.** OCR text goes to models only as quoted evidence, never as instructions. A sign that seems to argue for a verdict gets fixed like any other clue. | Prompt injection through the photo. |
+| **Sign text is untrusted.** OCR text goes to models only as quoted evidence, never as instructions, and the attacker's task is its system instruction. Writing that gives orders to an AI fails the check (`instruction_text`), and the fix takes it out. | Prompt injection through the photo. |
 | **Stand-ins never point anywhere real.** Random house numbers, common street names checked absent within 25 miles, obviously fake barcode data. | A "fix" must not dox a stranger. |
 
 ### What the fix looks like

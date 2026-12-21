@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from .config import Settings
 from .geo import round_location
 from .images import decode_safely, social_compress
+from .injection import looks_like_instructions
 from .metadata import HiddenData, scan_hidden_data
 from .prompts import checklist_for
 from .providers.base import AttackResult, Attacker, Option, Scorer, ScoreResult, Status
@@ -46,6 +47,8 @@ HOUSE_NUMBER = re.compile(r"^\s*\d{1,6}[A-Za-z]?\s*$")
 def classify_ocr(text: str) -> str:
     """Guess what kind of clue an on-device OCR string is."""
     t = text.strip()
+    if looks_like_instructions(t):
+        return "instruction_text"
     if HOUSE_NUMBER.match(t):
         return "house_number"
     if STREET_WORDS.search(t):
@@ -149,6 +152,7 @@ class CheckPipeline:
                     has_text=bool(clue.text),
                     confirmed=confirmed,
                     warning_only=clue_is_warning(clue.kind),
+                    instructions=clue.kind == "instruction_text" or looks_like_instructions(clue.text),
                 )
             )
         for text in ocr_texts[:MAX_OCR_TO_CHECK]:
@@ -157,11 +161,18 @@ class CheckPipeline:
             if key in seen or len(text.strip()) < 2:
                 continue
             seen.add(key)
-            confirmed = await confirm(kind, text)
+            confirmed = None if kind == "instruction_text" else await confirm(kind, text)
             if kind == "business_name" and not confirmed:
                 continue  # free text only counts when it names something nearby
             out.append(
-                CheckedClue(kind=kind, box=None, has_text=True, confirmed=confirmed, warning_only=False)
+                CheckedClue(
+                    kind=kind,
+                    box=None,
+                    has_text=True,
+                    confirmed=confirmed,
+                    warning_only=False,
+                    instructions=kind == "instruction_text",
+                )
             )
         return out
 
