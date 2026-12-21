@@ -270,6 +270,34 @@ def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
     assert "Example" not in json.dumps(body["questions"])
 
 
+def test_the_grid_is_judged_without_the_signs_that_change_anyway():
+    # A ninth of the photo is not repainted, and paid for, because of the sign in it.
+    photo = np.full((300, 300, 3), 120, np.uint8)
+    number, trees = Box(0.1, 0.1, 0.2, 0.16), Box(0.02, 0.2, 0.3, 0.32)
+    for box, colour in ((number, (30, 30, 200)), (trees, (20, 120, 20))):
+        x0, y0, x1, y1 = box.to_pixels(300, 300)
+        photo[y0:y1, x0:x1] = colour
+    x0, y0, x1, y1 = number.to_pixels(300, 300)
+    photo[y0 + 4 : y1 - 4, x0 + 4 : x1 - 4 : 5] = 255  # what it says
+    candidates = [
+        Candidate("vegetation", trees, "attack"),
+        Candidate("house_number", number, "attack"),
+        Candidate("other", Box(0, 0, 1 / 3, 1 / 3), "grid"),
+    ]
+    req = DecisionPlanner(api_key="k", model="m").build_request(photo, candidates, [])
+    whole, scenery, sign, tile = (
+        np.asarray(Image.open(io.BytesIO(base64.b64decode(b["data"])))).astype(int) for b in req["input"] if b["type"] == "image"
+    )
+
+    def words(img) -> int:
+        return int((img.min(axis=2) > 200).sum())
+
+    assert words(sign) > 20 and words(whole) > 20 and words(tile) == 0  # its own close-up still shows it
+    green = np.abs(tile - (20, 120, 20)).max(axis=2) < 40
+    assert green.mean() > 0.15  # and the scenery is left for the grid to judge
+    assert (photo[y0 + 4 : y1 - 4, x0 + 4] == 255).all()  # the photo itself is untouched
+
+
 def test_planner_safety_block_is_blocked():
     def handler(request):
         return httpx.Response(400, json={"error": {"code": "safety", "message": "blocked"}})
@@ -344,8 +372,11 @@ def test_endpoint_spend_cap_counts_every_edit_round():
 
 def test_endpoint_logs_nothing_private(caplog):
     caplog.set_level(logging.DEBUG)
-    assert post(client(), make_jpeg((220, 30, 30), seed=14)).status_code == 200
+    body = post(client(), make_jpeg((220, 30, 30), seed=14))
+    assert body.status_code == 200
     assert "fix rid=" in caplog.text
+    # What it cost is for us: in the log, never in the answer.
+    assert "usd=0." in caplog.text and "usd" not in body.text.replace(body.json()["photo"], "")
     for needle in (f"{LAT}", f"{LON}", "Test Street", "Britain"):
         assert needle not in caplog.text
 

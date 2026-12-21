@@ -205,6 +205,43 @@ async def test_an_unreadable_number_is_read_on_the_original_before_its_stand_in_
     assert [f.action for f in out.fixes] == ["filled"] and out.made_plain == 1
 
 
+@pytest.mark.parametrize(("left_on_it", "shown"), [("", PLAIN), ("48", None), (None, None)])
+async def test_a_plain_sign_people_see_is_the_image_models_unless_it_can_still_be_read(left_on_it, shown):
+    """The check's copy never needs one: our own code paints that, for nothing."""
+
+    class Reads(FakeReader):
+        async def read(self, rgb, boxes, expected=()):
+            # Whatever we letter comes back as the real number, so it can't stay. Then the bare sign.
+            lettered = any(text for text, _ in expected)
+            return Status.OK, ["4821" if lettered else left_on_it] * len(boxes), 0.0
+
+    ed = Paint()
+    lp, _ = loop([found(("house_number", "4821", SIGN)), FAR_OFF], editor=ed, reader=Reads())
+    out = await lp.run(grey(6), lat=LAT, lon=LON)
+    assert out.made_plain == 1 and [f.action for f in out.fixes] == ["filled"]
+    # Two goes at lettering it, and one bare sign from the photo as it was.
+    assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1), (0, 1), (1, 0)]
+    sign = pixels(out.photo)[inside(pixels(out.photo), SIGN)]
+    if shown:
+        assert (np.abs(sign - shown).max(axis=1) < 60).mean() > 0.95
+    else:  # ours: one flat colour, so there is nothing to read
+        assert sign.std(axis=0).max() < 12
+
+
+def test_the_plain_sign_the_check_sees_is_the_colour_of_the_sign():
+    photo = np.asarray(Image.open(io.BytesIO(grey(7)))).copy()
+    x0, y0, x1, y1 = SIGN.to_pixels(1200, 900)
+    photo[y0:y1, x0:x1] = LETTERED
+    photo[y0 + 8 : y1 - 8, x0 + 10 : x1 - 10 : 6] = STROKES
+    # The box that gets lettered is mostly wall. Its own colour would be the wall's: no sign at all.
+    wide = Box(SIGN.x0 - 0.02, SIGN.y0 - 0.03, SIGN.x1 + 0.02, SIGN.y1 + 0.03)
+    layers = Layers(photo)
+    layers.lettered[wide] = layers.plain[wide] = Patch.flat(photo, wide, SIGN)
+    twin = layers.twin()
+    assert (twin[inside(twin, wide)] == LETTERED).all()
+    assert (twin[~inside(twin, Box(0.2, 0.2, 0.5, 0.5))] == photo[~inside(photo, Box(0.2, 0.2, 0.5, 0.5))]).all()
+
+
 def test_a_sign_is_not_swallowed_by_the_scene_around_it():
     clues = [
         ClueFinding("vegetation", None, TREES),

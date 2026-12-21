@@ -14,7 +14,7 @@ from byp.app import CHECK_USD, OUR_FAULT, TRY_LATER, TYPICAL_EDITS, create_app, 
 from byp.config import Settings
 from byp.limits import CallBudget, SlidingWindowLimiter, SpendGuard, paid_from
 from byp.providers.base import Status
-from byp.providers.budget import BudgetedEditor
+from byp.providers.budget import BudgetedEditor, BudgetedReader
 from byp.providers.editor import EST_COST_PER_EDIT_USD, EditResult, FakeEditor
 
 from .conftest import make_jpeg
@@ -139,6 +139,34 @@ async def test_no_edit_is_made_once_the_money_is_gone():
         assert (await editor.edit(None, [], None)).status is Status.OK
         assert (await editor.edit(None, [], None)).detail == "daily_limit"
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    ("answers", "status", "asked", "usd"),
+    [
+        ([Status.OK], Status.OK, 1, 0.002),
+        ([Status.ERROR, Status.OK], Status.OK, 2, 0.004),
+        ([Status.ERROR, Status.ERROR, Status.OK], Status.ERROR, 2, 0.004),
+        ([Status.BLOCKED, Status.OK], Status.OK, 2, 0.004),
+    ],
+)
+async def test_a_failed_reading_is_asked_for_once_more_before_the_signs_are_painted_again(answers, status, asked, usd):
+    class Reader:
+        name = "reader"
+        calls = 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.calls += 1
+            now = answers[self.calls - 1]
+            return now, ["SAMPLE ST" if now is Status.OK else None] * len(boxes), 0.002
+
+    inner, budget = Reader(), CallBudget(100)
+    got, reads, cost = await BudgetedReader(inner, budget).read(None, [None])
+    assert (got, reads, inner.calls) == (status, ["SAMPLE ST" if status is Status.OK else None], asked)
+    assert cost == pytest.approx(usd) and budget.left() == 100 - asked
+    # Nothing to read, nothing asked. And no reading once the day's calls are gone.
+    assert await BudgetedReader(inner, budget).read(None, []) == (Status.OK, [], 0.0) and inner.calls == asked
+    assert (await BudgetedReader(inner, CallBudget(0)).read(None, [None]))[0] is Status.ERROR and inner.calls == asked
 
 
 async def _paid_edit():
