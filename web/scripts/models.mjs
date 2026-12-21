@@ -1,12 +1,14 @@
 // Install the browser assets once, on our own origin. Never fetch a model
 // from a third party while handling a photo. Keep each Pages file under 25 MiB.
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
+import { install } from './install.mjs'
 
 const root = fileURLToPath(new URL('../public/models/', import.meta.url))
+const stage = fileURLToPath(new URL('../.vite/assets/', import.meta.url))
 const paddle = 'https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/'
 const assets = [
   [
@@ -47,7 +49,8 @@ async function download(url, name) {
 await mkdir(root, { recursive: true })
 for (const name of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm', 'zxing_full.wasm']) {
   const module = name.startsWith('zxing') ? 'zxing-wasm/full/' : 'onnxruntime-web/'
-  await copyFile(fileURLToPath(import.meta.resolve(module + name)), join(root, name))
+  const bytes = await readFile(fileURLToPath(import.meta.resolve(module + name)))
+  await install(join(root, name), bytes, stage)
 }
 await Promise.all(
   assets.map(async ([names, url, expected]) => {
@@ -58,7 +61,7 @@ await Promise.all(
     const data = await download(url, names[0])
     if (digest(data) !== expected) throw new Error('Model checksum mismatch: ' + names[0])
     const part = Math.ceil(data.length / files.length)
-    for (const [i, file] of files.entries()) await writeFile(file, data.subarray(i * part, (i + 1) * part))
+    for (const [i, file] of files.entries()) await install(file, data.subarray(i * part, (i + 1) * part), stage)
   }),
 )
 
@@ -69,6 +72,8 @@ const mit = await license('zxing-wasm')
 const notices = [
   'Before You Post • on-device photo tools',
   'PaddleOCR.js and PP-OCRv5 mobile models • PaddlePaddle Authors\nOpenCV.js and the TechStark distribution\nZXing-C++ (included in zxing-wasm)',
+  'DINOv2 ViT-S/14 • Meta AI, Apache License 2.0 • https://github.com/facebookresearch/dinov2',
+  'The town model adapts DINOv2 Small from https://huggingface.co/facebook/dinov2-small with fixed input positions, compressed weights, selected rows of its ImageNet classifier and a custom segmentation head.',
   await license('@techstark/opencv-js'),
   'exifr',
   await license('exifr'),
@@ -78,6 +83,8 @@ const notices = [
   mit.replace('Copyright (c) 2023 Ze-Zheng Wu', 'Copyright (c) Microsoft Corporation'),
   'MI-GAN v2 model weights',
   mit.replace('Copyright (c) 2023 Ze-Zheng Wu', 'Copyright (c) 2024 Picsart AI Research (PAIR)'),
-  'Town detail graph • MobileNetV3 features trained using SAM 3 masks from TNauen/Sam3-ImageNet-Segmentations. See training/README.md for provenance and limits.',
+  'Town detail graph • MobileNetV3 features trained with SAM 3 masks from TNauen/Sam3-ImageNet-Segmentations and public Open Images training data.',
+  'Open Images annotations © Google LLC, CC BY 4.0 • https://storage.googleapis.com/openimages/web/factsfigures_v7.html • https://creativecommons.org/licenses/by/4.0/',
+  'Training labels were filtered, resized and regrouped. See training/README.md for sources, changes and limits.',
 ]
-await writeFile(join(root, 'NOTICE.txt'), notices.join('\n\n') + '\n')
+await install(join(root, 'NOTICE.txt'), Buffer.from(notices.join('\n\n') + '\n'), stage)

@@ -4,7 +4,7 @@ Pick a photo at `/#/check`, confirm you’re 18 or older and choose **Fix quietl
 
 ## Run locally
 
-Use Node 24. The first build downloads public OCR and fill weights and verifies their SHA-256 digests. Model files and WebAssembly are served from the app’s origin. A browser never needs to ask a model host for a file while processing a photo.
+Use Node 24. The first build downloads public OCR and fill weights and verifies their SHA-256 digests. Model files and WebAssembly are served from the app’s origin. A browser never needs to ask a model host for a file while processing a photo. The town detector downloads 23.3 MiB the first time it runs. When storage is available, the worker caches one version of the public weights in IndexedDB and checks the build’s SHA-256 digest before reuse. It never writes photos or readings to this cache.
 
 ```sh
 cd web
@@ -35,18 +35,22 @@ Open [the combined app](http://127.0.0.1:8000/#/check). Fake providers use the r
 | Stage | What happens |
 |---|---|
 | 1. Read | A worker decodes the upright photo at up to 2,048 pixels on the long edge. It keeps file GPS separate, detects text with PP-OCRv5 mobile, and checks for codes with ZXing and visual patterns. All exports start from pixels. |
-| 2. Find local details | A small [detector trained on SAM 3 masks](../training/README.md) segments five types of street furniture in the full image and overlapping windows. It looks for objects whose design could give away the town. |
+| 2. Find local details | A [detector trained on SAM 3 masks and street photos](../training/README.md) checks bins, mailboxes, meters, signs and signals. It compares each outline against the surrounding scene in one pass on the phone. |
 | 3. Repair | Reconstruct the sign surface, fill remaining holes from neighbours and use MI-GAN on up to two textured patches per pass. Restore a little local grain. Replace eligible text or machine-readable codes with stand-ins. Recolour the selected silhouettes or erase small ones in Max. |
 | 4. Check the JPEG | Draw the optional faint “location withheld” notice. Encode, decode and compare the scene outside the edits using local structure, colour drift and overall coverage. Read the full JPEG and four overlapping zooms. Retry remaining clues once. A failed scene check stops the edit. |
 | 5. Optional online check | With consent, remove any remaining readable location stand-ins, verify eligibility and send the edited JPEG, surviving text and rounded live location to `/v1/check`. Check names and apply the server’s rules. |
 | 6. Refine | Use actionable returned boxes for one stronger local pass. With separate permission, request a masked Nano Banana edit, GeoCLIP adjustment or both. Check the returned JPEG’s structure, dimensions, scene and zoomed text. |
 | 7. Verify | If the bytes changed, submit the actual export for a second check. Otherwise use the result for the same bytes. Never re-encode after that check. A failed edit or missing reply restores the local copy with any earlier warnings and no pass. |
 
-**Normal** starts with a full-frame text scan. **Strong** adds tiles on the first read. **Max** can also fill a small street object when the full view identifies it independently. Traffic lights and objects that needed a closer view are eligible only for recolouring. All levels re-read the finished JPEG at higher zoom.
+**Normal** starts with a full-frame text scan. **Strong** adds tiles on the first read. **Max** can also fill a small, isolated street object when its outline is clear and the background is plain. Traffic lights keep their shape and lit colours. The worker can leave an uncertain detail for review without touching the pixels. All levels re-read the finished JPEG at higher zoom.
 
 Stand-ins, local detail edits and the notice have individual switches. The phone uses generic words, changed digits or visibly dummy code data. It leaves street text blank because it cannot verify an invented name offline. A locally recognised replacement must match both its text and its location.
 
-In a [held-out Open Images check](../training/README.md#what-was-measured) the detector found 55 of 98 eligible targets before editing. Zoom in on small or partially hidden signs, bins and street furniture. Use **Touch up an area** to remove any misses.
+When a street sign crosses another panel with the same paint, the worker can straighten that second panel for one extra text scan. A name and a street suffix must both be present for an automatic repair. The fill follows changes in the light across the panel and leaves its metal rim intact. The worker checks the same angle again on the JPEG. A partial reading on a confirmed sign still needs review.
+
+If a zoomed view mistakes a signal lens or round meter fitting for a digit, the worker keeps the reading for review and avoids filling in the hardware. A possible number still blocks a pass. If the only new reading looks like a fragment of the optional notice, the worker can use its one retry to move the notice away from the original pixels. It checks the new JPEG again in full and at higher zoom. A number, an address or a previous reading under either position rules out that move.
+
+In a [held-out Open Images check](../training/README.md#what-was-measured) the detector found 87 of 98 eligible targets before editing. Recolouring covered 70 of them in the isolated paint test. A separate check against explicit human labels found more false alerts for signs and parking meters. Zoom in on small or partially hidden signs, bins and street furniture. Use **Touch up an area** to remove misses.
 
 A last-resort crop is a preview. When there are boxes, the crop must avoid them, keep the centre and retain at least 55% of the image. With a failed check but no boxes, the app can suggest a mild centre crop. Applying a crop starts a new local scan and drops any earlier online verdict. A manual repair does the same. Undo restores the previous JPEG byte for byte. Inspect the result before sharing. The detector can miss distant clues or change an unrelated detail.
 
@@ -97,6 +101,25 @@ Run `python scripts/bench_trap.py` from `pilot/` with the installed GeoCLIP extr
 
 ## Verification
 
-From `web/` run `npm test`, `npm run typecheck` and `npm run build`. In the dev server open `/tests/phone.html?mode=qr`, `?mode=texture`, `?mode=large`, `?mode=paint` and `?mode=ticket`. These cover real OCR, dummy barcodes, neural fill, 12 MP input, residual lettering and stamp removal. Each should say PASS. Use a synthetic photo when checking consent, compare, crop, keyboard touch-up, undo and save. Confirm that no POST happens during a local run.
+From `web/` run `npm test`, `npm run typecheck` and `npm run build`. With the dev server running, open `/tests/phone.html?mode=town` and repeat for the other modes below. Each should say PASS. Confirm that no POST happens during a local run.
+
+| Modes | What to check |
+|---|---|
+| `town`, `off`, `amber`, `mono`, `night`, `sky` | Lit and unlit lenses, colour changes, review in low light and a blank sky |
+| `bin`, `meter`, `parcel`, `mailbox` | Recolouring, round fittings and two controls for unintended edits. The current detector misses the illustrated mailbox. That case specifically checks for a wrong edit and reports the miss. |
+| `paint`, `crossing`, `panel`, `junction` | Residual lettering, an angled second sign, a blank lower panel and a sign next to a signal |
+| `qr`, `texture`, `large`, `ticket` | Dummy barcodes, neural fill, 12 MP input and stamp removal |
+
+Append `&max` to run the same examples with zoom on the first read and small-object removal enabled. Use a synthetic photo when checking consent, compare, crop, keyboard touch-up, undo and save.
+
+For a repeatable check, run `npm run dev -- --host 127.0.0.1` in `web/`. In a second terminal in `web/`, use the optional Playwright CLI (tested with `@playwright/cli` 0.1.27, Apache-2.0) with an installed browser. Use the loopback port Vite reports.
+
+```sh
+playwright-cli -s=phone open http://127.0.0.1:5173/ --browser=chrome --mobile
+playwright-cli -s=phone run-code --filename=tests/phone-run.mjs
+playwright-cli -s=phone close
+```
+
+Repeat with `--browser=webkit`. Each fresh session runs 18 cases twice. The runner checks for failed fixtures, page errors, non-GET requests and requests to other origins. It reports the number of town model downloads and lists any missed mailbox separately. A missed object and an unintended edit are different outcomes. These runs emulate mobile browsers and cannot measure phone memory pressure or actual device latency.
 
 From `pilot/` run `python -m pytest -q tests`. With the optional dependencies and weights available, run `BYP_TEST_GEOCLIP=1 python -m pytest -q tests/test_trap.py`. The model test uses a synthetic image. See the [training notes](../training/README.md) for the independent mask evaluation. Real phone performance, live paid providers and deployment need separate validation.

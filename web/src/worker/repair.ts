@@ -1,5 +1,5 @@
 import { writeBarcode } from 'zxing-wasm'
-import { area, expand, intersect, scene, standIn, type Box, type Change, type Hit, type Point } from './regions.ts'
+import { area, expand, scene, standIn, type Box, type Change, type Hit, type Point } from './regions.ts'
 import { canvas, draw, read } from './canvas.ts'
 import { fill, topUp, textured } from './pixels.ts'
 import { dummyCode } from './vision.ts'
@@ -7,7 +7,7 @@ import { inpaint } from './neural.ts'
 import { paper, restore, margin } from './surface.ts'
 import { symbolFormat } from './codes.ts'
 import { finishPage } from './document.ts'
-import { recolour, silhouette, townAction } from './town.ts'
+import { applyTown, silhouette } from './town.ts'
 
 export type Preferences = {
   standIns: boolean
@@ -149,15 +149,14 @@ export async function repair(
     replacements: Hit[] = [],
     skipped: Hit[] = [],
     patches: Hit[] = []
-  const edited = new Uint8Array(w * h),
-    inkMask = new Uint8Array(w * h)
+  const inkMask = new Uint8Array(w * h)
   const restored: Hit[] = []
   const grain = hits.length && !strong ? new Uint8Array(w * h) : undefined
   const document = hits.length + prior.length >= 6 || hits.some(isCode) || prior.some(isCode)
   let budget = 0.25
   for (const hit of hits) {
     const cost = area(expand(hit.box, 0.005))
-    if (scene(hit.kind) || patches.length + restored.length === 40) {
+    if (hit.reviewOnly || scene(hit.kind) || patches.length + restored.length === 40) {
       skipped.push(hit)
       continue
     }
@@ -167,31 +166,19 @@ export async function repair(
       budget -= count / (w * h)
       continue
     }
-    if (cost > 0.16 || cost > budget) {
+    // If the angled plate has no reliable paint samples, a generic
+    // patch could also remove the supporting pole or the other blade.
+    if (hit.oblique || cost > 0.16 || cost > budget) {
       skipped.push(hit)
       continue
     }
     patches.push(hit)
     budget -= cost
   }
-  for (const hit of town) {
-    if (document || !hit.mask) continue
-    // A tiny predicted part of a much larger sign is often a logo or a
-    // glyph. The OCR pass will already rebuild that area.
-    if (hits.some((r) => intersect(r.box, hit.box) > 0.28 * area(hit.box))) continue
-    const action = townAction(hit, !!options.erase, budget)
-    if (action === 'remaining') {
-      skipped.push(hit)
-      continue
-    }
-    if (action === 'filled') {
-      patches.push(hit)
-    } else {
-      recolour(image.data, w, h, hit, edited)
-      changes.push({ kind: hit.kind, box: hit.box, action: 'recoloured' })
-    }
-    budget -= area(hit.box)
-  }
+  const edits = applyTown(source, image.data, document ? [] : town, !!options.erase, budget, hits)
+  skipped.push(...edits.skipped)
+  patches.push(...edits.filled)
+  for (const { kind, box } of edits.recoloured) changes.push({ kind, box, action: 'recoloured' })
   let mask = maskFor(
     w,
     h,
@@ -262,5 +249,5 @@ export async function repair(
           }
     }
   }
-  return { image, changes, replacements, skipped, mask: combine(edited, mask), neural }
+  return { image, changes, replacements, skipped, mask: combine(edits.edited, mask), neural }
 }

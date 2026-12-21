@@ -9,7 +9,11 @@
     <div id="images"></div>
     <script type="module">
       import { prepareZXingModule, readBarcodes, writeBarcode } from 'zxing-wasm'
+      import { curb } from './curb.mjs'
       const mode = new URL(location.href).searchParams.get('mode')
+      const max = new URL(location.href).searchParams.has('max')
+      const town = ['town', 'sky', 'junction', 'off', 'amber', 'night', 'mono'].includes(mode)
+      const roadside = ['bin', 'meter', 'parcel', 'mailbox'].includes(mode)
       const result = document.getElementById('result'),
         images = document.getElementById('images')
       const canvas = document.createElement('canvas')
@@ -37,6 +41,20 @@
       ctx.fillStyle = '#1d1d22'
       ctx.font = 'bold 70px sans-serif'
       ctx.fillText('8072', 210, 502)
+      if (mode === 'panel') {
+        // The lower panel is a sign. Matching paint and glare alone
+        // cannot justify a second text reading or a repair on it.
+        ctx.save()
+        ctx.transform(1, -0.58, 0, 1, 387, 372)
+        ctx.fillStyle = '#1a6752'
+        ctx.fillRect(0, 0, 161, 90)
+        ctx.lineWidth = 3
+        ctx.strokeStyle = '#abc2ba'
+        ctx.strokeRect(0, 0, 161, 90)
+        ctx.fillStyle = '#2c7964'
+        ctx.fillRect(4, 23, 153, 16)
+        ctx.restore()
+      }
       if (mode === 'qr') {
         prepareZXingModule({ overrides: { locateFile: () => location.origin + '/models/zxing_full.wasm' } })
         const { image } = await writeBarcode('SYNTHETIC TEST DATA', { format: 'QRCode', scale: 6 })
@@ -80,12 +98,62 @@
         ctx.font = 'bold 124px sans-serif'
         ctx.fillText('8072', 2570, 1715)
       }
+      if (town) {
+        result.textContent = 'Checking the town detector and the exported photo'
+        canvas.width = canvas.height = 768
+        const backdrop = ctx.createLinearGradient(0, 0, 0, 768)
+        backdrop.addColorStop(0, 'rgb(125,172,203)')
+        backdrop.addColorStop(1, 'rgb(210,223,239)')
+        ctx.fillStyle = backdrop
+        ctx.fillRect(0, 0, 768, 768)
+        if (mode !== 'sky') {
+          ctx.fillStyle = '#515454'
+          ctx.fillRect(375, 372, 21, 396)
+          ctx.fillStyle = '#222123'
+          ctx.fillRect(333, 132, 105, 279)
+          for (const [y, colour] of [
+            [186, mode === 'amber' || mode === 'off' ? '#4f271c' : '#ee261b'],
+            [270, mode === 'amber' ? '#ffac0e' : '#504726'],
+            [354, '#1a3d33'],
+          ]) {
+            ctx.fillStyle = colour
+            ctx.beginPath()
+            ctx.arc(384, y, 33, 0, Math.PI * 2)
+            ctx.fill()
+          }
+        }
+        if (mode === 'mono' || mode === 'night') {
+          const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+          const p = image.data
+          for (let i = 0; i < p.length; i += 4) {
+            if (mode === 'mono') p[i] = p[i + 1] = p[i + 2] = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]
+            else for (let c = 0; c < 3; c++) p[i + c] = 5 + 182 * (p[i + c] / 255) ** 2.8
+          }
+          ctx.putImageData(image, 0, 0)
+        }
+        if (mode === 'junction') {
+          ctx.fillStyle = '#515454'
+          ctx.fillRect(300, 252, 42, 12)
+          ctx.fillStyle = '#17634a'
+          ctx.fillRect(26, 218, 278, 80)
+          ctx.strokeStyle = '#fff'
+          ctx.lineWidth = 3
+          ctx.strokeRect(31, 223, 268, 70)
+          ctx.fillStyle = '#fff'
+          ctx.textAlign = 'center'
+          ctx.font = 'bold 34px sans-serif'
+          ctx.fillText('TEST STREET', 165, 270)
+        }
+      }
+      if (roadside) curb(ctx, mode)
       let fixture
-      if (mode === 'paint' || mode === 'ticket') {
+      if (mode === 'paint' || mode === 'ticket' || mode === 'crossing') {
         const example =
-          mode === 'paint'
-            ? new URL('../src/assets/photos/sign-before.webp', import.meta.url)
-            : new URL('../src/assets/photos/row/ferry-tickets.webp', import.meta.url)
+          mode === 'crossing'
+            ? new URL('../src/assets/photos/porch.webp', import.meta.url)
+            : mode === 'paint'
+              ? new URL('../src/assets/photos/sign-before.webp', import.meta.url)
+              : new URL('../src/assets/photos/row/ferry-tickets.webp', import.meta.url)
         if (mode === 'ticket')
           prepareZXingModule({ overrides: { locateFile: () => location.origin + '/models/zxing_full.wasm' } })
         fixture = await (await fetch(example)).blob()
@@ -121,12 +189,17 @@
           data.width === dimensions[0] &&
           data.height === dimensions[1] &&
           data.changes.every((c) => !('text' in c)) &&
-          (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number')) &&
-          types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign') &&
+          (roadside || town || (mode === 'texture' ? data.neural : !!fixture || types.includes('house_number'))) &&
+          (roadside || town || types.includes(mode === 'ticket' ? 'paper_mark' : 'street_sign')) &&
           !JSON.stringify(data).includes('8072') &&
           !JSON.stringify(data).includes('TEST STREET') &&
           data.status === 'local' &&
           trace.join(',') === '1,2,3,4'
+        if (mode === 'texture' || mode === 'paint') {
+          // No text exists here before the faint footer is rendered.
+          // Avoid both false warnings and an unnecessary second fill.
+          success = success && !data.changes.some((c) => c.box[0] > 0.6 && c.box[1] > 0.88)
+        }
         if (mode === 'qr' || mode === 'ticket') {
           const codes = await readBarcodes(data.jpeg)
           success =
@@ -134,14 +207,100 @@
             codes.length === (mode === 'ticket' ? 2 : 1) &&
             codes.every((c) => c.text === 'DEMO ONLY - LOCATION WITHHELD')
         }
-        if (fixture) {
+        if (fixture || town || roadside || mode === 'panel') {
           await img.decode()
           const reader = document.createElement('canvas')
           reader.width = data.width
           reader.height = data.height
           const surface = reader.getContext('2d')
           surface.drawImage(img, 0, 0)
-          if (mode === 'ticket') {
+          if (town || roadside) {
+            function sample(context, x, y) {
+              const block = context.getImageData(x - 5, y - 5, 10, 10).data
+              const sums = [0, 0, 0]
+              for (let i = 0; i < block.length; i += 4) for (let k = 0; k < 3; k++) sums[k] += block[i + k]
+              return sums.map((n) => n / 100)
+            }
+            function shift(x, y) {
+              const before = sample(ctx, x, y)
+              return Math.max(...sample(surface, x, y).map((c, i) => Math.abs(c - before[i])))
+            }
+            success = success && !data.submitted && shift(90, 190) < 5 && shift(635, 368) < 5
+            if (mode === 'sky' || mode === 'parcel') success = success && !types.length
+            else if (mode === 'mailbox') {
+              // A known miss. The non-regression here is that a confused
+              // reading cannot turn the post into a meter or a signal.
+              success = success && data.changes.every((c) => c.kind === 'mailbox')
+              if (!types.length) result.dataset.missed = 'mailbox'
+            } else if (roadside) {
+              success =
+                success &&
+                data.changes.some((c) => c.kind === mode && c.action === 'recoloured') &&
+                data.changes.every((c) => c.kind === mode ||
+                  (mode === 'meter' && c.kind === 'house_number' && c.action === 'remaining')) &&
+                shift(625, 296) < 5 && shift(480, 520) < 5
+              if (mode === 'bin') success = success && shift(453, 349) >= 12 && shift(453, 349) <= 40
+              else {
+                const dial = surface.getImageData(455, 222, 42, 34).data
+                const source = ctx.getImageData(455, 222, 42, 34).data
+                let change = 0
+                for (let i=0;i<dial.length;i+=4) {
+                  for (let k=0;k<3;k++) change += [0.2126,0.7152,0.0722][k] * Math.abs(dial[i+k]-source[i+k])
+                }
+                success = success && shift(476, 349) < 5 && change / (42*34) < 8
+              }
+            }
+            else {
+              // Inactive lenses can appear to be digits or short words.
+              // Any such reading must stay in review, including on retry.
+              const untouched = mode === 'night' || mode === 'mono'
+              success =
+                success &&
+                data.changes.some((c) => c.kind === 'signal' && c.action === (untouched ? 'remaining' : 'recoloured')) &&
+                data.changes.every((c) =>
+                  c.kind === 'signal' || c.action === 'remaining' ||
+                  (mode === 'junction' && c.kind === 'street_sign' && c.action === 'filled'),
+                ) &&
+                (mode !== 'junction' || data.changes.some((c) => c.kind === 'street_sign' && c.action === 'filled')) &&
+                [186, 270, 354].every((y) => shift(384, y) < 7)
+            }
+          } else if (mode === 'panel') {
+            const below = data.changes.filter((c) => c.box[1] * data.height > 270 && c.box[0] * data.width > 340)
+            const reflection = surface.getImageData(462, 355, 8, 4).data
+            let green = 0
+            for (let i = 1; i < reflection.length; i += 4) green += reflection[i]
+            success =
+              success &&
+              below.length === 1 &&
+              below[0].kind === 'sign' &&
+              below[0].action === 'remaining' &&
+              Math.abs(green / 32 - 121) < 5 &&
+              data.changes.some((c) => c.kind === 'street_sign' && c.action === 'filled')
+          } else if (mode === 'crossing') {
+            // The second blade is almost edge-on. Its lettering used to
+            // survive the full-frame and tiled reads at every strength.
+            const side = surface.getImageData(152, 308, 60, 96).data
+            const suffix = surface.getImageData(296, 250, 39, 34).data
+            let dots = 0
+            for (let i = 0; i < suffix.length; i += 4) if (suffix[i] > 55) dots++
+            let remaining = 0
+            for (let x = 0; x < 60; x++) {
+              const top = Math.round(0.72 * x)
+              for (let y = top + 4; y < top + 49; y++)
+                if (side[4 * (y * 60 + x)] > 53) remaining++
+            }
+            success =
+              success &&
+              dots < 4 &&
+              remaining < 35 &&
+              data.changes.some(
+                (c) =>
+                  c.kind === 'street_sign' &&
+                  c.action === 'filled' &&
+                  c.box[1] * data.height < 346 &&
+                  c.box[3] * data.height > 368,
+              )
+          } else if (mode === 'ticket') {
             // The small coloured stamp is readable even when OCR sees no line.
             const stamp = surface.getImageData(570, 230, 66, 44).data
             let ink = 0
@@ -158,20 +317,28 @@
                 const j = 4 * (v * width + u) + 1
                 ripple += Math.abs(rgba[j] - rgba[j - 80])
               }
+            // The front blade and the metal bracket intersect the bottom
+            // of the large OCR region. Both should survive JPEG export.
+            function meanShift(x, y, w, h) {
+              const src = ctx.getImageData(x, y, w, h).data
+              const dst = surface.getImageData(x, y, w, h).data
+              let sum = 0
+              for (let i = 0; i < src.length; i += 4)
+                for (let c = 0; c < 3; c++) sum += Math.abs(src[i + c] - dst[i + c])
+              return sum / (w * h * 3)
+            }
             success =
               success &&
               ripple / ((width - 20) * height) < 1.5 &&
+              meanShift(265, 141, 13, 27) < 6 &&
+              meanShift(320, 167, 45, 4) < 9 &&
+              meanShift(299, 160, 5, 4) < 12 &&
               data.changes.filter((c) => c.kind === 'street_sign' && c.action === 'filled').length >= 2
           }
         }
+        const summary = result.dataset.missed ? 'No false edit. Mailbox missed' : types.join(', ')
         result.textContent =
-          (success ? 'PASS ' : 'FAIL ') +
-          types.join(', ') +
-          ' — ' +
-          trace.join(' ') +
-          ' — ' +
-          data.jpeg.size +
-          ' B'
+          (success ? 'PASS ' : 'FAIL ') + summary + ' — ' + trace.join(' ') + ' — ' + data.jpeg.size + ' B'
         worker.terminate()
       })
       const file = fixture ?? (await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96)))
@@ -181,7 +348,14 @@
         base: location.origin + '/',
         camera: false,
         adult: true,
-        options: { notice: true, standIns: true, town: true, neural: true, zoomFirst: mode === 'large' },
+        options: {
+          notice: true,
+          standIns: true,
+          town: true,
+          neural: true,
+          zoomFirst: max || mode === 'large' || mode === 'junction',
+          erase: max,
+        },
       })
     </script>
   </body>

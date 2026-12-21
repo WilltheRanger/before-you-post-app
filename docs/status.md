@@ -8,7 +8,7 @@ Last updated Dec 21.
 | Onboarding docs (this folder, README, AGENTS, SKILLS) | done | product lead | merged to `main` Dec 20 |
 | Pilot check server + eval pipeline | integrated | attack and rules / eval | current FastAPI package in `pilot/byp/` |
 | [Photo fixer](photo-fixer.md) | working on synthetic images | on-device ML / attack and rules | browser OCR, stand-ins, zoom, masked fills, crop, scene checks, `/v1/fix` and optional `/v1/enhance`. Real hardware and paid-service checks remain. |
-| [Town detail detector](../training/README.md) | trained and exported | on-device ML / eval | SAM 3 masks and public Open Images training photos. The phone filter found 55 of 98 eligible targets and flagged 3 of 48 comparison photos in a held-out subset. Manual review remains important. |
+| [Town detail detector](../training/README.md) | trained and exported | on-device ML / eval | Found 87 of 98 and 162 of 175 eligible targets across two Open Images reviews. Flagged 0 of 48 and 15 of 480 comparison photos. Separate human labels show more false sign and meter alerts. Keep manual review. |
 | GeoCLIP and business probes | tested locally | eval / attack and rules | Real model and Overture sample tested. Places, Maps and Nano Banana tested using simulated replies. |
 | Attacker benchmark | in progress | eval owner | set B versions, cheap models, then Opus 5.5 and Gemini 3.1 Pro batches; manual Opus browser runs |
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
