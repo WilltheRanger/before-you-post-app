@@ -68,6 +68,10 @@ record; this is the short list. Newest first within each section.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
+- **The weekly limit is on results, not on fixes** (review, Dec 21). A photo is fixed every time. One of its
+  two weekly results is used up when there is a result to show, so a check that failed on our side can be
+  repeated. Without a result to spare, nothing in the answer or the progress says whether the photo fits
+  the place.
 - **The app never shows the guess or a distance**, only a band in words, and never calls a photo
   "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft
   from you", "Safe to post").

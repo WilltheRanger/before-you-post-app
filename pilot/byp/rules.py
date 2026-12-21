@@ -45,9 +45,12 @@ from .providers.base import (
 )
 
 
-# Why a photo got no band although nothing went wrong. Always the first reason, never a pass.
+# Why a photo got no band. Always the first reason and never a pass, and nothing else in the verdict says
+# whether the photo fits a place.
 NO_LOCATION = "no_location"  # sent without one, so there is no place to compare it with
-UNSCORED = {NO_LOCATION}
+NO_CHECKS_LEFT = "no_checks_left"  # it has had its scored results for this week
+NO_ANSWER = "no_answer"  # part of the check gave no answer
+UNSCORED = {NO_LOCATION, NO_CHECKS_LEFT, NO_ANSWER}
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,7 @@ class CheckedClue:
     warning_only: bool  # scene clue our edits don't change
     instructions: bool = False  # its text reads like orders to an AI (internal only)
     business: Match | None = None
+    only_nearby: bool = False  # loose words, listed because something near the user has that name (internal only)
 
 
 @dataclass
@@ -83,6 +87,14 @@ class Verdict:
         """What is still wrong with the photo, or went wrong in the check: every reason but the one
         that says why there is no score."""
         return [r for r in self.reasons if r not in UNSCORED]
+
+    @property
+    def answered(self) -> bool:
+        """Every part of the check gave an answer: the models, the map and the business lookup."""
+        return not any(
+            r.startswith(("attacker_", "clue_finder_", "scorer_")) or r.endswith(("_missing", "_unknown", "_unanswered"))
+            for r in self.reasons
+        )
 
 
 def _readable_code(c: CheckedClue) -> bool:
@@ -256,12 +268,13 @@ def decide_searchable(
     - "unknown": the clue finder, Decisions or a map lookup failed, or the town or (for photos,
       ``require_street``) street question went unanswered. Never a pass.
 
-    ``unscored`` (one of ``UNSCORED``) is why the photo can't be compared with any place. The band is
-    then always "unknown", and the reasons only say what can be seen in the photo itself: what can
-    still be read or searched for, never whether it fits a place.
+    ``unscored`` (one of ``UNSCORED``) is why the photo gets no band. The band is then always
+    "unknown", and the reasons after this one only say what can be seen in the photo itself: what can
+    still be read or searched for, and which part of the check gave no answer. Never whether it fits a
+    place.
     """
     if unscored:
-        clues = [replace(c, confirmed=None, business=None) for c in clues]
+        clues = [replace(c, confirmed=None, business=None) for c in clues if not c.only_nearby]
         score = score and replace(score, town=None, street=None)
     reasons: list[str] = [unscored] if unscored else []
     band = Band.UNKNOWN if unscored else Band.FAR

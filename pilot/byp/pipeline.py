@@ -159,8 +159,9 @@ class CheckPipeline:
 
     def prepare(self, image_bytes: bytes, long_edge: int | None = None) -> bytes:
         s = self.settings
-        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
-        return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
+        edge = long_edge or s.social_long_edge
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels, long_edge=edge)
+        return social_compress(img, long_edge=edge, quality=s.social_jpeg_quality)
 
     def _copies(self, image_bytes: bytes) -> tuple[bytes, bytes]:
         """What the models look at: a social-app copy for the scorer, and one for the clue finder.
@@ -169,7 +170,8 @@ class CheckPipeline:
         user posts, and some apps keep 2,000 px and more.
         """
         s = self.settings
-        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
+        edge = max(s.social_long_edge, s.finder_long_edge) if self.searchable else s.social_long_edge
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels, long_edge=edge)
         jpeg = social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
         if not self.searchable:
             return jpeg, jpeg
@@ -311,7 +313,7 @@ class CheckPipeline:
                 confirmed, match = None, None
             else:
                 confirmed, match = await self.lookup(kind, text, lat, lon, probes)
-            if kind == "business_name" and confirmed is False and match in (Match.MISS, None):
+            if kind == "business_name" and (lat is None or (confirmed is False and match in (Match.MISS, None))):
                 continue  # free text only counts when it names something nearby
             out.append(
                 CheckedClue(
@@ -322,6 +324,7 @@ class CheckPipeline:
                     warning_only=False,
                     business=match,
                     instructions=kind == "instruction_text",
+                    only_nearby=kind == "business_name",
                 )
             )
         return out
@@ -441,15 +444,22 @@ class CheckPipeline:
         )
 
     def judge(
-        self, out: CheckOutcome, lat: float | None, lon: float | None, mode: str, hidden: list[HiddenData]
+        self, checked: CheckOutcome, lat: float | None, lon: float | None, mode: str, hidden: list[HiddenData]
     ) -> CheckOutcome:
         """The same answers, for a copy of the same picture whose file holds ``hidden``: a file with GPS in it
         fails whatever the picture shows. Nothing is asked again."""
         gps = any(h.kind == "gps" for h in hidden)
         verdict = self._decide(
-            out.attack, out.score, out.verdict.clues, lat, lon, gps, require_street=mode == "photo"
+            checked.attack, checked.score, checked.verdict.clues, lat, lon, gps, require_street=mode == "photo"
         )
-        return replace(out, verdict=verdict, hidden_data=hidden)
+        return replace(checked, verdict=verdict, hidden_data=hidden)
+
+    def unscored(self, checked: CheckOutcome, why: str) -> CheckOutcome:
+        """The same check as if the photo had come without a location: no band, and nothing in the answer
+        that says whether it fits the place it was compared with. ``why`` is one of ``rules.UNSCORED``."""
+        gps = any(h.kind == "gps" for h in checked.hidden_data)
+        verdict = self._decide(checked.attack, checked.score, checked.verdict.clues, None, None, gps, unscored=why)
+        return replace(checked, verdict=verdict)
 
     def _decide(
         self,
@@ -461,6 +471,7 @@ class CheckPipeline:
         gps_in_file: bool = False,
         require_score: bool = True,
         require_street: bool = False,
+        unscored: str = NO_LOCATION,
     ) -> Verdict:
         s = self.settings
         if self.searchable:
@@ -475,7 +486,7 @@ class CheckPipeline:
                 searchable_spot_cutoff=s.searchable_spot_cutoff,
                 gps_in_file=gps_in_file,
                 require_street=require_street,
-                unscored=NO_LOCATION if lat is None else "",
+                unscored=unscored if lat is None else "",
             )
         return decide(
             attack=attack,

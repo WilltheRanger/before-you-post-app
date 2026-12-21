@@ -34,7 +34,8 @@ nowhere, or a plain sign on which the reader found nothing to read.
 A photo can come without a location (``lat`` and ``lon`` both None). It gets the
 same edits and the same rounds, only with nothing to look up and no far-away
 place to follow (that could be the very region it was taken in), and the last
-check says "no_location" instead of a band.
+check says "no_location" instead of a band. One that has had its two results for
+the week is fixed the same way, and says "no_checks_left" (see ``Score``).
 
 Hard rules still hold: the final verdict comes from ``rules.py`` on the last
 check, so readable location text, GPS in the file, refusals and errors can never
@@ -55,7 +56,7 @@ from PIL import Image
 
 from ..config import Settings
 from ..geo import Band, haversine_m, round_location
-from ..images import Box, decode_safely, encode_jpeg, shrink
+from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
 from ..names import ordinary
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
@@ -67,6 +68,7 @@ from ..providers.fake import fake_fixed
 from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, Planner
 from ..providers.reader import FakeReader, Reader, matches
 from ..providers.spotter import Spotter
+from ..rules import NO_ANSWER
 from .cast import Cast
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed, read_export
@@ -278,6 +280,46 @@ def candidates_from(clues: list, found: list, grid: int) -> list[Candidate]:
     return out[:MAX_CANDIDATES] + [Candidate("other", b, "grid") for b in grid_boxes(grid)]
 
 
+# Asks for one of a photo's weekly results: "" if it may be shown, else why not (rules.UNSCORED).
+Claim = Callable[[], Awaitable[str]]
+
+
+class Score:
+    """Whether a photo's result may say if the photo fits the place it came with.
+
+    A photo gets two such results a week, so that nobody can try it against one place after another.
+    One is claimed the first time a check has a full answer. Any earlier, and a check that failed on our
+    side would use it up. Any later, and the rounds the fix takes would already have told whether the
+    place fits. Once a claim is refused, the place is left out of everything that follows.
+    """
+
+    def __init__(self, check: CheckPipeline, claim: Claim | None) -> None:
+        self._check, self._claim = check, claim
+        self._asked = False
+        self.refused = ""
+
+    async def settle(self, out: CheckOutcome) -> CheckOutcome:
+        if self._claim and not self._asked and out.verdict.scored and out.verdict.answered:
+            self._asked, self.refused = True, await self._claim()
+        return self._check.unscored(out, self.refused) if self.refused else out
+
+    async def last(self, out: CheckOutcome) -> CheckOutcome:
+        """The result to hand back. A check without a full answer says nothing about the place, so that
+        it can be repeated for free."""
+        out = await self.settle(out)
+        if self._claim and out.verdict.scored and not out.verdict.answered:
+            return self._check.unscored(out, NO_ANSWER)
+        return out
+
+    async def also(self, before: CheckOutcome, after: CheckOutcome) -> CheckOutcome | None:
+        """The result from before the fix: a second one, shown only beside a scored result after it."""
+        if self._claim is None:
+            return before
+        if not after.verdict.scored:
+            return None
+        return None if before.verdict.band is not Band.UNKNOWN and await self._claim() else before
+
+
 class EditLoop:
     def __init__(
         self,
@@ -469,8 +511,17 @@ class EditLoop:
         )
 
     async def _recheck(
-        self, data: bytes, lat: float | None, lon: float | None, mode: str, deep: bool, probes: Probes | None = None
+        self,
+        data: bytes,
+        lat: float | None,
+        lon: float | None,
+        mode: str,
+        deep: bool,
+        probes: Probes | None,
+        score: Score,
     ) -> CheckOutcome:
+        if score.refused:
+            lat = lon = None
         token = fake_fixed.set(True)  # only the offline fakes read this
         # A deep check sends a pre-screen pass on to the searching attacker, where the server has one.
         deep = deep and getattr(self.check, "searcher", None) is not None
@@ -495,7 +546,7 @@ class EditLoop:
                 # A fix that cost a minute shouldn't end in "couldn't check" over one hiccup.
                 first, out = out, await ask()
                 out.cost_usd += first.cost_usd
-            return out
+            return await score.settle(out)
         finally:
             fake_fixed.reset(token)
 
@@ -509,12 +560,22 @@ class EditLoop:
         compare: bool = False,
         level: str = "normal",
         on_event: Callable[[dict], Awaitable[None]] | None = None,
+        claim: Claim | None = None,
     ) -> FixOutcome:
-        """``on_event`` gets progress as it happens: kinds and boxes only, never text or guesses."""
+        """``on_event`` gets progress as it happens: kinds and boxes only, never text or guesses.
+        Without ``claim`` every result is shown: for scripts and tests, never for the app."""
         beside: list[asyncio.Task] = []
         try:
             return await self._run(
-                image_bytes, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event, beside=beside
+                image_bytes,
+                lat=lat,
+                lon=lon,
+                mode=mode,
+                compare=compare,
+                level=level,
+                on_event=on_event,
+                score=Score(self.check, claim),
+                beside=beside,
             )
         finally:
             for task in beside:
@@ -530,6 +591,7 @@ class EditLoop:
         compare: bool,
         level: str,
         on_event: Callable[[dict], Awaitable[None]] | None,
+        score: Score,
         beside: list[asyncio.Task],
     ) -> FixOutcome:
         s = self.settings
@@ -549,12 +611,16 @@ class EditLoop:
         timings: dict[str, int] = {}
         if lat is not None:
             lat, lon = round_location(lat, lon, s.round_location_m)
+        # Shrunk before anything else, so what we look at, change, check and hand back is one photo.
         img = await asyncio.to_thread(
-            decode_safely, image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels
+            decode_safely,
+            image_bytes,
+            max_bytes=s.max_upload_bytes,
+            max_pixels=s.max_pixels,
+            long_edge=s.export_long_edge,
         )
         hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)
-        # Shrunk before anything else, so what we look at, change, check and hand back is one photo.
-        layers = Layers(np.asarray(await asyncio.to_thread(shrink, img, s.export_long_edge)))
+        layers = Layers(np.asarray(img))
         photo = twin = layers.base  # what the user gets back, and what the check sees
         cast = Cast(self.check.osm, lat, lon, self._rng)
         cost = 0.0
@@ -567,6 +633,7 @@ class EditLoop:
         t = time.perf_counter()
         if self.spotter is None:
             before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True, probes=probes)
+            before = await score.settle(before)
             timings["first_check"] = _ms(t)
             cost += before.cost_usd
             after = before
@@ -601,9 +668,9 @@ class EditLoop:
             # and Max are for people who want the scene changed as well.
             await emit({"type": "checking"})
             first = first or check_first()
-            fine = await first
-            if fine is not None and self._done(fine):
-                after = fine
+            if (fine := await first) is not None:
+                fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
+                after = fine if self._done(fine) else None
 
         # Without a location, the place this looks most like may well be where it was taken.
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
@@ -719,7 +786,7 @@ class EditLoop:
                 await emit({"type": "checking"})
                 twin = await asyncio.to_thread(layers.twin)
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
-                return await self._recheck(data, lat, lon, mode, lv.deep, probes)
+                return await self._recheck(data, lat, lon, mode, lv.deep, probes, score)
 
             t = time.perf_counter()
             settle = self._settle(photo, was, letters, sign_of, main.patches, layers, cast, lat, lon)
@@ -759,9 +826,12 @@ class EditLoop:
             await emit({"type": "checking"})
             t = time.perf_counter()
             data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
-            after = await self._recheck(data, lat, lon, mode, lv.deep, probes)
+            after = await self._recheck(data, lat, lon, mode, lv.deep, probes, score)
             cost += after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
+        after = await score.last(after)
+        if compare and before is not None:
+            before = await score.also(before, after)
 
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())

@@ -171,15 +171,16 @@ Per device: 6 checks an hour, counted by the address that connected (an IPv6
 home network counts as one). `X-Forwarded-For` is ignored unless
 `BYP_TRUSTED_PROXIES` says how many proxies of ours add to it, since anyone can send
 one. Per photo: 2 scored checks a week, keyed by a
-salted HMAC of a perceptual hash. Global: a daily spend kill switch (default
+salted HMAC of a perceptual hash. `/v1/fix` uses one up when it has a result to show, never for a check
+that gave no answer, and still fixes a photo that has had both. Global: a daily spend kill switch (default
 $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
 before every call. A request sets a typical amount aside, each call pays from it, and
 what is left goes back however the request ends. When either runs out, people are told to try again
 tomorrow, and a check caught halfway is `unknown`, never a pass. With
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
-if Supabase can't answer, the check is refused for now rather than run without
-its limit. The server also adds each result to Supabase's daily band counts
+if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and
+`/v1/check` refuses for now. The server also adds each result to Supabase's daily band counts
 (no per-check rows). Without those vars, and for the other limits, everything
 is in memory in one Modal container.
 

@@ -153,7 +153,8 @@ class Settings:
     max_upload_bytes: int = field(
         default_factory=lambda: _int("BYP_MAX_UPLOAD_BYTES", 15 * 1024 * 1024)
     )
-    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 48_000_000))
+    # A phone's "48 MP" is 8064 x 6048 and "50 MP" up to 8192 x 6144, both more than they say.
+    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 51_000_000))
     # Social-app style re-encode before any attack.
     social_long_edge: int = field(default_factory=lambda: _int("BYP_SOCIAL_LONG_EDGE", 1080))
     social_jpeg_quality: int = field(default_factory=lambda: _int("BYP_SOCIAL_JPEG_Q", 75))

@@ -330,10 +330,9 @@ def test_the_other_routes_still_need_a_location():
 
 def test_it_uses_no_weekly_check_but_counts_for_the_hourly_limit():
     c, img = client(checks_per_client_per_hour=4), make_jpeg(RED, seed=17)
-    assert post(c, img, compare="true").status_code == 200  # both of the photo's checks
-    assert post(c, img).status_code == 429
-    assert send(c, img).status_code == 200
-    assert send(c, img).status_code == 200  # the fourth request this hour, refused ones included
+    assert send(c, img).status_code == send(c, img).status_code == 200
+    assert post(c, img, compare="true").json()["before"]  # both of the photo's checks are still there
+    assert send(c, img).status_code == 200  # the fourth request this hour
     assert send(c, img).status_code == 429
 
 
@@ -351,9 +350,9 @@ def test_it_is_neither_stored_nor_counted_as_a_failed_check(caplog):
     c = TestClient(create_app(Settings(providers="fake"), store=store(rest)))
     caplog.set_level(logging.INFO)
     assert send(c, make_jpeg(RED, seed=19)).status_code == 200
-    assert rest.calls == [] and "scored=False" in caplog.text
+    assert rest.calls == [] and "unscored=no_location" in caplog.text
     assert post(c, make_jpeg(RED, seed=20)).status_code == 200
-    assert rest.counts == {("far", True, True): 1} and "scored=True" in caplog.text
+    assert rest.counts == {("far", True, True): 1} and "unscored=-" in caplog.text
 
 
 def test_our_own_fixed_photo_can_be_fixed_again():

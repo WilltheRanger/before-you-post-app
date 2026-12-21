@@ -62,6 +62,7 @@ from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.reader import FakeReader, GeminiReader
 from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, GeminiSpotter, SpotAttacker, Spotter
 from .providers.zoom import ZoomSpotter
+from .rules import NO_ANSWER, NO_CHECKS_LEFT
 
 log = logging.getLogger("byp")
 
@@ -386,7 +387,9 @@ def create_app(
             raise HTTPException(429, "too many checks from this device; try again later")
 
     def fingerprint(image_bytes: bytes) -> str:
-        img = decode_safely(image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels)
+        img = decode_safely(
+            image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels, long_edge=1024
+        )
         return salted_fingerprint(img, settings.fingerprint_salt)
 
     async def gate(
@@ -399,8 +402,9 @@ def create_app(
         deep: bool = False,
         extra_calls: int = 0,
         extra_usd: float = 0.0,
-    ) -> Reservation:
-        """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
+    ) -> tuple[Reservation, str]:
+        """Limits for ``checks`` model checks, of which ``scored`` results are surely shown: those come off
+        the photo's weekly allowance now. Also returns the photo's fingerprint, to ask for more later."""
         await admit(request, turnstile_token)
         check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
         estimate = check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
@@ -409,7 +413,8 @@ def create_app(
         # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
         if calls.left() < (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
             raise HTTPException(503, TRY_LATER)
-        slot = await photo_slots.take(await asyncio.to_thread(fingerprint, image_bytes), scored)
+        fp = await asyncio.to_thread(fingerprint, image_bytes)
+        slot = await photo_slots.take(fp, scored) if scored else True
         if slot is None:
             raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
         if not slot:
@@ -417,7 +422,7 @@ def create_app(
         reservation = spend.reserve(estimate)
         if reservation is None:
             raise HTTPException(503, TRY_LATER)
-        return reservation
+        return reservation, fp
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError):
@@ -530,7 +535,7 @@ def create_app(
         if geo and settings.trap_cost_usd <= 0:
             raise HTTPException(503, TRY_LATER)
         extra = settings.trap_cost_usd if geo else 0.0
-        pending = await gate(request, data, turnstile_token, deep=deep, extra_usd=extra)
+        pending, _ = await gate(request, data, turnstile_token, deep=deep, extra_usd=extra)
         with paid_from(pending):
             pending.draw(extra)
             outcome = await pipeline.run(
@@ -573,7 +578,8 @@ def create_app(
         ``fixed`` per region, ``checking``), then one ``result`` line with the usual body. Progress
         never carries text, guesses or model words.
 
-        Without ``lat`` and ``lon`` the photo is fixed but not scored: "no_location" instead of a band.
+        Without ``lat`` and ``lon`` the photo is fixed but not scored: "no_location" instead of a band. The
+        same goes for a photo that has had its two results for the week ("no_checks_left").
         """
         if fixer is None:
             raise HTTPException(404, "fixing on the server is not enabled")
@@ -582,10 +588,10 @@ def create_app(
         if not consent_original:
             raise HTTPException(400, "separate consent is required to send an unfixed photo")
         data = await image.read(settings.max_upload_bytes + 1)
-        compare = compare and lat is not None
-        # Comparing shows two results for one photo, so it uses both weekly checks. Without a location
-        # there is no result to show, and nothing to learn by trying one photo against many places.
-        shown = 0 if lat is None else 2 if compare else 1
+        compare = compare and lat is not None  # without a location there is no result to show
+        # Comparing shows two results for one photo, so it uses both weekly checks. The edit loop asks for
+        # each once it has a result to show, so a photo is fixed whether or not it can still be scored.
+        shown = 0 if anywhere else 2 if compare else 1
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
@@ -593,7 +599,7 @@ def create_app(
             # plain signs for the checked twin), proofread and check. Later rounds, re-wipes and
             # retries come out of the same daily limits, call by call.
             deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
-            pending = await gate(
+            pending, fp = await gate(
                 request,
                 data,
                 turnstile_token,
@@ -604,13 +610,27 @@ def create_app(
                 deep=deep,
             )
         else:
-            pending = await gate(
+            pending, fp = await gate(
                 request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
             )
 
+        async def claim() -> str:
+            slot = await photo_slots.take(fp, 1)
+            # The limit couldn't be asked about: never show a result without it.
+            return "" if slot else NO_ANSWER if slot is None else NO_CHECKS_LEFT
+
         async def finish(data: bytes, on_event=None) -> dict:
             return await finish_fix(
-                data, rid, pending, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
+                data,
+                rid,
+                pending,
+                lat=lat,
+                lon=lon,
+                mode=mode,
+                compare=compare,
+                level=level,
+                on_event=on_event,
+                claim=claim if anywhere else None,
             )
 
         if stream and isinstance(fixer, EditLoop):
@@ -655,22 +675,25 @@ def create_app(
             return StreamingResponse(lines(), media_type="application/x-ndjson")
         return await finish(data)
 
-    async def finish_fix(data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, on_event=None) -> dict:
+    async def finish_fix(
+        data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, on_event=None, claim=None
+    ) -> dict:
         with paid_from(pending):
             if isinstance(fixer, EditLoop):
                 out = await fixer.run(
-                    data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
+                    data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event, claim=claim
                 )
             else:
                 out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
+        v = out.after.verdict
         log.info(
-            "fix rid=%s mode=%s scored=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
+            "fix rid=%s mode=%s unscored=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
             rid,
             mode,
-            out.after.verdict.scored,
-            out.after.verdict.band.value,
-            out.after.verdict.passed,
+            "-" if v.scored else v.reasons[0],
+            v.band.value,
+            v.passed,
             out.rounds,
             len(out.fixes),
             out.after.attack_status.value,
@@ -679,8 +702,8 @@ def create_app(
         )
         if out.before is not None:
             await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
-        if out.after.verdict.scored:  # a photo with no location would count as a failed check
-            await counts.count(out.after.verdict.band.value, out.after.verdict.passed, after_fix=True)
+        if v.scored or NO_ANSWER in v.reasons:  # the others weren't checks: "unknown" would look like a failure
+            await counts.count(v.band.value, v.passed, after_fix=True)
         return {
             "request_id": rid,
             "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),
