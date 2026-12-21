@@ -8,7 +8,7 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 
 | Step | Where | What happens |
 |---|---|---|
-| 1. Pick | phone | The app opens the photo and reads the GPS saved in the file, only to see whether the photo could have been taken here. It also asks the server what it can do today, which wakes a sleeping one. Nothing about the photo leaves yet. |
+| 1. Pick | phone | The app opens the photo (an iPhone's HEIC too, with a decoder that runs on the device where the browser has none) and reads the GPS saved in the file, only to see whether the photo could have been taken here. It also asks the server what it can do today, which wakes a sleeping one. Nothing about the photo leaves yet. |
 | 2. Agree | phone | The consent step says what is sent and to whom, asks for 18+ and sets the privacy level. |
 | 3. Copy | phone | The picture is drawn again: upright, a JPEG, at most 2,048 pixels on the longer side. The location, time, camera and thumbnail in the file stay on the device, and so does the file's name. |
 | 4. Find | server | A fast model boxes the clues in the whole photo and in four close-ups. Gemini Decision 2 picks the ones that give the place away and what each should become. The app gets their types and boxes. |
