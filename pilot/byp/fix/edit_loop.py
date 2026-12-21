@@ -38,6 +38,7 @@ import asyncio
 import random
 import time
 from dataclasses import dataclass
+from typing import Awaitable, Callable
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -52,6 +53,7 @@ from ..providers.editor import Editor, Write
 from ..providers.fake import fake_fixed
 from ..providers.planner import NO_SWAP, Candidate, Decoy, EditStep, Planner
 from ..providers.reader import FakeReader, Reader
+from ..providers.spotter import Spotter
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .regions import area, overlap
@@ -114,6 +116,10 @@ def grid_boxes(n: int) -> list[Box]:
 
 
 def collect_candidates(outcome: CheckOutcome | None, found: list, grid: int) -> list[Candidate]:
+    return candidates_from(outcome.attack.clues if outcome and outcome.attack else [], found, grid)
+
+
+def candidates_from(clues: list, found: list, grid: int) -> list[Candidate]:
     out: list[Candidate] = []
 
     def add(kind: str, box: Box | None, source: str) -> None:
@@ -123,7 +129,7 @@ def collect_candidates(outcome: CheckOutcome | None, found: list, grid: int) -> 
             return
         out.append(Candidate(kind, box.clamp(), source))
 
-    for c in (outcome.attack.clues if outcome and outcome.attack else []):
+    for c in clues:
         add(c.kind, c.box, "attack")
     for r in found:
         add(r.kind, r.box, "finder")
@@ -241,10 +247,15 @@ class EditLoop:
         planner: Planner,
         editor: Editor,
         reader: Reader | None = None,
+        spotter: Spotter | None = None,
         finders: list[Finder] | None = None,
         rng: random.Random | None = None,
     ) -> None:
         self._rng = rng or random.SystemRandom()
+        # With a spotter the fix skips the slow first attack: it boxes the clues fast, plans,
+        # edits everything at once and runs one full check at the end. Without one (tests, the
+        # old flow) the first full attack supplies the boxes.
+        self.spotter = spotter
         self.settings = settings
         self.check = check
         self.planner = planner
@@ -259,7 +270,7 @@ class EditLoop:
         return outcome.verdict.passed and outcome.verdict.band is Band.FAR
 
     async def _stand_in(
-        self, kind: str, box: Box, before: CheckOutcome, lat: float, lon: float
+        self, kind: str, box: Box, clues: list, lat: float, lon: float
     ) -> tuple[str, str] | None:
         """A made-up number or street name (and a second one for a cross street) for this box, or None.
 
@@ -268,7 +279,6 @@ class EditLoop:
         attacker read is used only to copy its shape (digit count, capitals, how many signs), never
         sent anywhere.
         """
-        clues = before.attack.clues if before.attack else []
         real = next((c.text or "" for c in clues if c.box and c.kind == kind and overlap(c.box, box) > 0.3), "")
         if kind == "house_number":
             return fake_house_number(real, self._rng), ""
@@ -303,12 +313,22 @@ class EditLoop:
         mode: str = "photo",
         compare: bool = False,
         level: str = "normal",
+        on_event: Callable[[dict], Awaitable[None]] | None = None,
     ) -> FixOutcome:
+        """``on_event`` gets progress as it happens: kinds and boxes only, never text or guesses."""
         s = self.settings
         lv = LEVELS.get(level, LEVELS["normal"])
         grid = s.edit_grid if lv.grid is None else lv.grid
         max_area = s.edit_max_area if lv.max_area is None else lv.max_area
         extra_rounds = s.fix_extra_rounds if lv.extra_rounds is None else lv.extra_rounds
+
+        async def emit(ev: dict) -> None:
+            if on_event is not None:
+                try:
+                    await on_event(ev)
+                except Exception:  # noqa: BLE001 - a dropped connection never stops the fix
+                    pass
+
         t0 = time.perf_counter()
         timings: dict[str, int] = {}
         lat, lon = round_location(lat, lon, s.round_location_m)
@@ -317,31 +337,51 @@ class EditLoop:
         )
         hidden = scan_hidden_data(image_bytes)
         photo = np.asarray(img)  # what the user gets back
-        shown = photo  # its twin the attacker checks: stand-in text boxes are plain plates
+        shown = photo  # its twin the attacker checks: stand-in text boxes are plain
         cost = 0.0
+        stopped = ""
 
+        before: CheckOutcome | None = None
+        before_task: asyncio.Task | None = None
+        after: CheckOutcome | None = None
         t = time.perf_counter()
-        before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True)
-        timings["first_check"] = _ms(t)
-        cost += before.cost_usd
-        after = before
+        if self.spotter is None:
+            before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True)
+            timings["first_check"] = _ms(t)
+            cost += before.cost_usd
+            after = before
+            clues = list(before.attack.clues) if before.attack else []
+        else:
+            if compare:
+                # Only for the app's "before" result; nothing waits on it.
+                before_task = asyncio.create_task(
+                    self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False)
+                )
+            spotted = await self.spotter.spot(photo)
+            cost += spotted.cost_usd
+            timings["spot"] = _ms(t)
+            clues = spotted.clues if spotted.status is Status.OK else []
+            if spotted.status is not Status.OK:
+                stopped = "spotter_" + spotted.status.value  # the grid and the final check still run
+        seen = list(clues)  # what was read off signs: only to copy a stand-in's shape
+        await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
+
         decoys = decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
         too_big: dict[Box, NotFixed] = {}
         lettered: list[Box] = []
         rewiped: set[Box] = set()
         rounds = 0
-        stopped = ""
 
         # GPS in the file is fixed by re-encoding, which every path below does.
-        while not self._done(after) and rounds <= extra_rounds:
-            if after.attack_status is not Status.OK and rounds > 0:
+        while (after is None or not self._done(after)) and rounds <= extra_rounds:
+            if after is not None and after.attack_status is not Status.OK and rounds > 0:
                 stopped = "attacker_" + after.attack_status.value
                 break
             rounds += 1
             t = time.perf_counter()
             found = await asyncio.to_thread(self._find, shown) if self.finders else []
-            candidates = collect_candidates(after, found, grid)
+            candidates = candidates_from(clues, found, grid)
             plan = await self.planner.plan(shown, candidates, decoys, grid_cutoff=lv.grid_cutoff)
             cost += plan.cost_usd
             timings["plan"] = timings.get("plan", 0) + _ms(t)
@@ -370,83 +410,84 @@ class EditLoop:
                     continue
                 pick = None
                 if s.edit_standins and e.kind in STAND_IN_KINDS and e.action != "remove":
-                    pick = await self._stand_in(e.kind, e.box, before, lat, lon)
+                    pick = await self._stand_in(e.kind, e.box, seen, lat, lon)
                 if pick:
                     letters.append(Write(e.kind, e.box, pick[0], pick[1]))
                 else:
                     edits.append(e)
-            if rewipe:
-                t = time.perf_counter()
-                wiped = await self.editor.edit(shown, rewipe, None)
-                cost += wiped.cost_usd
-                timings["edit"] = timings.get("edit", 0) + _ms(t)
-                boxes = [r.box for r in rewipe]
-                if wiped.status is Status.OK and wiped.rgb is not None and not misaligned(
-                    shown, wiped.rgb, boxes, s.edit_max_outside_diff
-                ):
-                    shown = await asyncio.to_thread(composite, shown, wiped.rgb, boxes)
-                rewiped.update(boxes)
             if not edits and not letters and not rewipe:
-                stopped = "nothing_to_edit"
+                if not stopped:
+                    stopped = "nothing_to_edit"
                 break
 
+            # Every region at once, each on its own small crop: the scene edits and stand-ins on
+            # the photo, plain copies of the lettered signs for the twin, and any re-wipes.
             t = time.perf_counter()
-            result = await self.editor.edit(photo, edits, plan.decoy, letters)
-            cost += result.cost_usd
+            blanks = [EditStep(w.kind, w.box, "blank", 1.0) for w in letters]
+            main, plain, wiped = await asyncio.gather(
+                self._edit_crops(photo, edits, letters, plan.decoy),
+                self._edit_crops(photo, blanks, [], None),
+                self._edit_crops(shown, rewipe, [], None),
+            )
+            cost += main.cost_usd + plain.cost_usd + wiped.cost_usd
             timings["edit"] = timings.get("edit", 0) + _ms(t)
+            if not main.boxes and not plain.boxes and not wiped.boxes:
+                bad = next((r.status for r in (main, plain, wiped) if r.status is not Status.OK), None)
+                stopped = "editor_" + (bad.value if bad else "misaligned")
+                break
+
+            edits = [e for e in edits if e.box in main.boxes]
             edit_boxes = [e.box for e in edits]
-            letter_boxes = [w.box for w in letters]
-            if result.status is not Status.OK or result.rgb is None:
-                stopped = "editor_" + result.status.value
-                break
-            if misaligned(photo, result.rgb, edit_boxes + letter_boxes, s.edit_max_outside_diff):
-                stopped = "editor_misaligned"
-                break
-            new_photo = await asyncio.to_thread(composite, photo, result.rgb, edit_boxes + letter_boxes)
-            ok = [True] * len(letters)
-            twin = None
-            if letters:
-                t = time.perf_counter()
-                # Proofread our lettering, and have the same signs made plain for the checked twin.
-                blanks = [EditStep(w.kind, w.box, "blank", 1.0) for w in letters]
-                (status, ok, read_cost), plain = await asyncio.gather(
-                    self.reader.confirm(new_photo, letter_boxes, [(w.text, w.also) for w in letters]),
-                    self.editor.edit(new_photo, blanks, None),
-                )
-                cost += read_cost + plain.cost_usd
-                timings["proofread"] = timings.get("proofread", 0) + _ms(t)
-                if status is not Status.OK:
-                    ok = [False] * len(letters)
-                if plain.status is Status.OK and plain.rgb is not None and not misaligned(
-                    new_photo, plain.rgb, letter_boxes, s.edit_max_outside_diff
-                ):
-                    twin = plain.rgb
-            # The checked twin gets the same scene edits, and plain signs where our text went.
-            shown = await asyncio.to_thread(composite, shown, result.rgb, edit_boxes) if edit_boxes else shown
-            for w, good in zip(letters, ok):
-                plate = plain_plate(new_photo, w.box)
-                if twin is not None:
-                    shown = await asyncio.to_thread(composite, shown, twin, [w.box])
+            lettered_ok = [w for w in letters if w.box in main.boxes]
+            new_photo = await asyncio.to_thread(composite, photo, main.rgb, edit_boxes + [w.box for w in lettered_ok])
+            shown = await asyncio.to_thread(composite, shown, main.rgb, edit_boxes) if edit_boxes else shown
+            if wiped.boxes:
+                shown = await asyncio.to_thread(composite, shown, wiped.rgb, wiped.boxes)
+                rewiped.update(wiped.boxes)
+            for w in letters:
+                if w.box in plain.boxes:
+                    shown = await asyncio.to_thread(composite, shown, plain.rgb, [w.box])
                 else:
-                    shown = _paste_box(shown, plate, w.box)
-                if not good:
-                    # Anything but exactly our text could be the real name: hand back the plain sign.
-                    if twin is not None:
-                        new_photo = await asyncio.to_thread(composite, new_photo, twin, [w.box])
-                    else:
-                        new_photo = _paste_box(new_photo, plate, w.box)
+                    shown = _paste_box(shown, plain_plate(new_photo, w.box), w.box)
                 lettered.append(w.box)
-            photo = new_photo
             for e in edits:
                 self._record(done, e.kind, e.box, "swapped" if e.action == "swap" else "filled")
-            for w, good in zip(letters, ok):
-                self._record(done, w.kind, w.box, "swapped" if good else "filled")
+                await emit({"type": "fixed", "kind": e.kind, "box": e.box.as_list()})
 
+            # One full check of the twin, and proofreading of our lettering at the same time.
+            await emit({"type": "checking"})
+            t = time.perf_counter()
+            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(shown), s.fix_jpeg_quality)
+            (status, ok, read_cost), after = await asyncio.gather(
+                self.reader.confirm(new_photo, [w.box for w in lettered_ok], [(w.text, w.also) for w in lettered_ok]),
+                self._recheck(data, lat, lon, mode, lv.deep),
+            )
+            cost += read_cost + after.cost_usd
+            timings["check"] = timings.get("check", 0) + _ms(t)
+            if status is not Status.OK:
+                ok = [False] * len(lettered_ok)
+            good = {w.box for w, g in zip(lettered_ok, ok) if g}
+            for w in letters:
+                if w.box not in good:
+                    # Not exactly our text (or never lettered): hand back the plain sign the check saw.
+                    new_photo = _paste_box(new_photo, shown, w.box)
+                self._record(done, w.kind, w.box, "swapped" if w.box in good else "filled")
+                await emit({"type": "fixed", "kind": w.kind, "box": w.box.as_list()})
+            photo = new_photo
+            if after.attack:
+                clues = list(after.attack.clues)
+
+        if after is None:
+            # Nothing was edited: the photo still gets its one full check.
+            await emit({"type": "checking"})
             t = time.perf_counter()
             data = await asyncio.to_thread(encode_jpeg, Image.fromarray(shown), s.fix_jpeg_quality)
             after = await self._recheck(data, lat, lon, mode, lv.deep)
             cost += after.cost_usd
-            timings["recheck"] = timings.get("recheck", 0) + _ms(t)
+            timings["check"] = timings.get("check", 0) + _ms(t)
+        if before_task is not None:
+            before = await before_task
+            cost += before.cost_usd
 
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         not_fixed = list(too_big.values())
@@ -471,11 +512,104 @@ class EditLoop:
             stopped=stopped,
         )
 
+    async def _edit_crops(
+        self, rgb: np.ndarray, edits: list[EditStep], letters: list[Write], decoy: Decoy | None
+    ) -> "CropEdits":
+        """Edit regions in parallel, each on a small crop around it, and paste them into a full-size
+        copy. Regions whose crops overlap share a call; at most ``MAX_EDIT_CALLS`` calls."""
+        jobs = crop_jobs(rgb.shape[1], rgb.shape[0], [e.box for e in edits] + [w.box for w in letters])
+        if not jobs:
+            return CropEdits(Status.OK, rgb, [], 0.0)
+
+        async def one(crop: Box, boxes: list[Box]):
+            h, w = rgb.shape[:2]
+            x0, y0, x1, y1 = crop.to_pixels(w, h)
+            sub = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+            rel = lambda b: _relative(b, crop)  # noqa: E731
+            es = [EditStep(e.kind, rel(e.box), e.action, e.leak) for e in edits if e.box in boxes]
+            ls = [Write(l.kind, rel(l.box), l.text, l.also) for l in letters if l.box in boxes]
+            res = await self.editor.edit(sub, es, decoy, ls)
+            ok = (
+                res.status is Status.OK
+                and res.rgb is not None
+                and not misaligned(sub, res.rgb, [x.box for x in es] + [x.box for x in ls], self.settings.edit_max_outside_diff)
+            )
+            return (x0, y0, x1, y1), boxes, res, ok
+
+        results = await asyncio.gather(*(one(c, bs) for c, bs in jobs))
+        out = rgb.copy()
+        kept: list[Box] = []
+        cost = 0.0
+        status = Status.OK
+        for (x0, y0, x1, y1), boxes, res, ok in results:
+            cost += res.cost_usd
+            if ok:
+                out[y0:y1, x0:x1] = res.rgb
+                kept.extend(boxes)
+            elif res.status is not Status.OK:
+                status = res.status
+        return CropEdits(status, out, kept, cost)
+
     @staticmethod
     def _record(done: dict[Box, Fix], kind: str, box: Box, action: str) -> None:
         # The same clue edited again in a later round is still one fix.
         same = next((b for b, f in done.items() if f.kind == kind and overlap(box, b) > 0.6), None)
         done[same or box] = Fix(kind, same or box, action)
+
+
+@dataclass
+class CropEdits:
+    status: Status  # the last failure, if any crop failed
+    rgb: np.ndarray  # full size, edited crops pasted in
+    boxes: list  # the boxes whose crop came back fine
+    cost_usd: float
+
+
+MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
+CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side
+CROP_MIN_PX = 384
+
+
+def _relative(b: Box, crop: Box) -> Box:
+    cw, ch = crop.x1 - crop.x0, crop.y1 - crop.y0
+    return Box((b.x0 - crop.x0) / cw, (b.y0 - crop.y0) / ch, (b.x1 - crop.x0) / cw, (b.y1 - crop.y0) / ch).clamp()
+
+
+def _crop_for(w: int, h: int, boxes: list[Box]) -> Box:
+    x0, y0 = min(b.x0 for b in boxes), min(b.y0 for b in boxes)
+    x1, y1 = max(b.x1 for b in boxes), max(b.y1 for b in boxes)
+    mx = max(CROP_CONTEXT * (x1 - x0), CROP_MIN_PX / 2 / w)
+    my = max(CROP_CONTEXT * (y1 - y0), CROP_MIN_PX / 2 / h)
+    return Box(max(0.0, x0 - mx), max(0.0, y0 - my), min(1.0, x1 + mx), min(1.0, y1 + my))
+
+
+def _boxes_meet(a: Box, b: Box) -> bool:
+    return a.x0 < b.x1 and b.x0 < a.x1 and a.y0 < b.y1 and b.y0 < a.y1
+
+
+def crop_jobs(w: int, h: int, boxes: list[Box]) -> list[tuple[Box, list[Box]]]:
+    """Group regions into crops: regions whose crops overlap share one; then merge the closest
+    groups until there are at most MAX_EDIT_CALLS."""
+    groups = [[b] for b in boxes]
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(groups)):
+            for j in range(i + 1, len(groups)):
+                if _boxes_meet(_crop_for(w, h, groups[i]), _crop_for(w, h, groups[j])):
+                    groups[i] += groups.pop(j)
+                    changed = True
+                    break
+            if changed:
+                break
+    while len(groups) > MAX_EDIT_CALLS:
+        best = min(
+            ((i, j) for i in range(len(groups)) for j in range(i + 1, len(groups))),
+            key=lambda ij: area(_crop_for(w, h, groups[ij[0]] + groups[ij[1]])),
+        )
+        i, j = best
+        groups[i] += groups.pop(j)
+    return [(_crop_for(w, h, g), g) for g in groups]
 
 
 def _paste_box(dst: np.ndarray, src: np.ndarray, box: Box) -> np.ndarray:

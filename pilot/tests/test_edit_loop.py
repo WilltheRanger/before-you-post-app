@@ -66,6 +66,8 @@ class CountingEditor(FakeEditor):
 
 
 def loop(attacks, planner=None, editor=None, reader=None, attacker=None, **overrides) -> tuple[EditLoop, CountingEditor]:
+    # The fix mechanics are driven by scripted location guesses, which only the old "flash" mode reads.
+    overrides.setdefault("attack_mode", "flash")
     s = Settings(providers="fake", **overrides)
     attacker = attacker or SequenceAttacker(attacks)
     check = CheckPipeline(settings=s, attacker=attacker, scorer=FakeScorer(0.0), osm=FakeOsm(set()))
@@ -114,7 +116,8 @@ async def test_editor_refusal_or_block_stops_and_never_passes():
     for status in (Status.REFUSED, Status.BLOCKED, Status.ERROR):
         lp, ed = loop([sign_attack()], editor=CountingEditor(EditResult(status=status)))
         out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
-        assert ed.calls == 1 and out.stopped == f"editor_{status.value}"
+        # The stand-in and the checked twin's plain sign are asked for at once.
+        assert ed.calls == 2 and out.stopped == f"editor_{status.value}"
         assert not out.after.verdict.passed and out.fixes == []
 
 
@@ -358,6 +361,8 @@ class Unreachable(FakeOsm):
 
 
 def standin_loop(attacks, osm, reader=None, attacker=None, **overrides):
+    # The fix mechanics are driven by scripted location guesses, which only the old "flash" mode reads.
+    overrides.setdefault("attack_mode", "flash")
     s = Settings(providers="fake", **overrides)
     attacker = attacker or SequenceAttacker(attacks)
     check = CheckPipeline(settings=s, attacker=attacker, scorer=FakeScorer(0.0), osm=osm)
