@@ -3,47 +3,87 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
 from evaluate import phone, report
+from fetch_streets import DATA, MORE
 from torch.nn import functional as F
 from town import ROOT, Detector, evaluate, export, illustration_crops, masks, scene
 
-DATA = ROOT.parent / "open-images-train"
 OUTPUT = ROOT.parents[1] / "out"
 Example = tuple[np.ndarray, np.ndarray]
+KINDS = {"bin": 1, "sign": 4, "signal": 5, "other": 0}
+
+
+def groups(root: Path, split: str, *, extra: bool):
+    expected = MORE if extra else DATA
+    splits = ("train", "dev", "audit" if extra else "review")
+    if root.name != expected.name or root.is_symlink() or split not in splits:
+        raise ValueError("Expected the public training dataset")
+    for name in KINDS:
+        paths = sorted((root / split / name).glob("*.npz"))
+        if not paths:
+            raise ValueError("Run fetch_streets.py first")
+        yield paths
+
+
+def example(path: Path) -> Example:
+    if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
+        raise ValueError("Unexpected link")
+    with np.load(path, allow_pickle=False) as a:
+        if set(a.files) != {"rgb", "labels"}:
+            raise ValueError("Only pixels and class labels are allowed")
+        x, y = a["rgb"], a["labels"]
+    code = KINDS[path.parent.name]
+    if (
+        x.dtype != np.uint8
+        or y.dtype != np.uint8
+        or x.shape != (256, 256, 3)
+        or y.shape != (256, 256)
+        or not set(np.unique(y)) <= {0, 1, 4, 5}
+        or not (y == code).any()
+        or (code == 0 and y.any())
+    ):
+        raise ValueError("Invalid pixels or labels")
+    return x, y
 
 
 def load(split: str, root: Path = DATA) -> list[Example]:
-    if root.name != "open-images-train" or root.is_symlink() or split not in ("train", "dev", "review"):
-        raise ValueError("Expected the public training dataset")
-    examples = []
-    for name, code in (("bin", 1), ("sign", 4), ("signal", 5), ("other", 0)):
-        files = sorted((root / split / name).glob("*.npz"))
-        if not files:
-            raise ValueError("Run fetch_streets.py first")
-        for path in files:
-            if path.is_symlink() or path.parent.is_symlink() or path.parent.parent.is_symlink():
-                raise ValueError("Unexpected link")
-            with np.load(path, allow_pickle=False) as a:
-                if set(a.files) != {"rgb", "labels"}:
-                    raise ValueError("Only pixels and class labels are allowed")
-                x, y = a["rgb"], a["labels"]
-            if (
-                x.dtype != np.uint8
-                or y.dtype != np.uint8
-                or x.shape != (256, 256, 3)
-                or y.shape != (256, 256)
-                or not set(np.unique(y)) <= {0, 1, 4, 5}
-                or not (y == code).any()
-                or (code == 0 and y.any())
-            ):
-                raise ValueError("Invalid pixels or labels")
-            examples.append((x, y))
-    return examples
+    return [example(p) for paths in groups(root, split, extra=False) for p in paths]
+
+
+def load_more(split: str, root: Path = MORE) -> list[Example]:
+    return [example(p) for paths in groups(root, split, extra=True) for p in paths]
+
+
+def verify_partitions(original: Path = DATA, extra: Path = MORE) -> int:
+    """Check public data before training. Never print IDs, labels or images."""
+    seen, pixels, thumbnails = set(), set(), []
+    for root, last in [(original, "review"), (extra, "audit")]:
+        for split in ("train", "dev", last):
+            current = []
+            for paths in groups(root, split, extra=root == extra):
+                for path in paths:
+                    x, _ = example(path)
+                    digest = sha256(x.tobytes()).digest()
+                    if path.stem in seen or digest in pixels:
+                        raise ValueError("Found a duplicate public example")
+                    seen.add(path.stem)
+                    pixels.add(digest)
+                    tiny = cv2.resize(x, (32, 32), interpolation=cv2.INTER_AREA)
+                    gray = cv2.cvtColor(tiny, cv2.COLOR_RGB2GRAY).astype(np.float32)
+                    dct = cv2.dct(gray)[:8, :8].ravel()[1:]
+                    fingerprint = int.from_bytes(np.packbits(dct > np.median(dct)).tobytes(), "big")
+                    for key, other in thumbnails:
+                        if (key ^ fingerprint).bit_count() <= 5 and np.abs(gray - other).mean() < 10:
+                            raise ValueError("Found a near duplicate across public splits")
+                    current.append((fingerprint, gray))
+            thumbnails.extend(current)
+    return len(seen)
 
 
 def augment(example: Example, rng: np.random.Generator, dice: bool) -> Example:
@@ -97,8 +137,8 @@ def measure(y, predicted):
     }
 
 
-def compare(path, split):
-    data = load(split)
+def compare(path, split, *, extra=False):
+    data = load_more(split) if extra else load(split)
     expected = np.stack([y[2::4, 2::4] for x, y in data])
     raw, actions = phone(path, (x for x, y in data))
     print("Images", len(data))
@@ -194,10 +234,13 @@ if __name__ == "__main__":
     p.add_argument("--steps", type=int, nargs=2, default=(2400, 2100))
     p.add_argument("--checkpoint", type=Path, default=OUTPUT / "town.pt")
     p.add_argument("--output", type=Path, default=OUTPUT / "adapted.onnx")
-    p.add_argument("--compare", choices=["dev", "review"])
+    p.add_argument("--verify-partitions", action="store_true")
+    p.add_argument("--compare", choices=["dev", "review", "extra-dev", "extra-audit"])
     args = p.parse_args()
-    if args.compare:
-        compare(args.output, args.compare)
+    if args.verify_partitions:
+        print("Unique public examples", verify_partitions())
+    elif args.compare:
+        compare(args.output, args.compare.removeprefix("extra-"), extra=args.compare.startswith("extra-"))
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         first = adapt(

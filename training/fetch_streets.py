@@ -6,6 +6,7 @@ class labels are saved. There is no user-selected input source or destination.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import re
@@ -20,8 +21,12 @@ import numpy as np
 from PIL import Image
 
 DATA = Path(__file__).resolve().parents[1] / "data/open-images-train"
+MORE = DATA.parent / "open-images-more"
 SOURCE = "https://storage.googleapis.com/openimages/v5"
+CHUNK = 8 * 1024**2
+PREFIX_SIZE = 288 * 1024**2
 PREFIX = "70dfa713e7d13a46fbd7835f19b0316fa5637b93663960a9b920b701c0c5fae3"
+FULL = "d0c3c35d7209ad792d1d5acaafd490f234778010c7ecbad829d3455fceb4ae34"
 TYPES = {"/m/0bjyj5": "bin", "/m/015qff": "signal", "/m/01mqdt": "sign", "/m/02pv19": "sign"}
 CODES = {"bin": 1, "sign": 4, "signal": 5}
 # Open Images boxable class ids. Distractors include vehicles, buildings,
@@ -73,13 +78,15 @@ PEOPLE = {
 }
 
 
-def select(rows):
+def _buckets(rows, reserved=()):
     annotations = defaultdict(list)
     excluded, backgrounds = set(), set()
     for r in rows:
         cls, i = r["LabelName"], r["ImageID"]
         if not re.fullmatch("[a-f0-9]{16}", i):
             raise ValueError("Invalid Open Images identifier")
+        if i in reserved:
+            continue
         if cls in PEOPLE:
             excluded.add(i)
         if cls in OTHERS:
@@ -92,18 +99,43 @@ def select(rows):
             )
     buckets = defaultdict(list)
     buckets["other"] = backgrounds - excluded - annotations.keys()
+    minimum, quality = (0.004, 0.76) if reserved else (0.005, 0.78)
     for i, items in annotations.items():
-        if i in excluded or not any(0.005 <= a <= 0.6 and q >= 0.78 for _, _, a, q, _ in items):
+        if i in excluded or not any(minimum <= a <= 0.6 and q >= quality for _, _, a, q, _ in items):
             continue
         items.sort(key=lambda r: (-r[2], r[1]))
         cls, _, area, *_ = items[0]
         if area <= 0.45:
             buckets[cls].append(i)
+    return buckets, annotations
+
+
+def select(rows):
+    """Keep the original groups fixed, including any rejected downloads."""
+    buckets, annotations = _buckets(rows)
     chosen = {}
     for cls, n in [("bin", 350), ("sign", 520), ("signal", 360), ("other", 480)]:
         ordered = sorted(buckets[cls], key=lambda i: sha256(("town1/" + i).encode()).digest())
         for j, i in enumerate(ordered[:n]):
             split = {0: "dev", 1: "review"}.get(j % 10, "train")
+            chosen[i] = (split, cls, annotations.get(i, []))
+    return chosen
+
+
+def select_more(rows, reserved):
+    """Use the complete training CSV with every original candidate excluded."""
+    if not reserved:
+        raise ValueError("Determine the original groups first")
+    buckets, annotations = _buckets(rows, reserved)
+    chosen = {}
+    for cls in ("bin", "signal", "sign", "other"):
+        order = sorted(buckets[cls], key=lambda i: sha256(("street2/" + i).encode()).digest())
+        # Hold back a larger share of comparison scenes to measure rare false alarms.
+        if cls == "other":
+            order = order[:2400]
+        divisor = 5 if cls == "other" else 10
+        for j, i in enumerate(order):
+            split = {0: "audit", 1: "dev"}.get(j % divisor, "train")
             chosen[i] = (split, cls, annotations.get(i, []))
     return chosen
 
@@ -119,22 +151,30 @@ def portion(client, url, start, end):
         return raw, int(span.split("/")[-1])
 
 
-def annotations(client):
-    # The source is shuffled. Pin the first 288 MiB, dropping the partial final row.
-    size = 8 * 1024**2
+def annotations(client, *, full=False):
+    # The original sample ended at 288 MiB, dropping a partial row. In the
+    # complete stream retain that fragment and finish it with the next chunk.
     digest = sha256()
     leftover = b""
-    for start in range(0, 36 * size, size):
-        raw, _ = portion(
-            client, SOURCE + "/train-annotations-object-segmentation.csv", start, start + size - 1
-        )
+    start, limit = 0, PREFIX_SIZE
+    while start < limit:
+        end = min(start + CHUNK, limit)
+        raw, length = portion(client, SOURCE + "/train-annotations-object-segmentation.csv", start, end - 1)
         digest.update(raw)
+        if end == PREFIX_SIZE:
+            if digest.hexdigest() != PREFIX:
+                raise ValueError("Unexpected annotation revision")
+            if full:
+                limit = length
         rows = (leftover + raw).split(b"\n")
         leftover = rows.pop()
         for row in rows:
             yield row.decode("ascii")
-    if digest.hexdigest() != PREFIX:
+        start = end
+    if full and digest.hexdigest() != FULL:
         raise ValueError("Unexpected annotation revision")
+    if full and leftover:
+        yield leftover.decode("ascii")
 
 
 class Archive(io.RawIOBase):
@@ -173,9 +213,9 @@ class Archive(io.RawIOBase):
         return self.cache[at : at + n]
 
 
-def sample(client, z, i, entry):
+def sample(client, z, i, entry, *, extra=False):
     split, kind, items = entry
-    path = DATA / split / kind / f"{i}.npz"
+    path = (MORE if extra else DATA) / split / kind / f"{i}.npz"
     if path.is_file():
         return "cached"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -203,27 +243,32 @@ def sample(client, z, i, entry):
     if kind != "other" and not (y == CODES[kind]).any():
         return "empty"
     temporary = path.with_suffix(".tmp.npz")
-    np.savez(temporary, rgb=x, labels=y)
+    np.savez_compressed(temporary, rgb=x, labels=y)
     temporary.replace(path)
     return "prepared"
 
 
-def fetch():
+def fetch(*, extra=False):
     with httpx.Client(timeout=75, transport=httpx.HTTPTransport(retries=3)) as client:
         selected = select(csv.DictReader(annotations(client)))
+        if extra:
+            selected = select_more(csv.DictReader(annotations(client, full=True)), selected)
+        root = MORE if extra else DATA
         stats = Counter()
         for shard in "0123456789abcdef":
             batch = [
                 i
                 for i, (split, cls, _) in selected.items()
-                if i.startswith(shard) and not (DATA / split / cls / f"{i}.npz").exists()
+                if i.startswith(shard) and not (root / split / cls / f"{i}.npz").exists()
             ]
             if not batch:
                 continue
             with ZipFile(Archive(client, shard)) as z, ThreadPoolExecutor(max_workers=4) as pool:
-                stats.update(pool.map(lambda i: sample(client, z, i, selected[i]), batch))
+                stats.update(pool.map(lambda i: sample(client, z, i, selected[i], extra=extra), batch))
             print(shard, dict(stats), flush=True)
 
 
 if __name__ == "__main__":
-    fetch()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--extra", action="store_true", help="Prepare the disjoint extension")
+    fetch(extra=parser.parse_args().extra)
