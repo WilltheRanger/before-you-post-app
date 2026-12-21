@@ -117,6 +117,40 @@ function fitPlane(p: Uint8ClampedArray, w: number, samples: number[]) {
     rgb[k] + clamp(((j % w) - sx) * ax[k] + (Math.floor(j / w) - sy) * ay[k], -30, 30)
 }
 
+// Estimate how far a foreground object extends into each column of the
+// text line. Only follow surfaces with support outside the OCR polygon.
+function edgeProfile(columns: number, height: number, solid: (column: number, distance: number) => boolean) {
+  const depth = clamp(Math.round(height * 0.06), 4, 9)
+  const outline = new Uint16Array(columns)
+  for (let col = 0; col < columns; col++) {
+    let support = 0
+    for (let d = -depth; d < 0; d++) if (solid(col, d)) support++
+    if (support < depth * 0.5) continue
+    for (let d = 0; d < height * 0.39 && solid(col, d); d++) outline[col]++
+  }
+  if (!outline.some(Boolean)) return
+
+  // A thin shadow can join the edge. A reflection can also break it.
+  // Interpolate across short breaks using the median of opposing pairs,
+  // then exclude single-pixel spikes without rounding off long edges.
+  for (const radius of [5, 1]) {
+    const before = outline.slice()
+    for (let t = radius; t < columns - radius; t++) {
+      const predictions: number[] = []
+      for (let d = 1; d <= radius; d++) {
+        const lo = before[t - d],
+          hi = before[t + d]
+        if (Math.abs(lo - hi) <= 2 * d + 1) predictions.push(Math.round((lo + hi) * 0.5))
+      }
+      if (predictions.length < Math.min(2, radius)) continue
+      predictions.sort((a, b) => a - b)
+      const mid = predictions[Math.floor(predictions.length / 2)]
+      if (Math.abs(mid - before[t]) > 3) outline[t] = mid
+    }
+  }
+  return outline
+}
+
 // For a painted sign, thin strokes can occupy a small part of a very large
 // OCR rectangle. Identify the substrate in the centre of the text, separate
 // contrasting ink and keep the sign frame and surrounding wall intact.
@@ -306,6 +340,37 @@ export function restore(
   // most of the rectangle. Require strong one-sided contrast in that case.
   const thickPlate = painted && contrast >= 80 && Math.min(dark, light) < n * 0.08
   if (strokes < count * 0.02 || strokes > count * (thickPlate ? 0.72 : 0.59)) return false
+  // The stroke halo can cross a bracket or another sign in front.
+  // Follow either rim in line coordinates. Full-strength ink must still
+  // be removed even where the boundary runs through a letter.
+  const hardware = 2
+  if (hit.kind === 'street_sign' && height >= 36 && contrast >= 48) {
+    const cols = Math.ceil(length)
+    const faint = (i: number) => sign * delta(i) < 0.7 * contrast
+    for (const end of [0, 1]) {
+      const outline = edgeProfile(cols, height, (t, dist) => {
+        const u = (t + 0.5) / cols
+        const v = end + ((end ? -1 : 1) * (dist + 0.5)) / height
+        const x = Math.floor(a[0] + ux * u + vx * v)
+        const y = Math.floor(a[1] + uy * u + vy * v)
+        if (x < 0 || x >= w || y < 0 || y >= h) return false
+        const i = 4 * (y * w + x)
+        return !near(i, background, 15) && faint(i)
+      })
+      if (!outline) continue
+      for (let k = 0; k < count; k++) {
+        const j = inside[k],
+          x = j % w,
+          y = Math.floor(j / w)
+        const dx = x + 0.5 - a[0],
+          dy = y + 0.5 - a[1]
+        const u = (vy * dx - vx * dy) / det
+        const v = (ux * dy - uy * dx) / det
+        if (height * Math.abs(end - v) < outline[Math.min(cols - 1, Math.floor(u * cols))] && faint(4 * j))
+          pixels[offset(x, y)] = hardware
+      }
+    }
+  }
   const targets = new Int32Array(count)
   let used = 0
   // Estimate the changing light across the surface from untouched paint,
@@ -319,7 +384,9 @@ export function restore(
   for (let k = 0; k < count; k++) {
     const j = inside[k],
       i = j * 4
-    if (pixels[offset(j % w, Math.floor(j / w))]) {
+    const state = pixels[offset(j % w, Math.floor(j / w))]
+    if (state === hardware) continue
+    if (state) {
       if (hit.kind === 'street_sign' && beyondEnd(j % w, Math.floor(j / w))) continue
       targets[used++] = j
     } else if (near(i, background, 23)) {
@@ -380,7 +447,7 @@ export function restore(
     // exempts a location from that test or uses up the edit budget.
     for (let k = 0; k < count; k++) {
       const j = inside[k]
-      if (mask[j]) continue
+      if (mask[j] || pixels[offset(j % w, Math.floor(j / w))] === hardware) continue
       if (
         Math.abs(p[4 * j] - plane(j, 0)) > 14 ||
         Math.abs(p[4 * j + 1] - plane(j, 1)) > 14 ||

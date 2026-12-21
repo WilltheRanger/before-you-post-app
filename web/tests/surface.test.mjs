@@ -338,6 +338,52 @@ test('flat signs have no letter-shaped change in texture when viewed at high con
   for (let y = 37; y < 138; y++) for (let x = 64; x < 440; x++) assert.equal(a.grain[y * w + x], 1)
 })
 
+for (const polarity of [1, -1]) {
+  test('a crossing plate and its bevel survive a sign fill, ink polarity ' + polarity, async () => {
+    const { restore } = await import('../src/worker/surface.ts')
+    const w = 420,
+      h = 188
+    const mask = new Uint8Array(w * h),
+      grain = new Uint8Array(w * h)
+    const pixels = new Uint8ClampedArray(w * h * 4)
+    const hit = { kind: 'street_sign', text: 'EXAMPLE ST', box: [45 / w, 32 / h, 365 / w, 156 / h] }
+    // A second plate runs in front of the lettering and joins a mounting
+    // bracket. Reverse both the contrast and the direction of the overlap.
+    const index = (x, y) => (polarity === 1 ? y : h - 1 - y) * w + x
+    const edge = (x) => 113 + Math.round((x - 133) * 0.65)
+    const paint = [22, 76, 58]
+    const shade = (c) => (polarity === 1 ? c : 255 - c)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const letter = x >= 59 && x <= 350 && x % 34 < 10 && y >= 44 && y < 146
+        const mount = y >= 151 && x >= 190 && x < 262
+        const face = x >= 133 && y >= edge(x)
+        // One antialiased stroke meets the bevel. A glint in the plate
+        // matches the background briefly, but the bevel continues.
+        const thinStroke = x === 146 && y >= 76
+        const glint = x >= 158 && x <= 160 && y === edge(x) + 7
+        let colour = paint
+        if (face) {
+          if (!glint) colour = y - edge(x) < 6 ? [76, 105, 99] : [9, 45, 35]
+        } else if (mount) colour = [70, 90, 96]
+        else if (thinStroke) colour = [90, 118, 112]
+        else if (letter) colour = [154, 178, 170]
+        pixels.set([...colour.map(shade), 255], index(x, y) * 4)
+      }
+    const before = pixels.slice()
+    assert.ok(restore(pixels, w, h, hit, mask, w * h * 0.25, grain))
+    for (let y = 44; y < 156; y++)
+      for (let x = 59; x <= 350; x++) {
+        const j = index(x, y)
+        if ((x >= 133 && y >= edge(x)) || (y >= 151 && x >= 190 && x < 262)) {
+          assert.equal(mask[j] | grain[j], 0, 'clipped hardware at ' + x + ',' + y)
+          for (let k = 0; k < 3; k++) assert.equal(pixels[j * 4 + k], before[j * 4 + k])
+        } else if ((x % 34 < 10 && y < 146) || (x === 146 && y >= 76))
+          assert.ok(Math.abs(pixels[j * 4] - shade(paint[0])) <= 2, 'remaining ink at ' + x + ',' + y)
+      }
+  })
+}
+
 test('wires crossing the ends of a painted street sign stay in the sky after filling', async () => {
   const { restore } = await import('../src/worker/surface.ts')
   const w = 360,
