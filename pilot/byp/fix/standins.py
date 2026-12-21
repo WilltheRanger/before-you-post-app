@@ -92,33 +92,26 @@ async def free_street_names(osm, names: Iterable[str], lat: float, lon: float) -
 _PLATE_LETTERS = "BCDFGHJKLMNPRSTVWXYZ"  # no vowels or Q, as on Spanish and Chilean plates
 
 
+# The real plate's own pattern is never copied: California's, for one, is used by no other state. Three
+# letters and four digits are what eleven states use, more than any other pattern
+# (https://en.wikipedia.org/wiki/United_States_license_plate_designs_and_serial_formats, Dec 2026).
+_PLATE_FORMATS = {
+    "us": "LLL DDDD",
+    "canada": "LLLL DDD",
+    "spain": "DDDD LLL",
+    "chile": "LL LL DD",
+    "australia": "LLL DDD",
+    "za": "CA DDD-DDD",
+    "uk": "LLDD LLL",
+}
+
+
 def plate_for(fmt: str, original: str, rng: random.Random) -> str:
-    """A made-up plate number in a decoy place's format (``us`` keeps the original's shape)."""
-    L = lambda n: "".join(rng.choice(_PLATE_LETTERS) for _ in range(n))  # noqa: E731
-    D = lambda n: "".join(str(rng.randrange(10)) for _ in range(n))  # noqa: E731
-    made = {
-        "spain": lambda: f"{D(4)} {L(3)}",
-        "chile": lambda: f"{L(2)} {L(2)} {D(2)}",
-        "australia": lambda: f"{L(3)} {D(3)}",
-        "za": lambda: f"CA {D(3)}-{D(3)}",
-        "uk": lambda: f"{L(2)}{D(2)} {L(3)}",
-    }.get(fmt)
-    if made is None:
-        return fake_plate(original, rng)
+    """A made-up plate number in a decoy place's format, nothing like the real one."""
+    pick = {"L": _PLATE_LETTERS, "D": "0123456789"}
     while True:
-        out = made()
+        out = "".join(rng.choice(pick.get(c, c)) for c in _PLATE_FORMATS[fmt])
         if not lettering_leaks("license_plate", out, original):
-            return out
-
-
-def fake_plate(original: str, rng: random.Random) -> str:
-    """Same shape as the original plate (letters for letters, digits for digits), nothing like it."""
-    shape = ([c for c in original.upper() if c.isalnum()] or list("1ABC234"))[:8]
-    while True:
-        out = "".join(
-            rng.choice("ABCDEFGHJKLMNPRSTUVWXYZ") if c.isalpha() else str(rng.randrange(10)) for c in shape
-        )
-        if not lettering_leaks("license_plate", out, "".join(shape)):
             return out
 
 

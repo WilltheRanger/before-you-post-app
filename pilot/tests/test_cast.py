@@ -8,8 +8,8 @@ from byp.fix.edit_loop import DECOYS
 from byp.fix.standins import (
     US_STREETS,
     fake_house_number,
-    fake_plate,
     lettering_leaks,
+    plate_for,
     strange_names,
 )
 from byp.images import Box
@@ -113,7 +113,7 @@ async def test_numbers_plates_and_addresses_agree_too():
     sign, _ = await c.write("street_sign", Box(0.5, 0.1, 0.6, 0.13))
     assert (await c.write("map_or_address_text", C))[0] == f"{number} {sign}"
     plates = [(await c.write("license_plate", b))[0] for b in (Box(0.1, 0.8, 0.2, 0.83), Box(0.5, 0.8, 0.6, 0.83))]
-    assert plates[0] == plates[1] and len(plates[0]) == 7
+    assert plates[0] == plates[1] != "7ABC123"
 
 
 async def test_the_first_look_alike_place_stays():
@@ -151,7 +151,15 @@ def test_a_made_up_number_is_never_near_the_real_one():
 
 def test_a_made_up_plate_shares_no_long_part_with_the_real_one():
     rng = random.Random(0)
-    assert all(not lettering_leaks("license_plate", fake_plate("7ABC123", rng), "7ABC123") for _ in range(3000))
+    assert all(not lettering_leaks("license_plate", plate_for("us", "BCD1234", rng), "BCD1234") for _ in range(3000))
+
+
+@pytest.mark.parametrize("place", [d for d in DECOYS if d.names], ids=lambda d: d.key)
+def test_every_look_alike_place_has_names_to_spare(place):
+    # With a dozen names, many of them also found near the user, few were left, and anyone who read
+    # this code could guess them.
+    assert len({street(n).core for n in place.names}) >= 25
+    assert sum(len(n) <= SHORT_NAME for n in place.names) >= 3  # for second tries on small signs
 
 
 @pytest.mark.parametrize(

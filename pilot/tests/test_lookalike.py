@@ -12,7 +12,7 @@ from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status, normalize_kind
 from byp.providers.editor import EditResult, Write, edit_prompt
 from byp.providers.fake import FakeOsm
-from byp.providers.planner import EditStep, FakePlanner, Plan
+from byp.providers.planner import US_PLATE, DecisionPlanner, EditStep, FakePlanner, Plan, pick_decoy
 
 from .conftest import make_jpeg
 from .test_edit_loop import FAR, LAT, LON, NEAR, SIGN, CountingEditor, loop, standin_loop
@@ -45,7 +45,14 @@ def test_scene_kinds_are_whole_words(kind, want):
 
 @pytest.mark.parametrize(
     "fmt,shape",
-    [("spain", "DDDD LLL"), ("chile", "LL LL DD"), ("australia", "LLL DDD"), ("uk", "LLDD LLL")],
+    [
+        ("us", "LLL DDDD"),  # what most states use, never the real plate's own pattern
+        ("canada", "LLLL DDD"),
+        ("spain", "DDDD LLL"),
+        ("chile", "LL LL DD"),
+        ("australia", "LLL DDD"),
+        ("uk", "LLDD LLL"),
+    ],
 )
 def test_plates_follow_the_decoy_format_and_never_repeat_the_real_one(fmt, shape):
     rng = random.Random(1)
@@ -55,7 +62,6 @@ def test_plates_follow_the_decoy_format_and_never_repeat_the_real_one(fmt, shape
         assert got == shape
         assert not set(p) & set("AEIOUQ")
     assert plate_for("za", "", rng).startswith("CA ")
-    assert plate_for("us", "8ABC123", rng) != "8ABC123"
 
 
 def test_prompt_letters_signs_and_plates_in_the_decoy_style():
@@ -74,15 +80,65 @@ def test_prompt_letters_signs_and_plates_in_the_decoy_style():
     assert "flat green rectangle" in p and "broadleaf" in p
 
 
+@pytest.mark.parametrize("place", [None, "us_ne", "canada"])
+async def test_a_plate_never_keeps_the_look_of_its_state(place):
+    # The design names the state even when the number is made up.
+    decoy = next((d for d in DECOYS if d.key == place), None)
+    clue = ClueFinding("license_plate", "8ABC123", Box(0.5, 0.6, 0.6, 0.65))
+    lp, letters = standin_loop([AttackResult(Status.OK, NEAR, [clue]), AttackResult(Status.OK, FAR)], FakeOsm(set()))
+    lp.planner = Picks(decoy)
+    await lp.run(make_jpeg(seed=305), lat=LAT, lon=LON)
+    plate = next(w for w in letters if w.kind == "license_plate")
+    assert plate.style == (decoy.plates_look if decoy else US_PLATE)
+    p = edit_prompt([], decoy, [plate])
+    assert "Repaint the plate as a plain white plate" in p and "no state" in p.replace("province", "state")
+    assert "exactly as it is" not in p.split("1. ")[1] and "dealer" in p
+
+
+def answers(side: dict | None = None, **places) -> dict:
+    out = {"decoy": {"type": "choice", "probabilities": places}}
+    return out | ({"side": {"type": "choice", "probabilities": side}} if side else {})
+
+
+@pytest.mark.parametrize(
+    ("side", "place"),
+    [
+        (None, "uk"),
+        ({"unclear": 0.9, "right": 0.1}, "uk"),
+        ({"left": 0.8, "right": 0.1}, "uk"),
+        # Cars on the right: a British sign over them would give the edit away.
+        ({"right": 0.8, "left": 0.1}, "us_ne"),
+    ],
+)
+def test_the_look_alike_place_drives_on_the_side_the_photo_shows(side, place):
+    assert pick_decoy(answers(side, uk=0.6, us_ne=0.3, spain_med=0.1), list(DECOYS)).key == place
+
+
+def test_no_look_alike_place_fits():
+    assert pick_decoy({}, list(DECOYS)) is None
+    assert pick_decoy(answers({"right": 0.9}, uk=1.0), list(DECOYS)) is None
+    assert pick_decoy(answers(japan=1.0), list(DECOYS)) is None
+
+
+def test_the_planner_asks_which_side_people_drive_on():
+    planner = DecisionPlanner(api_key="k", model="m")
+    q = planner.build_request(np.zeros((40, 60, 3), np.uint8), [], list(DECOYS))["questions"]
+    assert set(q["side"]["criteria"]) == {"right", "left", "unclear"}
+    assert {d.key for d in DECOYS if d.drives == "left"} == {"uk", "za_cape", "australia_south"}
+
+
 def test_firm_retries_say_so():
     p = edit_prompt([EditStep("yard_decor", Box(0.6, 0.7, 0.8, 0.9), "remove", 1.0, firm=True)], None)
     assert "decorations out completely" in p and "obvious at a glance" in p
 
 
-class Spain(FakePlanner):
+class Picks(FakePlanner):
+    def __init__(self, decoy):
+        self.decoy = decoy
+
     async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
         out = await super().plan(rgb, candidates, decoys, grid_cutoff)
-        return Plan(status=Status.OK, edits=out.edits, decoy=SPAIN)
+        return Plan(status=Status.OK, edits=out.edits, decoy=self.decoy)
 
 
 async def test_every_stand_in_in_a_photo_follows_one_decoy_place():
@@ -91,7 +147,7 @@ async def test_every_stand_in_in_a_photo_follows_one_decoy_place():
         ClueFinding("license_plate", "8ABC123", Box(0.5, 0.6, 0.6, 0.65)),
     ]
     lp, letters = standin_loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], FakeOsm(set()))
-    lp.planner = Spain()
+    lp.planner = Picks(SPAIN)
     await lp.run(make_jpeg(seed=301), lat=LAT, lon=LON)
     sign = next(w for w in letters if w.kind == "street_sign")
     plate = next(w for w in letters if w.kind == "license_plate")

@@ -216,7 +216,8 @@ judge, or (for street signs) a street that exists within 25 miles. A rejected on
 with a shorter name, and only then made plain. Decoy street names come from names common all over the
 country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
 the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
-painted on the road are worn off.
+painted on the road are worn off. A plate is repainted too, in that place's plain design and number
+pattern: with only its characters changed, its design would still name the state.
 
 One photo keeps one cast of decoys (`fix/cast.py`): the same real street, number or plate becomes the
 same made-up one everywhere in it, two real streets never become one, and each sign on a corner post

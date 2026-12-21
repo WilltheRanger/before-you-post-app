@@ -53,7 +53,10 @@ record; this is the short list. Newest first within each section.
   resembles (a dry, Mediterranean-climate hillside could pass for Spain's Mediterranean coast or central
   Chile; a US look-alike when a foreign switch would look forced). Every sign, plate and reworded
   notice in the photo then follows that place's style and language, so the clues agree with each
-  other. Street signs are always repainted in that plain style (no city emblem or shape).
+  other. Street signs are always repainted in that plain style (no city emblem or shape), and so are
+  plates (review, Dec 21): a US plate's design names its state, and some number patterns belong to
+  one state alone, so it becomes a plain white plate with the pattern most states use. A place where
+  people drive on the other side of the road than in the photo is never picked.
 - **Scene clues change, not just get flagged** (red-team review, Dec 21): yard decorations, towers
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
   place; an edit that barely changed anything gets one firmer try.

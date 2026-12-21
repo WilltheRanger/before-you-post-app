@@ -52,7 +52,7 @@ from ..providers.base import OSM_CHECKABLE, AttackResult, ClueFinding, Status, i
 from ..providers.base import WARNING_ONLY as WARNING_KINDS
 from ..providers.editor import SCENE_SWAPS, Editor, Write
 from ..providers.fake import fake_fixed
-from ..providers.planner import NO_SWAP, Candidate, Decoy, EditStep, Planner
+from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, Planner
 from ..providers.reader import FakeReader, Reader, matches
 from ..providers.spotter import Spotter
 from .cast import Cast
@@ -97,7 +97,10 @@ MAX_CANDIDATES = 24  # close-ups of named clues per plan, besides the grid
 # Far-apart look-alike places the planner can steer a photo towards. Region level only: a stand-in
 # never names the user's area (every street name is checked absent within 25 miles of them). Each
 # has the look of its street signs and plates so all the decoys in one photo agree.
-_SPANISH = "a flat white plaque with dark blue capital letters and a thin dark blue border"
+#
+# Names are common all over their country and, where there was a choice, rare in the US: this code is
+# public, so a stand-in also says "no such street near the user", and that says least about a name
+# most users have never met. Short ones (SHORT_NAME) are needed for second tries on small signs.
 DECOYS = (
     Decoy("pnw", "a rainy town in the Pacific Northwest of the US", 47.0, -122.5),
     Decoy("desert_sw", "a dry desert town in Arizona or New Mexico in the US", 33.5, -111.5),
@@ -110,11 +113,14 @@ DECOYS = (
         "spain_med",
         "a town on Spain's Mediterranean coast: dry hills, palms and pines, pale stucco houses",
         38.3, -0.5,
-        signs=_SPANISH,
+        signs="a flat white plaque with dark blue capital letters and a thin dark blue border",
         names=(
-            "Calle Mayor", "Calle Real", "Calle Nueva", "Calle del Sol", "Calle de la Iglesia",
+            "Calle Mayor", "Calle Real", "Calle Nueva", "Calle del Sol", "Calle de la Iglesia", "Calle Luna",
             "Avenida del Mar", "Calle Valencia", "Calle Cervantes", "Calle de los Olivos", "Calle San José",
-            "Avenida de Andalucía", "Calle del Pino", "Calle Alicante", "Calle Colón",
+            "Avenida de Andalucía", "Calle del Pino", "Calle Alicante", "Calle Colón", "Calle Goya",
+            "Calle Velázquez", "Calle Murillo", "Calle San Juan", "Calle San Antonio", "Calle San Miguel",
+            "Calle de la Fuente", "Calle del Carmen", "Calle de las Flores", "Calle de la Paz", "Calle Ancha",
+            "Calle del Molino", "Calle del Pozo", "Calle Miguel Hernández", "Calle Constitución", "Calle Cruz",
         ),
         plate="spain",
         plates_look="a white European plate with a blue strip on the left",
@@ -128,7 +134,10 @@ DECOYS = (
         names=(
             "Avenida Libertador", "Calle Los Aromos", "Calle Las Acacias", "Avenida Los Pinos", "Calle Prat",
             "Avenida Colón", "Calle Los Olmos", "Calle Freire", "Calle Serrano", "Calle Las Rosas",
-            "Avenida Matta", "Calle Carrera",
+            "Avenida Matta", "Calle Carrera", "Calle Arturo Prat", "Calle Esmeralda", "Calle Manuel Rodríguez",
+            "Calle Gabriela Mistral", "Calle Caupolicán", "Calle Lautaro", "Calle Los Alerces", "Calle Los Copihues",
+            "Calle Los Boldos", "Calle Los Peumos", "Calle Las Camelias", "Calle Las Violetas", "Calle Condell",
+            "Calle Chacabuco", "Calle Maipú", "Calle Balmaceda", "Calle Covadonga", "Calle Uno", "Calle Dos",
         ),
         plate="chile",
         plates_look="a white plate with black characters",
@@ -140,11 +149,15 @@ DECOYS = (
         -34.9, 138.6,
         signs="a white blade with black capital letters and a thin black border",
         names=(
-            "HIGH ST", "CHURCH ST", "KING ST", "GEORGE ST", "VICTORIA ST", "RAILWAY TCE", "PARK RD", "STATION ST",
-            "HILL ST", "QUEEN ST", "WILLIAM ST", "ALBERT ST", "MAIN RD", "FIRST AVE",
+            "WATTLE ST", "WARATAH ST", "BORONIA RD", "BANKSIA AVE", "GREVILLEA CT", "ACACIA AVE", "MELALEUCA DR",
+            "KURRAJONG RD", "BOTTLEBRUSH CT", "RAILWAY TCE", "STATION ST", "THE ESPLANADE", "MACQUARIE ST",
+            "WENTWORTH ST", "FLINDERS ST", "CARRINGTON ST", "RAWSON ST", "VICTORIA ST", "ALBERT ST", "GEORGE ST",
+            "WILLIAM ST", "ELIZABETH ST", "STANLEY ST", "ALFRED ST", "KING ST", "QUEEN ST", "SHORT ST", "BRIDGE ST",
+            "KOOKABURRA CT", "BELLEVUE TCE",
         ),
         plate="australia",
         plates_look="a white plate with dark blue characters",
+        drives="left",
     ),
     Decoy(
         "za_cape",
@@ -152,24 +165,38 @@ DECOYS = (
         -33.95, 18.5,
         signs="a white blade with black capital letters",
         names=(
-            "MAIN ROAD", "CHURCH STREET", "STATION ROAD", "VICTORIA ROAD", "PARK ROAD", "LONG STREET",
-            "HOPE STREET", "MILL STREET", "KING STREET", "QUEEN STREET", "HIGH STREET", "OAK AVENUE",
+            "PROTEA STREET", "DISA ROAD", "ERICA ROAD", "ARUM ROAD", "WATSONIA ROAD", "ALOE STREET", "VYGIE STREET",
+            "MILKWOOD ROAD", "YELLOWWOOD ROAD", "SILVERTREE ROAD", "KERK STREET", "BERG STREET", "MARK STREET",
+            "PLEIN STREET", "RIVIER STREET", "SKOOL STREET", "STASIE STREET", "MAIN ROAD", "STATION ROAD",
+            "VICTORIA ROAD", "CHURCH STREET", "HOPE STREET", "MILL STREET", "MARKET STREET", "OAK AVENUE",
+            "ACACIA ROAD", "ALBERT ROAD", "QUEENS ROAD", "KINGS ROAD", "FIRST AVENUE",
         ),
         plate="za",
         plates_look="a white plate with black characters",
+        drives="left",
     ),
-    Decoy("canada", "a town in eastern Canada", 45.5, -75.0),
+    Decoy(
+        "canada",
+        "a town in eastern Canada",
+        45.5, -75.0,
+        plate="canada",
+        plates_look=US_PLATE.replace("state", "province"),
+    ),
     Decoy(
         "uk",
         "a town in Britain",
         52.5, -1.5,
         signs="a white plaque with black capital letters and a thin black border, on two low posts",
         names=(
-            "HIGH STREET", "CHURCH ROAD", "STATION ROAD", "VICTORIA ROAD", "PARK ROAD", "MILL LANE",
-            "CHURCH LANE", "THE GREEN", "MANOR ROAD", "KINGS ROAD", "SCHOOL LANE", "NEW ROAD",
+            "HIGH STREET", "STATION ROAD", "CHURCH LANE", "MILL LANE", "SCHOOL LANE", "GREEN LANE", "MANOR ROAD",
+            "GRANGE ROAD", "QUEENS ROAD", "KINGS ROAD", "VICTORIA ROAD", "ALBERT ROAD", "WINDSOR ROAD", "YORK ROAD",
+            "CHESTER ROAD", "RICHMOND ROAD", "STANLEY ROAD", "SPRINGFIELD ROAD", "HIGHFIELD ROAD", "GROVE ROAD",
+            "PARK ROAD", "CHURCH ROAD", "MILL ROAD", "NEW ROAD", "NEW STREET", "THE GREEN", "ALEXANDRA ROAD",
+            "WELLINGTON ROAD", "CLARENCE ROAD", "GEORGE STREET",
         ),
         plate="uk",
         plates_look="a long white plate with black characters",
+        drives="left",
     ),
 )
 
@@ -786,7 +813,7 @@ def _blade_box(box: Box) -> Box:
 def _look(kind: str, decoy: Decoy | None) -> dict:
     """How a stand-in should look in the decoy place, so every changed sign and plate agrees."""
     if decoy is None:
-        return {}
+        return {"style": US_PLATE} if kind == "license_plate" else {}
     style = decoy.signs if kind == "street_sign" else decoy.plates_look if kind == "license_plate" else ""
     return {"style": style, "language": decoy.language}
 

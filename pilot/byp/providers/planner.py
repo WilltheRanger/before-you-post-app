@@ -16,6 +16,8 @@ and once for the photo:
   resembles (Spain's coast or central Chile for a dry Mediterranean-climate
   hillside, say). Signs, plates and swaps all switch to that place's style, so
   an attacker is pointed somewhere wrong by clues that agree with each other.
+- ``side`` (choice): the side of the road people drive on, if the photo shows
+  it. Only decoys that drive on the same side are considered.
 
 Decisions only ever returns probabilities, so no model text reaches us. The
 region list and the decoy list are ours; no OCR or clue text is sent.
@@ -69,6 +71,14 @@ class Candidate:
     source: str  # "attack", "finder" or "grid"
 
 
+# A plate's design and slogan name its state as plainly as its number names the car, so the plate is
+# never kept with only the number changed.
+US_PLATE = (
+    "a plain white plate with dark blue characters and nothing else on it: no state or country name, "
+    "slogan, picture or sticker"
+)
+
+
 @dataclass(frozen=True)
 class Decoy:
     """A far-away place the photo could pass for, and how its signs and plates look there.
@@ -84,9 +94,10 @@ class Decoy:
     signs: str = ""
     # Whole, common street names there (empty = the US list with numbered streets and suffixes).
     names: tuple[str, ...] = ()
-    plate: str = "us"  # plate number format: us, spain, chile, australia, za, uk
-    plates_look: str = ""  # how a plate looks there (empty = keep the plate itself, change characters)
+    plate: str = "us"  # plate number format: us, canada, spain, chile, australia, za, uk
+    plates_look: str = US_PLATE  # how a plate looks there
     language: str = "English"  # wording on other signs
+    drives: str = "right"  # the side of the road people drive on
 
 
 @dataclass(frozen=True)
@@ -173,11 +184,13 @@ def choose_edits(
 
 
 def pick_decoy(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
+    """The place the scene looks most like, never one where people drive on the other side of the road:
+    a British sign over cars on the right tells an attacker which of the two is fake."""
     probs = _probabilities(answers.get("decoy"))
-    if not probs:
-        return None
-    best = max(probs, key=lambda k: probs[k])
-    return next((d for d in decoys if d.key == best), None)
+    side = _probabilities(answers.get("side"))
+    shown = next((s for s in ("right", "left") if side.get(s, 0.0) >= 0.5), None)
+    fits = [d for d in decoys if d.key in probs and shown in (None, d.drives)]
+    return max(fits, key=lambda d: probs[d.key], default=None)
 
 
 class DecisionPlanner:
@@ -248,6 +261,19 @@ class DecisionPlanner:
                     "photo (cars, houses, poles, road) would look out of place."
                 ),
                 "criteria": {d.key: d.description for d in decoys[:255]},
+            }
+            questions["side"] = {
+                "type": "choice",
+                "instructions": (
+                    "Which side of the road do people drive on where this photo was taken? Judge by moving "
+                    "cars, lane markings, which way traffic signs face and which seat has the steering "
+                    "wheel. The way a parked car points says nothing."
+                ),
+                "criteria": {
+                    "right": "They drive on the right; the steering wheel is on the car's left.",
+                    "left": "They drive on the left; the steering wheel is on the car's right.",
+                    "unclear": "Nothing in the photo shows it.",
+                },
             }
         req: dict[str, Any] = {"model": self._model, "input": blocks, "questions": questions}
         if self._send_store_false:
