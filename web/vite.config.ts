@@ -1,14 +1,31 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
+import { contentPolicy } from './content-policy.ts'
+
+// Only for a build that is connected to a server: without one the app plays its samples and sends nothing.
+const lockPage = (api = ''): Plugin => ({
+  name: 'lock-page',
+  apply: 'build',
+  transformIndexHtml: () =>
+    api
+      ? [
+          {
+            tag: 'meta',
+            attrs: { 'http-equiv': 'Content-Security-Policy', content: contentPolicy(api) },
+            injectTo: 'head-prepend',
+          },
+        ]
+      : [],
+})
 
 // base './' so the static build also works from a sub-path (preview artifact, Cloudflare Pages)
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_')
   return {
     base: './',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), lockPage(env.VITE_API_BASE_URL)],
     // used only inside a worker, where the dev server finds it too late and reloads the page
     optimizeDeps: { include: ['libheif-js/libheif-wasm/libheif.js'] },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

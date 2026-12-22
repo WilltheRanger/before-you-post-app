@@ -1,4 +1,11 @@
+# pilot/byp/app.py sends the same when it serves the app: change both.
 /*
   Cross-Origin-Opener-Policy: same-origin
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(self), geolocation=(self), microphone=()
+
+# A worker follows the policy its own file came with. Ours opens iPhone photos: it may load its decoder, and nothing else.
+/assets/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'
