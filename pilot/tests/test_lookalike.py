@@ -250,7 +250,7 @@ async def test_signs_and_new_scenery_agree(level, looks_like, signs, trees):
             edits = [EditStep(c.kind, c.box, "swap", 0.9) for c in candidates if c.kind == "vegetation"]
             return Plan(Status.OK, edits, decoy=looks_like, scene=PINES)
 
-    tree = ClueFinding("vegetation", None, Box(0.5, 0.3, 0.9, 0.9))
+    tree = ClueFinding("vegetation", None, Box(0.7, 0.3, 0.85, 0.48))  # Normal leaves a larger one in
     seen = AttackResult(Status.OK, NEAR, [tree, ClueFinding("street_sign", "Example Street", SIGN)])
     lp, ed = loop([seen, seen, AttackResult(Status.OK, FAR)], planner=Both())
     await lp.run(make_jpeg(seed=309), lat=LAT, lon=LON, level=level)

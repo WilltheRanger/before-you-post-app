@@ -15,6 +15,8 @@ from scripts.cost_of_a_fix import DRAWINGS, PLATE, SIGN, Drawing, FakeGemini, dr
 from scripts.live_test import STEPS, complaints, door_or_shirt, main, side_by_side
 from scripts.replay import porch
 
+from .conftest import make_jpeg
+
 
 @pytest.fixture(autouse=True)
 def quiet(monkeypatch, tmp_path):
@@ -123,6 +125,16 @@ async def test_the_app_plays_an_answer_that_passed(online, drawings, monkeypatch
     assert sizes[0] == sizes[1]
 
 
+def test_an_answer_that_took_two_rounds_can_be_played_too(monkeypatch, tmp_path):
+    monkeypatch.setattr(live_test, "RECORDINGS", tmp_path)
+    done = {"type": "result", "fixes": [], "not_fixed": [], "before": None, "after": {"passed": True, "timings_ms": {}}}
+    tick = {"type": "fixed", "kind": "skyline", "box": [0, 0, 1, 1]}
+    lines = [{"type": "found", "clues": []}, {"type": "checking"}, {"type": "again"}, tick, {"type": "checking"}, done]
+    live_test.record("porch.webp", lines, make_jpeg())
+    kept = json.loads((tmp_path / "porch.json").read_text())["lines"]
+    assert [line["type"] for line in kept] == [line["type"] for line in lines]
+
+
 async def test_an_answer_that_did_not_pass_is_not_for_the_app(online, drawings, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(live_test, "RECORDINGS", tmp_path / "recordings")
     online(FakeGemini(drawings["porch.webp"]))
@@ -191,7 +203,8 @@ def answer(passed=True, reasons=(), fixes=(FIXED,), not_fixed=()) -> dict:
         (PORCH, answer(False, ["clue_finder_error"]), 0, [], "clue_finder_error"),
         (PORCH, answer(fixes=[]), 0, [], "not changed: street_sign"),
         (PORCH, answer(fixes=[{**FIXED, "action": "filled"}]), 0, [], "without lettering: street_sign"),
-        (PORCH, answer(not_fixed=[{"kind": "skyline"}]), 0, [], "still there: skyline"),
+        (PORCH, answer(not_fixed=[{"kind": "skyline", "reason": "still_found"}]), 0, [], "still there: skyline"),
+        (PORCH, answer(not_fixed=[{"kind": "house", "reason": "part_of_the_scene"}]), 0, [], ""),
         (PORCH, answer(), 2, [], "2 real sign(s) can still be read"),
         (PORCH, answer(), 0, ["wrong_aspect", "wrong_aspect", "http_429"], "wrong_aspect x2, http_429 x1"),
         (PORCH, {"type": "error", "detail": "503 try later"}, 0, [], "no answer: 503 try later"),

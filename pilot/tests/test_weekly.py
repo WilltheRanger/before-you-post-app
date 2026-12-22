@@ -171,7 +171,8 @@ async def test_a_photo_without_results_left_does_not_tell_through_its_progress_e
 
         lp = fixer(scorer=Scorer(fits))
         lp.planner = Restless()
-        out = await fix(lp, 13, claim=Allowance(left), compare=True, on_event=on_event)
+        # (Strong, because Normal has nothing to ask the planner once the signs are changed.)
+        out = await fix(lp, 13, claim=Allowance(left), compare=True, on_event=on_event, level="strong")
         return events, out.after.verdict, out.before, out.fixes, out.not_fixed
 
     # With a result to spare, a photo that fits its place visibly takes more rounds.

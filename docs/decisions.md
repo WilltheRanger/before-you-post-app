@@ -41,11 +41,16 @@ record; this is the short list. Newest first within each section.
   more at most, and at Normal a photo that already passes and has nothing in it that must go (a sign, a plate,
   a code, an ornament, a tower) goes back as it came. The grid is judged without the clues that get an edit of
   their own, or a ninth of the photo is repainted for a hill that is changing anyway (review, Dec 22).
-- **Normal leaves trees, hills and houses alone in a photo that passes with them** (owner, Dec 21). That is
-  cheaper, and more of the photo stays real; the price is that an AI better than our check may still guess the
-  region. If the photo doesn't pass, they change in the second round. Without a location, without a result
-  left this week or without an answer from the check there is no pass, so they change then too. Yard
-  ornaments, towers and landmarks go whatever the check says, and Strong and Max change everything at once.
+- **Normal keeps the view** (owner, Dec 22: "on normal it removed the whole hill and all"). Signs, plates, codes,
+  road paint, pylons with their wires and small things change. A hill, trees, a house or a landmark that takes up
+  more than 3% of the photo (`BYP_EDIT_MAX_SCENE`) stays, and with a hill, trees or a landmark like that in the
+  photo, so do all its other trees, hills and houses: one palm of three changed hides nothing. Where they are all
+  small they change in the second round, if the photo doesn't pass with them (owner, Dec 21) or, for a photo
+  without a score, if the check still finds something. With another mountain in it, it's another photo, and that is
+  for people to choose: Strong and Max change everything at once.
+- **The answer names what was left in** (owner's example, Dec 22), also where the check got nowhere with it: another
+  AI may get further. If the check does find the place, that is a fail, and the app says the view did it and offers
+  Strong.
 - **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
   Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
 - **The image model thinks as little as it can** (owner, Dec 22). Left to itself it thought for up to 11,000
@@ -97,8 +102,8 @@ record; this is the short list. Newest first within each section.
   people drive on the other side of the road than in the photo is never picked.
 - **Scene clues change, not just get flagged** (red-team review, Dec 21): yard decorations, towers
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
-  place (at Normal only if the photo doesn't pass with them, see [Cost](#cost)); an edit that barely changed
-  anything gets one firmer try.
+  place (at Normal only small ones, and only if the photo doesn't pass with them, see [Cost](#cost)); an edit that
+  barely changed anything gets one firmer try.
 - **What they become is written down, not left to the image model** (owner, Dec 22: a framework for each run, so
   that it doesn't have to think). Every decoy place has its trees, its shrubs and its houses ready in words, and
   hills and skylines disappear behind those trees. Asked for something "typical of" a place, the model came up
@@ -149,8 +154,8 @@ record; this is the short list. Newest first within each section.
   README, the video and the Devpost text give totals and "the strongest attacker", without a name. The models
   the app itself runs on are named, and so are their prices.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
-  photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
-  changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
+  photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues and keeps the view, Strong also
+  changes the view, Max looks finer and allows bigger edits. Each starts again from the original.
 - **Samples say they are samples** (review, Dec 21), on their first and last screen. Nothing is sent, so
   there is no consent step; a photo of the person's own still has one. A sample has no
   button that only pretends to share, save or set a level.

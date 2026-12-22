@@ -21,6 +21,12 @@ any writing that already passes goes back as it came (Normal). A part that was r
 once more at most, and harder if the first try barely showed. And one photo can only cost so much
 (``fix_max_usd``); after that it goes back with the last check's verdict, never as a pass.
 
+Normal keeps the view. It changes signs, plates, codes, road paint and small things; a hill, a wood, a
+house or a landmark that takes up more of the photo (``edit_max_scene``) stays, or it would be another
+photo. Once trees, hills or a landmark stay, all the trees, hills and houses do: one palm of three changed
+hides nothing. The answer always names what was left in, since it can give the place away, also where the
+check found nothing. Changing it is what Strong and Max are for.
+
 Signs are re-lettered in that same edit with names and numbers we made up
 (``cast.py``), so the plate, light and typeface stay the photo's own. A reader
 then checks what each one says: garbled is fine, anything of the real sign or of
@@ -68,7 +74,7 @@ from ..providers.base import OSM_CHECKABLE, AttackResult, ClueFinding, Status, i
 from ..providers.base import WARNING_ONLY as WARNING_KINDS
 from ..providers.editor import SCENE_SWAPS, Editor, EditResult, Write
 from ..providers.fake import fake_fixed
-from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, Planner
+from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, Plan, Planner
 from ..providers.reader import FakeReader, Reader, matches
 from ..providers.sheet import MAX_CELLS
 from ..providers.spotter import Spotter
@@ -111,11 +117,19 @@ class Level:
     every_clue: bool = False  # edit everything the attacker pointed at, whatever the leak score
     money: float = 1.0  # how many times ``fix_max_usd`` one photo may cost
 
+    def most_view(self, s: Settings) -> float:
+        """How much of the photo a part of the view may take up and still be repainted."""
+        return 1.0 if self.every_clue else s.edit_max_scene
 
-# Normal is the server's defaults, and leaves trees, hills and houses alone in a photo that passes with
-# them. Strong also changes scene clues the planner is less sure of. Max looks finer, allows bigger
-# edits, takes a round more and must also beat the searching attacker before it stops (if this server
-# has one).
+    def tiles(self, s: Settings) -> int:
+        """Grid tiles per side that the planner is shown: none where a part that large stays as it is."""
+        n = s.edit_grid if self.grid is None else self.grid
+        return n if n and 1 / n**2 <= self.most_view(s) else 0
+
+
+# Normal is the server's defaults, and keeps the view (``edit_max_scene``). Strong changes it, with scene clues
+# the planner is less sure of. Max looks finer, allows bigger edits, takes a round more and must also beat the
+# searching attacker before it stops (if this server has one).
 LEVELS = {
     "normal": Level(),
     # Strong also changes the scene: everything the clue finder pointed at (regional trees, hills,
@@ -354,15 +368,18 @@ def candidates_from(clues: list, grid: int, max_area: float = 1.0) -> list[Candi
     return out[:MAX_CANDIDATES] + [Candidate("other", b, "grid") for b in grid_boxes(grid)]
 
 
-def with_own(clues: list[ClueFinding], read: list[Read] | None) -> list[ClueFinding]:
-    """The clues, and those that only our own reader found."""
+def with_own(
+    clues: list[ClueFinding], read: list[Read] | None, stays: Callable[[ClueFinding], bool] = lambda c: False
+) -> list[ClueFinding]:
+    """The clues, and those that only our own reader found. ``stays``: whether a clue is left in the photo."""
     bare = lambda text: "".join(words(text or ""))  # noqa: E731
 
     def listed(r: Read, c: ClueFinding) -> bool:
         if c.box is None or (r.text and not c.text):
             return False
-        # A line on a sign that is in the list as a whole is part of that sign.
-        part = bool(r.text) and share(r.box, c.box) > 0.6 and bare(r.text) in bare(c.text)
+        # A line on a sign that is in the list as a whole is part of that sign. The number on a house isn't part of
+        # the house when only one of them changes.
+        part = bool(r.text) and not stays(c) and share(r.box, c.box) > 0.6 and bare(r.text) in bare(c.text)
         return part or same_clue(c.kind, c.box, r.kind, r.box)
 
     new = [r for r in read or [] if not any(listed(r, c) for c in clues)]
@@ -725,7 +742,7 @@ class EditLoop:
     ) -> FixOutcome:
         s = self.settings
         lv = LEVELS.get(level, LEVELS["normal"])
-        grid = s.edit_grid if lv.grid is None else lv.grid
+        grid = lv.tiles(s)
         max_area = s.edit_max_area if lv.max_area is None else lv.max_area
         extra_rounds = s.fix_extra_rounds if lv.extra_rounds is None else lv.extra_rounds
 
@@ -764,6 +781,27 @@ class EditLoop:
         first: asyncio.Task | None = None  # the check of the photo with nothing changed yet
         after: CheckOutcome | None = None
         may_stay = s.scenery_last and not lv.every_clue  # trees, hills and houses, in a photo that passes with them
+        view: list[ClueFinding] = []  # what is left in because it is the view, from every look so far
+        tried: list[Tried] = []  # every part repainted so far, and whether it showed
+
+        def large(c: ClueFinding) -> bool:
+            return _is_view(c) and area(c.box) > lv.most_view(s)
+
+        def stays(c: ClueFinding) -> bool:
+            if c.box is None or not _is_view(c) or any(alike(c.box, x.box) for x in tried):
+                return False  # (what we painted ourselves is no longer the view that came with the photo)
+            if large(c) or any(alike(c.box, v.box) for v in view):
+                return True
+            return c.kind in SCENE_SWAPS and any(large(v) and v.kind in SCENERY for v in view)
+
+        def take_in(found: list[ClueFinding], read: list[Read] | None) -> list[ClueFinding]:
+            """The clues of a look, with those of our own reader. What stays is settled here, for good: the next look
+            may draw the box around the same hill a little smaller."""
+            for c in sorted((c for c in found if c.box), key=lambda c: -area(c.box)):
+                if stays(c) and not any(alike(c.box, v.box) for v in view):
+                    view.append(c)
+            return with_own(found, read, stays)
+
         t = time.perf_counter()
         if self.spotter is None:
             before = await self.check.run(
@@ -806,22 +844,22 @@ class EditLoop:
             if spotted.status is not Status.OK:
                 stopped = "spotter_" + spotted.status.value  # the grid and the final check still run
         read = await own
-        clues = with_own(clues, read)
+        clues = take_in(clues, read)
         seen: list[ClueFinding] = []  # every look so far, not only the latest
         await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
 
-        async def pass_as_it_came() -> CheckOutcome | None:
-            """The check of the photo with nothing changed, if it passed."""
+        async def fine_as_it_came() -> CheckOutcome | None:
+            """The check of the photo with nothing changed, if there is nothing left to change."""
             nonlocal first
             if self.spotter is None or not self.check.searchable:
                 return None
             first = first or check_first()
             if (fine := await first) is not None:
                 fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
-            return fine if fine is not None and fine.verdict.passed else None
+            return fine if fine is not None and self._done(fine) else None
 
-        if may_stay and after is None and all(map(_harmless, clues)):
-            after = await pass_as_it_came()  # nothing in it has to change whatever the check says
+        if may_stay and after is None and all(_harmless(c) or stays(c) for c in clues):
+            after = await fine_as_it_came()  # nothing in it has to change whatever the check says
 
         # Without a location, the place this looks most like may well be where it was taken.
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
@@ -842,8 +880,19 @@ class EditLoop:
                 await fixed(kind, w.box)
             await emit({"type": "checking"})
 
+        async def check_unchanged() -> CheckOutcome:
+            """One full check, with a look of its own, on the exact bytes handed back if nothing was edited (a pass on
+            the original never carries over to the re-encoded copy)."""
+            nonlocal cost
+            await emit({"type": "checking"})
+            t = time.perf_counter()
+            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+            out = await self._recheck(data, lat, lon, mode, lv.deep, probes, score, reading)
+            cost += out.cost_usd
+            timings["check"] = timings.get("check", 0) + _ms(t)
+            return out
+
         ours: list[EditStep] = []  # the signs we lettered, each boxed as the look that found it did
-        tried: list[Tried] = []  # every part repainted so far, and whether it showed
         waiting: list[EditStep] = []  # scenery that changes next, unless the photo passes with it
         too_big: dict[Box, NotFixed] = {}
         most = s.fix_max_usd * lv.money
@@ -851,9 +900,7 @@ class EditLoop:
         made_plain = 0  # stand-ins that had to fall back to a plain sign
 
         # GPS in the file is fixed by re-encoding, which every path below does.
-        while rounds <= extra_rounds and (
-            after is None or not self._done(after) or (waiting and not after.verdict.passed)
-        ):
+        while rounds <= extra_rounds and (after is None or not self._done(after)):
             # (With scenery left to change, a check without an answer is no reason to stop: it isn't a pass.)
             if after is not None and after.attack_status is not Status.OK and rounds > 0 and not waiting:
                 stopped = "attacker_" + after.attack_status.value
@@ -865,15 +912,15 @@ class EditLoop:
                 stopped = "photo_budget"  # it goes back as it is, with the last check's verdict
                 break
             rounds += 1
-            told.clear()
-            if rounds > 1:
-                await emit({"type": "again"})  # something still showed, so it is back to swapping
             t = time.perf_counter()
             cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in read or [])])
             # A STOP sign is no clue. It only changes when the photo moves to a place with another language.
-            named = [c for c in clues if not is_everyday(c)] + [e for e in waiting if not e.unnamed]
+            named = [c for c in clues if not is_everyday(c) and not stays(c)] + [e for e in waiting if not e.unnamed]
             candidates = candidates_from(named, grid, max_area)
-            plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
+            plan = Plan(Status.OK)
+            if any(c.kind not in SIGN_KINDS for c in candidates) or (candidates and rounds == 1):
+                plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
+            # (Signs change whatever a plan says. After the first round they have their look-alike place, too.)
             cost += plan.cost_usd
             timings["plan"] = timings.get("plan", 0) + _ms(t)
             if plan.status is not Status.OK:
@@ -886,7 +933,8 @@ class EditLoop:
             # Signs from this look, and any from an earlier one that no edit has reached yet.
             reached = [*layers.plain, *(b for b, f in done.items() if f.kind not in SCENE_KINDS)]
             missed = [c for c in seen if c not in clues and not any(share(c.box, b) > 0.5 for b in reached)]
-            signs = [c for c in (*clues, *missed) if _always_edited(c) and (cast.abroad or not is_everyday(c))]
+            writing = [c for c in (*clues, *missed) if _always_edited(c) and not stays(c)]
+            signs = [c for c in writing if cast.abroad or not is_everyday(c)]
             seen += [c for c in clues if c.box is not None and c not in seen]
 
             edits: list[EditStep] = []
@@ -917,19 +965,29 @@ class EditLoop:
                     # Asked for the very same thing again, the model would do the very same again.
                     edits.append(replace(e, firm=last.barely))
             waiting = []
-            if may_stay and rounds == 1 and extra_rounds and lat is not None:  # without a location nothing passes
-                waiting = [e for e in edits if _backdrop(e.kind, e.box)]
+            if may_stay and rounds == 1 and extra_rounds:
+                waiting = [e for e in edits if _backdrop(e.kind, e.box) and not _has_writing(e, seen)]
                 if waiting == edits and not letters:  # nothing else to change first
                     waiting = []
-                    if edits and after is None and (after := await pass_as_it_came()):
+                    if edits and after is None and (after := await fine_as_it_came()):
                         break
                 edits = [e for e in edits if e not in waiting]
             if not edits and not letters:
+                if after is None and stopped.startswith("spotter_"):
+                    # The first look failed, so this doesn't mean that there is nothing. The check has a look of its own.
+                    after, stopped = await check_unchanged(), ""
+                    read = after.read
+                    if after.attack:
+                        clues = take_in(after.attack.clues, read)
+                    continue
                 if not stopped:
                     stopped = "nothing_to_edit"
                 break
 
             # Every region at once, each on its own small crop.
+            told.clear()
+            if rounds > 1:
+                await emit({"type": "again"})  # something still showed, so it is back to swapping
             t = time.perf_counter()
             scenery = {e.box: e for e in edits}
 
@@ -1008,7 +1066,9 @@ class EditLoop:
             photo = await asyncio.to_thread(layers.photo)
             read = after.read
             if after.attack:
-                clues = with_own(after.attack.clues, read)
+                clues = take_in(after.attack.clues, read)
+                # What was left for this round may turn out to belong to something that stays.
+                waiting = [e for e in waiting if not stays(ClueFinding(e.kind, None, e.box))]
 
         if after is None and first is None and self.check.searchable:
             first = check_first()  # nothing was edited, so the look we have will do for its check
@@ -1020,28 +1080,30 @@ class EditLoop:
             if compare:
                 before = self.check.judge(as_it_came, lat, lon, mode, hidden)
         if after is None or (after is before and (self._done(before) or before.verdict.problems == ["gps_in_file"])):
-            # Nothing was edited: the photo still gets its one full check, on the exact bytes handed
-            # back (a pass on the original never carries over to the re-encoded copy).
-            await emit({"type": "checking"})
-            t = time.perf_counter()
-            data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
-            after = await self._recheck(data, lat, lon, mode, lv.deep, probes, score, reading)
-            cost += after.cost_usd
-            timings["check"] = timings.get("check", 0) + _ms(t)
+            after = await check_unchanged()
         after = await score.last(after)
         if compare and before is not None:
             before = score.beside(after, before)
 
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
+        # What is left in, so the app can say so in words. The view always: it can give the place away to somebody
+        # else, even if this check didn't get there.
         not_fixed = list(too_big.values())
+
+        def left_in(c: ClueFinding, reason: str) -> None:
+            if not any(alike(c.box, n.box) or (c.kind == n.kind and overlap(c.box, n.box) > 0.6) for n in not_fixed):
+                not_fixed.append(NotFixed(c.kind, c.box, reason))
+
+        for c in view:
+            left_in(c, "part_of_the_scene")
         if after.verdict.problems and after.attack:
-            # What the last attack still pointed at, so the app can say so in words.
+            # What the last attack still pointed at.
             # An edited part the attacker still boxes but can't read (a now-blank sign) is left out.
             scans = {r.box for r in after.read or []}
-            for c in with_own(after.attack.clues, after.read):
+            for c in with_own(after.attack.clues, after.read, stays):
                 blank_now = not c.text and c.box not in scans and any(f.kind != "other" and overlap(c.box, f.box) > 0.6 for f in done.values()) if c.box else False
-                if c.box and not blank_now and not is_everyday(c) and not any(overlap(c.box, n.box) > 0.6 for n in not_fixed):
-                    not_fixed.append(NotFixed(c.kind, c.box, "still_found"))
+                if c.box and not blank_now and not is_everyday(c) and not stays(c):
+                    left_in(c, "still_found")
         timings["total"] = _ms(t0)
         return FixOutcome(
             photo=data,
@@ -1266,6 +1328,18 @@ def _backdrop(kind: str, box: Box) -> bool:
     """Trees, hills, a house, or a whole part of the scene that nobody put a name to: what Normal leaves alone in a
     photo that passes with it (owner, Dec 21). An ornament, a tower or a landmark is a clue of its own."""
     return kind in SCENE_SWAPS or (kind == "other" and area(box) >= SCENE_AREA)
+
+
+# If one of these stays, so do the smaller trees, hills and houses around it. A house doesn't hold on to the hills
+# behind it: the sample porch passes once its small ones have changed.
+SCENERY = {"vegetation", "skyline", "landmark"}
+
+
+def _is_view(c: ClueFinding) -> bool:
+    """What a photo is a picture of, if it shows enough of it: with another hill or another statue in it, it's another
+    photo. Pylons and road paint aren't, and nor is a thing with words on it. (A number on a house or a name on a
+    famous building is a clue of its own, and the house stays.)"""
+    return c.kind in SCENE_SWAPS or c.kind == "landmark" or (c.kind in ("yard_decor", "other") and not c.text)
 
 
 CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side

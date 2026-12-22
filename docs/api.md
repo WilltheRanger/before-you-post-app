@@ -37,7 +37,7 @@ When Turnstile is enabled, every POST needs its own proof. API replies use `Cach
 The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
 clues (no location guess) in the whole photo and in four close-ups of it, and our own reader adds the signs
 and codes it missed. Then **Gemini Decision 2 decides** in one call which parts give the
-place away (those boxes and a 3 x 3 grid) and what each should become:
+place away (those boxes and, at Strong and Max, a 4 x 4 grid) and what each should become:
 given a stand-in, swapped for a look-alike, or removed (a part of the grid, where nothing has been named, is
 only restyled). It also picks one far-away look-alike place
 the scene already resembles, and every stand-in (street names, plate format, sign style, the
@@ -47,6 +47,7 @@ are far apart share one picture), and we paste back just what changed there, so 
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
 more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes. At Normal, a
 photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.
+So does one with nothing in it but its view, which Normal keeps (see `level`).
 
 **How the check judges a photo** (default, `BYP_ATTACK_MODE=decisions`): no model guesses where
 the photo is. Decision 2 answers whether the place is searchable from the photo's clues, to the
@@ -90,7 +91,7 @@ Multipart form:
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
 | `compare` | `true` also checks the original, for the "before" result. Before and after count as [one weekly result](#two-results-a-week) |
 | `mode` | `photo` (default) or `screenshot` |
-| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Normal changes every sign, plate and code and whatever else Decisions says gives the place away, but trees, hills and houses only if the photo doesn't pass with them. Strong always changes the scene too: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
+| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Normal changes every sign, plate and code, road paint, and whatever else Decisions says gives the place away, but keeps the view: a hill, trees, a house or a landmark larger than 3% of the photo stays (`BYP_EDIT_MAX_SCENE`), and with a hill, trees or a landmark like that all the trees, hills and houses do. Where they are all smaller, they change only if the photo doesn't pass with them. Strong always changes the scene too: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams the answer: progress lines, then one `result` line (below) |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
@@ -124,8 +125,9 @@ const result = await res.json() // on an error: { detail }
   `x = x0`, `y = y0`, `w = x1 - x0`, `h = y1 - y0`.
 - `hidden_data` describes the photo that was sent. All of it is gone from `photo`.
 - `action` is `filled` (blanked or removed) or `swapped` (a look-alike). `reason` is `too_big`,
-  `still_found` (the last attack still pointed there) or, with the fill engine,
-  `part_of_the_scene`.
+  `still_found` (the last attack still pointed there) or `part_of_the_scene`: Normal left it in because it is the
+  view. That one is listed whatever the check says, also beside a pass, because another AI may get further with it.
+  Strong changes it.
 - `before` is `null` unless `compare` was `true` and `after` has a score.
 
 With `stream=true` the answer is one JSON object a line. Send `Accept: text/event-stream`, as the app
@@ -142,8 +144,8 @@ Progress lines carry clue kinds and boxes only, never text:
 ```
 
 `fixed` comes as soon as a part is painted, while the others are still being worked on. `checking` starts
-the attack on the fixed photo. If something still shows, `{"type": "again"}` starts another round, with its
-own `fixed` and `checking` lines. Several lines can come together, so the app gives each its moment on the
+the attack on the fixed photo. If something still shows and can change, `{"type": "again"}` starts another round,
+with its own `fixed` and `checking` lines. Several lines can come together, so the app gives each its moment on the
 screen (`web/src/lib/pace.ts`). Skip a type you don't know.
 
 An error after streaming started ends with `{"type": "error", "detail": "..."}`. The image model can
@@ -157,12 +159,12 @@ comes without `lat` and `lon`. It gets the same edits, rounds and progress lines
 
 - `before` is `null`, also with `compare`.
 - `after` has `band: "unknown"` and `passed: false`, and `reasons` starts with `no_location`.
-- **`no_location` as the only reason means the photo is fixed and there is nothing left to report.** Say
-  "fixed, not scored". Any other reason beside it means the fix isn't complete: something can still be
+- **`no_location` as the only reason means the photo is fixed and the check found nothing in it.** Say
+  "not scored", and name what `not_fixed` lists as `part_of_the_scene`. Any other reason beside it means the fix isn't complete: something can still be
   read (`readable_location_text`, `readable_code`, `name_lookup_unknown`) or searched for
   (`searchable_town`, `searchable_spot`, `checklist_*`), or a part of the check gave no answer
-  (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`). `not_fixed` lists what was
-  still found.
+  (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`). `not_fixed` then lists what was
+  still found, too.
 
 Nothing is looked up on a map, and nothing in the answer says whether the photo fits a place, so it uses
 none of the photo's two weekly results. The hourly limit, the bot check, consent and the daily limits
