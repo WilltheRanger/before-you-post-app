@@ -396,7 +396,7 @@ async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
                 edits=[EditStep("other", Box(0, 0, 0.45, 0.33), "swap", 0.9), EditStep("street_sign", SIGN, "blank", 1)],
             )
 
-    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits())
+    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits(), scenery_last=False)
     out = await lp.run(make_jpeg(seed=16), lat=LAT, lon=LON)
     assert sorted((f.kind, f.action) for f in out.fixes) == [("other", "swapped"), ("street_sign", "swapped")]
 

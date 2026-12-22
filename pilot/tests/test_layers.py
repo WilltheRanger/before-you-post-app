@@ -110,7 +110,7 @@ class NoDecoy(FakePlanner):
 async def test_a_sign_in_front_of_trees_and_the_trees_both_change(trees_first, timid):
     clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
     spy = Spy([found(*(clues if trees_first else clues[::-1])), FAR_OFF])
-    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid))
+    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid), scenery_last=False)
     out = await lp.run(grey(), lat=LAT, lon=LON)
     assert {f.kind for f in out.fixes} == {"vegetation", "street_sign"}
     img = pixels(out.photo)

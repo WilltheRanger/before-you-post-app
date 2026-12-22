@@ -252,9 +252,9 @@ class Settings:
     # What one photo may cost. Past this no further round starts, and the photo goes back with its last
     # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
     fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
-    # Normal only: change signs, codes and small things first, and trees, hills and houses only if the photo
-    # still fails the check without them. Cheaper, and more of the photo stays as it was.
-    scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", False))
+    # Normal leaves trees, hills and houses alone in a photo that passes the check with them, and changes them
+    # in the second round if it doesn't (owner, Dec 21). Off: they change at once, along with the signs.
+    scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", True))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 

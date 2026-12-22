@@ -88,7 +88,7 @@ Multipart form:
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
 | `compare` | `true` also checks the original, for the "before" result. Before and after count as [one weekly result](#two-results-a-week) |
 | `mode` | `photo` (default) or `screenshot` |
-| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes the scene: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
+| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Normal changes every sign, plate and code and whatever else Decisions says gives the place away, but trees, hills and houses only if the photo doesn't pass with them. Strong always changes the scene too: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 

@@ -104,9 +104,10 @@ class Level:
     money: float = 1.0  # how many times ``fix_max_usd`` one photo may cost
 
 
-# Normal is the server's defaults. Strong also changes scene clues the planner is less sure of.
-# Max looks finer, allows bigger edits, takes a round more and must also beat the searching
-# attacker before it stops (if this server has one).
+# Normal is the server's defaults, and leaves trees, hills and houses alone in a photo that passes with
+# them. Strong also changes scene clues the planner is less sure of. Max looks finer, allows bigger
+# edits, takes a round more and must also beat the searching attacker before it stops (if this server
+# has one).
 LEVELS = {
     "normal": Level(),
     # Strong also changes the scene: everything the clue finder pointed at (regional trees, hills,
@@ -632,6 +633,29 @@ class EditLoop:
         before: CheckOutcome | None = None
         first: asyncio.Task | None = None  # the check of the photo with nothing changed yet
         after: CheckOutcome | None = None
+        may_stay = s.scenery_last and not lv.every_clue  # trees, hills and houses, in a photo that passes with them
+
+        def check_first() -> asyncio.Task:
+            if self.check.searchable:
+                looked = asyncio.create_task(_as_first_step(look))
+                beside.append(looked)
+                work = self._as_it_came(layers.base, lat, lon, mode, probes, looked)
+            else:
+                work = self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
+            task = asyncio.create_task(_or_none(work))
+            beside.append(task)
+            return task
+
+        async def pass_as_it_came() -> CheckOutcome | None:
+            """The check of the photo with nothing changed, if it passed."""
+            nonlocal first
+            if self.spotter is None or not self.check.searchable:
+                return None
+            first = first or check_first()
+            if (fine := await first) is not None:
+                fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
+            return fine if fine is not None and fine.verdict.passed else None
+
         t = time.perf_counter()
         if self.spotter is None:
             before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True, probes=probes)
@@ -643,18 +667,6 @@ class EditLoop:
         else:
             look = asyncio.create_task(self.spotter.spot(photo))
             beside.append(look)
-
-            def check_first() -> asyncio.Task:
-                if self.check.searchable:
-                    looked = asyncio.create_task(_as_first_step(look))
-                    beside.append(looked)
-                    work = self._as_it_came(layers.base, lat, lon, mode, probes, looked)
-                else:
-                    work = self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
-                task = asyncio.create_task(_or_none(work))
-                beside.append(task)
-                return task
-
             if compare:
                 first = check_first()  # the app also shows how the photo did before the fix
             spotted = await look
@@ -665,29 +677,28 @@ class EditLoop:
                 stopped = "spotter_" + spotted.status.value  # the grid and the final check still run
         seen: list[ClueFinding] = []  # every look so far, not only the latest
         await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
-        if self.spotter is not None and self.check.searchable and not lv.every_clue and all(map(_harmless, clues)):
-            # Nothing in it that we change whatever the check says, so it may well be fine as it is. Strong
-            # and Max are for people who want the scene changed as well.
-            first = first or check_first()
-            if (fine := await first) is not None:
-                fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
-                after = fine if self._done(fine) else None
+        if may_stay and after is None and all(map(_harmless, clues)):
+            after = await pass_as_it_came()  # nothing in it has to change whatever the check says
 
         # Without a location, the place this looks most like may well be where it was taken.
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
         tried: list[Tried] = []  # every part repainted so far, and whether it showed
+        waiting: list[EditStep] = []  # scenery that changes next, unless the photo passes with it
         too_big: dict[Box, NotFixed] = {}
         most = s.fix_max_usd * lv.money
         rounds = 0
         made_plain = 0  # stand-ins that had to fall back to a plain sign
 
         # GPS in the file is fixed by re-encoding, which every path below does.
-        while (after is None or not self._done(after)) and rounds <= extra_rounds:
-            if after is not None and after.attack_status is not Status.OK and rounds > 0:
+        while rounds <= extra_rounds and (
+            after is None or not self._done(after) or (waiting and not after.verdict.passed)
+        ):
+            # (With scenery left to change, a check without an answer is no reason to stop: it isn't a pass.)
+            if after is not None and after.attack_status is not Status.OK and rounds > 0 and not waiting:
                 stopped = "attacker_" + after.attack_status.value
                 break
-            if after is not None and rounds > 0 and _no_answer(after):
+            if after is not None and rounds > 0 and _no_answer(after) and not waiting:
                 stopped = "check_unanswered"  # nothing more in the photo to change
                 break
             if rounds > 0 and 0 < most <= cost:
@@ -718,7 +729,10 @@ class EditLoop:
             edits: list[EditStep] = []
             letters: list[Write] = []
             sign_of: dict[Box, EditStep] = {}  # a letter box can be larger than the sign's own
-            for e in self._steps(plan.edits, candidates, signs, lv.every_clue, tried):
+            steps = self._steps(plan.edits, candidates, signs, lv.every_clue, tried)
+            # What was left alone last round, whether or not this round's look and plan bring it up again.
+            steps += [x for x in waiting if not any(same_clue(x.kind, x.box, e.kind, e.box) for e in steps)]
+            for e in steps:
                 is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
                 if is_sign and any(share(e.box, b) > 0.5 for b in layers.plain):
@@ -736,10 +750,14 @@ class EditLoop:
                 elif last.times < MAX_TRIES:
                     # Asked for the very same thing again, the model would do the very same again.
                     edits.append(replace(e, firm=last.barely))
-            if s.scenery_last and not lv.every_clue and rounds == 1:
-                # Only if the photo still fails without its signs. (Nothing but scenery: no reason to wait.)
-                now = [e for e in edits if not _is_scene(e) or e.kind in SIGN_KINDS | NO_SWAP]
-                edits = now if now or letters else edits
+            waiting = []
+            if may_stay and rounds == 1 and extra_rounds and lat is not None:  # without a location nothing passes
+                waiting = [e for e in edits if _backdrop(e.kind, e.box)]
+                if waiting == edits and not letters:  # nothing else to change first
+                    waiting = []
+                    if edits and after is None and (after := await pass_as_it_came()):
+                        break
+                edits = [e for e in edits if e not in waiting]
             if not edits and not letters:
                 if not stopped:
                     stopped = "nothing_to_edit"
@@ -818,6 +836,8 @@ class EditLoop:
             if after.attack:
                 clues = list(after.attack.clues)
 
+        if after is None and first is None and self.check.searchable:
+            first = check_first()  # nothing was edited, so the look we have will do for its check
         as_it_came = await first if first is not None else None
         if as_it_came is not None:
             cost += as_it_came.cost_usd
@@ -994,8 +1014,10 @@ async def _as_first_step(look: asyncio.Task) -> AttackResult:
 
 
 def _harmless(c: ClueFinding) -> bool:
-    """Nothing to read on it, and no sign, plate or code: only the check can say whether it leads anywhere."""
-    return is_everyday(c) or not (c.text or c.kind in SIGN_KINDS or c.kind in NO_SWAP)
+    """Nothing that we'd change in a photo that passes the check."""
+    if c.text or c.kind in SIGN_KINDS | NO_SWAP:
+        return is_everyday(c)
+    return c.box is None or _backdrop(c.kind, c.box)
 
 
 def _always_edited(c: ClueFinding) -> bool:
@@ -1042,6 +1064,12 @@ def _look(kind: str, decoy: Decoy | None) -> dict:
 
 def _is_scene(e: EditStep) -> bool:
     return e.kind in SCENE_KINDS or area(e.box) >= SCENE_AREA
+
+
+def _backdrop(kind: str, box: Box) -> bool:
+    """Trees, hills, a house, or a whole part of the scene that nobody put a name to: what Normal leaves alone in a
+    photo that passes with it (owner, Dec 21). An ornament, a tower or a landmark is a clue of its own."""
+    return kind in SCENE_SWAPS or (kind == "other" and area(box) >= SCENE_AREA)
 
 
 CROP_CONTEXT = 0.6  # context around a region, as a share of its size, each side
