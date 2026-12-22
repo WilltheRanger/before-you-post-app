@@ -43,13 +43,13 @@ STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
     [
         ("nothing to fix", "normal", 0, 1, True),
         ("one house number", "normal", 1, 2, True),
-        ("front porch", "normal", 4, 2, True),  # four signs and plates on three pictures, the ornament on one
-        ("porch with palms", "normal", 5, 3, True),  # it doesn't pass with its trees: they are on a fifth
-        ("porch with palms", "strong", 4, 2, True),
+        ("front porch", "normal", 2, 2, True),  # four signs and plates on one picture, the ornament on another
+        ("porch with palms", "normal", 3, 3, True),  # it doesn't pass with its trees: they are on a third
+        ("porch with palms", "strong", 2, 2, True),
         ("house with trees", "normal", 1, 2, True),  # both signs on one picture, and none of the trees
         ("house with palms", "normal", 2, 3, True),
-        ("shy image model", "normal", 4, 4, True),
         # Nothing helps: no picture is painted a third time in the hope that it will.
+        ("shy image model", "normal", 3, 4, False),
         ("never passes", "max", 3, 3, False),
     ],
 )
@@ -63,12 +63,11 @@ async def test_what_a_photo_takes(name, level, edits, checks, passed):
     assert bill.outcome.cost_usd == pytest.approx(bill.usd)
 
 
-async def test_signs_on_one_sheet_and_looks_in_one_request_cost_less():
+async def test_one_picture_for_signs_far_apart_and_little_thinking_cost_half():
     now = await cost_of(DRAWINGS["front porch"])
-    cheaper = await cost_of(DRAWINGS["front porch"], edit_sheet=True, looks_together=True, edit_thinking="minimal")
-    assert cheaper.outcome.after.verdict.passed and cheaper.usd < 0.75 * now.usd
-    assert (cheaper.edits, cheaper.calls["look"]) == (2, 2)
-    assert {(f.kind, f.action) for f in cheaper.outcome.fixes} == {(f.kind, f.action) for f in now.outcome.fixes}
+    before = await cost_of(DRAWINGS["front porch"], edit_sheet=False, edit_thinking="")
+    assert (now.edits, before.edits) == (2, 4) and now.usd < 0.55 * before.usd
+    assert {(f.kind, f.action) for f in now.outcome.fixes} == {(f.kind, f.action) for f in before.outcome.fixes}
 
 
 # --- a photo that is already fine -----------------------------------------------------

@@ -1,14 +1,16 @@
-"""Compare the savings that are switched off with what the server does today, on made-up photos.
+"""Compare what the server does today with other settings, on made-up photos.
 
-Each of them makes a photo cheaper, and may make it look worse or miss a clue. So somebody has to look before one is
+A setting that makes a photo cheaper may also make it look worse, or miss a clue. So somebody has to look before one is
 switched on. This buys what there is to look at, never the same thing twice (scripts/replay.py):
 
-    GEMINI_API_KEY=... python scripts/ab_savings.py --budget-usd 2     # about $1.50 the first time
+    GEMINI_API_KEY=... python scripts/ab_savings.py --budget-usd 2     # about $1 the first time
     python scripts/ab_savings.py --pretend                             # free: drawings and a made-up Gemini
 
 out/ab/summary.md has the numbers: what each setting costs, whether the photo passes, how sharp the new lettering is
 and how many signs are still found. out/ab/<photo>.jpg shows every part that was changed, one row each: as it was, as
 it is fixed today, and as it would be with each setting.
+
+Look at the whole photo as well. On Dec 22 every changed part looked fine by itself, and half a sign pole was missing.
 """
 
 from __future__ import annotations
@@ -43,15 +45,11 @@ from byp.providers.spotter import Spotted  # noqa: E402
 TODAY = "today"
 EDITS = {
     TODAY: {},
-    "signs on one picture": {"edit_sheet": True},
-    "less thinking": {"edit_thinking": "minimal"},
-    "both": {"edit_sheet": True, "edit_thinking": "minimal"},
+    "a picture for each sign": {"edit_sheet": False},
+    "as much thinking as it likes": {"edit_thinking": ""},
 }
 LOOKS = {
     TODAY: {},
-    "one request": {"looks_together": True},
-    "less thinking": {"spot_thinking": "minimal"},
-    "one request, less thinking": {"looks_together": True, "spot_thinking": "minimal"},
     "lite model": {"spot_model": "gemini-3.5-flash-lite"},
 }
 HEIGHTS = (12, 16, 24)  # of the capitals on the signs to find, in a 12-megapixel photo

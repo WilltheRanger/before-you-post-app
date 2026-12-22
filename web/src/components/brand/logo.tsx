@@ -27,12 +27,13 @@ export function LogoMark({ className, small = false, title }: { className?: stri
 /*
   Mark and name together. Sizes are in em, so it follows the text size it is given:
   mark 1.9 x the cap height, gap 0.62 x the cap height (Inter's cap height is 0.7275 em).
+  align-top: sitting on a line of text it hung 2 px high in every header, beside words set in the middle.
 */
 export function Logo({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-[0.451em] text-lead font-semibold leading-none tracking-[-0.01em] text-ink-1',
+        'inline-flex items-center gap-[0.451em] align-top text-lead font-semibold leading-none tracking-[-0.01em] text-ink-1',
         className,
       )}
     >

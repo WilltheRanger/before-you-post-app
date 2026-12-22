@@ -22,7 +22,7 @@ from .editor import EST_COST_PER_EDIT_USD, EST_COST_PER_SHEET_USD, EditResult
 from .gemini_flash import EST_COST_PER_CALL_USD
 from .planner import EST_COST_PER_PLAN_USD, Plan
 from .reader import EST_COST_PER_READ_USD
-from .spotter import EST_COST_TOGETHER_USD, Looks, Spotted
+from .spotter import Spotted
 
 T = TypeVar("T")
 
@@ -164,14 +164,5 @@ class BudgetedSpotter:
         async def once() -> Spotted:
             out = await paid(self._budget, EST_COST_PER_CALL_USD, lambda: self._inner.spot(rgb), lambda r: r.cost_usd)
             return out or Spotted(Status.ERROR, detail=DETAIL)
-
-        return await second_try(once, self._again_s)
-
-    async def spot_together(self, pictures) -> Looks:
-        async def once() -> Looks:
-            call = lambda: self._inner.spot_together(pictures)  # noqa: E731
-            out = await paid(self._budget, EST_COST_TOGETHER_USD, call, lambda r: r.cost_usd)
-            failed = Spotted(Status.ERROR, detail=DETAIL)
-            return out or Looks(failed.status, [failed] * len(pictures), detail=DETAIL)
 
         return await second_try(once, self._again_s)

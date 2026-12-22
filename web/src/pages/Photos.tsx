@@ -23,8 +23,9 @@ export default function Photos() {
       <AppHeader
         right={
           <>
-            {/* logged out: "Log in" before the button; logged in: the account circle after it */}
-            {session ? null : <AccountMenu linkClassName="mr-4" />}
+            {/* logged out: "Log in" before the button (a phone has the page's own right under this bar); logged
+                in: the account circle after it */}
+            {session ? null : <AccountMenu className="max-md:hidden" />}
             <Button asChild size="sm" className="px-3 md:px-4">
               <Link href="/check">Fix a photo</Link>
             </Button>

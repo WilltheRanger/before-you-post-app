@@ -37,7 +37,8 @@ record; this is the short list. Newest first within each section.
 - **No image edit for nothing** (review, Dec 21). One costs ten times what any other call does. So the plain
   signs in the copy only the check sees are painted by our own code, a part of the scene is repainted once
   more at most, and at Normal a photo that already passes and has nothing in it that must go (a sign, a plate,
-  a code, an ornament, a tower) goes back as it came.
+  a code, an ornament, a tower) goes back as it came. The grid is judged without the clues that get an edit of
+  their own, or a ninth of the photo is repainted for a hill that is changing anyway (review, Dec 22).
 - **Normal leaves trees, hills and houses alone in a photo that passes with them** (owner, Dec 21). That is
   cheaper, and more of the photo stays real; the price is that an AI better than our check may still guess the
   region. If the photo doesn't pass, they change in the second round. Without a location, without a result
@@ -45,9 +46,11 @@ record; this is the short list. Newest first within each section.
   ornaments, towers and landmarks go whatever the check says, and Strong and Max change everything at once.
 - **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
   Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
-- **A saving that could show stays off until the photos have been compared** (review, Dec 21): several signs
-  on one picture, less thinking, all looks in one request. See
-  [what a photo costs](../pilot/README.md#what-a-photo-costs).
+- **The image model thinks as little as it can** (owner, Dec 22). Left to itself it thought for up to 11,000
+  tokens over one picture, which made it cost 12 cents instead of 4 and look no better.
+- **A saving that could show stays off until the photos have been compared** (review, Dec 21). Signs that are far
+  apart share one picture since they were (Dec 22). All looks in one request are gone: they missed half the small
+  signs. A cheaper clue finder waits. See [what a photo costs](../pilot/README.md#what-a-photo-costs).
 
 ### Threat model and rules
 
@@ -83,6 +86,10 @@ record; this is the short list. Newest first within each section.
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
   place (at Normal only if the photo doesn't pass with them, see [Cost](#cost)); an edit that barely changed
   anything gets one firmer try.
+- **What they become is written down, not left to the image model** (owner, Dec 22: a framework for each run, so
+  that it doesn't have to think). Every decoy place has its trees, its shrubs and its houses ready in words, and
+  hills and skylines disappear behind those trees. Asked for something "typical of" a place, the model came up
+  with golden slopes, red cliffs and a water tower, which say where a photo is from better than what they replaced.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.

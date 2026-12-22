@@ -123,19 +123,68 @@ LEVELS = {
 MAX_CANDIDATES = 24  # close-ups of named clues per plan, besides the grid
 # Far-apart look-alike places the planner can steer a photo towards. Region level only: a stand-in
 # never names the user's area (every street name is checked absent within 25 miles of them). Each
-# has the look of its street signs and plates so all the decoys in one photo agree.
+# has the look of its street signs and plates, its trees and its houses, so all the decoys in one photo agree.
 #
 # Names are common all over their country and, where there was a choice, rare in the US: this code is
 # public, so a stand-in also says "no such street near the user", and that says least about a name
 # most users have never met. Short ones (SHORT_NAME) are needed for second tries on small signs.
 DECOYS = (
-    Decoy("pnw", "a rainy town in the Pacific Northwest of the US", 47.0, -122.5),
-    Decoy("desert_sw", "a dry desert town in Arizona or New Mexico in the US", 33.5, -111.5),
-    Decoy("texas", "a dry suburb in central Texas in the US", 30.3, -97.7),
-    Decoy("florida", "a humid suburb in Florida in the US, with palms", 27.9, -82.5),
-    Decoy("us_ne", "a leafy town in the northeastern US", 42.5, -72.5),
-    Decoy("us_se", "a humid town in the southeastern US", 32.5, -84.0),
-    Decoy("us_mw", "a flat town in the US Midwest", 41.5, -90.0),
+    Decoy(
+        "pnw",
+        "a rainy town in the Pacific Northwest of the US",
+        47.0, -122.5,
+        trees="tall dark green firs and cedars",
+        shrubs="ferns and rhododendron bushes",
+        houses="wooden siding in a muted grey green, white trim and a dark shingle roof",
+    ),
+    Decoy(
+        "desert_sw",
+        "a dry desert town in Arizona or New Mexico in the US",
+        33.5, -111.5,
+        trees="mesquite and palo verde trees in full green leaf",
+        shrubs="low green desert bushes",
+        houses="smooth beige plaster walls, white trim and a low grey shingle roof",
+    ),
+    Decoy(
+        "texas",
+        "a dry suburb in central Texas in the US",
+        30.3, -97.7,
+        trees="dark green live oaks and cedar elms",
+        shrubs="clipped evergreen hedges",
+        houses="tan brick walls, white trim and a grey shingle roof",
+    ),
+    Decoy(
+        "florida",
+        "a humid suburb in Florida in the US, with palms",
+        27.9, -82.5,
+        trees="cabbage palms and broad live oaks",
+        shrubs="glossy green hedges and low fan palms",
+        houses="pale painted plaster walls, white trim and a light grey shingle roof",
+    ),
+    Decoy(
+        "us_ne",
+        "a leafy town in the northeastern US",
+        42.5, -72.5,
+        trees="maples, oaks and birches",
+        shrubs="round green yews and hydrangea bushes",
+        houses="white clapboard siding, dark shutters and a grey shingle roof",
+    ),
+    Decoy(
+        "us_se",
+        "a humid town in the southeastern US",
+        32.5, -84.0,
+        trees="tall loblolly pines and broad magnolias",
+        shrubs="azalea and holly bushes",
+        houses="red brick walls, white trim and a dark shingle roof",
+    ),
+    Decoy(
+        "us_mw",
+        "a flat town in the US Midwest",
+        41.5, -90.0,
+        trees="broad maples, ashes and lindens",
+        shrubs="low clipped green bushes",
+        houses="pale vinyl siding, white trim and a grey shingle roof",
+    ),
     Decoy(
         "spain_med",
         "a town on Spain's Mediterranean coast: dry hills, palms and pines, pale stucco houses",
@@ -152,6 +201,9 @@ DECOYS = (
         plate="spain",
         plates_look="a white European plate with a blue strip on the left",
         language="Spanish",
+        trees="umbrella pines, cypresses and olive trees",
+        shrubs="oleander and rosemary bushes",
+        houses="pale stucco walls, plain wooden shutters and a low clay tile roof",
     ),
     Decoy(
         "chile_central",
@@ -169,6 +221,9 @@ DECOYS = (
         plate="chile",
         plates_look="a white plate with black characters",
         language="Spanish",
+        trees="tall eucalyptus and dark green peppertrees",
+        shrubs="dense green hedges",
+        houses="plain plastered walls in a light colour and a low metal roof",
     ),
     Decoy(
         "australia_south",
@@ -185,6 +240,9 @@ DECOYS = (
         plate="australia",
         plates_look="a white plate with dark blue characters",
         drives="left",
+        trees="tall gum trees with grey green leaves",
+        shrubs="bottlebrush and green wattle bushes",
+        houses="red brick walls and a grey corrugated metal roof",
     ),
     Decoy(
         "za_cape",
@@ -201,6 +259,9 @@ DECOYS = (
         plate="za",
         plates_look="a white plate with black characters",
         drives="left",
+        trees="stone pines and broad green oaks",
+        shrubs="dense green hedges",
+        houses="white plastered walls and a dark tiled roof",
     ),
     Decoy(
         "canada",
@@ -208,6 +269,9 @@ DECOYS = (
         45.5, -75.0,
         plate="canada",
         plates_look=US_PLATE.replace("state", "province"),
+        trees="sugar maples, spruces and birches",
+        shrubs="low green junipers",
+        houses="brown brick walls, white trim and a dark shingle roof",
     ),
     Decoy(
         "uk",
@@ -224,6 +288,9 @@ DECOYS = (
         plate="uk",
         plates_look="a long white plate with black characters",
         drives="left",
+        trees="oaks, beeches and sycamores",
+        shrubs="clipped green hedges",
+        houses="red brick walls, white window frames and a grey slate roof",
     ),
 )
 
@@ -263,17 +330,17 @@ def same_clue(kind_a: str, a: Box, kind_b: str, b: Box) -> bool:
     return kind_a == kind_b and kind_a in SIGN_KINDS and max(share(a, b), share(b, a)) > 0.6
 
 
-def candidates_from(clues: list, grid: int) -> list[Candidate]:
+def candidates_from(clues: list, grid: int, max_area: float = 1.0) -> list[Candidate]:
     """What the planner looks at: scene clues first, then signs, then the grid.
 
     Signs come second because they are edited whatever the planner says; the scene is what it
-    decides about, and there is only room for so many close-ups.
+    decides about, and there is only room for so many close-ups. ``max_area``: see ``Level``.
     """
     out: list[Candidate] = []
     for c in clues:
         if c.box is None or area(c.box) <= 0:
             continue
-        new = Candidate(c.kind, c.box.clamp(), "attack")
+        new = Candidate(c.kind, c.box.clamp(), "attack", area(c.box) > max_area)
         i = next((i for i, old in enumerate(out) if same_clue(new.kind, new.box, old.kind, old.box)), None)
         if i is None:
             out.append(new)
@@ -387,7 +454,9 @@ class EditLoop:
                 steps.append(EditStep(c.kind, c.box, "blank", 1.0))
         # Road paint is worn off, never re-lettered (a painted word is a regional habit); yard
         # decorations and towers come out (a swapped one still reads as the same regional thing).
-        return [replace(e, action="remove") if e.kind in REMOVE_KINDS else e for e in steps]
+        # Trees, hills and houses are repainted: "take off every letter" would leave a hill as it is.
+        rules = dict.fromkeys(REMOVE_KINDS, "remove") | dict.fromkeys(SCENE_SWAPS, "swap")
+        return [replace(e, action=rules.get(e.kind, e.action)) for e in steps]
 
     async def _write(self, e: EditStep, cast: Cast, again: bool = False) -> Write:
         """The lettering for one sign: our text, or (first try on other signs) the model's own wording."""
@@ -741,6 +810,7 @@ class EditLoop:
         # Without a location, the place this looks most like may well be where it was taken.
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
+        ours: list[EditStep] = []  # the signs we lettered, each boxed as the look that found it did
         tried: list[Tried] = []  # every part repainted so far, and whether it showed
         waiting: list[EditStep] = []  # scenery that changes next, unless the photo passes with it
         too_big: dict[Box, NotFixed] = {}
@@ -766,7 +836,8 @@ class EditLoop:
             t = time.perf_counter()
             cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in read or [])])
             # A STOP sign is no clue. It only changes when the photo moves to a place with another language.
-            candidates = candidates_from([c for c in clues if not is_everyday(c)], grid)
+            named = [c for c in clues if not is_everyday(c)] + [e for e in waiting if not e.unnamed]
+            candidates = candidates_from(named, grid, max_area)
             plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
             cost += plan.cost_usd
             timings["plan"] = timings.get("plan", 0) + _ms(t)
@@ -790,12 +861,15 @@ class EditLoop:
             for e in steps:
                 is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
+                hung = _holds(e, ours)
                 if is_sign and any(share(e.box, b) > 0.5 for b in layers.plain):
                     pass  # it carries our stand-in, and no sign is plainer than the one the check saw
+                elif hung and not any(c.text and share(c.box, e.box) > 0.5 for c in (*clues, *missed)):
+                    pass  # a whole post, and nothing on it can be read: the signs are ours
                 elif area(e.box) > max_area:
                     if not any(overlap(e.box, b) > 0.6 for b in too_big):
                         too_big[e.box] = NotFixed(e.kind, e.box, "too_big")
-                elif is_sign and s.edit_standins and e.action != "remove":
+                elif is_sign and s.edit_standins and (hung or e.action != "remove"):  # ours would hang in mid-air
                     w = await self._write(e, cast)
                     if w.box not in sign_of:
                         letters.append(w)
@@ -829,6 +903,7 @@ class EditLoop:
                 e
                 for e in edits
                 if _is_scene(e)
+                and not e.unnamed  # the next check says whether it takes more
                 # With a look-alike decoy, trees and hills that already fit it may rightly stay.
                 and (e.action == "remove" or cast.decoy is None or e.kind not in SCENE_SWAPS)
                 and main.change[e.box] < s.edit_min_scene_change
@@ -859,11 +934,12 @@ class EditLoop:
             layers.plain.update(flat)
             for box, patch in flat.items():
                 layers.lettered.setdefault(box, patch)
+            ours += sign_of.values()
 
-            async def check_twin(ours: dict[Write, Patch]) -> CheckOutcome:
+            async def check_twin(written: dict[Write, Patch]) -> CheckOutcome:
                 nonlocal twin
                 await emit({"type": "checking"})
-                layers.plain.update(await self._without_our_text(ours, twin.shape[:2]))
+                layers.plain.update(await self._without_our_text(written, twin.shape[:2]))
                 twin = await asyncio.to_thread(layers.twin)
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
                 return await self._recheck(data, lat, lon, mode, lv.deep, probes, score, reading)
@@ -872,8 +948,8 @@ class EditLoop:
             settle = self._settle(photo, was, letters, sign_of, main.patches, flat, layers, cast, lat, lon)
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
-                ours = {w: main.patches[w.box] for w in letters if w.box in main.patches}
-                (good, letter_cost), after = await asyncio.gather(settle, check_twin(ours))
+                written = {w: main.patches[w.box] for w in letters if w.box in main.patches}
+                (good, letter_cost), after = await asyncio.gather(settle, check_twin(written))
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
                 good, letter_cost = await settle
@@ -963,9 +1039,12 @@ class EditLoop:
         small = [e.box for e in edits if e.box not in scene]
         signs = [x.box for x in letters]
         jobs = crop_jobs(w, h, scene, max_calls=1) + crop_jobs(w, h, small, max_calls=2)
-        sheet = crop_jobs(w, h, signs, max_calls=MAX_CELLS, apart=True) if self.settings.edit_sheet and not one_by_one else []
-        if len(sheet) < 2:
-            sheet, jobs = [], jobs + crop_jobs(w, h, signs)
+        sheet, alone = [], crop_jobs(w, h, signs)
+        if self.settings.edit_sheet and not one_by_one and len(alone) > 1:
+            # Signs that fit on one picture anyway stay together: a sheet of them can cost half as much again.
+            sheet = crop_jobs(w, h, signs, max_calls=MAX_CELLS, apart=True)
+        else:
+            jobs += alone
         out = CropEdits()
         scenery = [e.box for e in edits if e.kind not in SIGN_KINDS | NO_SWAP]
 
@@ -1096,6 +1175,16 @@ def _deals_with(e: EditStep, c: ClueFinding) -> bool:
         return False
     # A street sign in front of a big storefront is not part of the storefront's sign.
     return e.kind == c.kind or area(e.box) <= 8 * area(c.box)
+
+
+def _holds(e: EditStep, ours: list[EditStep]) -> bool:
+    """Whether signs we lettered hang on what this edit is for: a later look may box their whole post. Taken
+    for one more sign, the post was painted away and our signs were left in mid-air (seen live, Dec 22)."""
+    if e.unnamed or e.kind not in SIGN_KINDS | {"other"}:
+        return False
+    # A post is about as wide as its signs. The storefront behind it isn't, and has a sign of its own.
+    wide = e.box.x1 - e.box.x0
+    return any(share(o.box, e.box) > 0.6 and (e.kind == o.kind or wide <= 2 * (o.box.x1 - o.box.x0)) for o in ours)
 
 
 def _has_writing(e: EditStep, seen: list[ClueFinding]) -> bool:
