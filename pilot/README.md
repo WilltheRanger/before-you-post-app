@@ -74,13 +74,13 @@ same command. Deploy with `modal deploy modal_app.py` (see its docstring).
 Before a demo, and after a change to anything that is sent to Google:
 
 ```bash
-python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
+python scripts/live_test.py --rehearse    # online, may charge for Decisions requests
 python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
 python scripts/live_test.py --only porch --record    # and the app's porch sample plays this answer
 ```
 
-The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
-taken it? That works even while the credits are used up. The real thing sends the app's own sample photos
+The rehearsal uses drawings and simulated answers. It sends real requests to Decisions and uses
+Google's token counter for the other models. Get spending approval first. The real thing sends the app's own sample photos
 through the server the way the app does. For each it says whether the photo passed, whether every sign was
 changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
 what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
@@ -250,6 +250,26 @@ round is what costs money, and chance has a say in it.
 setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only
 shows that the script works. It never asks for the same thing twice (`scripts/replay.py`).
 
+### Checking one real export
+
+The new distant-plate, wire, hill and tree edits have only been tested offline. Look for cut-off wires,
+floating treetops and the old ridgeline. A plate's colours alone can identify a region. A NO PARKING
+notice should keep those words even if the nearby signs change language. Check that the local
+schedule is gone and that the editor hasn't changed the restriction.
+
+Use a consenting adult's approved photo outside the sealed set. Agree on a maximum cost covering every
+request and retry before running it. The 40-cent setting stops **another round** from starting. Calls
+already in progress can take the total higher.
+
+1. Run the normal fix with both readers enabled. Keep the check and all its thresholds unchanged.
+2. Give an independent AI the bytes in `FixOutcome.photo` (the base64-decoded `photo` from
+   `/v1/fix`). The app downloads these bytes. The internal check sees a copy without our replacement
+   lettering. The usual benchmark scripts resize or recompress the image, so skip them for this test.
+   Send no coordinates, original image, OCR hints or internal verdict with the JPEG.
+3. Compare all three guesses locally. Count success only if our check passed and the closest guess
+   was over three miles away. Missing guesses, refusals and failed requests give no result. Keep
+   the photo, guesses and model responses out of logs and version control.
+
 ## Eval workflow
 
 ```bash
@@ -309,8 +329,8 @@ Results hold distances only, never coordinates or model text.
 
 **Step 2 runs the server's own code**, so it needs what the server has: `GEMINI_API_KEY`, `pip install -e ".[eval,fix]"`
 for our own sign reader, and OpenStreetMap, which our cloud containers can't reach. Run it on your own computer. A
-photo costs about 12 cents and at most about 40, so 100 photos are about $12, and that needs a yes from the adult who
-pays. Three at a time, they take about half an hour.
+photo costs about 12 cents on average, so 100 photos are about $12. The 40-cent limit between rounds
+isn't a hard maximum. Get approval from the adult who pays. Three at a time, they take about half an hour.
 
 - Stop it whenever you like, and run the same command again. It also tries the photos again that got no answer.
 - A photo without an answer, or one that the money didn't reach, has no `fix` version. The tables leave it out. They

@@ -109,7 +109,8 @@ PHOTO_CHECKLIST: dict[str, str] = {
     "street_sign": "Is a street name readable on a sign, even small, distant or only partly?",
     "yard_sign": "Is there a yard sign, campaign sign, real-estate sign or team or school banner with readable words?",
     "community_sign": "Is the name on a neighborhood, HOA, park, school or church sign readable?",
-    "business_name": "Is a storefront, business name or logo readable?",
+    # Without its first words every photo with a car in it failed: the maker's badge is a readable logo (Dec 22).
+    "business_name": "Besides the badge of a car's maker, is a storefront, business name or logo readable?",
     "license_plate": "Are the letters and numbers on a vehicle license plate readable, even only partly?",
     "bin_hauler": "Is a trash or recycling bin with a company name visible?",
     "utility_tag": "Is an ID number readable on a tag on a utility pole, meter or transformer box?",

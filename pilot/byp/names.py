@@ -235,7 +235,8 @@ def telling_words(text: str) -> list[str]:
 # (dead end, for sale), and other languages, which point to a country.
 _ORDINARY = """
   stop, yield, give way, slow, slow down, one way, all way, wrong way, do not enter, no entry, keep left, keep right,
-  no left turn, no right turn, no u turn, no turn on red, no parking, no stopping, no standing, parking, speed limit,
+  no left turn, no right turn, no u turn, no turn on red, no parking, no stopping, no standing, any time, parking,
+  speed limit,
   speed, limit, road work ahead, road closed, road closed ahead, detour, walk, don't walk, police, ambulance, taxi,
   open, closed, come in, come back soon, enter, entrance, exit, exit only, fire exit, emergency exit, push, pull,
   sale, welcome, hello, hi, home, home sweet home, please, please knock, ring bell,

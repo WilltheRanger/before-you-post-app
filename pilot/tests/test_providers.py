@@ -7,7 +7,7 @@ import pytest
 from byp.osm import OsmClient, pick_streets, pick_towns
 from byp.prompts import PHOTO_CHECKLIST
 from byp.providers.base import ChoiceScore, Option, Status
-from byp.providers.decisions import DecisionScorer
+from byp.providers.decisions import DecisionScorer, build_questions
 from byp.providers.gemini_flash import GeminiAttacker, to_gemini_schema
 
 from .conftest import make_jpeg
@@ -92,11 +92,11 @@ async def test_decisions_request_and_parse():
         q = body["questions"]
         answers = {}
         for name in ("town_a", "town_b"):
-            keys = list(q[name]["criteria"])
+            keys = {label: k for k, label in q[name]["criteria"].items()}
             chosen = 0.5 if name == "town_a" else 0.3
-            probs = {k: (1 - chosen) / (len(keys) - 1) for k in keys}
-            probs["t003"] = chosen
-            answers[name] = {"type": "choice", "choice": "t003", "probabilities": probs, "confidence": 0.5}
+            probs = {k: (1 - chosen) / (len(keys) - 1) for k in keys.values()}
+            probs[keys["Town 3"]] = chosen
+            answers[name] = {"type": "choice", "choice": keys["Town 3"], "probabilities": probs, "confidence": 0.5}
         for k in q:
             if k.startswith("chk_"):
                 answers[k] = {"type": "noul", "noul": 0.9 if k == "chk_street_sign" else 0.1}
@@ -119,13 +119,25 @@ async def test_decisions_request_and_parse():
     )
     body = seen["body"]
     assert body["model"] == "gemini-decision-2" and body["store"] is False
-    # Same options, two different orders.
-    assert set(body["questions"]["town_a"]["criteria"]) == set(body["questions"]["town_b"]["criteria"])
-    assert list(body["questions"]["town_a"]["criteria"]) != list(body["questions"]["town_b"]["criteria"])
+    # The same options, under different keys.
+    a, b = (body["questions"][q]["criteria"] for q in ("town_a", "town_b"))
+    assert sorted(a.values()) == sorted(b.values()) == sorted(o.label for o in TOWNS) and a != b
     assert res.status is Status.OK
     assert res.town.p_true == pytest.approx(0.4) and res.town.top1_correct
     assert res.town.near_chance(2.0) is False
     assert res.checklist["street_sign"] == pytest.approx(0.9)
+
+
+def test_the_key_of_a_place_says_nothing_about_it():
+    """Decisions leans towards the first keys. The user's own town was always the first."""
+    keys = []
+    for seed in range(200):
+        questions, dealt = build_questions(towns=TOWNS, streets=TOWNS, checklist={}, rng=random.Random(seed))
+        for qid, q in questions.items():
+            assert {q["criteria"][k]: ours for k, ours in dealt[qid].items()} == {o.label: o.key for o in TOWNS}
+            keys.append(next(sorted(q["criteria"]).index(k) for k, ours in dealt[qid].items() if ours == "t000"))
+    # 800 questions: over 50 keys the average is 24.5, give or take 0.5.
+    assert abs(sum(keys) / len(keys) - 24.5) < 2.5 and len(set(keys)) == len(TOWNS)
 
 
 async def test_decisions_safety_400_is_blocked():

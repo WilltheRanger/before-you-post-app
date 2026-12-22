@@ -43,7 +43,7 @@ only restyled). It also picks one far-away look-alike place
 the scene already resembles, and every stand-in (street names, plate format, sign style, the
 language of other notices) follows that one place so the decoys agree. **The image model
 (Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop (up to four signs that
-are far apart share one picture), and we paste back just those boxes so nothing else in the photo changes. There are no checks in between:
+are far apart share one picture), and we paste back just what changed there, so the rest of the photo stays as it was. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
 more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes. At Normal, a
 photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.
@@ -297,9 +297,12 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 
 ### How stand-ins are made (edit engine)
 
-No blanks (owner, Dec 21): every sign and plate the clue finder sees gets a decoy. Street signs,
-house numbers and plates get made-up text; other signs (no-parking, yard, business) get made-up
-wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
+An edited NO PARKING notice must still read exactly NO PARKING. It loses the local schedule and
+other identifying details. If the editor cannot do that in two tries, the server returns a generic
+503 error (an `error` event when streaming) without an export or verdict.
+
+Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
+signs, get made-up wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
 only rejected when either of our two readers sees the real text, any one name of it or something close to
@@ -328,6 +331,6 @@ The image model re-letters the original sign in the same edit that fixes the res
 light and typeface stay the photo's own. Every edit is kept on its own layer (`fix/layers.py`):
 scenery first, signs on top, so a sign in front of repainted trees no longer undoes them.
 Because the rules fail any readable sign, ours included, the check runs on a
-twin of the photo in which those signs are plain. The photo handed back differs from the checked
+twin of the photo in which our lettering is taken off those signs again (`fix/bare.py`). The photo handed back differs from the checked
 twin only by made-up text that points nowhere: random house numbers, and street names the map
 says don't exist within 25 miles.

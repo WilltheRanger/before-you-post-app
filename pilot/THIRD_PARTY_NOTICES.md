@@ -1,7 +1,7 @@
 # Third-party notices
 
 No source code from other projects is copied into this repository. These are installed or
-downloaded separately, and only when the matching option is used.
+downloaded separately, and most of them only when the matching option is used.
 
 | Project | Licence | Used for | How |
 |---|---|---|---|
@@ -9,7 +9,7 @@ downloaded separately, and only when the matching option is used.
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | running the models | `fix` extra, and on the deployed server |
 | [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) | Apache-2.0 | finding barcodes and QR codes | `fix` extra, and on the deployed server |
 | [open-image-models](https://github.com/ankandrew/open-image-models) | MIT | finding number plates | `fix` extra |
-| [OpenCV](https://github.com/opencv/opencv-python) | Apache-2.0 (package MIT) | filling flat surfaces | `fix` and `eval` extras |
+| [OpenCV](https://github.com/opencv/opencv-python) | Apache-2.0 (package MIT) | finding what the image model changed, taking lettering off, filling flat surfaces | always |
 | [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) ([weights](https://huggingface.co/andraniksargsyan/migan)) | MIT | filling textured surfaces | `scripts/fetch_models.py migan` |
 | [LaMa](https://github.com/advimman/lama) ([ONNX port](https://huggingface.co/Carve/LaMa-ONNX)) | Apache-2.0 | filling textured surfaces | `scripts/fetch_models.py lama` |
 | [pi-heif](https://pypi.org/project/pi-heif/) | BSD-3-Clause; bundles libheif and libde265, LGPL-3.0 | reading iPhone HEIC files | `heic` extra |

@@ -270,7 +270,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Location** | Browser geolocation, fresh and high accuracy at check time. No pins. |
 | **Metadata** | `exifr` reads the GPS in the file on the phone. The copy that is sent is drawn again, so the EXIF, its thumbnail, XMP history and maker notes stay there. The server rebuilds what it is sent from pixels too. |
 | **Finding clues** | Gemini Flash boxes and reads them in the whole photo and four close-ups. Decision 2 picks the ones that matter, from those boxes and a 3 x 3 grid. RapidOCR, zxing-cpp and a plate finder can be added on the server (`BYP_FINDERS`). |
-| **Edits** | Nano Banana (`BYP_EDIT_MODEL`), each clue on its own small crop, pasted back over just that box. `BYP_FIX_ENGINE=fill` uses OpenCV, MI-GAN or LaMa instead. |
+| **Edits** | Nano Banana (`BYP_EDIT_MODEL`), each clue on its own small crop. Only what changed there is pasted back. `BYP_FIX_ENGINE=fill` uses OpenCV, MI-GAN or LaMa instead. |
 | **Stand-ins** | Lettered in the same edit: made-up numbers, street names checked absent nearby, and one look-alike place per photo so the clues agree. |
 | **Attacker (in app)** | Gemini Decision 2 judges whether the place is searchable from the clues. Gemini Flash only boxes and reads them. Refusal = unknown. |
 | **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |

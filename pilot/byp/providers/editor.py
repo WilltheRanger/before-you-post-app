@@ -7,8 +7,7 @@ far-away decoy style for swaps. Stand-ins are lettered straight onto the
 original sign in one pass, so the plate, light and typeface stay the photo's
 own. The model never gets OCR or clue text, so a sign can't talk to it: the
 only text in the prompt is text this server made up. Whatever it returns, only
-the planned regions are pasted back into our copy (see ``composite`` in
-``fix/edit_loop.py``), so nothing outside them can change.
+what changed at the planned regions is pasted into our copy (``fix/seams.py``).
 
 Safety blocks, refusals (no image back), errors and a misaligned result come
 back as BLOCKED, REFUSED or ERROR; the loop then stops editing.
@@ -67,7 +66,7 @@ KIND_WORDS = {
     "road_marking": "words or symbols painted on the road",
     "vegetation": "trees or plants typical of a region",
     "yard_decor": "yard decorations or lawn ornaments",
-    "tower": "a power-line or radio tower",
+    "tower": "a power-line or radio tower with its wires",
     "house": "a house with a distinctive local style",
     "other": "something that hints at the place",
 }
@@ -75,7 +74,8 @@ KIND_WORDS = {
 # What becomes of each kind of scenery, spelled out (owner, Dec 22: so that the model doesn't have to think).
 # "Make it look typical of a town in Texas" left it to work out what grows there: it took its time, changed
 # little, and painted a hill golden, which made the photo easier to place. Trees in front of a ridge hid it
-# better than any new hill did.
+# better than any new hill did. They have to be close and large: told to "hide it behind a line of trees", the
+# model left a hill that was full of trees just as it was.
 SCENE_SWAPS = {
     "vegetation": (
         "every tree becomes one of these: {trees}. It stands in the same spot and is about as tall. Every other "
@@ -83,9 +83,11 @@ SCENE_SWAPS = {
         "is left. Houses, roads, fences, vehicles, people and animals stay exactly as they are"
     ),
     "skyline": (
-        "hide it behind a line of {trees}, tall enough that no ridge, peak, coast, tower or distant building shows "
-        "above them. Poles and wires that stand on it go with it. The sky above stays as it is, and so do the "
-        "houses, the road and everything else in front"
+        "hide it behind {trees} that stand right behind the houses, the road or whatever else is in front of it, much "
+        "closer and larger than anything on it, side by side over its whole width. Nothing of it is left: no slope, "
+        "ridge, peak, coast, tower or distant building, and none of the trees, bushes and poles on it. A wire that "
+        "hung from them is gone over its whole length. The line of treetops against the sky is a new one. The sky "
+        "above, the houses, the road and everything else in front stay exactly as they are"
     ),
     "house": (
         "it gets {houses}. Its size and place, its doors, windows and lights stay, and so does everything in front "
@@ -161,9 +163,10 @@ EDITOR_SYSTEM = (
 # Nobody named what gives the place away in this part of the photo. So only its scenery changes, and no object goes.
 PART_OF_THE_SCENE = (
     "a part of the scene that hints at the place. Trees in it become {trees}, other plants become {shrubs}, grass is "
-    "plain green, hills and distant land disappear behind {trees}, and a house gets {houses}. What looks like that "
-    "already stays, and nothing can be read. Take nothing out: every person, animal, vehicle, sign, post, pole, "
-    "wire, path and building keeps its place, shape and size"
+    "plain green, and a house gets {houses}. What looks like that already stays. A hill or distant land never does, "
+    "not even a green one: {trees} hide all of it, much closer and larger than anything on it. Nothing can be read. "
+    "Take nothing out: every person, animal, vehicle, sign, post, pole, wire, path and building keeps its place, shape "
+    "and size"
 )
 
 
@@ -246,7 +249,10 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
             if e.kind == "yard_decor":
                 todo = "take every one of these decorations out completely and continue the lawn, ground or plants behind them"
             elif e.kind == "tower":
-                todo = "take the tower and every wire attached to it out completely and continue the sky and land behind it"
+                todo = (
+                    "take every such tower out completely, and every wire strung from one over its whole length, and "
+                    "continue the sky and land behind them"
+                )
         else:
             todo = _in(place, SCENE_SWAPS.get(e.kind) or OTHER_SWAPS.get(e.kind, ANY_SWAP))
         said = _in(place, PART_OF_THE_SCENE) if e.unnamed else f"{what}. {todo[0].upper()}{todo[1:]}"

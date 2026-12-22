@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
 from typing import Protocol
 
 import numpy as np
@@ -26,6 +27,10 @@ TILE_OVERLAP = 200
 # One core of the server. Left alone, the reader starts a thread for each
 # core of the machine it runs on, and they wait for each other.
 THREADS = 2
+# Left alone, it also enlarges a small picture until its shorter side has 736
+# pixels. That is four times the work, and a sign cut out of a photo is read
+# as well at this size.
+SIGN_PX = 320
 
 
 class Finder(Protocol):
@@ -53,21 +58,10 @@ class TextFinder:
     name = "text"
 
     def __init__(self, min_score: float = 0.6, engine=None) -> None:
-        if engine is None:
-            from rapidocr import RapidOCR
-
-            # It logs at INFO; nothing it reads may end up in our logs.
-            logging.getLogger("RapidOCR").setLevel(logging.ERROR)
-            engine = RapidOCR(
-                params={
-                    "Global.log_level": "error",
-                    "Global.max_side_len": TILE_PX,
-                    "EngineConfig.onnxruntime.intra_op_num_threads": THREADS,
-                    "EngineConfig.onnxruntime.inter_op_num_threads": 1,
-                }
-            )
-        self._engine = engine
+        self._engine = engine or _reader()
         self._min_score = min_score
+        self._signs = None
+        self._one_at_a_time = threading.Lock()
 
     def find(self, rgb: np.ndarray) -> list[Region]:
         h, w = rgb.shape[:2]
@@ -90,6 +84,32 @@ class TextFinder:
                     _region(classify_text(text), [(x + x0, y + y0) for x, y in quad.tolist()], w, h, text)
                 )
         return merge(found)
+
+    def lines(self, rgb: np.ndarray) -> list[Region]:
+        """Every line of writing in a picture of one sign, with its corners, however badly it can be read."""
+        h, w = rgb.shape[:2]
+        with self._one_at_a_time:
+            self._signs = self._signs or _reader(**{"Det.limit_side_len": SIGN_PX, "Global.use_cls": False})
+            res = self._signs(np.ascontiguousarray(rgb[..., ::-1]))
+        if getattr(res, "boxes", None) is None or getattr(res, "txts", None) is None:
+            return []
+        return [_region("text", quad.tolist(), w, h, text) for quad, text in zip(res.boxes, res.txts)]
+
+
+def _reader(**more):
+    from rapidocr import RapidOCR
+
+    # It logs at INFO; nothing it reads may end up in our logs.
+    logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+    return RapidOCR(
+        params={
+            "Global.log_level": "error",
+            "Global.max_side_len": TILE_PX,
+            "EngineConfig.onnxruntime.intra_op_num_threads": THREADS,
+            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+            **more,
+        }
+    )
 
 
 class BarcodeFinder:

@@ -58,11 +58,19 @@ A porch with six clues takes 18 requests to three models, and none of them has t
 |---|---|---|
 | Find | Gemini Flash boxes and reads the clues, in the whole photo and in four close-ups. Nobody asks it where the photo was taken. | A text reader and a barcode reader on our own server read the photo too. They can add a clue, never remove one. |
 | Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that OpenStreetMap doesn't have within 25 miles. |
-| Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only those boxes, matches colour and grain, and reads the new lettering. If the real name shows through, it isn't used. |
+| Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only what really changed, with the photo's own colours, sharpness and grain, and reads the new lettering. If the real name shows through, it isn't used. |
 | Attack | Decision 2 again: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. |
 | Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). A street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
 
 The app then [checks the server's answer once more](web/src/lib/verdict.ts). It never calls a photo safe.
+
+The editor follows a tree or wire past the edge of its box so a treetop or half a cable doesn't get
+left behind. It looks for distant plates even when only the colours are visible. A **NO PARKING**
+sign keeps those two words, while local details like the street-sweeping schedule come off.
+
+The new plate, power line, hill and tree edits still need a real-photo test. To count a success,
+our check must pass and a separate AI must miss the location by more than three miles when it sees
+the exact JPEG the app exports. An error or refusal leaves the result unknown.
 
 ## What we measured
 

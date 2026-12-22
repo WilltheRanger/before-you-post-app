@@ -36,7 +36,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from .accounts import SupabaseAccounts, add_accounts
 from .business import BusinessChecks, OfflineBusinesses
 from .config import Settings, get_settings
-from .fix.edit_loop import LEVELS, EditLoop
+from .fix.edit_loop import LEVELS, EditLoop, UnverifiedNotice
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
@@ -454,6 +454,10 @@ def create_app(
     @app.exception_handler(ImageRejected)
     async def _bad_image(_: Request, exc: ImageRejected):
         return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    @app.exception_handler(UnverifiedNotice)
+    async def _unverified_notice(_: Request, exc: UnverifiedNotice):
+        return JSONResponse(status_code=503, content={"detail": OUR_FAULT})
 
     accounts_on = add_accounts(app, settings, client_key, accounts)
 

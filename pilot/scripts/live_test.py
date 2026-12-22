@@ -1,6 +1,6 @@
 """Does a whole fix work with the real Google models? One command, for before a demo and after a big change.
 
-    GEMINI_API_KEY=... python scripts/live_test.py --rehearse    # free: does Google take our requests?
+    GEMINI_API_KEY=... python scripts/live_test.py --rehearse    # online, Decisions calls can be billed
     GEMINI_API_KEY=... python scripts/live_test.py               # the real thing: about $1 and four minutes
     GEMINI_API_KEY=... python scripts/live_test.py --only porch --record    # and the app's sample plays this answer
 
@@ -266,7 +266,7 @@ def sample(name: str) -> bytes:
 async def main(argv: list[str] | None = None) -> int:
     names = [*(step.name for step in STEPS), WORDS]
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--rehearse", action="store_true", help="only ask Google whether it takes our requests")
+    ap.add_argument("--rehearse", action="store_true", help="check request formats online (Decisions calls can be billed)")
     ap.add_argument("--only", default=",".join(names), help=f"some of {','.join(names)}")
     ap.add_argument("--budget-usd", type=float, default=2.0)
     ap.add_argument("--replay", action="store_true", help="don't pay again for an answer kept by scripts/replay.py")

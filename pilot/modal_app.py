@@ -45,6 +45,7 @@ image = (
     modal.Image.debian_slim(python_version="3.12")
     .pip_install(
         "fastapi>=0.115", "python-multipart>=0.0.9", "httpx>=0.27", "pillow>=10.4", "numpy>=1.26",
+        "opencv-python-headless>=4.9",
         "pi-heif>=1.4",  # iPhone HEIC photos; LGPL decoder
     )
     # Our own sign reader (byp/fix/own_reader.py). Its models are inside the packages, so nothing is downloaded

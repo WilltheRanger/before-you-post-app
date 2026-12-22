@@ -216,7 +216,7 @@ async def test_fast_fix_spots_plans_edits_at_once_and_checks_once():
     assert out.rounds == 1 and spotter.calls == 1 and check.attacker.calls == 1
     assert ed.calls == 1  # the stand-in. The plain sign that the check sees costs nothing
     assert {"spot", "plan", "edit", "check"} <= set(out.timings_ms) and "first_check" not in out.timings_ms
-    assert [e["type"] for e in events] == ["found", "checking", "fixed"]
+    assert [e["type"] for e in events] == ["found", "fixed", "checking"]
     assert events[0]["clues"] == [{"kind": "street_sign", "box": SIGN.as_list()}]
     for ev in events:  # kinds and boxes only
         assert set(ev) <= {"type", "clues", "kind", "box"}

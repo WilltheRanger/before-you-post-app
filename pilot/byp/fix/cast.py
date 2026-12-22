@@ -17,6 +17,7 @@ logged, returned or sent to the image model.
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -24,9 +25,10 @@ from ..images import Box
 from ..names import close, street, streets_in, words
 from ..providers.base import ClueFinding
 from ..providers.planner import Decoy
-from .regions import overlap
+from .regions import classify_text, is_notice, overlap
 from .standins import (
     EVERY_TOWN,
+    NOTICE,
     US_STREETS,
     everyday_words,
     fake_house_number,
@@ -38,12 +40,14 @@ from .standins import (
 
 # Second tries use short names: they letter more cleanly on a small sign.
 SHORT_NAME = 10
+NO_PARKING = "NO PARKING"
 
 
 class Cast:
     def __init__(self, osm, lat: float | None, lon: float | None, rng: random.Random) -> None:
         self._osm, self._lat, self._lon, self._rng = osm, lat, lon, rng
-        self.decoy: Decoy | None = None
+        self.decoy: Decoy | None = None  # signs, plates and their language
+        self.scene: Decoy | None = None  # trees, hills and houses
         self._signs: list[tuple[str, Box, str | None]] = []  # kind, box, what it really says
         self._names: list[str] | None = None  # shuffled, free to use near the user
         self._streets: list[tuple[Any, str]] = []  # the real street (or a sign's box), and its stand-in
@@ -74,15 +78,34 @@ class Cast:
                 out.setdefault("".join(words(text)), text)
         return list(out.values())
 
+    def notice(self, box: Box) -> bool:
+        """Whether this tells drivers what to do (NO PARKING THURSDAY), whatever the clue finder calls it. A post
+        may hold both, and then the street's name is what matters."""
+        read = self.readings(box)
+        return any(map(is_notice, read)) and not any(classify_text(text) == "street_sign" for text in read)
+
+    def no_parking(self, box: Box) -> bool:
+        """A parking ban keeps its wording, even when the rest of the scene changes language."""
+        read = self.readings(box)
+        parking = [t for t in read if re.search(r"\bno\s+parking\b", t, re.I)]
+        # Drop a local street printed on the notice. A separate street sign on the same
+        # post still needs the full street-sign edit, including its shape and lettering.
+        return bool(parking) and not any(classify_text(t) == "street_sign" for t in read if t not in parking)
+
     def _real(self, box: Box) -> str:
         """All of them, one per line."""
         return "\n".join(self.readings(box))
 
     # --- stand-ins ------------------------------------------------------------------
 
-    def settle(self, decoy: Decoy | None) -> None:
-        """The first look-alike place picked stays: half a photo from Spain and half from Chile fools nobody."""
+    def settle(self, decoy: Decoy | None, scene: Decoy | None = None) -> None:
+        """The first look-alike place picked stays: half a photo from Spain and half from Chile fools nobody.
+        The scenery may come from another place, ``scene``, if signs and plates look the same there."""
         self.decoy = self.decoy or decoy
+        if self.scene is None:
+            both = (scene, self.decoy) if scene and self.decoy else ()
+            agree = len({(d.signs, d.plate, d.plates_look, d.language) for d in both}) == 1
+            self.scene = scene if agree else self.decoy
 
     async def write(self, kind: str, box: Box, again: bool = False) -> tuple[str, str] | None:
         """What to letter on this sign: the text, and a second one for a cross street in the same box.
@@ -91,6 +114,11 @@ class Cast:
         is for a second try: a shorter name where the first was long, and fixed everyday words for
         those other signs.
         """
+        if self.no_parking(box):
+            # A fixed phrase only. Never copy the schedule, permit zone or other text from the photo.
+            return NO_PARKING, ""
+        if self.notice(box):
+            return everyday_words(NOTICE, self._language, self._rng), ""
         if kind == "house_number":
             if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
                 return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name

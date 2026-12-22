@@ -191,7 +191,7 @@ def test_editor_gets_a_system_rule_and_never_photo_text():
 
 def test_decisions_requests_open_with_the_data_notice():
     opts = [Option("a", "Town A", 0, 0), Option("b", "Town B", 0, 0)]
-    req = DecisionScorer(api_key="k", model="m").build_request(
+    req, _ = DecisionScorer(api_key="k", model="m").build_request(
         b"jpeg", towns=opts, streets=[], checklist=PHOTO_CHECKLIST, ocr_texts=[]
     )
     assert req["input"][0] == {"type": "text", "text": IMAGE_TEXT_IS_DATA}
