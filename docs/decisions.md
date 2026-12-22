@@ -113,6 +113,10 @@ record; this is the short list. Newest first within each section.
 - **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
   time and camera saved in the file stay on the phone.
 - **No pins.** Live location only.
+- **The labs hear first** (build plan, "Disclosure"): an adult reports to each lab's safety program what its
+  model did with our photos, and per-model numbers come out 60 to 90 days after that. Until then the repo, the
+  README, the video and the Devpost text give totals and "the strongest attacker", without a name. The models
+  the app itself runs on are named, and so are their prices.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
   changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
