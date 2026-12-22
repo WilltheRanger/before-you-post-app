@@ -33,6 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from .accounts import SupabaseAccounts, add_accounts
 from .business import BusinessChecks, OfflineBusinesses
 from .config import Settings, get_settings
 from .fix.edit_loop import LEVELS, EditLoop, UnverifiedNotice
@@ -306,6 +307,7 @@ def create_app(
     store: SupabaseStore | None = None,
     *,
     trap=None,
+    accounts: SupabaseAccounts | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     calls = CallBudget(settings.gemini_daily_max)
@@ -457,6 +459,8 @@ def create_app(
     async def _unverified_notice(_: Request, exc: UnverifiedNotice):
         return JSONResponse(status_code=503, content={"detail": OUR_FAULT})
 
+    accounts_on = add_accounts(app, settings, client_key, accounts)
+
     @app.get("/healthz")
     async def healthz():
         return {
@@ -470,6 +474,7 @@ def create_app(
             "turnstile": bool(settings.turnstile_secret),
             "deep": pipeline.searcher is not None,
             "own_reader": bool(pipeline.finders),
+            "accounts": accounts_on,
         }
 
     @app.post("/v1/enhance")

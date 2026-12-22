@@ -6,6 +6,7 @@ import { CodeInput } from '@/components/ui/code-input'
 import { Input } from '@/components/ui/input'
 import { PageTitle } from '@/components/account/page-title'
 import { ACCOUNT_PREVIEW, createAccount, normaliseEmail, sendCode, validEmail, verifyCode } from '@/lib/account'
+import { LoginError } from '@/lib/login'
 import { cn } from '@/lib/utils'
 
 export type AuthMode = 'login' | 'signup'
@@ -43,6 +44,7 @@ export function useAuthFlow({
   const [code, setCode] = React.useState(initial?.code ?? '')
   const [adult, setAdult] = React.useState(initial?.adult ?? false)
   const [error, setError] = React.useState<'email' | 'code' | null>(initial?.error ? (initial.step === 'code' ? 'code' : 'email') : null)
+  const [problem, setProblem] = React.useState('') // what the server couldn't do, in words
   const [busy, setBusy] = React.useState(false)
   const ids = React.useId()
   const address = normaliseEmail(email)
@@ -52,11 +54,14 @@ export function useAuthFlow({
     if (!validEmail(email)) return setError('email')
     if (mode === 'signup' && !adult) return
     setError(null)
+    setProblem('')
     setBusy(true)
     try {
       await sendCode(address)
       setCode('')
       setStep('code')
+    } catch (e) {
+      setProblem(said(e))
     } finally {
       setBusy(false)
     }
@@ -64,6 +69,7 @@ export function useAuthFlow({
 
   async function submitCode(value = code) {
     if (value.length < 6 || busy) return
+    setProblem('')
     setBusy(true)
     try {
       const answer = await verifyCode(address, value)
@@ -72,17 +78,57 @@ export function useAuthFlow({
       if (answer === 'ok') return onDone(address, false)
       // a new address: made at once when the person already confirmed 18+ on the create form
       if (mode === 'signup') {
-        createAccount(address)
+        await createAccount(address)
         return onDone(address, true)
       }
       setAdult(false)
       setStep('finish')
+    } catch (e) {
+      setProblem(said(e))
     } finally {
       setBusy(false)
     }
   }
 
+  async function submitAdult(e: React.FormEvent) {
+    e.preventDefault()
+    if (!adult || busy) return
+    setProblem('')
+    setBusy(true)
+    try {
+      await createAccount(address)
+      onDone(address, true)
+    } catch (e) {
+      setProblem(said(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendAgain() {
+    if (busy) return
+    setProblem('')
+    setBusy(true)
+    try {
+      await sendCode(address)
+      setCode('')
+      setError(null)
+      toast(ACCOUNT_PREVIEW ? 'New code ready. In this preview, any six digits work.' : `New code sent to ${address}`)
+    } catch (e) {
+      setProblem(said(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const problemLine = problem ? (
+    <p role="alert" className="text-small text-danger-ink">
+      {problem}
+    </p>
+  ) : null
+
   const restart = () => {
+    setProblem('')
     setStep('email')
     setCode('')
     setError(null)
@@ -135,20 +181,14 @@ export function useAuthFlow({
                 This preview sends no email. Any six digits work.
               </p>
             ) : null}
+            {problemLine}
           </div>
           <Button type="submit" size="tall" className="w-full" disabled={code.length < 6 || busy}>
             {busy ? 'Checking…' : mode === 'signup' ? 'Create account' : 'Log in'}
           </Button>
           <div className="-mb-2 -mt-1 flex flex-wrap justify-between gap-x-4">
             <TextButton onClick={restart}>Use another email</TextButton>
-            <TextButton
-              onClick={async () => {
-                await sendCode(address)
-                setCode('')
-                setError(null)
-                toast(ACCOUNT_PREVIEW ? 'New code ready. In this preview, any six digits work.' : `New code sent to ${address}`)
-              }}
-            >
+            <TextButton disabled={busy} onClick={() => void sendAgain()}>
               Send a new code
             </TextButton>
           </div>
@@ -162,19 +202,12 @@ export function useAuthFlow({
       title: 'Create your account',
       lead: `There’s no account for ${address} yet`,
       form: (
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!adult) return
-            createAccount(address)
-            onDone(address, true)
-          }}
-        >
+        <form className="flex flex-col gap-5" onSubmit={submitAdult}>
           {adultBox}
           <Keeps />
-          <Button type="submit" size="tall" className="w-full" disabled={!adult}>
-            Create account
+          {problemLine}
+          <Button type="submit" size="tall" className="w-full" disabled={!adult || busy}>
+            {busy ? 'Creating…' : 'Create account'}
           </Button>
           <TextButton className="-my-2 self-start" onClick={restart}>
             Use another email
@@ -207,6 +240,7 @@ export function useAuthFlow({
             onChange={(e) => {
               setEmail(e.target.value)
               if (error) setError(null)
+              if (problem) setProblem('')
             }}
             aria-invalid={error === 'email' || undefined}
             aria-describedby={error === 'email' ? `${ids}-email-error` : undefined}
@@ -216,6 +250,7 @@ export function useAuthFlow({
               Enter an email like name@example.com
             </p>
           ) : null}
+          {problemLine}
         </div>
         {mode === 'signup' ? adultBox : null}
         {mode === 'signup' ? <Keeps /> : null}
@@ -227,12 +262,14 @@ export function useAuthFlow({
   }
 }
 
+const said = (e: unknown) => (e instanceof LoginError ? e.message : 'Something went wrong. Try again.')
+
 /* What an account keeps, said before one is made. Plain words, no icons. */
 function Keeps() {
   return (
     <p className="text-small text-ink-2">
-      Your account keeps your email and the fixed photos you save, until you delete them. Never your originals,
-      where they were taken or the AI’s guess.
+      {ACCOUNT_PREVIEW ? null : 'We keep your email until you delete your account. '}The fixed photos you save stay in this
+      browser. We never keep your originals, where they were taken or the AI’s guess.
     </p>
   )
 }
