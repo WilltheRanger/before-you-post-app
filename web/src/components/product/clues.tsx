@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Check, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { LOOK_ALIKE } from '@/lib/api'
 import type { Clue, Rect, Sample } from '@/lib/samples'
 import { kept } from '@/lib/outcome'
 import { PhotoSlot } from './photo-slot'
@@ -40,16 +41,18 @@ const SHAPE = 7 / 4
 const PAIR = 2 * SHAPE + 0.0625 // two close-ups and the 4 px between them
 
 /*
-  How wide a close-up is on a desktop: as large as leaves the whole list in the window, with the headline over
-  it and the buttons under it (465 px, or 389 in a short window, where the buttons share a row). The 17 and
-  13 px are a row's padding and its line.
+  How wide a close-up is on a desktop: as large as leaves the whole list in the window, with what is over and
+  under it (`taken`: 465 px for a headline, two lines and the buttons, and 76 less in a short window, where the
+  buttons share a row). The 17 and 13 px are a row's padding and its line. An answer is told by its pictures, so
+  there they may grow to a third of the column each.
 */
-const shot = (rows: number) =>
+const shot = (rows: number, taken: number) =>
   ({
-    '--tall': `calc(((100dvh - 465px) / ${rows} - 17px) * ${SHAPE})`,
-    '--short': `calc(((100dvh - 389px) / ${rows} - 13px) * ${SHAPE})`,
+    '--tall': `calc(((100dvh - ${taken}px) / ${rows} - 17px) * ${SHAPE})`,
+    '--short': `calc(((100dvh - ${taken - 76}px) / ${rows} - 13px) * ${SHAPE})`,
   }) as React.CSSProperties
 const SHOT = '[--shot:min(23.5cqw,clamp(72px,var(--tall),128px))] [@media(max-height:720px)]:[--shot:min(23.5cqw,clamp(72px,var(--short),112px))]'
+const LARGE = '[--shot:min(33cqw,clamp(72px,var(--tall),200px))] [@media(max-height:720px)]:[--shot:min(33cqw,clamp(72px,var(--short),200px))]'
 
 /* A frame the size of a close-up, or of a pair. It is there before its picture is, so nothing moves when
    one comes in. */
@@ -129,8 +132,15 @@ function Place({ done = false }: { done?: boolean }) {
 }
 
 /* A name and, once there is one, a second line. It has its room from the start, so when it comes only the
-   name moves, up into place. */
-function Words({ c, says, small = false }: { c: Clue; says?: string; small?: boolean }) {
+   name moves, up into place. A line that the two close-ups already show (`seen`) is for screen readers only. */
+function Words({ c, says, small = false, seen = false }: { c: Clue; says?: string; small?: boolean; seen?: boolean }) {
+  if (seen)
+    return (
+      <span className="block text-body font-medium text-ink-1">
+        {c.type}
+        <span className="sr-only">. {says}</span>
+      </span>
+    )
   return (
     <span className={cn('block min-w-0 transition-transform duration-300 ease-[var(--ease)]', !says && 'translate-y-2.5')}>
       <span className={cn('block text-ink-1', small ? 'text-small' : 'text-body font-medium')}>{c.type}</span>
@@ -145,6 +155,7 @@ export function Clues({
   final = false,
   waiting = false,
   wipes = false,
+  taken = 465,
   action,
   onHover,
 }: {
@@ -156,6 +167,8 @@ export function Clues({
   waiting?: boolean
   /** a sample being fixed: its fixed copy is already here, so each close-up wipes in, in front of you */
   wipes?: boolean
+  /** a desktop: how much of the window's height is for everything around the list */
+  taken?: number
   /** an ending's quiet extra ("Save to your account"), on the line of the column heads */
   action?: React.ReactNode
   onHover?: (n: number | null) => void
@@ -189,11 +202,12 @@ export function Clues({
   const pair = 'flex shrink-0 gap-1'
   const column = 'w-[var(--shot)] shrink-0'
   const seen = clues.filter(located)
-  // sized for four at least, like the empty frames, so a short list doesn't grow when it comes in
-  const rows = Math.max(4, seen.length, sample.clues.filter(located).length)
+  // while it waits, sized for four at least, like the empty frames, so a short list doesn't grow when it comes in
+  const rows = final ? Math.max(2, seen.length) : Math.max(4, seen.length, sample.clues.filter(located).length)
+  const words = final ? 48 * (clues.length - seen.length) : 0 // a row for data in the file has no picture
   const row = 'flex min-h-12 items-center gap-4 border-b border-hairline py-2 lg:gap-5 [@media(max-height:720px)]:py-1.5'
   return (
-    <div className={compact ? '[--shot:84px]' : SHOT} style={compact ? undefined : shot(rows)}>
+    <div className={compact ? '[--shot:84px]' : final ? LARGE : SHOT} style={compact ? undefined : shot(rows, taken + words)}>
       {/* where the two don't fit on one line, the action goes above the column heads */}
       <div className={cn('flex flex-wrap-reverse items-center gap-x-4', action ? '-mt-2' : 'pb-2')}>
         <span aria-hidden className={cn(pair, 'text-small text-ink-3', action && 'py-2')}>
@@ -231,7 +245,7 @@ export function Clues({
               )}
               <div className="min-w-0" style={final ? undefined : fadeIn(i * 50)}>
                 {located(c) ? (
-                  <Words c={c} says={final || wipes ? (c.changed || final ? c.fix : undefined) : c.changed ? 'Swapped' : undefined} />
+                  <Words c={c} says={final || wipes ? (c.changed || final ? c.fix : undefined) : c.changed ? 'Swapped' : undefined} seen={final && c.fix === LOOK_ALIKE} />
                 ) : (
                   <span className="text-body font-medium text-ink-1">
                     {c.type}

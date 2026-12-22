@@ -217,9 +217,11 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 
 ### People
 
-- **Users are adults only (18+).** Google's API terms require it. Every user confirms they are 18
-  or older; there is no student build. The app says plainly that an AI does the checking, and a
-  consent screen comes before any photo leaves the phone.
+- **Users are adults only (18+).** Google's
+  [API terms](https://ai.google.dev/gemini-api/terms) rule out an app that is aimed at people under 18, or
+  that they are likely to use. The consent screen says "For ages 18 and over" and agreeing covers it,
+  without a box to tick (owner, Dec 22); creating an account asks. There is no student build. The app says
+  plainly that an AI does the checking, and the consent screen comes before any photo leaves the phone.
 - **Accounts and outreach:**
   - **Adults own every API and cloud account** (Google AI Studio, Anthropic Console, Modal,
     Supabase, Cloudflare, any OpenAI key). Nobody under 18 signs up for, owns or holds the keys of a paid

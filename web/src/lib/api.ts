@@ -28,6 +28,7 @@ export type FixProgress =
   | { type: 'found'; clues: { kind: string; box: Box }[] }
   | { type: 'fixed'; kind: string; box: Box }
   | { type: 'checking' }
+  | { type: 'again' } // something still showed, so another round of swaps starts
 
 export class ApiError extends Error {
   readonly status: number
@@ -53,7 +54,7 @@ export function fixForm(photo: Blob, where: Place | null, proof: string | null, 
   form.set('image', photo, 'photo')
   form.set('level', level) // how hard the fix works
   if (proof) form.set('turnstile_token', proof)
-  // The consent step covers sending this unfixed photo.
+  // The consent step covers all of it: that this unfixed photo is sent, and that the app is for ages 18 and over.
   for (const k of ['consent', 'consent_original', 'age_18_plus', 'stream']) form.set(k, 'true')
   if (where) {
     form.set('lat', String(where.lat))
@@ -77,6 +78,8 @@ export async function fixPhoto(
     res = await fetch(`${endpoint()}/v1/fix`, {
       method: 'POST',
       body: fixForm(photo, where, proof, level),
+      // as events: the server's host may hold any other kind of line back until the answer is complete
+      headers: { Accept: 'text/event-stream' },
       signal,
       credentials: 'omit',
       cache: 'no-store',
@@ -90,9 +93,10 @@ export async function fixPhoto(
   return readFix(res, onProgress)
 }
 
-/* The answer: one JSON object, or a stream of one a line with progress first and the result last. */
+/* The answer: one JSON object, or a stream with one a line, progress first and the result last. The stream comes as
+   events, or from a server that doesn't send those as plain lines. */
 export async function readFix(res: Response, onProgress?: (p: FixProgress) => void): Promise<FixResponse> {
-  if (!res.body || !(res.headers.get('content-type') ?? '').includes('ndjson')) {
+  if (!res.body || !/event-stream|ndjson/.test(res.headers.get('content-type') ?? '')) {
     const result = (await res.json()) as FixResponse
     await verifyServerPhoto(result?.photo)
     return result
@@ -110,9 +114,9 @@ export async function readFix(res: Response, onProgress?: (p: FixProgress) => vo
     buf += chunk.value
     let nl: number
     while ((nl = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, nl).trim()
+      const line = buf.slice(0, nl).replace(/^data:/, '').trim()
       buf = buf.slice(nl + 1)
-      if (!line) continue
+      if (!line.startsWith('{')) continue // an empty line, sent to keep the connection open
       const ev = JSON.parse(line) as FixProgress | ({ type: 'result' } & FixResponse) | { type: 'error' }
       if (ev.type === 'result') {
         await verifyServerPhoto(ev.photo)
@@ -152,17 +156,19 @@ export async function verifyServerPhoto(
   }
 }
 
+// What is in a clue's place now. It stands beside the fixed copy's close-up, so it only says what that can't show.
+export const LOOK_ALIKE = 'An ordinary look-alike'
 const FIXED: Record<FixResponse['fixes'][number]['action'], string> = {
-  filled: 'Cleared, so nothing on it can be read',
-  swapped: 'Swapped for an ordinary look-alike',
+  filled: 'Cleared',
+  swapped: LOOK_ALIKE,
 }
 // the server takes these out whole (REMOVE_KINDS in edit_loop.py), so there is nothing left to read or not
 const TAKEN_OUT = ['road_marking', 'yard_decor', 'tower', 'instruction_text']
 // these get stand-ins the server made up: never the real place, and a code that says it isn't a real one
 const MADE_UP: Record<string, string> = {
-  house_number: 'Swapped for a made-up number',
-  street_sign: 'Swapped for a street that isn’t near you',
-  boarding_pass: 'Swapped for made-up details',
+  house_number: 'A made-up number',
+  street_sign: 'A street not near you',
+  boarding_pass: 'Made-up details',
   qr_code: 'Redrawn with fake data',
 }
 // "Kept" leads, so the endings show these as what the fix had to leave
@@ -174,8 +180,8 @@ const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
 
 // Why a fixed photo has no score. The rest of the check ran, and found nothing.
 export const UNSCORED: Record<string, string> = {
-  no_location: 'An AI found nothing left to search for. We only score a photo taken where you are now.',
-  no_checks_left: 'An AI found nothing left to search for. This photo has already had its scores for this week.',
+  no_location: 'We only score a photo taken where you are now',
+  no_checks_left: 'This photo has already had its scores for this week',
 }
 
 const rect = ([x0, y0, x1, y1]: Box) => ({ x: x0 * 100, y: y0 * 100, w: (x1 - x0) * 100, h: (y1 - y0) * 100 })
@@ -265,9 +271,9 @@ export function drawAnswer(
   // sent without a location, nothing was looked up near the person
   const placed = r.after?.reasons?.[0] !== 'no_location'
   const did = ({ kind, action }: FixResponse['fixes'][number]) => {
-    if (action === 'filled' && TAKEN_OUT.includes(kind)) return 'Taken out of the picture'
+    if (action === 'filled' && TAKEN_OUT.includes(kind)) return 'Taken out'
     if (action === 'filled') return FIXED.filled
-    if (kind === 'street_sign' && !placed) return 'Swapped for another street name'
+    if (kind === 'street_sign' && !placed) return 'Another street name'
     return MADE_UP[kind] ?? FIXED.swapped
   }
   r.fixes.forEach((f) => clues.push({ n: ++n, ...checkedClue(f.kind, f.box), fix: did(f) }))

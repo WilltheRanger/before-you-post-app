@@ -22,6 +22,7 @@ import { isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
 import { afterError, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
+import { paced } from '@/lib/pace'
 import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
 import { capabilities, type Capabilities } from '@/lib/server'
@@ -71,7 +72,7 @@ export default function Check() {
   const [sample, setSample] = React.useState<Sample>(opened.sample)
   const [step, setStep] = React.useState<StepId>(opened.step)
   const [progress, setProgress] = React.useState(0)
-  const [adult, setAdult] = React.useState(false)
+  const [agreed, setAgreed] = React.useState(false) // to what the step before the photo leaves says
   // a level on the link wins; otherwise the one picked in Settings for new photos
   const [level, setLevel] = React.useState<Level>(() => {
     const asked = params.get('level')
@@ -88,6 +89,7 @@ export default function Check() {
 
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
+  const [again, setAgain] = React.useState(false) // it is swapping what its last attack still found
   const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
   const [why, setWhy] = React.useState('')
   const [demo, setDemo] = React.useState(false)
@@ -111,7 +113,7 @@ export default function Check() {
 
   function reset() {
     sequence.current++
-    setAdult(false)
+    setAgreed(false)
     setUpload(null)
     setCopy(null)
     setSample(opened.sample)
@@ -139,6 +141,7 @@ export default function Check() {
     const show = () => {
       setClues((seen) => track(seen, p))
       setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
+      if (p.type === 'again' || p.type === 'checking') setAgain(p.type === 'again')
     }
     if (p.type === 'found') softly(show) // the list of clues moves the words
     else show()
@@ -174,7 +177,11 @@ export default function Check() {
       if (s === 'start') return reset()
       if (at) setLevel(at)
       if (s === 'scan' || s === 'fixing') setProgress(0)
-      if (s === 'scan') setClues([])
+      if (s === 'scan') {
+        if (step === 'consent') setAgreed(true) // "Agree and fix"
+        setClues([])
+        setAgain(false)
+      }
       if (s === 'scan' && upload) {
         setWhy('')
         setSample(upload.sample)
@@ -186,7 +193,7 @@ export default function Check() {
   // The person's own photo leaves here, once they have agreed. Their location is read now, only once
   // and only if the photo can get a score.
   React.useEffect(() => {
-    if (step !== 'scan' || !upload || !adult) return
+    if (step !== 'scan' || !upload || !agreed) return
     const ctrl = new AbortController()
     const { signal } = ctrl
     async function fix({ file, sample, camera, scored, saved }: Upload) {
@@ -203,9 +210,12 @@ export default function Check() {
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
       const copied = await copyToSend(sample.photo!.original)
       if (!copied) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
-      const response = await fixPhoto(copied.photo, where, signal, proof, level, follow)
+      const steps = paced(follow, signal)
+      const response = await fixPhoto(copied.photo, where, signal, proof, level, steps.add)
       const result = resultSample(sample, response, can.fake)
       const fixed = await (await fetch(response.photo)).blob()
+      await steps.end()
+      if (signal.aborted) return
       await lastTick()
       if (signal.aborted) return
       setSample(result.sample)
@@ -226,7 +236,7 @@ export default function Check() {
     // leaving the step (Close, another photo) drops the answer
     return () => ctrl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, upload, adult])
+  }, [step, upload, agreed])
 
   const onPhoto = async (file: File, camera = false) => {
     if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
@@ -251,7 +261,7 @@ export default function Check() {
     const s = uploadSample(photo.url, photo.size, !!position)
     setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
     setCapturing(false)
-    setAdult(false)
+    setAgreed(false)
     setCopy(null)
     setSample(s)
     go('consent')
@@ -282,8 +292,6 @@ export default function Check() {
     sample,
     step,
     progress,
-    adult,
-    setAdult,
     level,
     setLevel,
     hovered,
@@ -298,6 +306,7 @@ export default function Check() {
         setCopy(null)
         setSample(getSample(id))
         setClues([])
+        setAgain(false)
         setProgress(0)
         setStep('scan')
         window.scrollTo({ top: 0 })
@@ -305,8 +314,8 @@ export default function Check() {
     share: shareFixed,
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
-    own: upload ? { scored: upload.scored, clues, shares, demo, why, sent } : undefined,
-    recorded: !upload && sample.recording ? { on: sample.recording.on, clues } : undefined,
+    own: upload ? { scored: upload.scored, clues, again, shares, demo, why, sent } : undefined,
+    recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
   }

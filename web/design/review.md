@@ -482,3 +482,20 @@ Checked: every account page logged in and out, with none, three and nine photos,
 "Every clue, found" and "Checked again after the fix" showed the same boarding pass one after the other, each about 400 px wide in a page 1360 wide, the second between two captions that repeated its labels. They are one section now, laid out like the app's result: the pass runs to the window's left edge at twice the width, the clues are marked one by one with their names beside it, "Your town" stands for a moment, and the fixed copy glides in with "Far off". The page is about one laptop screen shorter and says it in fewer words. Nothing in it is new to the design: the highlighter, the slider, the corner labels and the photo at the window's edge were all the owner's picks. Shown to them as a picture and a film before it went in (Dec 22).
 
 Checked: 1280 × 660, 1360 × 768, 1440 × 900, 1900 × 1000, 820 × 1180, 390 × 844, 360 × 640 and a phone held sideways; light and dark; the slider dragged while the clues are still being marked, by arrow keys, and after the window changes size; reduced motion; axe finds nothing; the tests, `tsc` and the build pass; no console errors.
+
+## Round 12 · fewer words, and a bar that tells the truth
+
+The owner tried the live app with a photo of their own (Dec 22): "the ui is too word heavy", and while it is fixing "it gets stuck on the first bar then jumps from 1 to 3".
+
+- A photo without a score had a headline ("Fixed, but not scored"), a sentence that said it again, and a table of what was sent. The photo's corner already says "Not scored". The headline and the sentence are gone; what is left is the photo, the close-ups and the buttons, in the middle beside the photo, with the close-ups larger.
+- The scored result repeated its two labels in a sentence. Gone too.
+- "Swapped for an ordinary look-alike" stood under every part of the scene, beside the two pictures that show it. It is for screen readers only now, and the other lines name what is there instead: "A made-up number", not "Swapped for a made-up number".
+- "What left this device" is one small line under the buttons. It opens a sheet with the same table, why there is no score, and the map credit.
+- The clues are numbered without gaps: a clue the fix left alone isn't in the answer, and a list that went from 1 to 3 looked like something was missing.
+- The bar stood still for half a minute and then skipped a step, because the running part stopped at 88%, and because the progress most likely reached the app together with the answer: our server's host promises to pass events on as they come, and may hold anything else back. Each part now goes by the clock and by what the server says, whichever is further; the server sends its progress as events; and lines that still come together are shown one after the other.
+- The porch sample said "Attacking the fixed photo again" while its clues were still being swapped. The server said so when it was recorded and has since been put right, so that early line is out of the recording.
+
+On a phone the privacy level was out of sight on the step before a photo is sent: the bar at the bottom, with the 18+ box in it, covered it on any window shorter than about 760 px. The owner: "I cant see the effort level bar as its hidden under the 18 or older asking, fix that by removing the 18 or older ask". The level has the box's place in the bar now, so it is in view whatever the window's height, and "For ages 18 and over" is a small line under the buttons. The rest of that step is as it was.
+
+Checked with a stand-in server, light and dark: the wait with steps that arrive one by one, all at once, with a second round, and from the older server (always 1, 2, 3, and the bar never stands still); the answers at 1280 × 660, 1440 × 790 and 1888 × 918 with the main button in view; the privacy level seen and pressed on eight window sizes from 320 × 568 to 1440 × 790; the sheet by keyboard, with the focus back on its button; axe on the changed screens, nothing found. Not tried on a real phone, or against the live server.
+

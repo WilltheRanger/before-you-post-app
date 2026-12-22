@@ -1,29 +1,53 @@
 import * as React from 'react'
+import { Button } from '@/components/ui/button'
+import { ResponsiveSheet } from '@/components/ui/sheet'
 import { receipt, type Sent } from '@/lib/outcome'
-import { PageHeadingContext } from './layout-context'
 
 /*
-  Under the answer for the person's own photo: what left this device, what stayed and what our server
-  keeps. The consent step says what will happen, and this says what did. The words are in outcome.ts.
+  Under the answer for the person's own photo: what left this device, what stayed and what our server keeps.
+  The consent step says what will happen, and this says what did. It is one quiet line that opens a sheet, for
+  whoever wants to know (the owner, Dec 22: "more hidden"). Why there is no score and whose map the photo was
+  checked on are in there too. The words are in outcome.ts.
 */
-export function Receipt({ sent }: { sent: Sent }) {
-  // one level under the step's title, like the clue groups
-  const Heading = React.useContext(PageHeadingContext) ? 'h2' : 'h3'
+export function Receipt({ sent, unscored }: { sent: Sent; unscored?: string }) {
+  const [open, setOpen] = React.useState(false)
+  const rows = [...receipt(sent), ...(unscored ? [['Not scored', [unscored]] as const] : [])]
   return (
-    <section>
-      <Heading className="mb-2 text-small text-ink-3">What left this device</Heading>
-      <dl className="flex flex-col gap-2 text-small">
-        {receipt(sent).map(([name, lines]) => (
-          <div key={name} className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-4">
-            <dt className="text-ink-1">{name}</dt>
-            {lines.map((line) => (
-              <dd key={line} className="col-start-2 text-ink-2">
-                {line}
-              </dd>
-            ))}
-          </div>
-        ))}
-      </dl>
-    </section>
+    <>
+      <Button variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" onClick={() => setOpen(true)}>
+        What left this device
+      </Button>
+      <ResponsiveSheet open={open} onOpenChange={setOpen} title="What left this device" width={480}>
+        <dl className="flex flex-col gap-3 text-body">
+          {rows.map(([name, lines]) => (
+            <div key={name} className="grid grid-cols-[100px_minmax(0,1fr)] gap-x-4">
+              <dt className="text-ink-1">{name}</dt>
+              {lines.map((line) => (
+                <dd key={line} className="col-start-2 text-ink-2">
+                  {line}
+                </dd>
+              ))}
+            </div>
+          ))}
+        </dl>
+        {/* a photo that came without a location is never looked up on a map */}
+        {sent.located ? <MapCredits /> : null}
+      </ResponsiveSheet>
+    </>
+  )
+}
+
+function MapCredits() {
+  return (
+    <p className="mt-6 text-small text-ink-3">
+      Map data from{' '}
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
+        © OpenStreetMap contributors
+      </a>{' '}
+      and{' '}
+      <a href="https://overturemaps.org/attribution/" target="_blank" rel="noreferrer" className="underline">
+        Overture Maps
+      </a>
+    </p>
   )
 }

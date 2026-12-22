@@ -15,7 +15,7 @@ export type Recording = {
 }
 
 // Time to follow each line, in ms before it. The server itself takes about a minute.
-const PAUSE = { found: 1800, checking: 1500, fixed: 650, result: 1300 }
+const PAUSE = { found: 1800, checking: 1500, again: 1500, fixed: 650, result: 1300 }
 
 /* Plays the lines one after the other. False when somebody left before the end. */
 export async function play(

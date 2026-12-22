@@ -35,11 +35,11 @@ const recorded: FlowCtx['recorded'] = { on: porch.recording!.on, clues: own.clue
 
 const BOARD = [
   { title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
-  { title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', adult: true, own }) },
+  { title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', own }) },
   { title: 'Fixing your photo', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, own }) },
   { title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result', own }) },
   {
-    title: 'Fixed, but not scored',
+    title: 'Fixed, not scored',
     ctx: staticCtx({
       sample: { ...porch, before: undefined, after: undefined },
       step: 'unscored',
@@ -49,7 +49,7 @@ const BOARD = [
   { title: 'It still shows, one level up to try', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
   { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
   { title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown', own }) },
-  { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', adult: true, level: 'max', own }) },
+  { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', level: 'max', own }) },
   { title: 'A recorded sample', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, recorded }) },
   {
     title: 'A recorded sample, the AI missed',

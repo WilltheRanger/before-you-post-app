@@ -264,6 +264,31 @@ def test_fix_streams_progress_then_the_result():
     assert "Test Street" not in rest and "1234" not in rest  # sign text never leaves the server
 
 
+def test_the_same_lines_come_as_events_for_an_app_that_asks():
+    """Modal passes events on as they come. Any other lines it kept to itself until the result was there."""
+    import json
+
+    from .test_edit_loop import FORM, client
+
+    def answer(**headers):
+        files = {"image": ("p.jpg", make_jpeg(RED), "image/jpeg")}
+        r = client().post("/v1/fix", files=files, data={**FORM, "stream": "true"}, headers=headers)
+        return r.headers["content-type"], r.text
+
+    def kinds(lines):
+        return [e["type"] for e in map(json.loads, lines)]
+
+    kind, body = answer(accept="text/event-stream")
+    assert kind.startswith("text/event-stream")
+    events = [e for e in body.split("\n\n") if e.strip()]
+    assert all(e.startswith("data: {") and "\n" not in e for e in events)
+    asked = kinds(e.removeprefix("data: ") for e in events)
+    # and nothing changes for an app that doesn't
+    kind, body = answer()
+    assert kind.startswith("application/x-ndjson")
+    assert asked == kinds(body.splitlines()) and asked[0] == "found" and asked[-1] == "result"
+
+
 def test_garbled_decoys_are_kept_but_the_real_text_never_is():
     from byp.fix.standins import lettering_leaks
 

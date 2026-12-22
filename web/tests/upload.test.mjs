@@ -115,7 +115,7 @@ test('a location saved in the file is listed as removed, after what the server c
     resultSample(uploadSample('blob:test', [150, 120], located), { ...passing, fixes: [plate] }, false).sample.clues.map(
       (c) => [c.n, c.type, c.fix],
     )
-  const swapped = [1, 'Licence plate', 'Swapped for an ordinary look-alike']
+  const swapped = [1, 'Licence plate', 'An ordinary look-alike']
   assert.deepEqual(list(false), [swapped])
   assert.deepEqual(list(true), [swapped, [2, 'Location in the file', 'Removed']])
 })
@@ -142,9 +142,9 @@ test('a photo sent without a location comes back fixed, with no band before or a
   assert.match(why, /taken where you are now/)
   assert.deepEqual([sample.before, sample.after], [undefined, undefined])
   // nobody compared the made-up name with a place, so the list doesn't say it isn't near
-  assert.equal(sample.clues[0].fix, 'Swapped for another street name')
+  assert.equal(sample.clues[0].fix, 'Another street name')
   assert.match(run(['no_checks_left']).why, /this week/)
-  assert.equal(run(['no_checks_left']).sample.clues[0].fix, 'Swapped for a street that isn’t near you')
+  assert.equal(run(['no_checks_left']).sample.clues[0].fix, 'A street not near you')
   assert.equal(run(['no_location', 'searchable_spot']).outcome, 'miss')
   assert.equal(run(['no_location', 'clue_finder_error']).outcome, 'unknown')
 })
@@ -195,20 +195,20 @@ test('a clue that was changed and still shows is one clue, and says so', async (
   assert.throws(() => run({ kind: 'added_later' }))
 })
 
-test('each change says what was done: swapped, cleared, or taken out', async () => {
+test('each change says what is there now: a stand-in, nothing to read, or nothing at all', async () => {
   const { resultSample, uploadSample } = await import('../src/lib/api.ts')
   const box = [0.2, 0.4, 0.6, 0.8]
   const said = (kind, action) =>
     resultSample(uploadSample('blob:test', [120, 80]), { ...passing, fixes: [{ kind, box, action }] }, false).sample.clues[0].fix
-  assert.equal(said('business_name', 'filled'), 'Cleared, so nothing on it can be read')
+  assert.equal(said('business_name', 'filled'), 'Cleared')
   // a garden ornament or a tower is gone: there is no "it" left to read
   for (const kind of ['yard_decor', 'tower', 'road_marking', 'instruction_text'])
-    assert.equal(said(kind, 'filled'), 'Taken out of the picture')
-  assert.equal(said('yard_decor', 'swapped'), 'Swapped for an ordinary look-alike')
-  assert.equal(said('house_number', 'swapped'), 'Swapped for a made-up number')
-  assert.equal(said('boarding_pass', 'swapped'), 'Swapped for made-up details')
+    assert.equal(said(kind, 'filled'), 'Taken out')
+  assert.equal(said('yard_decor', 'swapped'), 'An ordinary look-alike')
+  assert.equal(said('house_number', 'swapped'), 'A made-up number')
+  assert.equal(said('boarding_pass', 'swapped'), 'Made-up details')
   assert.equal(said('qr_code', 'swapped'), 'Redrawn with fake data')
-  assert.equal(said('qr_code', 'filled'), 'Cleared, so nothing on it can be read')
+  assert.equal(said('qr_code', 'filled'), 'Cleared')
 })
 
 test('an absent first result cannot become a fake before and after comparison', async () => {
@@ -276,6 +276,46 @@ test('a stream that breaks part way is not reported as the daily limit', async (
   )
   assert.deepEqual(seen, ['found'])
   await assert.rejects(readFix(stream({ type: 'checking' })), (e) => e.status === 0)
+})
+
+test('the same lines are read as events, in any pieces, or as plain lines from an older server', async () => {
+  const { readFix } = await import('../src/lib/api.ts')
+  const lines = [
+    { type: 'found', clues: [{ kind: 'street_sign', box: [0.1, 0.1, 0.2, 0.2] }] },
+    { type: 'fixed', kind: 'street_sign', box: [0.1, 0.1, 0.2, 0.2] },
+    { type: 'checking' },
+    { type: 'again' },
+    { type: 'checking' },
+  ]
+  const answer = (type, text, size) => {
+    const bytes = new TextEncoder().encode(text)
+    const body = new ReadableStream({
+      start(c) {
+        for (let i = 0; i < bytes.length; i += size) c.enqueue(bytes.slice(i, i + size))
+        c.close()
+      },
+    })
+    return new Response(body, { headers: { 'content-type': type } })
+  }
+  const all = [...lines, { type: 'error' }].map((l) => JSON.stringify(l))
+  const kinds = {
+    // the empty lines keep the connection open while the server paints
+    'text/event-stream; charset=utf-8': all.map((l) => `\ndata: ${l}\n\n`).join(''),
+    'application/x-ndjson': all.map((l) => `\n${l}\n`).join(''),
+  }
+  for (const [type, text] of Object.entries(kinds))
+    for (const size of [1, 7, 5000]) {
+      const seen = []
+      await assert.rejects(readFix(answer(type, text, size), (p) => seen.push(p)), (e) => e.status === 500)
+      assert.deepEqual(seen, lines, `${type}, ${size} bytes at a time`)
+    }
+})
+
+test('another round of swaps leaves the list of clues as it is', async () => {
+  const { track } = await import('../src/lib/api.ts')
+  const box = [0.1, 0.1, 0.2, 0.2]
+  const clues = [{ type: 'found', clues: [{ kind: 'street_sign', box }] }, { type: 'fixed', kind: 'street_sign', box }].reduce(track, [])
+  for (const type of ['checking', 'again']) assert.equal(track(clues, { type }), clues)
 })
 
 test('the reason a photo stays findable names what was swapped only when something was', async () => {

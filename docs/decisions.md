@@ -13,7 +13,9 @@ record; this is the short list. Newest first within each section.
   Sun Dec 27).
 - **Product code is written from the Dec 20 kickoff.** Pre-kickoff pilot code stays on branch
   `WilltheRanger/pilot` and is reference only.
-- **Adults-only users** (owner, Dec 15). Every user confirms 18+; no student build.
+- **Adults-only users** (owner, Dec 15); no student build. The step before a photo is sent says "For ages 18
+  and over", and agreeing covers it. It used to have a box to tick, which hid the privacy level on a phone;
+  the owner took the box out (Dec 22). Creating an account still asks.
 
 ### Models
 
@@ -150,8 +152,11 @@ record; this is the short list. Newest first within each section.
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
   changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
 - **Samples say they are samples** (review, Dec 21), on their first and last screen. Nothing is sent, so
-  there is no consent step and no 18+ box; a photo of the person's own still has both. A sample has no
+  there is no consent step; a photo of the person's own still has one. A sample has no
   button that only pretends to share, save or set a level.
+- **Fewer words on the result** (owner, Dec 22: "too word heavy"). The labels on the photo and the close-ups say
+  how it went. A photo without a score has no headline and no sentence about it. What was sent, why there is
+  no score and the map credit are behind "What left this device".
 - **The porch plays our server's real answer** (review, Dec 22), recorded with `live_test.py --record` and
   shown through the same screens as an upload. Most visitors only try a sample, so it has to be true. The
   boarding pass and the ride screenshot have prepared answers until the server can change them.

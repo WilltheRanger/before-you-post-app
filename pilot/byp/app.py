@@ -83,6 +83,7 @@ CHECK_USD = 0.01
 # so the daily cap holds for every call without each fix locking up its worst case.
 TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
+EVENTS = "text/event-stream"
 
 
 def build_local_attacker(settings: Settings):
@@ -605,9 +606,10 @@ def create_app(
     ):
         """One photo end to end: find clues, fill them, attack the result.
 
-        With ``stream`` the answer is NDJSON: progress lines (``found`` with clue kinds and boxes,
-        ``fixed`` per region, ``checking``), then one ``result`` line with the usual body. Progress
-        never carries text, guesses or model words.
+        With ``stream`` the answer comes line by line: progress (``found`` with clue kinds and boxes,
+        ``fixed`` per region, ``checking``, ``again`` before another round), then one ``result`` with the
+        usual body. Progress never carries text, guesses or model words. The lines are NDJSON, or server-sent
+        events for a client that accepts those.
 
         Without ``lat`` and ``lon`` the photo is fixed but not scored: "no_location" instead of a band. The
         same goes for a photo that has had its two results for the week ("no_checks_left").
@@ -665,6 +667,9 @@ def create_app(
 
         if stream and isinstance(fixer, EditLoop):
             queue: asyncio.Queue = asyncio.Queue()
+            # Modal, where this runs, only promises to pass events on as they come. Anything else it may hold back
+            # (https://modal.com/docs/guide/streaming-endpoints), and then every step reaches the app with the result.
+            events = EVENTS in request.headers.get("accept", "")
 
             async def on_event(ev: dict) -> None:
                 await queue.put(ev)
@@ -693,7 +698,8 @@ def create_app(
                             yield "\n"
                             continue
                         ev = upcoming.result()
-                        yield json.dumps(ev) + "\n"
+                        line = json.dumps(ev)
+                        yield f"data: {line}\n\n" if events else line + "\n"
                         if ev["type"] in ("result", "error"):
                             break
                         upcoming = asyncio.create_task(queue.get())
@@ -702,7 +708,7 @@ def create_app(
                     upcoming.cancel()
                     task.cancel()
 
-            return StreamingResponse(lines(), media_type="application/x-ndjson")
+            return StreamingResponse(lines(), media_type=EVENTS if events else "application/x-ndjson")
         return await finish(data)
 
     async def finish_fix(
