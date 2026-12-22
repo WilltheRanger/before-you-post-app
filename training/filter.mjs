@@ -1,9 +1,8 @@
-// Exercise the production thresholds and connectivity on probability maps
-// from Python. With --wasm, run the bundled phone runtime on RGB instead.
+// Exercise the detector's thresholds and connectivity on probability maps
+// from Python. With --wasm, run the graph itself on RGB instead.
 // Input and output are binary pipes. No example is written to disk.
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { applyTown, components, contextual, townWindows } from '../web/src/worker/town.ts'
+import { applyTown, components, contextual, townWindows } from './filter/town.ts'
 
 const data = readFileSync(0)
 const size = 64 * 64
@@ -82,10 +81,8 @@ function changes(start, hits) {
 }
 
 async function runGraph(path) {
-  const require = createRequire(new URL('../web/package.json', import.meta.url))
-  const ort = require('onnxruntime-web/wasm')
+  const ort = await import('onnxruntime-web/wasm') // npm ci in this folder
   ort.env.wasm.numThreads = 1
-  ort.env.wasm.wasmPaths = new URL('../web/public/models/', import.meta.url).href
   const session = await ort.InferenceSession.create(readFileSync(path), { executionProviders: ['wasm'] })
   const rgb = new Float32Array(pixels * 3)
   const image = new ort.Tensor('float32', rgb, [1, 3, 256, 256])

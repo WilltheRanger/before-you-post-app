@@ -3,7 +3,7 @@ import { BAND_LABEL, type Band } from '@/components/brand/band'
 import { RollText } from '@/components/brand/roll-text'
 import { cn } from '@/lib/utils'
 
-export type ChipState = Band | 'checking' | 'fixing' | 'unknown'
+export type ChipState = Band | 'checking' | 'fixing' | 'unscored' | 'unknown'
 
 // A solid fill from the dusk sky, warmer as the guess lands closer: indigo, orange, red. The words
 // carry the meaning; colour backs them up.
@@ -13,12 +13,14 @@ const FILL: Record<ChipState, string> = {
   far: 'bg-far-tint text-far',
   checking: 'bg-ink-1 text-page',
   fixing: 'bg-ink-1 text-page',
+  unscored: 'bg-surface text-ink-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)]',
   unknown: 'bg-surface text-ink-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)]',
 }
 const TEXT: Record<ChipState, string> = {
   ...BAND_LABEL,
   checking: 'Checking',
   fixing: 'Fixing quietly',
+  unscored: 'Not scored',
   unknown: 'Couldn’t check',
 }
 // Exactly two sizes: 'hero' for the landing page's photos (the hero, "Every clue, found", "Checked

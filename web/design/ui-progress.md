@@ -19,6 +19,6 @@ uxui-workflow phases and the decisions taken, newest last.
 | Route | What |
 |---|---|
 | `#/` | the landing page |
-| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` and `?step=start\|consent\|scan\|found\|fixing\|result\|miss\|unknown` jump to any state |
+| `#/check` | the app flow; `?sample=porch\|pass\|screenshot` plays a sample, and `&step=found\|fixing\|result\|miss\|unknown` jumps to a step of it. What only an own photo gets (consent, "not scored") is on `#/screens` |
 | `#/login`, `#/signup`, `#/photos`, `#/settings` | accounts, saved photos and settings (round 8; a preview that stays in the browser) |
 | `#/screens` | every app screen in phone frames, in journey order |

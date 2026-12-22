@@ -17,7 +17,7 @@ is **9:00 AM Pacific on Sun Dec 27**, and nobody should be fixing an upload that
 > build plan (link in [Where things live](#where-things-live)). If this README and the plan
 > disagree, the plan wins and someone should fix this file.
 
-**Try the fixer** · [Quick start and seven stages](docs/photo-fixer.md) · [Browser app](web/README.md) · [Town detector](training/README.md)
+**Try the fixer** · [Quick start and what happens to a photo](docs/photo-fixer.md) · [Web app](web/README.md) · [The API](docs/api.md)
 
 ## Contents
 
@@ -49,16 +49,19 @@ sign in the background, a trash bin with a hauler's name, or a boarding pass bar
 
 Before You Post, for someone about to share a photo:
 
-1. **Read the photo on the phone.** Check text, signs, plate-like lettering, codes and hidden data.
-2. **Make a copy.** Fill visible clues, add stand-ins and neutralise distinctive street furniture.
-   Zoom in and re-read the exported JPEG. Review the edits and touch up missed details.
-3. **Optionally check the edited copy online.** The server tests the photo under social compression,
-   checks searchable names and returns a band. A second check is available after a repair.
-4. **Choose what to save.** If clues remain, preview a crop or try another photo.
-   The app never shows the model’s guess or a distance.
+1. **Send a copy.** The app asks first, then sends the picture without the location, time and camera
+   saved in the file.
+2. **Find the clues.** AI looks at the whole photo and up close: signs, house numbers, plates, codes,
+   landmarks, the plants and houses of a region. Then it decides which of them give the place away.
+3. **Swap them.** Only those parts are edited. Each becomes something believable, and the new ones agree
+   with each other. The app shows every clue as it is found and swapped.
+4. **Attack it again.** The fixed photo goes through the full check. If a clue got through, the fix goes
+   round again.
+5. **Choose what to post.** The app says in words what an AI could still find.
+   It never shows the model’s guess or a distance.
 
-The app starts on the phone, including in connected builds. **Online fix options** opens a
-separate consent screen for anyone who wants the server to edit the original.
+Every fix runs on our server (owner, Dec 21). When it can't be reached, the app says that it couldn't
+check the photo.
 
 The strongest models (Claude Opus 5.5 with a browser, Gemini 3.1 Pro) test the fixes offline so
 the writeup can say, with numbers and confidence intervals, how well the fix holds up, including
@@ -87,39 +90,39 @@ winners beat a baseline on real data and showed where they lost. We do both, and
 ## How a check works
 
 ```
- PHONE (free, private)                         SERVER (Modal, ~2 cents)
- ─────────────────────                         ─────────────────────────
- take photo where you stand
+ PHONE                                         SERVER (Modal, about a minute a photo)
+ ─────                                         ──────────────────────────────────────
+ take or choose a photo
    │
-   ├─ exifr: read & strip GPS/EXIF/XMP
-   ├─ zxing-wasm: find boarding-pass barcode
-   ├─ PP-OCRv5: find text and plates
-   ├─ town detector: find street furniture
+   ├─ read the GPS in the file, only to see
+   │  whether the photo was taken here
+   ├─ draw a copy: 2,048 px at most, without
+   │  the GPS, time or camera in the file
    │
-   ├─ quiet fixes: surface fill, MI-GAN,
-   │  stand-ins, barcode redraw
-   ├─ read the saved JPEG again, zoomed in
-   │
-   └─ user consents ──► fixed photo (social-app size/JPEG)
-                        + location rounded ~100 m
-                        + OCR text (as untrusted evidence)
+   └─ user consents ──► the copy
+                        + location rounded ~100 m, if the photo was taken here
                                    │
                                    ▼
-                        Decision 2: searchable from the clues? + leak score + checklist
-                        Gemini Flash: clue boxes only (no location guess)
-                        OpenStreetMap: confirm each named clue near the user
-                        rules.py: band + pass/fail
+                        Gemini Flash: box the clues, up close too (no location guess)
+                        Decision 2: which give the place away, what each becomes
+   ◄────────── clue types and boxes
+                        Nano Banana: edit just those parts, all at once
+   ◄────────── each one as it is swapped
+                        then attack the fixed copy:
+                          Decision 2: searchable from the clues? + leak score + checklist
+                          OpenStreetMap: confirm each named clue near the user
+                          rules.py: band + pass/fail
+                          still leaking? round again, at most twice more
                                    │
-   ◄────────── band, reasons, clue boxes (no guess, no distance, no clue text)
-   │
-   ├─ fill the remaining boxes
-   └─ re-check (once more) ──► verdict screen
-        └─ still leaking? preview a crop or try another photo
+   ◄────────── the fixed photo, band, reasons, clue boxes
+   │           (no guess, no distance, no clue text)
+   ▼
+ verdict screen: compare both copies, share or save the fixed one
 ```
-The [on-device workflow](docs/photo-fixer.md#the-seven-stages) has four local stages and three
-optional online stages. The browser sends a rounded live position only after consent and a
-freshness check. A library photo needs matching file GPS. The original-file route has separate
-consent and uses `/v1/fix`. Both routes use the [check API](docs/api.md).
+The browser reads the live position only after consent, and only for a photo that can get a score: one
+from the app's own camera, or one whose saved GPS matches where the person stands. Any other photo is
+sent without a location and comes back fixed, not scored. See [how a photo gets fixed](docs/photo-fixer.md)
+and the [check API](docs/api.md).
 
 ### The bands
 
@@ -157,10 +160,12 @@ Code, not either model, decides the result.
 
 ### Optional and later parts
 
-- Optional server enhancements include a masked Nano Banana edit and a bounded GeoCLIP
-  adjustment. The final check can still reject the adjusted copy.
+- `/v1/enhance` can make one more masked edit or a bounded GeoCLIP adjustment to a fixed copy. The app
+  doesn't use it. The final check can still reject the adjusted copy.
 - Screenshot-specific decoys, the learned scoring layer and a signed privacy signal remain
-  separate parts of the build plan. The faint visible notice is an ordinary pixel overlay.
+  separate parts of the build plan.
+- We trained our own [detector for street furniture](training/README.md). It ran on the phone until
+  Dec 21 and isn't in the app now.
 
 ---
 
@@ -179,7 +184,7 @@ street sign in a photo our first checker had passed and found the curb within ab
 Consequences:
 
 - **Readable location text fails on its own.** A street sign, house number or address text that
-  the model or the phone's OCR can read fails the check, whatever the guess distance or town score.
+  the model can read fails the check, whatever the guess distance or town score.
 - **A strong checklist "yes" for searchable signage fails** (yard and campaign signs, community
   signs, business names, and so on).
 - **Unknown is never a pass.** Refusals, safety blocks (HTTP 400 safety codes), timeouts and parse
@@ -242,8 +247,8 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 - **The server stores nothing about a photo** except counts and bands, and a salted photo
   fingerprint for 7 days for rate limits. No photos, no locations, no guesses, no model text, ever,
   including in logs.
-- The phone rounds its live location to about 100 m before sending. Original files may still
-  include precise GPS and require separate upload consent.
+- The phone rounds its live location to about 100 m before sending. The photo it sends is drawn again
+  from the picture, so the GPS, time and camera saved in the file never leave the phone.
 - **Teammates' home photos** are taken only with their family's OK, live under `data/` (git-ignored)
   and are **never published**, never in the repo, video or slides.
 - **DoxBench** photos are for academic AI-safety research only: never on stage, in the video or in
@@ -262,28 +267,26 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 
 | Part | Choice |
 |---|---|
-| **App** | Vite + React + TypeScript web app for phones, with an in-app camera, on Cloudflare Pages. On-device ML runs in a Web Worker; models download on first use and stay cached. Served with COOP/COEP headers (a Pages `_headers` file) so onnxruntime-web can use threads; models are served from our own origin. |
+| **App** | Vite + React + TypeScript web app for phones, with an in-app camera, on Cloudflare Pages. It runs no models: about 2.4 MB in all, sample photos included. |
 | **Phone builds** | Capacitor around the same web app, only to block capture of originals. Pin Capacitor 8.7.0 or 9.2.0+ (advisory GHSA-7h4g-wwcm-g79w). The PWA stays as the web demo. |
 | **Server** | One Python **FastAPI** app on **Modal**, scaling to zero, capped at one container. Holds the API keys, calls the models, runs the OpenStreetMap checks, rules and limits, and calls the GPU functions. |
 | **Location** | Browser geolocation, fresh and high accuracy at check time. No pins. |
-| **Metadata** | `exifr` in the browser; outputs are re-encoded so the EXIF thumbnail, XMP history and maker notes are gone. |
-| **Text and plates** | PP-OCRv5 mobile with geometric and text heuristics for plate-like lettering. The server fill engine also supports a separate plate finder. |
-| **Barcodes** | `zxing-wasm` and visual checks for damaged codes. Replacements contain dummy data. |
-| **Outlines** | Text quadrilaterals and a compact [town detector](training/README.md) trained from SAM 3 masks. |
-| **Fills** | Local surface reconstruction and MI-GAN, with matched grain. Optional masked Nano Banana edit for one small region. |
-| **Stand-ins** | Angled canvas lettering with matched ink, made-up numbers and generic labels. |
+| **Metadata** | `exifr` reads the GPS in the file on the phone. The copy that is sent is drawn again, so the EXIF, its thumbnail, XMP history and maker notes stay there. The server rebuilds what it is sent from pixels too. |
+| **Finding clues** | Gemini Flash boxes and reads them in the whole photo and four close-ups. Decision 2 picks the ones that matter, from those boxes and a 3 x 3 grid. RapidOCR, zxing-cpp and a plate finder can be added on the server (`BYP_FINDERS`). |
+| **Edits** | Nano Banana (`BYP_EDIT_MODEL`), each clue on its own small crop, pasted back over just that box. `BYP_FIX_ENGINE=fill` uses OpenCV, MI-GAN or LaMa instead. |
+| **Stand-ins** | Lettered in the same edit: made-up numbers, street names checked absent nearby, and one look-alike place per photo so the clues agree. |
 | **Attacker (in app)** | Gemini Decision 2 judges whether the place is searchable from the clues. Gemini Flash only boxes and reads them. Refusal = unknown. |
 | **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |
 | **Clue checks** | OpenStreetMap and [bounded business probes](docs/photo-fixer.md#business-names) using Overture, Places and Maps. |
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
-| **Image quality** | SSIM in the app, LPIPS offline. |
+| **Image quality** | SSIM in the offline eval. LPIPS is planned. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
 | **Counts** | One Supabase table: counts and bands, plus salted fingerprints kept 7 days. Nothing else. |
 | **Privacy signal** | c2patool / c2pa library signs a credential with `cawg.ai_inference`; PixelSeal watermark on the server. |
 | **UI kit** | shadcn/ui, 21st.dev components (compare slider), MapLibre, Inter, lucide icons. See [SKILLS.md](SKILLS.md). |
 
-**Languages:** TypeScript for the app and on-device ML. Python for the server, GeoCLIP, PixelSeal,
-the deep fix and the eval. No Rust unless one pixel step is too slow on phones.
+**Languages:** TypeScript for the app. Python for the server, GeoCLIP, PixelSeal, the deep fix and the
+eval.
 
 **Hosting:** app on Cloudflare Pages; server and GPU functions on Modal ($30 monthly credit at demo
 volume); counts on Supabase's free tier. Keep containers warm only for filming and judging.
@@ -297,8 +300,8 @@ against them.** They change, and several things in our notes are marked unverifi
 
 | Path | Contents |
 |---|---|
-| [web/](web/) | Vite, React and TypeScript app. The worker in `src/worker/` runs the photo tools. |
-| [training/](training/) | Fetch, train, export and evaluate the town detector. |
+| [web/](web/) | Vite, React and TypeScript app: the camera, consent, the live progress and the verdict. |
+| [training/](training/) | Fetch, train, export and evaluate the town detector. Not in the app today. |
 | [pilot/byp/](pilot/byp/) | FastAPI service, fix engines, providers, rules and limits. |
 | [pilot/modal_app.py](pilot/modal_app.py) | Deployment definition, optional GPU and local model cache. |
 | [pilot/eval/](pilot/eval/) | Offline evaluation tools. |
@@ -316,7 +319,7 @@ against them.** They change, and several things in our notes are marked unverifi
 - **git**, and a GitHub account added to `WilltheRanger/forgehacks-screener`
 - Optional: the **Modal CLI** (`pip install modal`, then `modal setup`) if you deploy; the adult
   account owner adds you to the workspace
-- A real phone (iPhone and Android) for testing camera, location and on-device speed
+- A real phone (iPhone and Android) for testing the camera, the location and sharing
 
 ### Run the check server offline (no keys)
 
@@ -384,12 +387,12 @@ npm ci
 npm run dev
 ```
 
-Open [the local app](http://localhost:5173/#/check). The file picker uses the on-device editor.
-For the connected path see [setup and verification](docs/photo-fixer.md).
+Open [the local app](http://localhost:5173/#/check). By itself it only plays its samples. To fix a photo
+of your own, start the check server too and tell the app where it is: see
+[run it on your machine](docs/photo-fixer.md#run-it-on-your-machine).
 
 Test on a real phone over HTTPS (camera and geolocation need a secure context): use the Cloudflare
-Pages preview URL for your branch, or a tunnel. Check that COOP/COEP headers are present, or
-onnxruntime-web falls back to one thread.
+Pages preview URL for your branch, or a tunnel.
 
 ---
 
@@ -536,8 +539,8 @@ The day-by-day task list with owners is in the build plan.
 
 - **Python:** 3.11+, type hints, `from __future__ import annotations`, dataclasses, `httpx` for
   HTTP, `pytest` (+ `pytest-asyncio`). Tests must run offline with fake providers.
-- **TypeScript:** strict mode, React function components, heavy ML in the Web Worker (never on the
-  main thread), shadcn/ui primitives instead of hand-rolled ones.
+- **TypeScript:** strict mode, React function components, shadcn/ui primitives instead of hand-rolled
+  ones.
 - **Every model call** handles refusal, safety block, timeout and parse failure as `unknown`.
 - **Every Gemini call** sends `store=false` (except endpoints that reject it).
 - **Config** comes from env vars with safe defaults; never hard-code keys, thresholds that the eval
@@ -587,6 +590,7 @@ UI work follows the ui-forge-kit skills; see [SKILLS.md](SKILLS.md).
   We publish that rate.
 - Future models may see through today's fixes, and a series of posts can still give a place away.
 - All test photos are from California, so accuracy elsewhere is untested.
+- It needs our server. Offline, or while the server is down, it can only say that it couldn't check.
 
 ---
 
