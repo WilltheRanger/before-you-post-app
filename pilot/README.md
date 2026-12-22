@@ -76,6 +76,7 @@ Before a demo, and after a change to anything that is sent to Google:
 ```bash
 python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
 python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
+python scripts/live_test.py --only porch --record    # and the app's porch sample plays this answer
 ```
 
 The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
@@ -83,6 +84,9 @@ taken it? That works even while the credits are used up. The real thing sends th
 through the server the way the app does. For each it says whether the photo passed, whether every sign was
 changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
 what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
+
+Whoever tries the porch in the app sees a recording of our server's answer (`web/src/assets/recordings/`), so it
+has to be made again when the porch comes out differently.
 
 ## API
 
@@ -227,7 +231,7 @@ calls is exact for those drawings, and how long the models think is an average o
 photo the server's log has the real figure (`usd=`).
 
 **Compared live on Dec 22**, on two made-up photos (a porch, and the same with two more signs) and 75 small
-signs. The porch went from 19 to 11 cents, the other from 31 to 19, and both still passed.
+signs. The porch went from 19 to 11 cents, the other from 31 to 17, and both still passed.
 
 | Setting | What it does | What came out | Now |
 |---|---|---|---|
@@ -235,6 +239,12 @@ signs. The porch went from 19 to 11 cents, the other from 31 to 19, and both sti
 | `BYP_EDIT_SHEET=1` | signs that would take two pictures or more share one | four small signs for 4 c instead of 16, all lettered right; 6 c if they are large | on |
 | `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | read the same 75 signs for 60% of the price; nobody has compared what else it finds | off |
 | all five looks in one request | half the price of five requests | read only 35 of the 75 signs | taken out |
+
+The image model is also told exactly what trees, hills and houses become (`SCENE_SWAPS` in `editor.py`, with the
+words for each look-alike place in `DECOYS`, `edit_loop.py`). Told to make them "typical of" a place, it improvised
+a water tower on the horizon and a desert with red cliffs. That second photo, a street with palms, then still said
+where it was after three rounds and 17 cents. With the exact words it passed, for 6 and for 19 cents: a second
+round is what costs money, and chance has a say in it.
 
 `python scripts/ab_savings.py --budget-usd 2` buys such a comparison: two made-up photos fixed with each
 setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only

@@ -2,6 +2,7 @@
 
     GEMINI_API_KEY=... python scripts/live_test.py --rehearse    # free: does Google take our requests?
     GEMINI_API_KEY=... python scripts/live_test.py               # the real thing: about $1 and four minutes
+    GEMINI_API_KEY=... python scripts/live_test.py --only porch --record    # and the app's sample plays this answer
 
 The rehearsal fixes a drawing. A made-up Gemini answers, but every request goes to Google first, to ask whether it
 would have taken it: looks and image edits through its free token counter, and questions to Decisions as they are,
@@ -12,6 +13,10 @@ The real thing sends the app's own sample photos through the server, one after t
 and says for each whether it passed, how long it took and what it cost. It stops at --budget-usd. The photos before
 and after go to out/live-test/, because only a person can say whether a fix looks right. Nearby towns are made up,
 so it doesn't need the map, and there is no photo of a teammate's home in it.
+
+Somebody who tries the porch in the app sees a recording: what the server answered, line by line, and the photo it sent
+back. --record makes a new one (web/src/assets/recordings/), if the photo passes. Do that when a fix comes out
+differently from the recording, so that the app doesn't show something the server no longer does.
 
 Google is asked everything afresh, unless --replay lets it take answers that are already paid for (scripts/replay.py).
 
@@ -33,6 +38,7 @@ import time
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -54,6 +60,15 @@ from scripts.replay import PLACE, Tape, porch  # noqa: E402
 
 PHOTOS = Path(__file__).resolve().parents[2] / "web/src/assets/photos"
 OUT = Path(__file__).resolve().parents[1] / "out/live-test"
+RECORDINGS = PHOTOS.parent / "recordings"
+TRIED = ("porch.webp",)  # the photos that people can try in the app, and that the server fixes for real
+# What the app reads of each line of the answer. The rest says how fast it was and which request it was.
+READ = {
+    "found": ("clues",),
+    "fixed": ("kind", "box"),
+    "checking": (),
+    "result": ("fixes", "not_fixed", "before", "after"),
+}
 Phone = httpx.AsyncClient  # talks to our server; the clients made later talk to Google
 NO_MONEY = 402
 
@@ -156,16 +171,16 @@ class Lost(logging.Handler):
             self.why.append(why)
 
 
-async def send(app, photo: bytes, step: Step) -> dict:
-    """The app's own request (web/src/lib/api.ts), and the last line of the answer."""
+async def send(app, photo: bytes, step: Step) -> list[dict]:
+    """The app's own request (web/src/lib/api.ts), and every line of the answer. The last one is the result."""
     form = {"level": step.level, **dict.fromkeys(("consent", "consent_original", "age_18_plus", "stream"), "true")}
     if step.located:
         form |= {**{k: str(v) for k, v in PLACE.items()}, "compare": "true"}
     async with Phone(transport=httpx.ASGITransport(app=app), base_url="http://server", timeout=None) as phone:
         response = await phone.post("/v1/fix", data=form, files={"image": ("photo", photo, "image/jpeg")})
     if response.status_code != 200:
-        return {"type": "error", "detail": f"{response.status_code} {response.json().get('detail')}"}
-    return json.loads([line for line in response.text.splitlines() if line.strip()][-1])
+        return [{"type": "error", "detail": f"{response.status_code} {response.json().get('detail')}"}]
+    return [json.loads(line) for line in response.text.splitlines() if line.strip()]
 
 
 def complaints(step: Step, result: dict, still: int, lost: list[str]) -> list[str]:
@@ -200,6 +215,20 @@ def side_by_side(before: bytes, after: bytes) -> Image.Image:
     out.paste(a, (0, 0))
     out.paste(b, (a.width + 12, 0))
     return out
+
+
+def record(photo: str, lines: list[dict], after: bytes) -> None:
+    """Keep an answer for the app to play: its lines in their order, and the fixed photo as large as the sample."""
+    name, today = Path(photo).stem, date.today()
+    kept = [{key: line[key] for key in ("type", *READ[line["type"]])} for line in lines]
+    kept[-1]["after"] = {key: value for key, value in kept[-1]["after"].items() if key != "timings_ms"}
+    RECORDINGS.mkdir(parents=True, exist_ok=True)
+    said = ",\n    ".join(json.dumps(line) for line in kept)
+    (RECORDINGS / f"{name}.json").write_text(f'{{\n  "on": "{today:%b} {today.day}",\n  "lines": [\n    {said}\n  ]\n}}\n')
+    with Image.open(PHOTOS / photo) as original:
+        size = original.size
+    fixed = Image.open(io.BytesIO(after)).convert("RGB").resize(size, Image.LANCZOS)
+    fixed.save(RECORDINGS / f"{name}.webp", quality=90, method=6)
 
 
 def shirt() -> tuple[np.ndarray, Box]:
@@ -241,7 +270,10 @@ async def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--only", default=",".join(names), help=f"some of {','.join(names)}")
     ap.add_argument("--budget-usd", type=float, default=2.0)
     ap.add_argument("--replay", action="store_true", help="don't pay again for an answer kept by scripts/replay.py")
+    ap.add_argument("--record", action="store_true", help="the app's sample plays this answer from now on")
     args = ap.parse_args(argv)
+    if args.record and args.rehearse:
+        ap.error("a rehearsal is made up, and the app plays only what really happened")
     only = args.only.split(",")
     if unknown := set(only) - set(names):
         ap.error(f"no such part: {', '.join(sorted(unknown))}")
@@ -264,7 +296,7 @@ async def main(argv: list[str] | None = None) -> int:
         lost = Lost()
         logging.getLogger("byp").addHandler(lost)
         try:
-            bad = await run(only, app, fixer, line, tape, lost)
+            bad = await run(only, app, fixer, line, tape, lost, recording=args.record)
         finally:
             logging.getLogger("byp").removeHandler(lost)
     if tape.turned_down[NO_MONEY]:
@@ -286,7 +318,7 @@ async def main(argv: list[str] | None = None) -> int:
     return 1 if bad else 0
 
 
-async def run(only: list[str], app, fixer, line: Line, tape: Tape, lost: Lost) -> int:
+async def run(only: list[str], app, fixer, line: Line, tape: Tape, lost: Lost, recording: bool = False) -> int:
     """How many parts were not as they should be."""
     rehearsal, bad, fixed = line.stand_in, 0, b""
 
@@ -310,7 +342,8 @@ async def run(only: list[str], app, fixer, line: Line, tape: Tape, lost: Lost) -
             rehearsal.tiles = (LEVELS[step.level].grid or app.state.settings.edit_grid) ** 2
         began, spent, still = time.perf_counter(), tape.paid_usd, 0
         lost.why.clear()
-        result = await send(app, photo, step)
+        lines = await send(app, photo, step)
+        result = lines[-1]
         if tape.turned_down[NO_MONEY]:
             return 0
         if result["type"] == "result":
@@ -322,6 +355,12 @@ async def run(only: list[str], app, fixer, line: Line, tape: Tape, lost: Lost) -
             if not rehearsal:
                 OUT.mkdir(parents=True, exist_ok=True)
                 side_by_side(photo, after).save(OUT / f"{step.name}.jpg", quality=92)
+            if recording and step.photo in TRIED:
+                if result["after"]["passed"] and not still:
+                    record(step.photo, lines, after)
+                    print(f"        The app plays this answer now: {RECORDINGS / Path(step.photo).stem}.json and .webp")
+                else:
+                    print("        Not recorded: the photo has to pass, with no real sign left to read")
         report(step.name, step.about, complaints(step, result, still, lost.why), began, spent)
     if WORDS in only:
         began, spent = time.perf_counter(), tape.paid_usd
