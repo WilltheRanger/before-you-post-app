@@ -137,13 +137,14 @@ and Modal may hold those back until the answer is complete:
 Progress lines carry clue kinds and boxes only, never text:
 
 ```json
-{"type": "found", "clues": [{"kind": "street_sign", "box": [0.02, 0.21, 0.38, 0.28]}]}
+{"type": "found", "clues": [{"kind": "street_sign", "box": [0.02, 0.21, 0.38, 0.28]}, {"kind": "skyline", "box": [0, 0.3, 1, 0.5], "stays": true}]}
 {"type": "fixed", "kind": "street_sign", "box": [0.02, 0.21, 0.38, 0.28]}
 {"type": "checking"}
 {"type": "result", "request_id": "...", "photo": "...", "...": "the fields above"}
 ```
 
-`fixed` comes as soon as a part is painted, while the others are still being worked on. `checking` starts
+`stays` marks what Normal leaves in as part of the view: no `fixed` follows for it, and the answer lists it under
+`not_fixed`. `fixed` comes as soon as a part is painted, while the others are still being worked on. `checking` starts
 the attack on the fixed photo. If something still shows and can change, `{"type": "again"}` starts another round,
 with its own `fixed` and `checking` lines. Several lines can come together, so the app gives each its moment on the
 screen (`web/src/lib/pace.ts`). Skip a type you don't know.

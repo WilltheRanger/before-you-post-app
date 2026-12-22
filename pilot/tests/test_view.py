@@ -165,6 +165,25 @@ async def test_strong_changes_the_palms_and_the_hills_of_that_corner_too():
     assert sorted(named) == sorted(c.kind for c in CORNER) and out.not_fixed == []
 
 
+@pytest.mark.parametrize("level", ["normal", "strong"])
+async def test_the_app_hears_at_once_which_clues_stay(level):
+    """They never get a "fixed", and would look stuck."""
+    heard = []
+
+    async def told(event):
+        heard.append(event)
+
+    _, _, out = await fixed(CORNER, CLEAN, telling=False, level=level, on_event=told)
+    listed = heard[0]["clues"]
+    assert heard[0]["type"] == "found" and [c["box"] for c in listed] == [c.box.as_list() for c in CORNER]
+    stay = [c["box"] for c in listed if c.get("stays")]
+    assert stay == [c.box.as_list() for c in CORNER[5:] if level == "normal"]
+    assert sorted(stay) == sorted(n.box.as_list() for n in out.not_fixed)
+    changed = [e["box"] for e in heard if e["type"] == "fixed"]
+    assert not any(box in changed for box in stay)
+    assert all(c.keys() <= {"kind", "box", "stays"} for c in listed)  # and never a word of what is on them
+
+
 async def test_a_round_with_nothing_to_change_is_not_told_as_another_one():
     """The app says "still showing, changing more" when it hears of another round."""
     events = []

@@ -25,7 +25,7 @@ export type FixResponse = {
 
 /* Progress while the server works: clue kinds and boxes only, never text. */
 export type FixProgress =
-  | { type: 'found'; clues: { kind: string; box: Box }[] }
+  | { type: 'found'; clues: { kind: string; box: Box; stays?: true }[] } // stays: Normal keeps it as part of the view
   | { type: 'fixed'; kind: string; box: Box }
   | { type: 'checking' }
   | { type: 'again' } // something still showed, so another round of swaps starts

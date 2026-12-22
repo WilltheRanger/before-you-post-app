@@ -846,7 +846,9 @@ class EditLoop:
         read = await own
         clues = take_in(clues, read)
         seen: list[ClueFinding] = []  # every look so far, not only the latest
-        await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
+        # What stays never gets its "fixed", so the app hears of it now and doesn't wait for one.
+        listed = [{"kind": c.kind, "box": c.box.as_list()} | ({"stays": True} if stays(c) else {}) for c in clues if c.box]
+        await emit({"type": "found", "clues": listed})
 
         async def fine_as_it_came() -> CheckOutcome | None:
             """The check of the photo with nothing changed, if there is nothing left to change."""
