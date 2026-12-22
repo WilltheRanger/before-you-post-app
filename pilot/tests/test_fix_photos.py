@@ -179,6 +179,15 @@ def test_a_smaller_copy_is_not_taken_for_a_change():
     assert pixels_changed(*make_versions.same_size(grainy, enlarged)) > 0.2
 
 
+def test_phone_sized_versions_are_compared_at_the_size_the_app_works_with(monkeypatch):
+    monkeypatch.setattr(make_versions, "COMPARED_AT", 200)
+    photo = Image.new("RGB", (300, 400), (90, 90, 90))
+    a, b = make_versions.same_size(photo, photo.copy())
+    assert a.shape == b.shape == (200, 150, 3)
+    fixed = photo.resize((120, 160))
+    assert make_versions.same_size(photo, fixed)[0].shape == (160, 120, 3)
+
+
 def test_the_blurred_version_covers_what_the_fix_changed_and_the_signs_it_left():
     def box(x):
         return Box(x, 0.1, x + 0.1, 0.2)
