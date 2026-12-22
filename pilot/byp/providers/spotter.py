@@ -243,10 +243,12 @@ class GeminiSpotter:
         thinking: str = "low",
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 60.0,
+        flex: bool = False,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
         self.name = model
+        self._flex = flex
         self._api_key = api_key
         self._prompt = prompt
         self._thinking = thinking
@@ -284,7 +286,7 @@ class GeminiSpotter:
     async def _answer(self, req: dict[str, Any], usd: float) -> tuple[Any, Spotted | None, float]:
         """The reply, or what went wrong; and what it cost."""
         try:
-            resp = await ask(self._client, self._url, req, self._api_key)
+            resp = await ask(self._client, self._url, req, self._api_key, flex=self._flex)
         except httpx.HTTPError as exc:
             return None, Spotted(Status.ERROR, detail=type(exc).__name__), lost_cost(exc, usd)
         if resp.status_code == 400 and _looks_like_safety(resp):

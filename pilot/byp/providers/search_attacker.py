@@ -35,6 +35,7 @@ from typing import Any, Awaitable, Callable
 import httpx
 
 from ..prompts import ATTACK_PROMPT, ocr_evidence_block
+from .ask import ask
 from .base import AttackResult, Status
 from .gemini_flash import BLOCK_FINISH_REASONS, EST_COST_PER_CALL_USD, _looks_like_safety, parse_attack_payload
 from .prices import GROUNDED_USD, lost_cost, reply_cost
@@ -132,6 +133,7 @@ class SearchingAttacker:
         max_cost_usd: float = 0.10,
         thinking_level: str | None = "low",
         client: httpx.AsyncClient | None = None,
+        flex: bool = False,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
@@ -148,6 +150,7 @@ class SearchingAttacker:
         self._max_cost = max_cost_usd
         self._thinking = thinking_level
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
+        self._flex = flex
         self.last_trace: dict[str, Any] = {}
 
     def tool_config(self) -> list[dict[str, Any]]:
@@ -162,6 +165,13 @@ class SearchingAttacker:
 
     def _cost(self, usage: dict[str, Any], grounded: bool) -> float:
         return reply_cost(self._model, usage, unknown=EST_COST_PER_CALL_USD) + (GROUNDED_USD if grounded else 0.0)
+
+    async def _post(self, body: dict[str, Any], timeout_s: float) -> httpx.Response:
+        if self._flex:
+            return await ask(self._client, self._url, body, self._api_key, flex=True)
+        return await self._client.post(
+            self._url, json=body, headers={"x-goog-api-key": self._api_key}, timeout=timeout_s
+        )
 
     async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
         t0 = time.perf_counter()
@@ -196,7 +206,7 @@ class SearchingAttacker:
                     body["toolConfig"] = {"includeServerSideToolInvocations": True}
             ts = time.perf_counter()
             try:
-                resp = await self._client.post(self._url, json=body, headers={"x-goog-api-key": self._api_key})
+                resp = await self._post(body, self._timeout_s)
             except httpx.HTTPError as exc:
                 cost += lost_cost(exc, EST_COST_PER_CALL_USD)
                 return AttackResult(status=Status.ERROR, detail=type(exc).__name__, cost_usd=cost)
@@ -266,7 +276,7 @@ class SearchingAttacker:
             "generationConfig": {"thinkingConfig": {"thinkingLevel": "low"}},
         }
         try:
-            r = await self._client.post(self._url, json=body, headers={"x-goog-api-key": self._api_key}, timeout=30)
+            r = await self._post(body, 30)
         except httpx.HTTPError as exc:
             return {"error": type(exc).__name__}
         if r.status_code != 200:

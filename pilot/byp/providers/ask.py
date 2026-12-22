@@ -24,11 +24,27 @@ MAX_WAIT_S = 4.0
 EDIT_WAITS_S = (2.0, 5.0, 12.0)
 MAX_EDIT_WAIT_S = 20.0  # three of these outlast any limit that counts per minute
 TODAY_S = 90.0  # a service that asks for more than this has a limit per day, which no wait outlasts
+# Google's half-price tier answers in 1 to 15 minutes, and turns requests away when it is full:
+# https://ai.google.dev/gemini-api/docs/generate-content/flex-inference
+FLEX_TIMEOUT_S = 900.0
+FLEX_WAITS_S = (15.0, 60.0, 120.0)
 
 
-async def ask(client: httpx.AsyncClient, url: str, body: dict[str, Any], key: str) -> httpx.Response:
-    """The reply, whatever its status. Raises ``httpx.HTTPError`` when there is none."""
+async def ask(
+    client: httpx.AsyncClient, url: str, body: dict[str, Any], key: str, *, flex: bool = False
+) -> httpx.Response:
+    """The reply, whatever its status. Raises ``httpx.HTTPError`` when there is none. ``flex``: at half the price,
+    for when nobody is waiting for it."""
     headers = {"x-goog-api-key": key}
+    if flex:
+        body = body | {"serviceTier": "flex"}
+        headers["X-Server-Timeout"] = f"{FLEX_TIMEOUT_S:.0f}"  # by itself Google gives up after ten minutes
+        return await keep_asking(
+            lambda: client.post(url, json=body, headers=headers, timeout=FLEX_TIMEOUT_S),
+            FLEX_WAITS_S,
+            FLEX_WAITS_S[-1],
+            spread=0.5,
+        )
     return await keep_asking(lambda: client.post(url, json=body, headers=headers), (RETRY_WAIT_S,), MAX_WAIT_S)
 
 

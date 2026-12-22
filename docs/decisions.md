@@ -48,6 +48,9 @@ record; this is the short list. Newest first within each section.
 - **A saving that could show stays off until the photos have been compared** (review, Dec 21): several signs
   on one picture, less thinking, all looks in one request. See
   [what a photo costs](../pilot/README.md#what-a-photo-costs).
+- **The benchmark asks at half the price** (review, Dec 22) and waits for its answers: Google's "flex" tier and
+  Anthropic's batches. Not Google's own batches: they keep the answers for six weeks, and every request of
+  ours says `store=false`. An Anthropic batch is deleted as soon as it is graded.
 
 ### Threat model and rules
 

@@ -236,7 +236,7 @@ python -m eval.make_versions data/splits.csv --boxes data/boxes.json \
     -o out/versions --extra fix=data/fixed
 # 3. attack (resumable; re-run to retry errors)
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
-    --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
+    --attackers flash,gemini:gemini-3.1-pro-preview,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
 #    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>,
 #    geoclip (free, local; first: pip install -e ".[geoclip]", then use --runs 1)
 #    add @2048 for a sharper copy than the usual 1,080 px one, e.g. opus@2048
@@ -256,6 +256,30 @@ python -m eval.report out/results.jsonl --versions out/versions/versions.csv --c
 
 `data/` and `out/` are git-ignored: they come from teammates' home photos.
 Results hold distances only, never coordinates or model text.
+
+**Steps 3 and 4 ask at half the price**, which Google and Anthropic give to questions that can wait. An
+answer takes minutes from Google, and up to an hour from Anthropic (a day at most). `--full-price` gets them in
+seconds.
+
+- Stop a run whenever you like: the same command goes on from there. What was sent to Anthropic is paid for
+  and listed in `out/results.batches.json`, so keep that file beside the results. The next run fetches those
+  answers first and never sends the same attempts again.
+- `--budget-usd` is for all attackers in a run together. While nobody knows what an attempt costs, only 20
+  go to Anthropic, and the rest an hour later.
+- Every photo gets its first try, in every version, before any photo gets its second. So a run that ends
+  early still compares like with like, only with fewer tries.
+
+What to expect for 120 photos in 4 versions with 3 runs, which is 1,440 attempts for each attacker. The prices
+are real. That an attempt takes 2,000 to 4,000 tokens to think and answer is a guess, until a first run is back:
+
+| Attacker | An attempt | All 1,440 |
+|---|---|---|
+| `flash` | 0.5 cents | $6 (twice that from Jan 1) |
+| `gemini:gemini-3.1-pro-preview` | 2 cents | $29 |
+| `gemini:gemini-4-carbon` | 3.3 cents | $48 |
+| `opus` | 4.4 cents | $63 |
+
+Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.
 
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
