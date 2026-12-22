@@ -74,6 +74,8 @@ YARD = Thing("yard_sign", Box(0.66, 0.72, 0.80, 0.84), "ACME FOR MAYOR")
 PLATE = Thing("license_plate", Box(0.24, 0.80, 0.34, 0.86), "ABC 1234")
 TREES = Thing("vegetation", Box(0.60, 0.05, 0.92, 0.40))
 HILLS = Thing("skyline", Box(0.24, 0.05, 0.56, 0.20))
+TOWERS = Thing("skyline", Box(0.24, 0.24, 0.40, 0.29))  # far off: 0.8% of the photo
+PEAK = Thing("landmark", Box(0.24, 0.24, 0.58, 0.62))
 DECOR = Thing("yard_decor", Box(0.06, 0.55, 0.16, 0.68))
 
 DRAWINGS = {
@@ -81,10 +83,12 @@ DRAWINGS = {
     "one house number": Drawing((SIGN,)),
     "house with trees": Drawing((SIGN, STREET, TREES), common=True),
     "house with palms": Drawing((SIGN, STREET, TREES)),
+    "house with towers": Drawing((SIGN, STREET, TOWERS)),
     "front porch": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR), common=True),
     "porch with palms": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR)),
     "shy image model": Drawing((SIGN, STREET, TREES, HILLS), timid=True),
     "never passes": Drawing((SIGN, STREET, TREES, HILLS), stubborn=True),
+    "famous mountain": Drawing((PEAK, HILLS, TREES)),
 }
 # Boards and patches as they are in the photo, and once the image model has changed them.
 REAL = [(225, 40, 40), (40, 170, 60), (50, 70, 225), (225, 190, 40), (190, 50, 200), (40, 190, 200)]
@@ -145,6 +149,8 @@ class FakeGemini:
                 # The middle of the patch, so stray pixels on a soft edge don't stretch it.
                 x0, x1 = np.percentile(xs, (1, 99))
                 y0, y1 = np.percentile(ys, (1, 99))
+                if min(x1 - x0, y1 - y0) < 2:
+                    continue  # the soft edge of a patch
                 box = Box(x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h)
                 inside = white[int(y0) : int(y1) + 1, int(x0) : int(x1) + 1]
                 if len(ys) < 0.4 * inside.size:
@@ -333,7 +339,7 @@ class Bill:
 async def cost_of(drawing: Drawing, level: str = "normal", *, day: date | None = None, only_check: bool = False, **changes) -> Bill:
     """Run one photo through the server's own code and add up what it asked for."""
     settings = dataclasses.replace(Settings(), **{"providers": "live", "gemini_api_key": "none", **changes})
-    gemini = FakeGemini(drawing, day, tiles=(LEVELS[level].grid or settings.edit_grid) ** 2)
+    gemini = FakeGemini(drawing, day, tiles=LEVELS[level].tiles(settings) ** 2)
     with answering(gemini):
         check = build_pipeline(settings)
         fixer = build_fixer(settings, check)

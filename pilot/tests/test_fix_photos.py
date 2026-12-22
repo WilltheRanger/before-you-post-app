@@ -194,13 +194,15 @@ def test_the_blurred_version_covers_what_the_fix_changed_and_the_signs_it_left()
 
     fixed = FixOutcome(
         b"", [], [Fix("street_sign", box(0.0), "swapped"), Fix("vegetation", box(0.2), "swapped")],
-        [NotFixed("community_sign", box(0.4), "too_big"), NotFixed("skyline", box(0.6), "still_found")],
+        [NotFixed("community_sign", box(0.4), "too_big"), NotFixed("skyline", box(0.6), "still_found"),
+         NotFixed("other", Box(0.0, 0.5, 0.4, 0.8), "part_of_the_scene")],
         after=None, before=None, rounds=1, cost_usd=0.0,
     )  # fmt: skip
     found = [
         {"kind": "street_sign", "box": [0.01, 0.11, 0.09, 0.19]},  # inside the one that was changed
         {"kind": "license_plate", "box": box(0.8).as_list()},  # seen, and still there
         {"kind": "house", "box": [0.0, 0.3, 0.9, 0.9]},  # nobody blurs a house
+        {"kind": "other", "box": [0.0, 0.51, 0.41, 0.8]},  # nor a square or a field that the fix left as it is
     ]
     kinds = [c["kind"] for c in fix_photos.to_blur(found, fixed)]
     assert kinds == ["street_sign", "vegetation", "license_plate", "community_sign"]

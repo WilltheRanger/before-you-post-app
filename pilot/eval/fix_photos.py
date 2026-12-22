@@ -44,7 +44,7 @@ from pathlib import Path
 
 from byp.app import build_fixer, build_pipeline
 from byp.config import Settings
-from byp.fix.edit_loop import LEVELS, SCENE_KINDS, share
+from byp.fix.edit_loop import LEVELS, SCENE_KINDS, alike, share
 from byp.fix.flow import FixOutcome
 from byp.geo import round_location
 from byp.images import Box, ImageRejected, decode_safely, encode_jpeg
@@ -78,11 +78,15 @@ def as_sent(row: dict, long_edge: int) -> tuple[bytes, float, float]:
 
 
 def to_blur(found: list[dict], fixed: FixOutcome) -> list[dict]:
-    """What the blurred version blurs: the very parts that the fix changed, and any sign that it saw and left."""
+    """What the blurred version blurs: the very parts that the fix changed, and any sign that it saw and left. Not what
+    the fix left in as part of the view: nobody blurs a hill."""
     parts = [(f.kind, f.box) for f in fixed.fixes]
+    view = [n.box for n in fixed.not_fixed if n.reason == "part_of_the_scene"]
     left = [(c["kind"], Box(*c["box"])) for c in found] + [(n.kind, n.box) for n in fixed.not_fixed]
     for kind, box in left:
-        if kind not in SCENE_KINDS and not any(share(box, b) > 0.5 for _, b in parts):
+        if kind in SCENE_KINDS or any(alike(box, b) for b in view):
+            continue
+        if not any(share(box, b) > 0.5 for _, b in parts):
             parts.append((kind, box))
     return [{"kind": kind, "box": box.as_list()} for kind, box in parts]
 

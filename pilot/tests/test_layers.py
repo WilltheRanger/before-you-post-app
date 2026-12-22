@@ -124,8 +124,8 @@ class NoDecoy(FakePlanner):
 async def test_a_sign_in_front_of_trees_and_the_trees_both_change(trees_first, timid):
     clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
     spy = Spy([found(*(clues if trees_first else clues[::-1])), FAR_OFF])
-    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid), scenery_last=False)
-    out = await lp.run(grey(), lat=LAT, lon=LON)
+    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid))
+    out = await lp.run(grey(), lat=LAT, lon=LON, level="strong")
     assert {f.kind for f in out.fixes} == {"vegetation", "street_sign"}
     img = pixels(out.photo)
     assert on_sign(img)[inside(img, SIGN)].mean() > 0.95
@@ -156,8 +156,8 @@ async def test_a_swap_is_told_as_soon_as_it_is_painted(timid):
 
     clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
     editor = SlowTrees(timid)
-    lp, _ = loop([found(*clues), FAR_OFF], planner=NoDecoy(), editor=editor, scenery_last=False)
-    await asyncio.wait_for(lp.run(grey(), lat=LAT, lon=LON, on_event=told), 20)
+    lp, _ = loop([found(*clues), FAR_OFF], planner=NoDecoy(), editor=editor)
+    await asyncio.wait_for(lp.run(grey(), lat=LAT, lon=LON, level="strong", on_event=told), 20)
     assert steps(events) == ["found", "street_sign", "vegetation", "checking"]  # and each of them once
     assert sum(any(e.kind == "vegetation" for e in edits) for edits, _ in editor.jobs) == 1 + timid
 
@@ -170,7 +170,7 @@ async def test_another_round_is_told_before_it_starts():
         events.append(event)
 
     lp, _ = loop(looks, editor=Paint())
-    out = await lp.run(grey(1), lat=LAT, lon=LON, on_event=told)
+    out = await lp.run(grey(1), lat=LAT, lon=LON, level="strong", on_event=told)
     assert out.rounds == 2
     assert steps(events) == ["found", "street_sign", "checking", "again", "vegetation", "checking"]
     assert [e for e in events if e["type"] in ("again", "checking")] == [{"type": "checking"}, {"type": "again"}, {"type": "checking"}]
@@ -190,8 +190,8 @@ async def test_a_picture_that_cannot_be_used_is_not_told_as_a_swap():
         events.append(event)
 
     clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
-    lp, _ = loop([found(*clues), FAR_OFF], planner=NoDecoy(), editor=Shifted(), scenery_last=False)
-    out = await lp.run(grey(), lat=LAT, lon=LON, on_event=told)
+    lp, _ = loop([found(*clues), FAR_OFF], planner=NoDecoy(), editor=Shifted())
+    out = await lp.run(grey(), lat=LAT, lon=LON, level="strong", on_event=told)
     assert steps(events) == ["found", "street_sign", "checking"] and [f.kind for f in out.fixes] == ["street_sign"]
 
 
@@ -205,7 +205,7 @@ async def test_the_photo_and_its_twin_differ_only_inside_the_lettered_signs():
         ]
     )
     lp, _ = loop([], attacker=spy, editor=Paint(), social_long_edge=1200, social_jpeg_quality=95)
-    out = await lp.run(grey(1), lat=LAT, lon=LON)
+    out = await lp.run(grey(1), lat=LAT, lon=LON, level="strong")
     photo, twin = pixels(out.photo), spy.saw[-1]
     assert out.rounds == 2 and photo.shape == twin.shape
     lettered = next(f.box for f in out.fixes if f.kind == "street_sign")

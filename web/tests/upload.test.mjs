@@ -322,7 +322,7 @@ test('the reason a photo stays findable names what was swapped only when somethi
   const { missLead } = await import('../src/lib/outcome.ts')
   const rect = { x: 1, y: 1, w: 1, h: 1 }
   const sign = { n: 1, type: 'Street sign', group: '', rect, fix: 'Swapped' }
-  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it is part of the view' }
+  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: part of the view' }
   const gps = { n: 3, type: 'Location in the file', group: '', fix: 'Removed' }
   assert.equal(
     missLead([tower, gps], 'town'),
@@ -339,10 +339,10 @@ test('a fix that was not enough offers the next level, and only the last one giv
   const { missLead, missTitle } = await import('../src/lib/outcome.ts')
   const rect = { x: 1, y: 1, w: 1, h: 1 }
   const sign = { n: 1, type: 'Street sign', group: '', rect, fix: 'Swapped' }
-  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it is part of the view' }
-  assert.equal(missTitle('town', 'strong'), 'It still gives your town away')
-  assert.equal(missTitle(undefined, 'max'), 'It still gives the place away') // no score, so no telling how near
-  assert.equal(missTitle('town'), 'We can’t hide this one quietly')
+  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it still gives a clue' }
+  assert.equal(missTitle([sign, tower], 'town', 'strong'), 'It still gives your town away')
+  assert.equal(missTitle([sign], undefined, 'max'), 'It still gives the place away') // no score, so no telling how near
+  assert.equal(missTitle([sign, tower], 'town'), 'We can’t hide this one quietly')
   assert.equal(
     missLead([sign, tower], 'town', 'strong'),
     'We swapped the street sign. The skyline still shows. Strong changes more of the photo.',
@@ -351,6 +351,37 @@ test('a fix that was not enough offers the next level, and only the last one giv
     missLead([sign], 'town', 'max'),
     'We swapped the street sign. What’s left is the view itself. Max changes more of the photo. It may look edited.',
   )
+})
+
+test('what Normal left in because it is the view is named, and blamed only if nothing else still shows', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const { missLead, missTitle, viewLeft } = await import('../src/lib/outcome.ts')
+  const part = (kind, x) => ({ kind, box: [x, 0.1, x + 0.1, 0.2], reason: 'part_of_the_scene' })
+  const sign = { kind: 'street_sign', box: [0.8, 0.8, 0.9, 0.9] }
+  const run = (left, after = {}) =>
+    resultSample(
+      uploadSample('blob:test', [150, 120]),
+      { ...passing, fixes: [{ ...sign, action: 'swapped' }], not_fixed: left, after: { ...passing.after, ...after } },
+      false,
+    )
+  const names = (...kinds) => viewLeft(run(kinds.map((kind, i) => part(kind, i / 5))).sample.clues)
+  assert.equal(names('skyline', 'vegetation', 'skyline'), 'The view')
+  assert.equal(names('landmark'), 'The landmark')
+  assert.equal(names('house', 'house'), 'The house')
+  assert.equal(names('house', 'skyline'), 'The view')
+  assert.equal(names(), undefined)
+  // it doesn't stand in the way of a pass: our check missed with it
+  assert.equal(run([part('skyline', 0)]).outcome, 'result')
+  const failed = { passed: false, band: 'town', reasons: ['searchable_town'] }
+  const miss = (...left) => {
+    const { outcome, sample } = run(left, failed)
+    assert.equal(outcome, 'miss')
+    return [missTitle(sample.clues, sample.after, 'strong'), missLead(sample.clues, sample.after, 'strong')]
+  }
+  assert.deepEqual(miss(part('landmark', 0)), ['The landmark still gives your town away', 'Normal keeps it. Strong changes it.'])
+  const [title, lead] = miss(part('skyline', 0), { ...part('business_name', 0.3), reason: 'still_found' })
+  assert.equal(title, 'It still gives your town away')
+  assert.match(lead, /The skyline and the business name still show\. Strong changes more/)
 })
 
 test('the receipt says what left the device, what stayed and what is kept', async () => {

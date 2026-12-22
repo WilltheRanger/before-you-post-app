@@ -1,5 +1,5 @@
 import type { Band } from '@/components/brand/band'
-import { ApiError } from './api.ts'
+import { ApiError, PART_OF_VIEW } from './api.ts'
 import type { Clue } from './samples'
 import type { Level } from '@/components/product/privacy-level'
 
@@ -15,6 +15,25 @@ export const kept = (c: Clue) => c.fix.startsWith('Kept')
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
 export const showing = (c: Clue) => kept(c) || !!c.still
 
+/*
+  What Normal left in because it is what the photo shows, in a word: hills and trees are "the view". It can give the
+  place away to another AI even where ours missed, so every ending that has some says so. Nothing for a photo
+  without any, and Strong and Max leave none.
+*/
+export const inView = (c: Clue) => c.fix === PART_OF_VIEW
+export function viewLeft(clues: Clue[]): 'The house' | 'The landmark' | 'The view' | undefined {
+  const types = new Set(clues.filter(inView).map((c) => c.type))
+  if (!types.size) return undefined
+  return types.size > 1 ? 'The view' : types.has('House style') ? 'The house' : types.has('Landmark') ? 'The landmark' : 'The view'
+}
+export const VIEW_LEAD = 'Normal keeps it. Strong changes it.'
+
+/* The same, where nothing else still shows: then it is the whole reason. */
+const onlyView = (clues: Clue[]) => {
+  const still = clues.filter((c) => c.rect && showing(c))
+  return still.every(inView) ? viewLeft(still) : undefined
+}
+
 const list = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
 
 const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town' ? 'your town' : 'the place')
@@ -23,8 +42,8 @@ const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town
   After a fix that wasn't enough. `next` is the stronger level there is still to try: the headline then
   says what the photo still does, and only the last level admits that we can't hide it.
 */
-export const missTitle = (band?: Band, next?: Level) =>
-  next ? `It still gives ${place(band)} away` : 'We can’t hide this one quietly'
+export const missTitle = (clues: Clue[], band?: Band, next?: Level) =>
+  next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one quietly'
 
 /* What the fix swapped, what it had to leave, and what comes next. */
 export function missLead(clues: Clue[], band?: Band, next?: Level) {
@@ -35,6 +54,7 @@ export function missLead(clues: Clue[], band?: Band, next?: Level) {
   const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
   const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
   const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''
+  if (next && onlyView(clues)) return VIEW_LEAD
   if (next) {
     const left = still.length ? `${Names(still)} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
     const more = next === 'max' ? 'Max changes more of the photo. It may look edited.' : 'Strong changes more of the photo.'

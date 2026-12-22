@@ -8,16 +8,16 @@ from byp.providers.prices import reply_cost
 from scripts.cost_of_a_fix import DRAWINGS, FakeGemini, answering, draw
 from scripts.replay import PLACE, QuietMap, Tape, porch
 
-PORCH = DRAWINGS["porch with palms"]
+HOUSE = DRAWINGS["house with towers"]
 KEY = "a-key-nobody-has"
 
 
 async def fix(folder, budget=1.0, **changes):
     """One fix with a new tape: the outcome, the tape, and what the made-up Gemini billed."""
-    tape, gemini = Tape(budget, folder), FakeGemini(PORCH)
+    tape, gemini = Tape(budget, folder), FakeGemini(HOUSE)
     with answering(gemini):
         _, fixer = tape.build(Settings(providers="live", gemini_api_key=KEY, **changes))
-    return await fixer.run(draw(PORCH), **PLACE, compare=True), tape, gemini.bills
+    return await fixer.run(draw(HOUSE), **PLACE, compare=True), tape, gemini.bills
 
 
 async def test_a_photo_is_paid_for_once(tmp_path):

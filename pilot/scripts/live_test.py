@@ -67,6 +67,7 @@ READ = {
     "found": ("clues",),
     "fixed": ("kind", "box"),
     "checking": (),
+    "again": (),
     "result": ("fixes", "not_fixed", "before", "after"),
 }
 Phone = httpx.AsyncClient  # talks to our server; the clients made later talk to Google
@@ -194,8 +195,9 @@ def complaints(step: Step, result: dict, still: int, lost: list[str]) -> list[st
         wrong.append("not changed: " + ", ".join(sorted(untouched)))
     if plain := {f["kind"] for f in result["fixes"] if f["action"] == "filled"} & SIGN_KINDS:
         wrong.append("left without lettering: " + ", ".join(sorted(plain)))
-    if result["not_fixed"]:
-        wrong.append("still there: " + ", ".join(sorted(n["kind"] for n in result["not_fixed"])))
+    # (Normal leaves the view in on purpose.)
+    if left := sorted(n["kind"] for n in result["not_fixed"] if n["reason"] != "part_of_the_scene"):
+        wrong.append("still there: " + ", ".join(left))
     if still:
         wrong.append(f"{still} real sign(s) can still be read")
     if lost:
@@ -339,7 +341,7 @@ async def run(only: list[str], app, fixer, line: Line, tape: Tape, lost: Lost, r
         else:
             photo = sample(step.photo)
         if rehearsal:
-            rehearsal.tiles = (LEVELS[step.level].grid or app.state.settings.edit_grid) ** 2
+            rehearsal.tiles = LEVELS[step.level].tiles(app.state.settings) ** 2
         began, spent, still = time.perf_counter(), tape.paid_usd, 0
         lost.why.clear()
         lines = await send(app, photo, step)

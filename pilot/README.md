@@ -205,25 +205,30 @@ is in memory in one Modal container.
 
 ### What a photo costs
 
-| Photo, at Normal | Image edits | Cost | Until Dec 21 | From Jan 1, 2027 |
-|---|---|---|---|---|
-| nothing to hide | 0 | 0.8 c | 0.8 c | 1.5 c |
-| one house number | 1 | 5.7 c | 7.4 c | 7.3 c |
-| a house number, a street sign and trees | 1 | 5.9 c | 7.6 c | 7.6 c |
-| the same, if the trees give the town away | 2 | 10.7 c | 14.2 c | 13.2 c |
-| a porch with four signs, an ornament and trees | 2 (was 4) | 11.8 c | 24.8 c | 13.7 c |
-| the same, if the trees give the town away | 3 (was 5) | 16.7 c | 31.3 c | 19.3 c |
-| one that never passes, whatever is changed | 3 | 15.7 c | 20.8 c | 18.8 c |
-| `/v1/check` alone | 0 | 0.8 c | 0.8 c | 1.6 c |
+| Photo | At Normal | Image edits | At Strong | Image edits | From Jan 1, 2027 |
+|---|---|---|---|---|---|
+| nothing to hide | 0.8 c | 0 | 1.0 c | 0 | 1.5 c, 1.7 c |
+| one house number | 5.6 c | 1 | 5.8 c | 1 | 7.3 c, 7.5 c |
+| a house number, a street sign and trees | 5.8 c | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
+| the same, if the trees give the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
+| the same with small hills far off instead, that do | 10.6 c | 2 | 10.0 c | 2 | 13.0 c, 11.7 c |
+| a porch with four signs, an ornament and trees | 11.7 c | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
+| the same, if the trees give the town away | 11.7 c, doesn't pass | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
+| a famous mountain, with hills and trees | 0.8 c, doesn't pass | 0 | 6.0 c | 1 | 1.5 c, 7.5 c |
+| one that never passes, whatever is changed | 5.8 c | 1 | 15.4 c | 3 | 7.5 c, 17.9 c |
+| `/v1/check` alone | 0.8 c | 0 | | | 1.6 c |
 
 An image edit is 4 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
 the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, a plan 0.3, a question
 to Decisions 0.03. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.4.
 
-Normal leaves trees, hills and houses alone in a photo that passes with them, and changes them in the second
-round if it doesn't (owner, Dec 21). When they can stay, that saves a picture, 4 cents. When they can't, it
-costs one more check and plan than changing everything at once, 1 cent and about half a minute, and also a
-picture if an ornament or a tower had to go in the first round. `BYP_SCENERY_LAST=0` changes them every time.
+Normal keeps the view (owner, Dec 22): a hill, trees, a house or a landmark larger than 3% of the photo stays, and
+if it gives the place away the photo doesn't pass and the app offers Strong. The two together are then what a photo
+costs. `BYP_EDIT_MAX_SCENE=0.35` brings back what Normal did until Dec 22. Where all the trees and hills are smaller,
+they change in a second round, and only if the photo doesn't pass with them (owner, Dec 21). When they can stay, that
+saves a picture, 4 cents. When they can't, it costs one more check and plan than changing everything at once, 1 cent
+and about half a minute. `BYP_SCENERY_LAST=0` changes them every time. (Until Dec 21 the porch took four pictures
+and 24.8 cents.)
 
 The table is worked out, not measured: `scripts/cost_of_a_fix.py` runs the real check and fix on made-up
 drawings against a made-up Gemini, spends nothing, and prices every request at Google's prices. The number of
