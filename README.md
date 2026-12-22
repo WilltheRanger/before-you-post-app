@@ -109,7 +109,9 @@ We asked that first. Pasting a stranger's photo into a chatbot tells you far mor
 | Stand-ins don't lead to anybody nearby. | A fix must not point at a stranger's door. |
 
 It is for adults, and nothing is sent before you agree. We keep counts, and a salted fingerprint of the photo
-for seven days. We never keep photos, places or guesses, not even in logs.
+for seven days. We never keep photos, places or guesses, not even in logs. And the browser lets the app
+[talk to our server](web/content-policy.ts) and to Cloudflare's robot check, and to nobody else, so a package that
+turned bad couldn't simply send your photo somewhere.
 
 ## What changed our minds
 

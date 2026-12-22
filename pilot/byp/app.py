@@ -777,13 +777,18 @@ def create_app(
 
         class WebFiles(StaticFiles):
             async def get_response(self, path, scope):
-                # Match the static host (web/public/_headers).
+                # Match the static host (web/public/_headers, which also says what they are for).
                 response = await super().get_response(path, scope)
+                policy = "frame-ancestors 'none'"
+                if scope["path"].startswith("/assets/"):
+                    policy += ", default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
                 response.headers.update(
                     {
                         "Cross-Origin-Opener-Policy": "same-origin",
                         "Referrer-Policy": "no-referrer",
                         "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": policy,
+                        "Permissions-Policy": "camera=(self), geolocation=(self), microphone=()",
                     }
                 )
                 return response

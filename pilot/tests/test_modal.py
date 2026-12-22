@@ -16,21 +16,35 @@ def test_optional_gpu_builds_the_web_service(monkeypatch, enabled):
     assert state["web"].name == "web"
 
 
+def static_host_headers(path):
+    """What Cloudflare Pages sends for a path: every rule in web/public/_headers that matches, one value
+    after the other, joined with a comma where two rules set the same header."""
+    sent, applies = {}, False
+    for line in (Path(__file__).parents[2] / "web/public/_headers").read_text().splitlines():
+        if line.startswith("/"):
+            applies = path.startswith(line.rstrip("*"))
+        elif line.startswith("  ") and applies:
+            name, _, value = line.strip().partition(": ")
+            sent[name.lower()] = f"{sent[name.lower()]}, {value}" if name.lower() in sent else value
+    return sent
+
+
 def test_the_page_and_its_files_keep_their_headers_on_revalidation(tmp_path, monkeypatch):
     from byp.app import create_app
     from byp.config import Settings
     from fastapi.testclient import TestClient
 
-    for name in ["index.html", "app.js", "porch.webp"]:
+    (tmp_path / "assets").mkdir()
+    for name in ["index.html", "app.js", "assets/heic.worker.js", "assets/porch.webp"]:
         (tmp_path / name).write_bytes(b"fixture")
     monkeypatch.setenv("BYP_WEB_DIR", str(tmp_path))
     client = TestClient(create_app(Settings(providers="fake")))
-    for path in ["/", "/app.js", "/porch.webp"]:
+    for path in ["/", "/app.js", "/assets/heic.worker.js", "/assets/porch.webp"]:
         first = client.get(path)
         again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
         assert (first.status_code, again.status_code) == (200, 304)
+        same = static_host_headers(path)
+        assert same["referrer-policy"] == "no-referrer" and "frame-ancestors 'none'" in same["content-security-policy"]
         for r in [first, again]:
-            assert r.headers.get("cross-origin-opener-policy") == "same-origin"
-            assert r.headers.get("referrer-policy") == "no-referrer"
-            assert r.headers.get("x-content-type-options") == "nosniff"
+            assert {name: r.headers.get(name) for name in same} == same
     assert client.get("/healthz").json()["providers"] == "fake"
