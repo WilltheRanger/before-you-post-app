@@ -1,6 +1,6 @@
 """Several signs on one picture: where they go, how they come back, and who pays (providers/sheet.py).
 
-Off unless BYP_EDIT_SHEET. Made-up signs and replies only; nothing goes online."""
+Made-up signs and replies only; nothing goes online."""
 
 import base64
 import io
@@ -204,7 +204,7 @@ class Printer(FakeEditor):
 
 
 async def fix(editor, clues=CLUES, **overrides):
-    s = Settings(providers="fake", **{"edit_sheet": True, **overrides})
+    s = Settings(providers="fake", **overrides)
     check = CheckPipeline(
         settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=FakeOsm(set())
     )
@@ -219,16 +219,17 @@ async def test_four_signs_far_apart_share_one_picture():
     out = await fix(ed)
     assert (ed.sheets, ed.single) == ([4], []) and out.after.verdict.passed
     assert len(out.fixes) == 4 and out.made_plain == 0
-    # As the server is set up today, each is a picture of its own.
     ed = Printer()
     await fix(ed, edit_sheet=False)
     assert (ed.sheets, ed.single) == ([], [1] * 4)
 
 
-async def test_one_sign_needs_no_sheet():
-    ed = Printer()
-    await fix(ed, clues=CLUES[:1])
-    assert (ed.sheets, ed.single) == ([], [1])
+async def test_signs_that_fit_on_one_picture_need_no_sheet():
+    beside = ClueFinding("street_sign", "EXAMPLE ST", Box(0.24, 0.1, 0.36, 0.14))
+    for clues in (CLUES[:1], [CLUES[0], beside]):
+        ed = Printer()
+        await fix(ed, clues=clues)
+        assert (ed.sheets, ed.single) == ([], [len(clues)])
 
 
 async def test_signs_of_a_lost_sheet_are_lettered_one_by_one():

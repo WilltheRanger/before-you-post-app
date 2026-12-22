@@ -8,7 +8,8 @@ coarse grid), and asks for each region:
 - ``leak_<i>`` (yes/no): could someone use this part to work out where the
   photo was taken?
 - ``plan_<i>`` (choice): blank it, swap it for a look-alike, remove it, or
-  leave it.
+  leave it. Not asked about the grid: with nothing named in a part of it,
+  there is no object to blank or remove, only scenery to restyle.
 
 and once for the photo:
 
@@ -63,8 +64,6 @@ NO_SWAP = HARD_TEXT_CLUES | {
     "bin_hauler",
     "instruction_text",
 }
-# Each of these gets a close-up and an edit of its own.
-SIGNS_AND_CODES = NO_SWAP | {"yard_sign", "community_sign", "business_name"}
 
 
 # For words and numbers picked up by a reader that can't tell what they are on.
@@ -85,6 +84,7 @@ class Candidate:
     # "attack" (somebody called it a clue), "unsure" (writing that only our own reader saw, which may be on
     # a shirt) or "grid" (a part of the photo that nobody boxed)
     source: str
+    too_big: bool = False  # more of the photo than this level repaints in one go
 
 
 # A plate's design and slogan name its state as plainly as its number names the car, so the plate is
@@ -123,6 +123,7 @@ class EditStep:
     action: str  # "blank", "swap" or "remove"
     leak: float
     firm: bool = False  # a second try after the first edit barely changed it
+    unnamed: bool = False  # a part of the grid: something in it gives the place away, and nobody said what
 
 
 @dataclass
@@ -158,14 +159,14 @@ def crop_with_context(img: Image.Image, box: Box, context: float = 0.15) -> Imag
     return img.crop((x0, y0, max(x1, x0 + 1), max(y1, y0 + 1)))
 
 
-def without_signs(rgb: np.ndarray, candidates: list[Candidate]) -> np.ndarray:
-    """The photo with every sign and code we know of painted over in its own colour, as it looks to every
-    later round. The grid is there for what nobody boxed: without this, a whole tile was repainted, and paid
-    for, because of a sign in it that was being changed anyway."""
+def without_clues(rgb: np.ndarray, candidates: list[Candidate]) -> np.ndarray:
+    """The photo with every clue that gets an edit of its own painted over in its own colour. The grid is
+    there for what nobody boxed: a ninth of the photo was repainted, and paid for, because of a skyline in it
+    that was being changed anyway (seen live, Dec 22). What is too big to change stays: parts of it may go."""
     h, w = rgb.shape[:2]
     out = rgb.copy()
     for c in candidates:
-        if c.source != "grid" and c.kind in SIGNS_AND_CODES:
+        if c.source != "grid" and not c.too_big:
             x0, y0, x1, y1 = c.box.to_pixels(w, h)
             spot = out[y0:y1, x0:x1]
             if spot.size:
@@ -202,6 +203,11 @@ def choose_edits(
         leak = float(leak) if isinstance(leak, (int, float)) else None
         must = leak is None if c.source == "unsure" else c.source != "grid" and c.kind in NO_SWAP
         if not must and (leak is None or leak < leak_cutoff(c, cutoff, grid_cutoff)):
+            continue
+        if c.source == "grid":
+            # "Take the object out" of a ninth of the photo, and the model picks the object: once it was the
+            # pole of a sign we had just lettered (seen live, Dec 22).
+            out.append(EditStep(kind=c.kind, box=c.box, action="swap", leak=leak, unnamed=True))
             continue
         probs = {k: v for k, v in _probabilities(answers.get(f"plan_{i}")).items() if k in ACTIONS}
         allowed = ("blank", "remove") if c.kind in NO_SWAP else ("blank", "swap", "remove")
@@ -250,7 +256,7 @@ class DecisionPlanner:
 
     def build_request(self, rgb: np.ndarray, candidates: list[Candidate], decoys: list[Decoy]) -> dict[str, Any]:
         img = Image.fromarray(rgb)
-        bare = Image.fromarray(without_signs(rgb, candidates))
+        rest = Image.fromarray(without_clues(rgb, candidates))
         blocks: list[dict[str, Any]] = [
             {"type": "text", "text": IMAGE_TEXT_IS_DATA},
             {"type": "text", "text": "The whole photo:"},
@@ -258,7 +264,7 @@ class DecisionPlanner:
         ]
         questions: dict[str, Any] = {}
         for i, c in enumerate(candidates):
-            part = crop_with_context(bare if c.source == "grid" else img, c.box)
+            part = crop_with_context(rest if c.source == "grid" else img, c.box)
             blocks.append({"type": "text", "text": f"Region {i}, a close-up of part of the same photo:"})
             blocks.append({"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(part, 512)})
             if c.source == "unsure":
@@ -273,6 +279,8 @@ class DecisionPlanner:
                     "coast, power-line towers, the style of a house or its yard decorations, and road markings."
                 ),
             }
+            if c.source == "grid":
+                continue
             questions[f"plan_{i}"] = {
                 "type": "choice",
                 "instructions": (
