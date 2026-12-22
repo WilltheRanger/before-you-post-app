@@ -32,6 +32,18 @@ record; this is the short list. Newest first within each section.
 - Decision 2's cutoffs come from its own outputs on pilot photos, never carried over from
   Decision 1.
 
+### Cost
+
+- **No image edit for nothing** (review, Dec 21). One costs ten times what any other call does. So the plain
+  signs in the copy only the check sees are painted by our own code, a part of the scene is repainted once
+  more at most, and at Normal a photo that already passes and has no sign, plate or code to change goes back
+  as it came.
+- **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
+  Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
+- **A saving that could show stays off until the photos have been compared** (review, Dec 21): several signs
+  on one picture, less thinking, all looks in one request, scenery last. See
+  [what a photo costs](../pilot/README.md#what-a-photo-costs).
+
 ### Threat model and rules
 
 - **The benchmark attacker is a tool-using agent** (web search, maps, Street View), not a
@@ -49,6 +61,11 @@ record; this is the short list. Newest first within each section.
   garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
   names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
   cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
+- **Every fix runs on the server, with Nano Banana** (owner, Dec 21). The phone fixes nothing, and
+  without an upload people get nothing. So `/v1/fix` also takes a photo that wasn't taken where the
+  person stands: sent without a location, it is fixed and not scored (`no_location`), and never compared
+  with a place. Its street signs get one of seven names thousands of towns have. The owner picked common
+  names on Dec 21 for the phone's fix, which had no map either; this keeps to that.
 - **Look-alike decoys** (owner, Dec 21). Decisions picks one far-away place the scene already
   resembles (a dry, Mediterranean-climate hillside could pass for Spain's Mediterranean coast or central
   Chile; a US look-alike when a foreign switch would look forced). Every sign, plate and reworded
@@ -63,6 +80,13 @@ record; this is the short list. Newest first within each section.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
+- **A second reader that isn't Google's** (review, Dec 21): Gemini finds the clues, edits them and judges the
+  result, so a sign it misses goes out unnoticed, which is how the project began. A small text and barcode
+  reader on our own server reads every photo too. It only adds clues, and a photo it couldn't read is not a pass.
+- **The weekly limit is on results, not on fixes** (review, Dec 21). A photo is fixed every time. One of its
+  two weekly results is used up when there is a result to show, so a check that failed on our side can be
+  repeated. A before and after of one fix count as one (owner, Dec 21): both are about the same place.
+  Without a result to spare, nothing in the answer or the progress says whether the photo fits the place.
 - **The app never shows the guess or a distance**, only a band in words, and never calls a photo
   "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft
   from you", "Safe to post").

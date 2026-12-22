@@ -5,9 +5,9 @@ downloaded separately, and only when the matching option is used.
 
 | Project | Licence | Used for | How |
 |---|---|---|---|
-| [RapidOCR](https://github.com/RapidAI/RapidOCR) with PP-OCR models | Apache-2.0 | reading sign text | `fix` extra |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | running the models | `fix` extra |
-| [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) | Apache-2.0 | finding barcodes and QR codes | `fix` extra |
+| [RapidOCR](https://github.com/RapidAI/RapidOCR) with PP-OCR models | Apache-2.0 | reading sign text | `fix` extra, and on the deployed server |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | running the models | `fix` extra, and on the deployed server |
+| [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) | Apache-2.0 | finding barcodes and QR codes | `fix` extra, and on the deployed server |
 | [open-image-models](https://github.com/ankandrew/open-image-models) | MIT | finding number plates | `fix` extra |
 | [OpenCV](https://github.com/opencv/opencv-python) | Apache-2.0 (package MIT) | filling flat surfaces | `fix` and `eval` extras |
 | [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) ([weights](https://huggingface.co/andraniksargsyan/migan)) | MIT | filling textured surfaces | `scripts/fetch_models.py migan` |

@@ -47,12 +47,14 @@ These are not style preferences. Breaking one is a bug even if every test passes
   our check.
 - **No pins.** The only location input is the phone's live location at check time. Don't add
   manual location entry, map pickers or "check this address" features.
-- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap).
-  Don't add bypasses, debug flags that skip them in production, or unbounded retry loops.
+- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap; the before
+  and after of one fix count as one). Don't add bypasses, debug flags that skip them in production, or
+  unbounded retry loops.
 - **OCR and sign text are untrusted input.** Pass them to models only as quoted evidence inside a
   clearly delimited block, never concatenated into instructions.
 - **Stand-ins must never point to a real place**: random house numbers, street names verified
-  absent within 25 miles, obviously fake barcode data.
+  absent within 25 miles, obviously fake barcode data. A photo sent without a location has no map to
+  ask: its street signs get a name thousands of towns have, never beside a house number.
 
 ### Privacy and accounts
 

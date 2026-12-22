@@ -5,7 +5,8 @@ keeps them the same throughout one photo. The older fill flow (``flow.py``) only
 BYP_STANDINS=1: a readable fake still looks like a readable sign, which the rules fail on sight.
 
 A street name is a real, common one (owner, Dec 21: "real street names"), used only when the map
-shows no street with that name within 25 miles of the user.
+shows no street with that name within 25 miles of the user. For a photo sent without a location there
+is no map to ask, so its signs get one of seven names that thousands of towns have.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from difflib import SequenceMatcher
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from ..names import StreetIndex, close, split_streets, streets_in, telling_words, words
+from ..names import StreetIndex, close, split_streets, street, streets_in, telling_words, words
 from .regions import Region
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
@@ -40,6 +41,13 @@ _WORDS = (
 _ENDINGS = "St Ave Dr Rd Ln Ct Way Pl Cir Ter".split()
 US_STREETS = tuple(f"{w} {e}" for w in _WORDS for e in _ENDINGS if (w, e) != ("Park", "Way"))
 
+# For a photo sent without a location, where no map can say which streets are near. Each is a street in
+# more than 4,000 US cities, so searching for one leads to no town in particular:
+# https://stacker.com/stories/lifestyle/most-common-street-names-america-and-what-they-reveal-about-us
+# They are picked without looking at anything but the photo's own signs, so they say nothing about where
+# it was taken. Only one is numbered, because Second and Third St hardly ever cross.
+EVERY_TOWN = tuple(f"{w} St" for w in "Main Second Oak Elm Pine Church Maple".split())
+
 # Words a street sign can carry that name no street. Nothing to look up, so they work with the map down.
 _NO_STREET = {
     "Spanish": ("CAMINO PRIVADO", "SIN SALIDA", "PASO PRIVADO"),
@@ -49,6 +57,7 @@ _NO_STREET = {
 # The same for other signs, for when the image model's own wording gave the real sign away.
 _EVERYDAY = {
     "English": {
+        "house_number": ("WELCOME",),
         "business_name": ("OPEN", "CAFE", "MARKET"),
         "yard_sign": ("YARD SALE", "WELCOME", "WET PAINT"),
         "community_sign": ("WELCOME", "PRIVATE PROPERTY"),
@@ -106,12 +115,12 @@ _PLATE_FORMATS = {
 }
 
 
-def plate_for(fmt: str, original: str, rng: random.Random) -> str:
+def plate_for(fmt: str, original: str | list[str], rng: random.Random) -> str:
     """A made-up plate number in a decoy place's format, nothing like the real one."""
     pick = {"L": _PLATE_LETTERS, "D": "0123456789"}
     while True:
         out = "".join(rng.choice(pick.get(c, c)) for c in _PLATE_FORMATS[fmt])
-        if not lettering_leaks("license_plate", out, original):
+        if not lettering_leaks("license_plate", out, original or ""):
             return out
 
 
@@ -123,11 +132,12 @@ def _shared_run(a: str, b: str) -> int:
     return SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
 
 
-def lettering_leaks(kind: str, read: str | None, real: str | None, ours: bool = False) -> bool:
+def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, ours: bool = False) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 
     ``read`` is what a reader sees there now and ``real`` what the sign said before ("" if nothing on
-    it was legible, None if nobody looked). ``ours`` says it reads exactly as the stand-in we asked for.
+    it was legible, None or nothing if nobody looked), or a list of readings that may differ a little.
+    ``ours`` says it reads exactly as the stand-in we asked for.
 
     Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
     nothing could be read back to judge, or any one name or number on the real sign is still there,
@@ -138,8 +148,10 @@ def lettering_leaks(kind: str, read: str | None, real: str | None, ours: bool = 
     got = _closed_up(read)
     if not got or ours:
         return False  # nothing legible points nowhere; our own text was picked to be unlike the real one
-    if real is None:
+    if not real and real != "":
         return True  # nothing to compare it with, so it could be the real text
+    if isinstance(real, list):
+        return any(lettering_leaks(kind, read, one) for one in real)
     true = _closed_up(real)
     if not true:
         return False
@@ -165,6 +177,11 @@ def strange_names(read: str, *ours: str) -> list[str]:
     """The street names in what was read that aren't ours, leaving out cut-off pieces of ours."""
     mine = _closed_up(" ".join(ours))
     return [n for n in split_streets(read) if len(_closed_up(n)) > 2 and _closed_up(n) not in mine]
+
+
+def slip_of(name: str, *ours: str) -> bool:
+    """Whether a name read off a sign is one of ours with a letter or two wrong, or something added."""
+    return any(close(s.core, street(o).core) for s in streets_in(name) for o in ours if o)
 
 
 def fake_house_number(original: str, rng: random.Random) -> str:

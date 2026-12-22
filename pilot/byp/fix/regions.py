@@ -16,11 +16,12 @@ _STREET = (
     r"parkway|pkwy|way|circle|cir|terrace|ter|highway|hwy|trail|trl)"
 )
 _HOUSE_NUMBER = re.compile(r"#?\s*\d{1,6}[A-Za-z]?")
-STREET_WORD = re.compile(
-    rf"\b{_STREET}\b|\b(rue|chemin|calle|avenida|rua|strada|vicolo|piazza)\b|"
-    r"(straat|straße|strasse|gasse|laan|plein)\b|[路街巷道町]([0-9０-９号番地段弄丁目]|$)",
-    re.IGNORECASE,
+_FOREIGN = (
+    r"\b(rue|chemin|calle|avenida|rua|strada|vicolo|piazza)\b|"
+    r"(straat|straße|strasse|gasse|laan|plein)\b|[路街巷道町]([0-9０-９号番地段弄丁目]|$)"
 )
+FOREIGN_STREET = re.compile(_FOREIGN, re.IGNORECASE)
+STREET_WORD = re.compile(rf"\b{_STREET}\b|{_FOREIGN}", re.IGNORECASE)
 _STREET_SIGN = re.compile(
     rf"(\d+\s+)?([NSEW]\.?\s+)?[A-Za-z0-9'.\- ]*[A-Za-z0-9]\s+{_STREET}\.?", re.IGNORECASE
 )

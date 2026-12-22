@@ -14,13 +14,14 @@ benchmark.
 
 So a check runs in two stages:
 
-1. **Pre-screen (fast, ~2 cents):** a clue finder (Gemini Flash) reads the
+1. **Pre-screen (fast, ~1 cent):** a clue finder (Gemini Flash) reads the
    whole photo and four close-ups of it, and Decision 2 gives its leak
    score, its checklist and whether the place could be searched for. Then
    strict rules decide. Any readable street sign, house number or address
    text fails on its own, and so does any name that checks out on the map
    nearby, or a strong checklist "yes" for searchable signage (yard and
-   campaign signs too). Text sent along in `ocr_texts` counts as well.
+   campaign signs too). A second reader that isn't Google's looks for signs and
+   codes too (below), and text sent along in `ocr_texts` counts as well.
 2. **Deep check (opt-in, off by default):** a searching attacker, Gemini with Google
    Search grounding, Google Maps lookups and OpenStreetMap tools, on a
    2,048 px copy, bounded by steps, time and cost. If it can't finish, the
@@ -170,17 +171,53 @@ Per device: 6 checks an hour, counted by the address that connected (an IPv6
 home network counts as one). `X-Forwarded-For` is ignored unless
 `BYP_TRUSTED_PROXIES` says how many proxies of ours add to it, since anyone can send
 one. Per photo: 2 scored checks a week, keyed by a
-salted HMAC of a perceptual hash. Global: a daily spend kill switch (default
+salted HMAC of a perceptual hash. `/v1/fix` uses one up when it has a result to show (a before and after
+are one), never for a check that gave no answer, and still fixes a photo that has had both. Global: a daily spend kill switch (default
 $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
-before every call. A request sets a typical amount aside, each call pays from it, and
-what is left goes back however the request ends. When either runs out, people are told to try again
+before every call. A request sets a typical amount aside, each call pays its real price from it (the
+tokens Google counted, at the prices in `byp/providers/prices.py`), and what is left goes back however the
+request ends. A fix also starts no further round once its photo has cost 40 cents (`BYP_FIX_MAX_USD`;
+60 at Strong, 80 at Max). When either runs out, people are told to try again
 tomorrow, and a check caught halfway is `unknown`, never a pass. With
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
-if Supabase can't answer, the check is refused for now rather than run without
-its limit. The server also adds each result to Supabase's daily band counts
+if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and
+`/v1/check` refuses for now. The server also adds each result to Supabase's daily band counts
 (no per-check rows). Without those vars, and for the other limits, everything
 is in memory in one Modal container.
+
+### What a photo costs
+
+| Photo, at Normal | Image edits | Cost | From Jan 1, 2027 |
+|---|---|---|---|
+| nothing to hide | 0 | 1.1 c (was 2.4) | 2.3 c |
+| one house number | 1 (was 2) | 6.7 c (was 10.8) | 9.1 c |
+| a porch with six clues | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
+| one that never passes, whatever is changed | 3 (was 7) | 16.6 c (was 34.3) | 20.2 c |
+| `/v1/check` alone | 0 | 1.2 c | 2.4 c |
+
+An image edit is 4.1 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
+the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, and a question to
+Decisions 0.03 to 0.2. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.45.
+
+These are worked out, not measured (Dec 21; "was" is `main` at a10955e, before these savings).
+`scripts/cost_of_a_fix.py` runs the real check and fix on made-up drawings against a made-up Gemini, spends
+nothing, and prices every request at Google's prices. The number of calls is exact for those drawings; how
+long the models think is a guess. For a live photo the server's log has the real figure (`usd=`).
+
+These are built and off, because each may change how a photo looks or what is found. What each does to the
+house number and to the porch above, in cents:
+
+| Setting | What it does | House number | Porch | What to look at first |
+|---|---|---|---|---|
+| `BYP_EDIT_SHEET=1` | letters up to four signs on one picture | 0 | -6.5 | sharpness of the new lettering |
+| `BYP_EDIT_THINKING=minimal` | the image model thinks less | -0.5 | -2.0 | edits that miss or look pasted |
+| `BYP_LOOKS_TOGETHER=1` | the photo and its close-ups in one request | -1.0 | -1.0 | small signs it no longer finds |
+| `BYP_SPOT_THINKING=minimal` | the clue finder thinks less | -0.9 | -0.9 | the same |
+| `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | -1.0 | -1.1 | the same |
+| `BYP_SCENERY_LAST=1` | trees, hills and houses only if the photo still fails without | 0 | +1.3 | saves 4 to 5 on a photo that passes with its trees as they were, costs a round on one that doesn't |
+
+The three about the clue finder save twice as much from Jan 1, the cheaper model three times.
 
 ## Eval workflow
 
@@ -216,6 +253,27 @@ Results hold distances only, never coordinates or model text.
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
+
+## A second reader that isn't Google's
+
+Gemini finds the clues, paints over them and judges the result. If it misses a small sign, nothing after it
+will notice. So a small text reader (RapidOCR) and a barcode reader (ZXing) on our own server read every
+photo as well: before the fix, after it, and once more on the signs we lettered (`byp/fix/own_reader.py`).
+They cost nothing, need no internet and can't be talked into anything by a sign.
+
+- They only ever add. A street name, an address, a phone number or a code they find is a clue like any other.
+- A lone number, a plate-like code or other words can be on a door or on a shirt. In a fix Decision 2 looks at
+  each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
+  knows such a house or place nearby.
+- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans.
+- If they break on a photo, its check is `unknown` (`own_reader_unanswered`), never a pass. If they don't
+  work on this server at all, they are off, the log says so and `own_reader` in `/healthz` is false.
+
+One look at a 2,048 px photo takes 2 to 3 seconds on two threads, beside Gemini's own look, and about 600 MB
+of memory. On drawn signs it reads capitals from 8 pixels high. It is worse than Gemini at slanted or
+handwritten signs, which is why it comes second.
+
+`BYP_FINDERS=text,barcodes` turns it on (`pip install -e ".[fix]"`). `modal_app.py` does both.
 
 ## Fixing a photo (`byp/fix/`)
 
@@ -324,7 +382,7 @@ and night spots are approximate, to a few hundred metres.
 No single-shot model read the "Example Street" sign, which is why a
 readable sign is now a hard block on its own. The newest models think much longer
 (thinking tokens drive their cost) without doing better on the street photo.
-Costs use third-party prices in `MODEL_PRICES_PER_M`; check Google's page.
+Costs were worked out with third-party prices; Google's own are in `byp/providers/prices.py` now.
 Rerun with `scripts/bench_attackers.py truth.json --models a,b --reps 2`.
 
 ## Prompt-injection test (Dec 20, fictional porch sample)
@@ -393,8 +451,8 @@ Street View isn't wired in yet: it needs a Maps Platform key.
   the API rejects the field, the scorer retries once without it and stops sending it.
 - **Model IDs** `gemini-3.8-flash`, `gemini-decision-2` and the Gemini Pro name are
   pinned in env vars. Check them against the models list.
-- **Cost estimates** in the spend guard are per-call constants from the plan,
-  not computed from usage.
+- **What we count as spent** comes from the token counts in each reply. Google's prices
+  were read on Dec 21; compare a day's `usd=` figures in the log with the bill once.
 - **OSM:** the true town is the admin_level 8 boundary containing the point,
   falling back to the nearest place node. The true street is the nearest named
   way. Both are approximations to check on local photos.

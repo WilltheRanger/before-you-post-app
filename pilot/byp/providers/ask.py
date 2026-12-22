@@ -1,14 +1,19 @@
-"""One question to a Gemini endpoint, asked again once when the network or the service hiccups.
+"""One question to a Gemini endpoint, asked again when the network or the service hiccups.
 
-A check that fails halfway is "unknown" and uses up one of the photo's two weekly checks, so a
-dropped connection or a busy server gets one more try. Nothing else does here: a slow answer may already
-have been billed, so asking again is up to ``again.second_try``, which pays for each try. Image edits
-don't come through here at all.
+A check that fails halfway is "unknown", after a minute of waiting, so a dropped connection or a busy
+server gets one more try. An image edit gets three, each after a longer wait: a fix asks for up to eleven
+at the same moment, which is when Google says it is busy, and a fix without its edits isn't one. A request
+that ends in an error like that isn't billed.
+
+Nothing else is tried again here: a slow answer may already have been billed, so asking again is up to
+``again.second_try``, which pays for each try.
 """
 
 from __future__ import annotations
 
 import asyncio
+import random
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -16,30 +21,52 @@ import httpx
 BUSY = {429, 500, 502, 503, 504}
 RETRY_WAIT_S = 1.0
 MAX_WAIT_S = 4.0
+EDIT_WAITS_S = (2.0, 5.0, 12.0)
+MAX_EDIT_WAIT_S = 20.0  # three of these outlast any limit that counts per minute
+TODAY_S = 90.0  # a service that asks for more than this has a limit per day, which no wait outlasts
 
 
 async def ask(client: httpx.AsyncClient, url: str, body: dict[str, Any], key: str) -> httpx.Response:
     """The reply, whatever its status. Raises ``httpx.HTTPError`` when there is none."""
     headers = {"x-goog-api-key": key}
-    wait = RETRY_WAIT_S
-    try:
-        resp = await client.post(url, json=body, headers=headers)
-        if resp.status_code not in BUSY:
-            return resp
-        wait = _asked_to_wait(resp)
-    except httpx.TimeoutException:
-        raise
-    except httpx.TransportError:
-        pass
-    await asyncio.sleep(wait)
-    return await client.post(url, json=body, headers=headers)
+    return await keep_asking(lambda: client.post(url, json=body, headers=headers), (RETRY_WAIT_S,), MAX_WAIT_S)
+
+
+async def keep_asking(
+    send: Callable[[], Awaitable[httpx.Response]], waits: tuple[float, ...], longest: float, spread: float = 0.0
+) -> httpx.Response:
+    """What ``send`` gets back, sent again after each of ``waits`` while the service is busy. It is given
+    the time it asks for, up to ``longest``. ``spread``: wait up to this much longer (0.5 is half as long
+    again), so that edits turned down together don't all come back together."""
+    for wait in waits:
+        try:
+            resp = await send()
+            if resp.status_code not in BUSY:
+                return resp
+            asked = _asked_to_wait(resp)
+            if asked > TODAY_S:
+                return resp
+            wait = min(longest, max(wait, asked))
+        except httpx.TimeoutException:
+            raise
+        except httpx.TransportError:
+            pass
+        await asyncio.sleep(wait * random.uniform(1.0, 1.0 + spread))
+    return await send()
 
 
 def _asked_to_wait(resp: httpx.Response) -> float:
-    try:
-        return min(MAX_WAIT_S, max(RETRY_WAIT_S, float(resp.headers.get("retry-after", ""))))
-    except ValueError:
-        return RETRY_WAIT_S
+    """How many seconds the service asks for: in a header, or where Google puts it, ``"retryDelay": "31s"``
+    among the details of the error."""
+    error = (json_of(resp) or {}).get("error")
+    details = error.get("details") if isinstance(error, dict) else None
+    said = [d.get("retryDelay") for d in details if isinstance(d, dict)] if isinstance(details, list) else []
+    for text in (resp.headers.get("retry-after"), *said):
+        try:
+            return max(0.0, float(str(text).removesuffix("s")))
+        except ValueError:
+            continue
+    return 0.0
 
 
 def json_of(resp: httpx.Response) -> dict[str, Any] | None:

@@ -46,7 +46,10 @@ image = (
         "fastapi>=0.115", "python-multipart>=0.0.9", "httpx>=0.27", "pillow>=10.4", "numpy>=1.26",
         "pi-heif>=1.4",  # iPhone HEIC photos; LGPL decoder
     )
-    .env({"BYP_WEB_DIR": "/web"})
+    # Our own sign reader (byp/fix/own_reader.py). Its models are inside the packages, so nothing is downloaded
+    # when the server starts. To deploy without it: BYP_FINDERS= modal deploy modal_app.py
+    .pip_install("rapidocr==3.10.1", "onnxruntime==1.32.0", "zxing-cpp==3.2.2")
+    .env({"BYP_WEB_DIR": "/web", "BYP_FINDERS": os.getenv("BYP_FINDERS", "text,barcodes")})
 )
 
 if gpu:
