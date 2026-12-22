@@ -104,6 +104,7 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
                 base_url=settings.gemini_base_url,
                 prompt=prompt,
                 long_edge=settings.finder_long_edge,
+                flex=settings.flex,
             ),
             calls,
             settings.ask_again_s,
@@ -137,6 +138,7 @@ def build_pipeline(
                     api_key=settings.gemini_api_key,
                     model=settings.attack_model,
                     base_url=settings.gemini_base_url,
+                    flex=settings.flex,
                 ),
                 calls,
             )

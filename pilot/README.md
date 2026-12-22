@@ -260,7 +260,7 @@ python -m eval.make_versions data/splits.csv --boxes data/boxes.json \
     -o out/versions --extra fix=data/fixed
 # 3. attack (resumable; re-run to retry errors)
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
-    --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
+    --attackers flash,gemini:gemini-3.1-pro-preview,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
 #    attackers: flash (single-shot pre-screen), search (tool-using Gemini), opus, sonnet, gemini:<model>,
 #    geoclip (free, local; first: pip install -e ".[geoclip]", then use --runs 1)
 #    add @2048 for a sharper copy than the usual 1,080 px one, e.g. opus@2048
@@ -280,6 +280,48 @@ python -m eval.report out/results.jsonl --versions out/versions/versions.csv --c
 
 `data/` and `out/` are git-ignored: they come from teammates' home photos.
 Results hold distances only, never coordinates or model text.
+
+**Steps 3 and 4 ask at half the price**, which Google and Anthropic give to questions that can wait. An
+answer takes minutes from Google, and up to an hour from Anthropic (a day at most). `--full-price` gets them in
+seconds.
+
+- Stop a run whenever you like: the same command goes on from there. What was sent to Anthropic is paid for
+  and listed in `out/results.batches.json`, so keep that file beside the results. The next run fetches those
+  answers first and never sends the same attempts again.
+- `--budget-usd` is for all attackers in a run together. While nobody knows what an attempt costs, only 20
+  go to Anthropic, and the rest an hour later.
+- Every photo gets its first try, in every version, before any photo gets its second. So a run that ends
+  early still compares like with like, only with fewer tries.
+- Versions that are the same picture are asked about once, and share the answer (`same_as` in the results). That
+  is every photo without clues: there is nothing to blur in it and nothing to fix.
+- Google's half-price tier is full at times, above all for its big models. On Dec 22 it turned Gemini 3.1 Pro away for
+  a quarter of an hour, and then answered in 20 seconds. So a question is tried seven times, over 45 minutes. When
+  eight in a row get no answer, the run leaves that model and prints what to add to the command to get the rest at
+  full price. The answers that are there are kept.
+
+What to expect for 120 photos as the original, blurred and fixed (Thursday's sealed half is 60 of them). What
+Google's models cost comes from three made-up photos on Dec 22, and how long Opus thinks is a guess. So go by
+`--budget-usd`, and look at the real average once the first answers are back:
+
+| Attacker | An attempt | Once at all of them (360) | Three times (1,080) |
+|---|---|---|---|
+| `flash` | 0.7 to 1.9 cents, 1.3 on average (twice that from Jan 1) | $5 | $14 |
+| `gemini:gemini-3.1-pro-preview` | 1.8 to 8.6 cents, 4.1 on average | $15 | $45 |
+| `gemini:gemini-4-carbon` | 2.6 cents for the one photo it had room for | | |
+| `opus` | about 4.4 cents | $16 | $48 |
+
+The accounts have $40 (Google) and $60 (Anthropic) set aside, and putting the photos through the fixer and our own
+check takes about $15 of Google's. This takes about $20 more of Google's and $48 of Anthropic's, and the strongest
+attacker gets three tries at everything:
+
+```bash
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 3 --budget-usd 55 --attackers opus
+# beside it, in a second terminal and with the same -o
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 1 --budget-usd 22 \
+    --attackers flash,gemini:gemini-3.1-pro-preview
+```
+
+Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.
 
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on

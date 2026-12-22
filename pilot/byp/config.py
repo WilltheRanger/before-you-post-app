@@ -76,6 +76,9 @@ class Settings:
     spot_model: str = field(
         default_factory=lambda: _env("BYP_SPOT_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
     )
+    # Google's half-price tier, where a look can take a quarter of an hour. For eval/run_check.py, and not to be set
+    # from the environment: on the server somebody is waiting.
+    flex: bool = False
     # Decisions' yes-probability at or above which "searchable from the clues" fails the check:
     # to the town (band "town") and to the exact street or building (band "block").
     searchable_cutoff: float = field(default_factory=lambda: _float("BYP_SEARCHABLE_CUTOFF", 0.5))
