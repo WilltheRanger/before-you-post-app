@@ -223,6 +223,9 @@ class Settings:
     edit_grid_cutoff: float = field(default_factory=lambda: _float("BYP_EDIT_GRID_CUTOFF", 0.7))
     # Grid tiles per side shown to the planner besides the named clues (0 = none).
     edit_grid: int = field(default_factory=lambda: _int("BYP_EDIT_GRID", 3))
+    # Normal leaves a part of the view in that takes up more of the photo than this: a hill, trees, a house, a
+    # landmark (owner, Dec 22). Signs, plates, codes and other writing change at any size up to the next setting.
+    edit_max_scene: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_SCENE", 0.03))
     # One edit bigger than this share of the photo is reported, not made.
     edit_max_area: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_AREA", 0.35))
     # Long edge of the copy the image model edits.
@@ -259,8 +262,9 @@ class Settings:
     # What one photo may cost. Past this no further round starts, and the photo goes back with its last
     # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
     fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
-    # Normal leaves trees, hills and houses alone in a photo that passes the check with them, and changes them
-    # in the second round if it doesn't (owner, Dec 21). Off: they change at once, along with the signs.
+    # Trees, hills and houses that are small enough for Normal to change (``edit_max_scene``) are left alone in a
+    # photo that passes the check with them, and change in the second round if it doesn't (owner, Dec 21). The same
+    # goes for a photo without a score: does it still lead anywhere? Off: they change at once, along with the signs.
     scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", True))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))

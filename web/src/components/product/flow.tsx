@@ -17,7 +17,7 @@ import { HoldToSee, useGuard } from './guard'
 import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
-import { kept, missLead, missTitle, showing, type Sent } from '@/lib/outcome'
+import { inView, kept, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
 
@@ -151,7 +151,16 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           step === 'miss'
             ? sample.clues
                 .filter((c) => c.rect && showing(c))
-                .map((c) => <ClueOutline key={c.n} rect={{ ...pad(c.rect!), b: 'bl' }} n={c.n} tone="clue" label="Still shows" />)
+                .map((c) => (
+                  <ClueOutline
+                    key={c.n}
+                    rect={{ ...pad(c.rect!), b: 'bl' }}
+                    n={c.n}
+                    tone="clue"
+                    // the hills and trees of one view can fill the photo, so one label speaks for all of them
+                    label={inView(c) && c !== largest(sample.clues.filter(inView)) ? undefined : 'Still shows'}
+                  />
+                ))
             : undefined
         }
         initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
@@ -318,6 +327,9 @@ function bounds({ x, y, w, h, r = 0 }: Rect, aspect: number, room = 1) {
   const top = Math.max(0, y + h / 2 - H / 2)
   return { x: left, y: top, w: Math.min(100 - left, W), h: Math.min(100 - top, H) }
 }
+
+const largest = (clues: Clue[]) =>
+  clues.filter((c) => c.rect).reduce<Clue | undefined>((a, b) => (a && a.rect!.w * a.rect!.h >= b.rect!.w * b.rect!.h ? a : b), undefined)
 
 /* Where the divider rests when some clues still show: the place nearest the middle that keeps its handle off
    their boxes and labels, which take more of a phone's small photo. */
@@ -760,9 +772,15 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       // The labels on the photo say how it went, before and after, and the close-ups show what changed. What is
       // left for words: that nothing did, and where a sample's answer comes from.
       const nothing = sample.clues.every(kept)
-      const quiet = step === 'unscored' && !nothing // no score is no headline
+      // Normal left the hills or the house in. The check missed with them, and another AI may not.
+      const view = own && viewLeft(sample.clues)
+      const quiet = step === 'unscored' && !nothing && !view // no score is no headline
       const lead = own
-        ? nothing && step === 'result' && 'We found nothing to swap'
+        ? view
+          ? step === 'result'
+            ? `${view} stayed, and can still hint at the area`
+            : VIEW_LEAD
+          : nothing && step === 'result' && 'We found nothing to swap'
         : [
             sample.mode === 'screenshot' && 'Every leak now points to one decoy town.',
             recorded
@@ -784,13 +802,25 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title={
-            step === 'result' ? (sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed') : nothing ? 'We found nothing to swap' : 'Your fixed photo'
+            step === 'result'
+              ? sample.mode === 'screenshot'
+                ? 'Swapped, not blurred'
+                : 'The AI missed'
+              : view
+                ? `${view} can still give the place away`
+                : nothing
+                  ? 'We found nothing to swap'
+                  : 'Your fixed photo'
           }
           quiet={quiet}
           lead={lead || undefined}
           actions={
             own
-              ? row(main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share), another())
+              ? row(
+                  main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share),
+                  // with nothing else in the way, the next step is the level that changes the view
+                  view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
+                )
               : // a made-up photo is nothing to share or save, so a sample leads on to their own
                 row(
                   main('Fix your own photo', () => ctx.go('start')),
@@ -824,7 +854,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       ) : null
       return (
         <PanelShell
-          title={missTitle(band, next)}
+          title={missTitle(sample.clues, band, next)}
           lead={missLead(sample.clues, band, next)}
           actions={
             next

@@ -169,9 +169,14 @@ async def test_refused_recheck_is_unknown_and_stops():
 
 async def test_oversized_edits_are_reported_not_made():
     big = Box(0.0, 0.0, 0.9, 0.9)
-    lp, ed = loop([AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("landmark", None, big)])])
-    out = await lp.run(make_jpeg(seed=7), lat=LAT, lon=LON)
-    assert ed.calls == 0 and [n.reason for n in out.not_fixed][:1] == ["too_big"]
+    for kind, level, reason in (
+        ("landmark", "strong", "too_big"),
+        ("business_name", "normal", "too_big"),
+        ("landmark", "normal", "part_of_the_scene"),  # it would stay at any size over 3%
+    ):
+        lp, ed = loop([AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding(kind, None, big)])], edit_grid=0)
+        out = await lp.run(make_jpeg(seed=7), lat=LAT, lon=LON, level=level)
+        assert ed.calls == 0 and [n.reason for n in out.not_fixed][:1] == [reason]
 
 
 async def test_only_the_planned_region_changes():
@@ -653,7 +658,12 @@ async def test_max_looks_finer_and_takes_a_round_more():
     seen.clear()
     lp, ed = loop([sign_attack(FAR)], planner=Spy(), edit_standins=False)
     out = await lp.run(make_jpeg(seed=25), lat=LAT, lon=LON)
-    assert out.rounds == 3 and seen[0] == (9, None)
+    # Normal has no grid: every tile would be larger than any part of the view that it changes.
+    assert out.rounds == 3 and seen == [(0, None)]
+    seen.clear()
+    lp, ed = loop([sign_attack(FAR)], planner=Spy(), edit_standins=False, edit_max_scene=0.35)
+    await lp.run(make_jpeg(seed=25), lat=LAT, lon=LON)
+    assert seen[0] == (9, None)
 
 
 def test_endpoint_rejects_an_unknown_level():

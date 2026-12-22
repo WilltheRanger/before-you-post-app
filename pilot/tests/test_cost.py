@@ -29,7 +29,8 @@ from .test_edit_loop import LAT, LON, SequenceAttacker
 from .test_metadata import tagged_photo
 from .test_weekly import ELSEWHERE, HERE, Allowance, Scorer
 
-SIGN, TREES, HILLS = Box(0.1, 0.1, 0.35, 0.2), Box(0.5, 0.1, 0.9, 0.4), Box(0.05, 0.5, 0.45, 0.8)
+# The trees and hills are small enough for Normal to change them. What it does with a view: test_view.py.
+SIGN, TREES, HILLS = Box(0.1, 0.1, 0.35, 0.2), Box(0.7, 0.2, 0.85, 0.35), Box(0.05, 0.5, 0.25, 0.6)
 CLEAN = AttackResult(Status.OK)
 PALMS = ClueFinding("vegetation", None, TREES)
 STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
@@ -44,12 +45,14 @@ STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
         ("nothing to fix", "normal", 0, 1, True),
         ("one house number", "normal", 1, 2, True),
         ("front porch", "normal", 2, 2, True),  # four signs and plates on one picture, the ornament on another
-        ("porch with palms", "normal", 3, 3, True),  # it doesn't pass with its trees: they are on a third
+        ("porch with palms", "normal", 2, 2, False),  # its trees give the town away, and Normal leaves them in
         ("porch with palms", "strong", 2, 2, True),
         ("house with trees", "normal", 1, 2, True),  # both signs on one picture, and none of the trees
-        ("house with palms", "normal", 2, 3, True),
+        ("house with towers", "normal", 2, 3, True),  # small and far off: they change if it doesn't pass with them
+        ("famous mountain", "normal", 0, 1, False),
+        ("famous mountain", "strong", 1, 2, True),
         # It leaves the trees as they are until it is asked again, which happens before the photo is checked.
-        ("shy image model", "normal", 3, 3, True),
+        ("shy image model", "strong", 3, 2, True),
         # Nothing helps: no picture is painted a third time in the hope that it will.
         ("never passes", "max", 3, 3, False),
     ],
@@ -164,6 +167,13 @@ async def test_what_our_own_finders_read_counts_as_well():
     assert asked.calls["edit"] >= 1 and [f.kind for f in out.fixes] == ["street_sign"]
 
 
+async def test_after_a_look_that_failed_the_clues_come_from_the_check():
+    ed = Watched()
+    asked = Asked(FakeSpotter([], Status.ERROR), AttackResult(Status.OK, clues=[STREET]), CLEAN, editor=ed)
+    out = await asked.fix()
+    assert ed.asked == [[("street_sign", False)]] and out.after.verdict.passed and out.stopped == ""
+
+
 async def test_a_look_that_failed_is_not_a_photo_without_clues():
     asked = Asked(FakeSpotter([], Status.ERROR), AttackResult(Status.ERROR))
     out = await asked.fix()
@@ -194,7 +204,7 @@ async def test_going_back_untouched_uses_a_weekly_result():
     assert (fine[0], fine[1], fine[3]) == (1, [], []) and (fits[0], fits[3]) == (1, ["vegetation"])
     # Without a result left, nothing that happens tells the two apart.
     here, elsewhere = await sent(HERE, 0), await sent(ELSEWHERE, 0)
-    assert here == elsewhere and here[1] == [NO_CHECKS_LEFT] and here[3] == ["vegetation"]
+    assert here == elsewhere and here[1] == [NO_CHECKS_LEFT] and here[3] == []
 
 
 # --- no edit is bought twice -------------------------------------------------------------
@@ -304,18 +314,26 @@ async def test_a_check_without_an_answer_is_not_a_pass():
     assert edits == BOTH and out.after.verdict.passed  # the check after the second round did answer
 
 
-async def test_without_a_location_nothing_passes_so_trees_do_not_wait():
-    edits, out = await scenery(CLEAN, lat=None, lon=None)
-    assert sorted(edits) == BOTH and out.rounds == 1
-    edits, _ = await scenery(CLEAN, first=[PALMS], lat=None, lon=None)
+NO_SCORE = [({"lat": None, "lon": None}, "no_location"), ({"claim": Allowance(0)}, NO_CHECKS_LEFT)]
+
+
+@pytest.mark.parametrize(("sent", "why"), NO_SCORE)
+@pytest.mark.parametrize("fits", [HERE, ELSEWHERE])  # whether it fits the place shows in nothing that happens
+async def test_trees_stay_in_a_photo_without_a_score_if_nothing_is_left_to_search_for(sent, why, fits):
+    edits, out = await scenery(CLEAN, scorer=Scorer(fits), **sent)
+    assert edits == ["street_sign"] and out.after.verdict.reasons == [why]
+    asked = Asked([PALMS], scorer=Scorer(fits))
+    out = await asked.fix(**sent)
+    assert out.after.verdict.reasons == [why] and asked.photos == [out.photo] and asked.calls == {"look": 1}
+
+
+@pytest.mark.parametrize(("sent", "why"), NO_SCORE)
+async def test_trees_change_in_a_photo_without_a_score_that_can_still_be_searched_for(sent, why):
+    findable = FakeScorer(0.0, {"searchable_town"})
+    edits, out = await scenery(CLEAN, scorer=findable, **sent)
+    assert edits == BOTH and out.after.verdict.reasons == [why, "searchable_town"]
+    edits, _ = await scenery(CLEAN, first=[PALMS], scorer=findable, **sent)
     assert edits == ["vegetation"]
-
-
-async def test_trees_change_in_a_photo_that_has_had_its_results():
-    # And in one that fits the place just as in one that doesn't.
-    for fits in (HERE, ELSEWHERE):
-        edits, out = await scenery(CLEAN, scorer=Scorer(fits), claim=Allowance(0))
-        assert edits == BOTH and out.after.verdict.reasons == [NO_CHECKS_LEFT]
 
 
 async def test_trees_do_not_wait_for_a_round_that_will_not_come_or_on_strong():
