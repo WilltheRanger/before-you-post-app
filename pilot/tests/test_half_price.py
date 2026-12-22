@@ -541,7 +541,7 @@ class Paid:
         cost = 0.02 + 0.01 * (self.made % 3)
         self.running += 1
         self.most = max(self.most, self.running)
-        await asyncio.sleep(0.001 * (self.made % 4))
+        await asyncio.sleep(0.01 * (self.made % 4))
         self.running -= 1
         return AttackResult(Status.OK, guesses=[Guess(1.0, 1.0)], cost_usd=cost)
 
