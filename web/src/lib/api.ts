@@ -171,11 +171,13 @@ const MADE_UP: Record<string, string> = {
   boarding_pass: 'Made-up details',
   qr_code: 'Redrawn with fake data',
 }
+// Normal leaves these in: what the photo shows, like its hills or its house. Strong changes them.
+export const PART_OF_VIEW = 'Kept: part of the view'
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
   too_big: 'Kept: too big to change quietly',
   still_found: 'Kept: it still gives a clue',
-  part_of_the_scene: 'Kept: it is part of the view',
+  part_of_the_scene: PART_OF_VIEW,
 }
 
 // Why a fixed photo has no score. The rest of the check ran, and found nothing.
