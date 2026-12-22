@@ -471,6 +471,7 @@ The other screens the same way, shown to the owner today next to new (Dec 22). T
 - Log in, Create an account, and saved photos with nothing to show: a fixed copy fills the left of the window. They were a narrow column on an empty page, and three pages with three layouts.
 - Saved photos: larger, in their own shapes, without captions. An opened one takes the window, like the result; it was a small copy in a sheet, smaller than the photo's first showing. Focus returns to the photo that was open last.
 - Settings: three groups instead of five, three of which held a single row, and pictures where there were only words.
+- Camera (phones): the view fills the width under the header, where the photo stays in the next steps, with the bar of two buttons the other steps have. It was a rounded frame in the middle of the page. When the camera can't open, "Choose from your photos" is there; there was only "Go back".
 
 An independent reviewer, given pictures of the start and the kit's rubric, asked for the lighter card at night, the underline, better crops and no hover effect on the samples. All made.
 
