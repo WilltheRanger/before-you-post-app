@@ -64,7 +64,7 @@ The pass and the tickets showed real people's names, so the same image model red
 
 ## Share picture
 
-`public/og-image.jpg`, 1200 × 630: the landing's hero (dusk sky, headline, the porch photo with its clues found), shot at 1440 × 756 and scaled down. It is the picture a link to the site unfurls into. Crawlers want a full address for it: set `VITE_SITE_URL` (with a trailing slash) when the site has its domain; unset, the tags point beside the page.
+`public/og-image.jpg`, 1200 × 630: the landing's hero (dusk sky, headline, the porch photo with its clues found), shot at 1344 × 706 and scaled down. It is the picture a link to the site unfurls into. Crawlers want a full address for it: set `VITE_SITE_URL` (with a trailing slash) when the site has its domain; unset, the tags point beside the page.
 
 ## Logo set
 
