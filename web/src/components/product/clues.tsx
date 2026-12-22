@@ -20,13 +20,13 @@ const size = (sample: Sample): [number, number] =>
   // the photos are 928 by 1152; the drawn screenshot is laid out at 390 by 844
   sample.screen ? [390, 844] : (sample.size ?? [928, 1152])
 
-/* A window onto one clue, a third wider and a little taller, kept inside the picture. */
+/* A window onto one clue, a third larger each way, kept inside the picture. */
 function crop(r: Rect, [W, H]: [number, number], aspect: number) {
   const cx = ((r.x + r.w / 2) / 100) * W
   const cy = ((r.y + r.h / 2) / 100) * H
   let w = (r.w / 100) * W * 1.35
   let h = w / aspect
-  const minH = (r.h / 100) * H * 1.6
+  const minH = (r.h / 100) * H * 1.35
   if (h < minH) {
     h = minH
     w = h * aspect

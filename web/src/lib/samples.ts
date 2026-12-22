@@ -3,6 +3,9 @@ import porchPhoto from '@/assets/photos/porch.webp'
 import porchFixedPhoto from '@/assets/photos/porch-fixed.webp'
 import passPhoto from '@/assets/photos/pass.webp'
 import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
+import porchAnswer from '@/assets/recordings/porch.json'
+import porchAnswerPhoto from '@/assets/recordings/porch.webp'
+import type { Recording } from './recording'
 
 // percent of the photo; r turns the box (degrees) around its centre, for text on a tilted page
 // r: turn in degrees; b: where the number badge sits (default top left), to keep badges off the text and apart
@@ -33,6 +36,9 @@ export type Sample = {
   // how close an AI got, before and after the fix; an upload has them once the server says
   before?: Band
   after?: Band
+  // What our server really answered about it, which the app then plays. A sample without one has prepared
+  // answers, the ones above. (The porch has both: the landing page draws the prepared ones.)
+  recording?: Recording
 }
 type Example = Sample & Required<Pick<Sample, 'before' | 'after'>>
 
@@ -55,6 +61,7 @@ export const SAMPLES: Example[] = [
       { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
+    recording: { ...(porchAnswer as unknown as Pick<Recording, 'on' | 'lines'>), photo: porchAnswerPhoto },
   },
   {
     id: 'pass',

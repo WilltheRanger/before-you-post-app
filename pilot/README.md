@@ -76,6 +76,7 @@ Before a demo, and after a change to anything that is sent to Google:
 ```bash
 python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
 python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
+python scripts/live_test.py --only porch --record    # and the app's porch sample plays this answer
 ```
 
 The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
@@ -83,6 +84,9 @@ taken it? That works even while the credits are used up. The real thing sends th
 through the server the way the app does. For each it says whether the photo passed, whether every sign was
 changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
 what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
+
+Whoever tries the porch in the app sees a recording of our server's answer (`web/src/assets/recordings/`), so it
+has to be made again when the porch comes out differently.
 
 ## API
 

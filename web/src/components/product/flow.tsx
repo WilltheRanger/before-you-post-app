@@ -42,7 +42,8 @@ export type FlowCtx = {
   onPhoto?: (file: File) => void // a photo of the user's own, fixed on the server (api.ts)
   choose?: (camera: boolean) => void // opens the camera or the photo library
   /** Set for the person's own photo, where everything comes from the server. Without it this is a sample:
-      a made-up photo with prepared answers. Nothing is sent, and the screens say so. */
+      a made-up photo with a recorded answer of the server's, or with prepared ones. Nothing is sent, and the
+      screens say so. */
   own?: {
     scored: boolean // taken where they may be standing now, so the fixed copy can get a score
     clues: Clue[] // what the server has found and changed so far
@@ -50,6 +51,11 @@ export type FlowCtx = {
     demo?: boolean // the server gives example answers
     why?: string // why the check didn't finish, or why there is no score
     sent?: Sent // what left this device, once there is an answer
+  }
+  /** Set for a sample that plays what the server answered about it (lib/recording.ts). */
+  recorded?: {
+    on: string // the day of the recording
+    clues: Clue[] // what the server has found and changed so far
   }
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
@@ -76,7 +82,11 @@ function Fit({ aspect, maxH, count = 1, children }: { aspect: string; maxH: stri
 }
 
 const ENDINGS: StepId[] = ['result', 'miss', 'unscored', 'unknown']
-const isEnding = (s: StepId) => ENDINGS.includes(s)
+export const isEnding = (s: StepId) => ENDINGS.includes(s)
+
+/* The server finds, fixes and checks a photo in one go: the person's own, or a sample that plays a recording.
+   A sample with prepared answers stops at every step. */
+const fromServer = (ctx: FlowCtx) => ctx.own ?? ctx.recorded
 
 /*
   The photo. The owner picked it edge to edge for the endings (option C "Full bleed", Dec 20), and it now
@@ -107,7 +117,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     buttons, which takes 108 more; for those its photo may lose a strip of ground at the foot, so it still
     fills the width of a tall phone.
   */
-  const listed = !ctx.own && !isEnding(step)
+  const listed = !fromServer(ctx) && !isEnding(step)
   const room = listed ? (given.compact ? '416px' : 'max(220px, 100svh - 404px)') : given.compact ? '516px' : 'min(68svh, max(240px, 100svh - 296px))'
   const trim = compact && listed && !screenshot
   // the fixed copy's label steps away while screen security shows the original
@@ -147,7 +157,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
             : undefined
         }
         initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
-        from={ctx.own ? 100 : 0}
+        from={fromServer(ctx) ? 100 : 0}
         className="w-full"
         radius="rounded-none"
         eager
@@ -183,7 +193,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         {/* the screenshots' own margins and captions take 68 of it */}
         <Fit
           aspect={sample.aspect}
-          maxH={screenshot ? `(${room} - 68px)` : trim ? `(${room} / 0.88)` : room}
+          maxH={screenshot ? `(${room} - 68px)` : trim ? `(${room} / 0.85)` : room}
           count={compared && screenshot ? 2 : 1}
         >
           {photo}
@@ -200,26 +210,37 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   )
 }
 
-/* The answer lists the clues in an order of its own. They keep the numbers they had while the photo was
-   being fixed, so a number means the same clue from the first look to the last. */
-function numbered({ sample, step, own }: FlowCtx): Sample {
-  if (!own?.clues.length || !isEnding(step)) return sample
-  const seen = [...own.clues]
-  let last = seen.length
+/* The answer lists the clues in an order of its own, each with a box around what was edited. They keep the
+   number and the box they had while the photo was being fixed, so a number means the same clue from the first
+   look to the last, and its close-up shows the same thing. */
+function numbered(ctx: FlowCtx): Sample {
+  const { sample, step } = ctx
+  const live = fromServer(ctx)
+  if (!live?.clues.length || !isEnding(step)) return sample
+  const left = [...live.clues]
+  let last = left.length
   const over = (a: Rect, b: Rect) => {
     const [x, y] = [a.x + a.w / 2, a.y + a.h / 2]
     return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
   }
-  const clues = sample.clues.map((c) => {
-    const i = c.rect ? seen.findIndex((s) => over(c.rect!, s.rect!) || over(s.rect!, c.rect!)) : -1
-    return { ...c, n: i < 0 ? 0 : seen.splice(i, 1)[0].n }
+  const seen = sample.clues.map(({ rect }) => {
+    const i = rect ? left.findIndex((s) => over(rect, s.rect!) || over(s.rect!, rect)) : -1
+    return i < 0 ? undefined : left.splice(i, 1)[0]
   })
-  return { ...sample, clues: clues.map((c) => (c.n ? c : { ...c, n: ++last })) }
+  return {
+    ...sample,
+    clues: sample.clues.map((c, i) => {
+      const s = seen[i]
+      if (!s) return { ...c, n: ++last }
+      // one edit can cover several clues: then its own box shows them all
+      return { ...c, n: s.n, rect: left.some((other) => over(other.rect!, c.rect!)) ? c.rect : s.rect }
+    }),
+  }
 }
 const byNumber = (clues: Clue[]) => [...clues].sort((a, b) => a.n - b.n)
 
-/* The person's own photo is found, fixed and checked again in one go; a sample has a step for fixing. */
-const working = (ctx: FlowCtx) => ctx.step === 'fixing' || (ctx.step === 'scan' && !!ctx.own && ctx.progress === 1)
+/* A sample with prepared answers has a step for fixing; for the others it is a part of the wait. */
+const working = (ctx: FlowCtx) => ctx.step === 'fixing' || (ctx.step === 'scan' && !!fromServer(ctx) && ctx.progress === 1)
 
 /* The label in the photo's corner. An edge-to-edge photo has no radius to follow; a screenshot has. */
 function Label({ state, corner, boxed, live, big }: { state: ChipState; corner: 'bl' | 'br' | 'b'; boxed: boolean; live?: boolean; big: boolean }) {
@@ -240,13 +261,14 @@ function Label({ state, corner, boxed, live, big }: { state: ChipState; corner: 
 
 /* What is drawn on the photo in each step: the sweep, the clues and their numbers, and what has changed. */
 function Marks({ ctx }: { ctx: FlowCtx }) {
-  const { sample, step, own, progress, hovered } = ctx
+  const { sample, step, progress, hovered } = ctx
+  const live = fromServer(ctx)
   const clues = sample.clues.filter((c) => c.rect)
   if (step === 'scan')
     return (
       <>
         {working(ctx) ? null : <ScanSweep />}
-        {(own ? own.clues : clues.slice(0, progress)).map((c) => (
+        {(live ? live.clues : clues.slice(0, progress)).map((c) => (
           <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone={c.changed ? 'change' : 'scan'} animate highlight={hovered === c.n} />
         ))}
       </>
@@ -547,7 +569,7 @@ function ScreenshotPair({ sample, first, label, className }: { sample: Sample; f
 /* ---------- panel: words, lists and actions ---------- */
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
-  const { step, own } = ctx
+  const { step, own, recorded } = ctx
   const sample = numbered(ctx)
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
@@ -647,16 +669,25 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           </div>
         </PanelShell>
       )
-    case 'scan':
-      return own ? (
-        <PanelShell title="Fixing your photo" lead="This usually takes about a minute" steady>
+    case 'scan': {
+      const live = fromServer(ctx)
+      return live ? (
+        <PanelShell
+          title={own ? 'Fixing your photo' : `Fixing a sample ${word}`}
+          lead={
+            recorded
+              ? `A recording of our server fixing this made-up ${word} on ${recorded.on}. Your own takes about a minute.`
+              : 'This usually takes about a minute'
+          }
+          steady
+        >
           <StepBar
             steps={LIVE_STEPS}
             active={ctx.progress}
             // of the clues it found, how many are swapped so far
-            part={ctx.progress === 1 ? own.clues.filter((c) => c.changed).length / Math.max(1, own.clues.length) : undefined}
+            part={ctx.progress === 1 ? live.clues.filter((c) => c.changed).length / Math.max(1, live.clues.length) : undefined}
           />
-          <Clues sample={sample} clues={own.clues} waiting={ctx.progress === 0} onHover={ctx.setHovered} />
+          <Clues sample={sample} clues={live.clues} waiting={ctx.progress === 0} onHover={ctx.setHovered} />
         </PanelShell>
       ) : (
         <PanelShell title={`Checking a sample ${word}`} lead={`The ${word} is made up and its answers are prepared, so nothing is sent`} steady>
@@ -664,7 +695,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           <Clues sample={sample} clues={sample.clues.slice(0, ctx.progress)} waiting />
         </PanelShell>
       )
-    // only a sample stops here: their own photo is found, fixed and checked again in one go
+    }
+    // only a sample with prepared answers stops here: the server finds, fixes and checks again in one go
     case 'found': {
       const n = sample.clues.filter((c) => c.rect).length
       return (
@@ -699,7 +731,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       const proof = [
         sample.before && `First try: ${BAND_LABEL[sample.before].toLowerCase()}.`,
         sample.clues.every(kept) ? 'We found nothing to swap.' : sample.after && `After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`,
-        !own && 'These answers were prepared, not checked live.',
+        recorded
+          ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
+          : !own && 'These answers were prepared, not checked live.',
       ]
         .filter(Boolean)
         .join(' ')
