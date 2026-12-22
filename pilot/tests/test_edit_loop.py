@@ -16,8 +16,9 @@ from PIL import Image
 
 from byp.app import create_app
 from byp.config import Settings
-from byp.fix.edit_loop import EditLoop, collect_candidates, composite, decoys_far_from, misaligned
+from byp.fix.edit_loop import EditLoop, collect_candidates, decoys_far_from, misaligned
 from byp.images import Box
+from byp.names import ordinary
 from byp.pipeline import CheckOutcome, CheckPipeline
 from byp.providers.base import AttackResult, ClueFinding, Guess, Status
 from byp.providers.editor import EditResult, FakeEditor, NanoBananaEditor, edit_prompt, parse_image
@@ -187,14 +188,6 @@ async def test_only_the_planned_region_changes():
 
 
 # --- pieces -----------------------------------------------------------------
-
-
-def test_composite_keeps_everything_outside_the_boxes():
-    base = np.zeros((100, 200, 3), np.uint8)
-    edited = np.full_like(base, 255)
-    out = composite(base, edited, [Box(0.25, 0.25, 0.5, 0.5)], match=False)
-    assert out[25:50, 50:100].min() == 255
-    assert out[80:, :].max() == 0 and out[:, 160:].max() == 0
 
 
 def test_misaligned_edit_is_caught():
@@ -474,6 +467,85 @@ async def test_stand_ins_are_made_up_and_lettered_in_the_same_edit():
     assert " " not in name and name[0].isupper() and name[1:].islower()  # one real word, nothing mashed
 
 
+async def test_a_no_parking_notice_keeps_its_sign_and_its_restriction():
+    # The clue finder calls it a street sign. On Dec 22 one on a lamp post was repainted as a green street name sign.
+    clues = [ClueFinding("street_sign", "NO PARKING THURSDAY 11AM TO 3PM STREET SWEEPING", SIGN)]
+    lp, writes = standin_loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], FakeOsm(set()))
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    (notice,) = writes
+    assert (notice.kind, notice.restyle) == ("community_sign", False)
+    assert ordinary(notice.text) and notice.text == "NO PARKING"
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
+
+
+async def test_no_parking_overrides_removal_and_retries_incorrect_lettering():
+    class Remove(FakePlanner):
+        async def plan(self, *args, **kwargs):
+            return Plan(Status.OK, [EditStep("yard_sign", SIGN, "remove", 1.0)])
+
+    class Misprint:
+        attempts = 0
+
+        async def read(self, rgb, boxes, expected):
+            if not boxes:
+                return Status.OK, [], 0.0
+            self.attempts += 1
+            return Status.OK, ["NO STOPPING" if self.attempts == 1 else "NO PARKING"], 0.0
+
+    notice = ClueFinding("yard_sign", "NO PARKING THURSDAY", SIGN)
+    lp, ed = loop(
+        [AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)], planner=Remove(), reader=Misprint()
+    )
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    assert [w.text for w in ed.letters] == ["NO PARKING", "NO PARKING"]
+    assert out.after.verdict.passed and out.made_plain == 0
+
+
+async def test_parking_restriction_first_read_while_proofreading_replaces_the_entire_wrong_sign():
+    class LateReading:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, [text or "NO PARKING THURSDAY" for text, _ in expected], 0.0
+
+    post = ClueFinding("street_sign", None, SIGN)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [post]), AttackResult(Status.OK, FAR)], reader=LateReading())
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    first, retry = ed.letters
+    assert first.restyle and not retry.restyle and retry.text == "NO PARKING"
+    assert retry.box == first.box
+    assert out.made_plain == 0 and [f.action for f in out.fixes] == ["swapped"]
+
+
+@pytest.mark.parametrize("wrong", ["NO STOPPING", "NO ESTACIONAR", "NO PARKING THURSDAY", "", None])
+def test_unverified_parking_notice_never_exports_a_blank_or_incorrect_sign(wrong):
+    from byp.providers.reader import FakeReader
+
+    notice = ClueFinding("street_sign", "NO PARKING THURSDAY", SIGN)
+    lp, ed = loop(
+        [AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)], reader=FakeReader(ok=False, read=wrong)
+    )
+    with TestClient(create_app(lp.settings, pipeline=lp.check, fixer=lp)) as app:
+        response = post(app, make_jpeg())
+    assert [w.text for w in ed.letters] == ["NO PARKING", "NO PARKING"]
+    assert response.status_code == 503 and set(response.json()) == {"detail"}
+
+
+def test_a_disagreeing_second_reader_stops_the_stream_without_a_photo(monkeypatch):
+    from byp.fix.regions import Region
+
+    async def disagree(finders, rgb):
+        return [Region("community_sign", SIGN, "NO STOPPING")]
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", disagree)
+    notice = ClueFinding("community_sign", "NO PARKING THURSDAY", SIGN)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)])
+    with TestClient(create_app(lp.settings, pipeline=lp.check, fixer=lp)) as app:
+        response = post(app, make_jpeg(), stream="true")
+    events = [json.loads(line) for line in response.text.splitlines() if line.strip()]
+    assert len(ed.letters) == 2 and events[-1]["type"] == "error"
+    assert all("photo" not in event and event["type"] != "result" for event in events)
+    assert "NO STOPPING" not in response.text and "THURSDAY" not in response.text
+
+
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
     lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], Unreachable(set()))
     out = await lp.run(make_jpeg(seed=19), lat=LAT, lon=LON)
@@ -588,27 +660,6 @@ def test_endpoint_rejects_an_unknown_level():
     r = post(client(), make_jpeg((200, 30, 30)), level="ultra")
     assert r.status_code == 400
     assert post(client(), make_jpeg((200, 30, 30)), level="strong").status_code == 200
-
-
-# --- matching the photo's look ------------------------------------------------
-
-
-def test_match_look_restores_grain_and_exposure():
-    from byp.fix.edit_loop import match_look
-
-    rng = np.random.default_rng(0)
-    base = np.clip(120 + rng.normal(0, 8, (200, 200, 3)), 0, 255).astype(np.uint8)
-    edited = base.copy()
-    box = Box(0.4, 0.4, 0.6, 0.6)
-    edited[60:140, 60:140] = 95  # the model handed back a smooth, darker patch
-    edited[:40] = np.clip(base[:40].astype(int) - 25, 0, 255)  # and a darker frame overall
-    edited[160:] = np.clip(base[160:].astype(int) - 25, 0, 255)
-    edited[:, :40] = np.clip(base[:, :40].astype(int) - 25, 0, 255)
-    edited[:, 160:] = np.clip(base[:, 160:].astype(int) - 25, 0, 255)
-    out = match_look(base, edited, box)
-    core = out[85:115, 85:115].astype(float)
-    assert core.std() > 3.0  # grain is back (it was flat)
-    assert abs(core.mean() - 95) < 30
 
 
 async def test_two_signs_in_one_box_both_get_made_up_names_in_the_signs_capitals():

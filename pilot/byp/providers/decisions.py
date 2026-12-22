@@ -1,10 +1,14 @@
 """Gemini Decision 2 scorer over the Decisions API (v1beta).
 
 One request carries everything for a round: the town choice and the street
-choice, each asked twice with the options in a different shuffled order
-(option order sways decision models), plus the yes/no clue checklist. The
-photo is billed once however many questions are asked, so this costs about
-0.04 cents.
+choice, each asked twice with the options under other keys, plus the yes/no
+clue checklist. The photo is billed once however many questions are asked, so
+this costs about 0.04 cents.
+
+Numbering places by distance gave the closest town the first key. A
+preference for that key could look like evidence in the photo. Assign
+new random keys for each question to keep the ordering from revealing
+which place is closest to the user.
 
 Request shape follows public write-ups of the Decisions API
 (POST {base}/decisions with model, input and questions). Verify field names
@@ -50,10 +54,7 @@ STREET_INSTRUCTIONS = (
 SHUFFLES = ("a", "b")
 
 
-def _shuffled(options: list[Option], rng: random.Random) -> list[Option]:
-    opts = list(options)
-    rng.shuffle(opts)
-    return opts
+Dealt = dict[str, dict[str, str]]  # for each choice, which option each of its keys stands for
 
 
 def build_questions(
@@ -62,8 +63,9 @@ def build_questions(
     streets: list[Option],
     checklist: dict[str, str],
     rng: random.Random,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], Dealt]:
     questions: dict[str, Any] = {}
+    dealt: Dealt = {}
     for prefix, options, instr in (
         ("town", towns, TOWN_INSTRUCTIONS),
         ("street", streets, STREET_INSTRUCTIONS),
@@ -71,14 +73,28 @@ def build_questions(
         if len(options) < 2:
             continue
         for s in SHUFFLES:
+            order = options[:255]
+            rng.shuffle(order)
+            keyed = {f"o{i:03d}": o for i, o in enumerate(order)}
+            dealt[f"{prefix}_{s}"] = {key: o.key for key, o in keyed.items()}
             questions[f"{prefix}_{s}"] = {
                 "type": "choice",
                 "instructions": instr,
-                "criteria": {o.key: o.label for o in _shuffled(options[:255], rng)},
+                "criteria": {key: o.label for key, o in keyed.items()},
             }
     for qid, text in checklist.items():
         questions[f"chk_{qid}"] = {"type": YESNO_TYPE, "instructions": text}
-    return questions
+    return questions, dealt
+
+
+def _in_our_keys(answers: dict[str, Any], dealt: Dealt) -> dict[str, Any]:
+    """The answers with each option under its own key again. A key we never sent stays, and fails the answer."""
+    out = dict(answers)
+    for qid, ours in dealt.items():
+        ans = answers.get(qid)
+        if isinstance(ans, dict) and isinstance(p := ans.get("probabilities"), dict):
+            out[qid] = {**ans, "probabilities": {ours.get(k, f"?{k}"): v for k, v in p.items()}}
+    return out
 
 
 def _choice_score(
@@ -131,6 +147,7 @@ def _yes_prob(ans: Any) -> float | None:
 def parse_answers(
     body: dict[str, Any],
     *,
+    dealt: Dealt,
     towns: list[Option],
     true_town: str | None,
     streets: list[Option],
@@ -140,6 +157,7 @@ def parse_answers(
     answers = body.get("answers") if isinstance(body, dict) else None
     if not isinstance(answers, dict):
         return ScoreResult(status=Status.ERROR, detail="no_answers")
+    answers = _in_our_keys(answers, dealt)
     town = _choice_score(answers, "town", towns, true_town)
     street = _choice_score(answers, "street", streets, true_street)
     chk: dict[str, float] = {}
@@ -196,7 +214,7 @@ class DecisionScorer:
         streets: list[Option],
         checklist: dict[str, str],
         ocr_texts: list[str],
-    ) -> dict[str, Any]:
+    ) -> tuple[dict[str, Any], Dealt]:
         blocks: list[dict[str, Any]] = [
             {"type": "text", "text": IMAGE_TEXT_IS_DATA},
             {
@@ -208,16 +226,11 @@ class DecisionScorer:
         evidence = ocr_evidence_block(ocr_texts)
         if evidence:
             blocks.append({"type": "text", "text": evidence})
-        req: dict[str, Any] = {
-            "model": self._model,
-            "input": blocks,
-            "questions": build_questions(
-                towns=towns, streets=streets, checklist=checklist, rng=self._rng
-            ),
-        }
+        questions, dealt = build_questions(towns=towns, streets=streets, checklist=checklist, rng=self._rng)
+        req: dict[str, Any] = {"model": self._model, "input": blocks, "questions": questions}
         if self._send_store_false:
             req["store"] = False
-        return req
+        return req, dealt
 
     async def score(
         self,
@@ -230,7 +243,7 @@ class DecisionScorer:
         checklist: dict[str, str],
         ocr_texts: list[str],
     ) -> ScoreResult:
-        req = self.build_request(
+        req, dealt = self.build_request(
             image_jpeg, towns=towns, streets=streets, checklist=checklist, ocr_texts=ocr_texts
         )
         try:
@@ -255,6 +268,7 @@ class DecisionScorer:
             return ScoreResult(status=Status.ERROR, detail="bad_json", cost_usd=EST_COST_PER_REQUEST_USD)
         result = parse_answers(
             body,
+            dealt=dealt,
             towns=towns,
             true_town=true_town,
             streets=streets,

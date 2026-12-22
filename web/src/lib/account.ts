@@ -1,20 +1,21 @@
 import * as React from 'react'
 import type { Band } from '@/components/brand/band'
+import { askForCode, finishAccount, isProof, LoginError, removeAccount, tryCode, type Proof } from './login'
 import { getSample, type Sample } from './samples'
+import { configured } from './server'
 import { createStore, isRecord } from './store'
 
 /*
-  Accounts, in preview. No server holds them yet: the session, the list of accounts and the saved
-  photos stay in this browser (localStorage, and IndexedDB for the photo files), no email is sent,
-  and any six digits pass as the code. Screens that would mislead because of that say so in one
-  quiet line while ACCOUNT_PREVIEW is true.
+  Accounts. The check server emails the codes and keeps the accounts (lib/login.ts): the email, to log in,
+  until the person deletes it. The fixed copies they save stay in this browser (localStorage, and IndexedDB
+  for the photo files) and are never sent. Never an original, a location or the AI's guess.
 
-  What an account keeps, and the copy promises: the email, to log in, and the fixed copies the
-  person chooses to save, until they delete them. Never an original, a location or the AI's guess.
+  Built without a server there is nobody to email a code: then ACCOUNT_PREVIEW is true, any six digits
+  pass, nothing leaves the browser, and the screens that would mislead because of that say so.
 */
-export const ACCOUNT_PREVIEW = true
+export const ACCOUNT_PREVIEW = !configured
 
-export type Session = { email: string } | null
+export type Session = ({ email: string } & Partial<Proof>) | null
 
 export type SavedPhoto = {
   id: string
@@ -30,9 +31,14 @@ export type SavedPhoto = {
 const SAMPLE_IDS = ['porch', 'pass', 'screenshot'] as const
 const BANDS = ['block', 'town', 'far'] as const
 
-const session = createStore<Session>('byp-session', null, (raw) =>
-  isRecord(raw) && typeof raw.email === 'string' ? { email: raw.email } : null,
-)
+const session = createStore<Session>('byp-session', null, (raw) => {
+  if (!isRecord(raw) || typeof raw.email !== 'string') return null
+  if (ACCOUNT_PREVIEW) return { email: raw.email }
+  // one from the preview, or one that ended: log in again
+  const { email } = raw
+  return isProof(raw) ? { email, session: raw.session, ends: raw.ends } : null
+})
+// the preview's list of accounts
 const accounts = createStore<string[]>('byp-accounts', [], (raw) =>
   Array.isArray(raw) ? raw.filter((e): e is string => typeof e === 'string') : [],
 )
@@ -62,28 +68,46 @@ export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.tes
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/* The real server emails a code whether or not the address has an account, so the form never
-   says which addresses have one. The preview sends nothing. */
+// The code was right, but the person hasn't said they are 18 or older yet. Kept for this visit only.
+let unfinished: ({ email: string } & Proof) | null = null
+
+/* A code is emailed whether or not the address has an account, so the form never says which addresses
+   have one. The preview sends nothing. */
 export async function sendCode(email: string) {
-  void email
-  await pause(450)
+  if (ACCOUNT_PREVIEW) return pause(450)
+  await askForCode(normaliseEmail(email))
 }
 
-/* 'new' means the code was right but no account uses the address yet: the person confirms they
+/* 'new' means the code was right but the address has no account yet: the person confirms they
    are 18 or older before one is made. */
 export async function verifyCode(email: string, code: string): Promise<'ok' | 'new' | 'wrong'> {
-  await pause(350)
-  if (!/^\d{6}$/.test(code)) return 'wrong'
   const address = normaliseEmail(email)
-  if (!accounts.read().includes(address)) return 'new'
-  session.write({ email: address })
-  return 'ok'
+  if (!/^\d{6}$/.test(code)) return 'wrong'
+  if (ACCOUNT_PREVIEW) {
+    await pause(350)
+    if (!accounts.read().includes(address)) return 'new'
+    session.write({ email: address })
+    return 'ok'
+  }
+  const answer = await tryCode(address, code)
+  if (answer.status === 'wrong') return 'wrong'
+  const { status, ...proof } = answer
+  if (status === 'new') unfinished = { email: address, ...proof }
+  else session.write({ email: address, ...proof })
+  return status
 }
 
-export function createAccount(email: string) {
+/* Only after the 18+ box was ticked. */
+export async function createAccount(email: string) {
   const address = normaliseEmail(email)
-  accounts.write([...accounts.read().filter((e) => e !== address), address])
-  session.write({ email: address })
+  if (ACCOUNT_PREVIEW) {
+    accounts.write([...accounts.read().filter((e) => e !== address), address])
+    session.write({ email: address })
+    return
+  }
+  if (unfinished?.email !== address) throw new LoginError('That took too long. Log in again.')
+  session.write({ email: address, ...(await finishAccount(unfinished.session)) })
+  unfinished = null
 }
 
 export const logOut = () => session.write(null)
@@ -91,6 +115,8 @@ export const logOut = () => session.write(null)
 export async function deleteAccount() {
   const current = session.read()
   if (!current) return
+  // the server first: if it can't, the person still has their account and their photos
+  if (!ACCOUNT_PREVIEW) await removeAccount(current.session ?? '')
   await deleteAllSaved()
   accounts.write(accounts.read().filter((e) => e !== current.email))
   session.write(null)

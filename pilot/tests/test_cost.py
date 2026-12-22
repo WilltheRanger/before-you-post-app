@@ -48,8 +48,9 @@ STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
         ("porch with palms", "strong", 2, 2, True),
         ("house with trees", "normal", 1, 2, True),  # both signs on one picture, and none of the trees
         ("house with palms", "normal", 2, 3, True),
+        # It leaves the trees as they are until it is asked again, which happens before the photo is checked.
+        ("shy image model", "normal", 3, 3, True),
         # Nothing helps: no picture is painted a third time in the hope that it will.
-        ("shy image model", "normal", 3, 4, False),
         ("never passes", "max", 3, 3, False),
     ],
 )

@@ -197,6 +197,14 @@ class Settings:
     # the in-memory limiter, no counts. The key is the project's secret (service_role) key.
     supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
     supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
+    # Logging in with an emailed code (accounts.py). It also needs the two above, the login_limits migration,
+    # and an email sender set up in Supabase Auth, or no code arrives.
+    accounts: bool = field(default_factory=lambda: _bool("BYP_ACCOUNTS", False))
+    login_codes_per_email_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_CODES_PER_EMAIL_PER_HOUR", 5))
+    login_codes_per_device_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_CODES_PER_DEVICE_PER_HOUR", 10))
+    login_codes_per_day: int = field(default_factory=lambda: _int("BYP_LOGIN_CODES_PER_DAY", 200))  # everyone's
+    login_tries_per_email_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_TRIES_PER_EMAIL_PER_HOUR", 10))
+    login_tries_per_device_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_TRIES_PER_DEVICE_PER_HOUR", 30))
     # Separate original-upload path. On-device edits can be checked through
     # /v1/check without ever enabling this route.
     # The fix step on the server (/v1/fix). The owner chose (Dec 20) to fix on
@@ -227,9 +235,10 @@ class Settings:
     # Mean per-pixel change (0-255) outside the boxes above which an edit is
     # thrown away as moved or recoloured.
     edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))
-    # A scene edit (trees, hills, ornaments, towers) changing less than this on average (0-255) inside
-    # its box counts as left alone and gets one firmer try. 0 turns the retry off.
-    edit_min_scene_change: float = field(default_factory=lambda: _float("BYP_EDIT_MIN_SCENE_CHANGE", 12.0))
+    # How far across its box the longest changed piece of a scene edit (trees, ornaments, towers) has to go,
+    # in percent; for a hill, how much of its box has to be different. One below that counts as left alone and
+    # gets one firmer try. 0 turns the retry off.
+    edit_min_scene_change: float = field(default_factory=lambda: _float("BYP_EDIT_MIN_SCENE_CHANGE", 25.0))
     # Once the blanked photo passes, letter blank house numbers and street signs with made-up
     # stand-ins (the owner wants decoys, not blanks, Dec 20). Street names must be absent within
     # 25 miles on the map, or the sign stays blank.
