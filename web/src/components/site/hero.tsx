@@ -244,7 +244,8 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               labelBelow={c.type === 'Skyline' || c.type === 'Cross street'}
               tone="clue"
               animate={phase.startsWith('scan')}
-              labelStyle={nameStyle}
+              // set to the left, or it runs into "House number" on a small phone
+              labelStyle={c.type === 'Cross street' ? { ...nameStyle, marginLeft: -24 } : nameStyle}
             />
           ))}
           {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
