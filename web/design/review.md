@@ -446,3 +446,19 @@ The reviewer passed the wording and the accent and asked for five fixes, all mad
 - "Second try, after the fix: far off. First try: your block." read backwards. It reads "First try: your block. After the fix: far off." now.
 
 Checked: the found, scanning, couldn't check, screenshot result, share prompt and device fixer states with screen security on, held, by keyboard (the focus ring runs round the frame) and on a 390 by 844 phone, where the words wrap under the eye in the narrowest frame; log in, code, create and the email error at 1440 and 390 in light and dark; the saved grid; the result's crop list; the board's frames 13, 14, 17, 20 and 22. axe is clean on all of them except the avatar menu's known note; `tsc` and the build pass; no console errors.
+
+## Round 9 · the wait and the result
+
+The owner asked for the app's other screens to look better (Dec 22) and turned down a first try that left this design behind. This round stays inside it. The two screens that needed it most came first, because the wait is about a minute long and the result is what people came for. The owner took both as they are (Dec 22) and asked for the other screens the same way.
+
+What was wrong, going through every screen with the kit's critique:
+
+- The photo stood in a rounded frame while the AI worked, then jumped to the left edge and grew at the answer. Now it is there from the consent step on, and the headline keeps one height.
+- The steps and the clues under them had the same round marks and the same weight, so they read as one list of seven. The steps are one bar with one line of words now.
+- During the wait a clue was a number and a name, and at the end a row of a different kind. Now it is one list that fills in: a close-up of the original, and an empty frame that gets a tick and then the fixed close-up.
+- The result's photo carried only the last answer, and an answer that wasn't good enough lost the slider. Both carry both answers now, and "Still shows" is drawn over both copies.
+- On a phone a finger on the slider could not scroll the page, and there the photo is most of the screen.
+
+An independent reviewer, given the pictures and the kit's rubric, asked for one layout from the wait to the answer (it was two), numbers that stay the same, larger corner labels on the desktop photo, the slider's handle on its line, both buttons in one row on a short window, and a headline that fits one line. All made.
+
+Checked: every step and ending at 1280 × 660, 1360 × 800, 1440 × 790, 1900 × 1000, 820 × 1180, 390 × 844, 390 × 664, 375 × 553 and 320 × 568, light and dark; a landscape photo; the three samples; screen security on; ten clues at once, two and none; reduced motion; the slider by keyboard, by touch and by a tap; saving to the account; axe finds nothing in twelve states at 1360 and 390; the tests, `tsc` and the build pass; no console errors.

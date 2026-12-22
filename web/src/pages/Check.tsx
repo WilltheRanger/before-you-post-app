@@ -10,7 +10,6 @@ import {
   Panel,
   Stage,
   StartScreen,
-  isEnding,
   type FlowCtx,
   type StepId,
 } from '@/components/product/flow'
@@ -76,8 +75,8 @@ export default function Check() {
   const onBand = step === 'start' && desktop && !capturing
   // on a phone the start's heading sits on the grain band too, so the header goes over it the same way
   const headerOnBand = step === 'start' && !capturing
-  // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
-  const bleed = isEnding(step) && desktop
+  // from the moment there is a photo it runs edge to edge down the left side, and stays there
+  const bleed = step !== 'start' && desktop
 
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
@@ -295,7 +294,7 @@ export default function Check() {
           <div className="flex items-center gap-2">
             {/* logged in, the account menu; logged out the header stays quiet, and saving asks */}
             <AccountMenu loggedOut="none" />
-            <Button asChild variant="ghost" size="sm" className={cn('px-3', headerOnBand && 'text-ink-1')}>
+            <Button asChild variant="ghost" size="sm" className={cn('-mr-3 px-3', headerOnBand && 'text-ink-1')}>
               <Link href="/">
                 <X strokeWidth={1.5} /> Close
               </Link>
@@ -319,19 +318,16 @@ export default function Check() {
               <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
                 <Stage ctx={ctx} className="vt-stage" />
                 <div className="vt-panel flex px-8 xl:px-12">
-                  <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+                  <div className="mx-auto flex w-full max-w-[clamp(460px,41vw,600px)] flex-col justify-center py-6">
                     <Panel ctx={ctx} />
+                    {step === 'scan' && upload && <div ref={bot} />}
                   </div>
                 </div>
               </main>
             ) : (
-              <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 [--gutter:16px] md:px-12 md:[--gutter:48px] lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
-                {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
-                <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-                  {/* on a phone the photo keeps a little air under the header's line */}
-                  {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto mt-4 w-full lg:mt-0" />}
-                </div>
-                <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+              <main className="flex w-full flex-1 flex-col px-[var(--gutter)] [--gutter:16px] md:[--gutter:48px]">
+                {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage w-full" />}
+                <div className="vt-panel flex flex-1 flex-col pt-6">
                   <Panel ctx={ctx} />
                   {step === 'scan' && upload && <div ref={bot} />}
                 </div>
