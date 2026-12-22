@@ -278,7 +278,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
 | **Image quality** | SSIM in the offline eval. LPIPS is planned. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
-| **Counts** | One Supabase table: counts and bands, plus salted fingerprints kept 7 days. Nothing else. |
+| **Counts** | Supabase: counts and bands, plus salted fingerprints kept 7 days. While the spot-the-edit test runs, also what people picked in it, with nothing about them. Nothing else. |
 | **Privacy signal** | c2patool / c2pa library signs a credential with `cawg.ai_inference`; PixelSeal watermark on the server. |
 | **UI kit** | shadcn/ui, 21st.dev components (compare slider), MapLibre, Inter, lucide icons. See [SKILLS.md](../SKILLS.md). |
 
@@ -443,7 +443,7 @@ Every claim in the writeup comes with a number, including the misses.
 | A. DoxBench | 500 California photos (adult runs it) | our fix on a published benchmark |
 | B. Our photos | 100 local photos, half public, half outside teammates' homes with family OK, plus 20 with no clues | hits before and after, leak-through, false alarms |
 | C. Boarding passes | 20 fake passes, half printed, half on a phone | barcode reads as fake data after the fix |
-| D. Spot the edit | 30 before/after pairs shown to ~100 adults | can people tell which was edited (50% = no) |
+| D. [Spot the edit](../pilot/README.md#eval-workflow) | 30 before/after pairs drawn by lot, 10 of them shown to each of ~100 adults, with 2 blurred ones | can people tell which was edited (50% = no) |
 | Real users | adults' checks, counts only | how often real photos leak, how many fixes pass |
 
 Every version is shrunk and compressed like a social post before it's attacked: original (metadata

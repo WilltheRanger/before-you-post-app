@@ -281,6 +281,10 @@ python -m eval.match_views --manifest data/splits.csv --versions out/versions/ve
 # 6. tables, McNemar, what a pass is worth, go/no-go
 python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
     --fix fix -o out/report.md
+# 7. free, no AI: can people tell which photo we edited? A page for about 100 adults, and the count of their picks
+python -m eval.spot_the_edit build --manifest data/splits.csv --versions out/versions/versions.csv \
+    --check out/check.jsonl -o out/spot
+python -m eval.spot_the_edit report spot_picks.csv --test out/spot/pairs.json
 ```
 
 `data/` and `out/` are git-ignored: they come from teammates' home photos.
@@ -339,6 +343,25 @@ python -m eval.run_attack ... --only-versions original,blur,fix --runs 1 --budge
 ```
 
 Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.
+
+**Step 7 is the spot-the-edit test.** Everybody sees ten photos that we fixed, each beside its untouched original,
+and picks the edited one. Somebody who can't tell is right half the time. Two more pairs show a blurred photo, as the
+benchmark does, so we also know that people were looking.
+
+1. Once, whoever looks after our Supabase project runs `supabase/migrations/20261222020000_spot_the_edit.sql` there.
+2. `build` draws 30 pairs by lot, so nobody picks the pretty ones. It only takes photos whose `place_type` is
+   `public`, because everybody gets to see the untouched photos. If one split has too few of them, give `--versions`
+   and `--check` the files of both.
+3. Look through them at `out/spot/index.html#all`. Leave out every pair with a stranger's face or number plate:
+   the same command again with `--leave-out` and their names.
+4. `modal deploy modal_app.py` takes the page along, and the server shows it at `/spot/`. Send that link to adults
+   only. The page asks for no name, and each browser counts once.
+5. Say beforehand when it ends, and count once, then: export the table `spot_picks` as CSV for `report`. Picks that
+   couldn't be saved come back to you as a word that starts with BYP. Put those in a text file, and give `report`
+   that file as well. It also counts the pairs apart in which trees, hills or houses changed, because a repainted
+   tree is easier to spot than a new number on a door.
+6. The number goes into the README and the writeup, whatever it says. Delete `out/spot` and deploy again to take the
+   page down.
 
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
