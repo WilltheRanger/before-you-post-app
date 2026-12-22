@@ -89,6 +89,10 @@ record; this is the short list. Newest first within each section.
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
   place (at Normal only if the photo doesn't pass with them, see [Cost](#cost)); an edit that barely changed
   anything gets one firmer try.
+- **What they become is written down, not left to the image model** (owner, Dec 22: a framework for each run, so
+  that it doesn't have to think). Every decoy place has its trees, its shrubs and its houses ready in words, and
+  hills and skylines disappear behind those trees. Asked for something "typical of" a place, the model came up
+  with golden slopes, red cliffs and a water tower, which say where a photo is from better than what they replaced.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
@@ -112,9 +116,12 @@ record; this is the short list. Newest first within each section.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
   changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
-- **Samples say they are samples** (review, Dec 21): a made-up photo with prepared answers, said on its
-  first and last screen. Nothing is sent, so there is no consent step and no 18+ box; a photo of the
-  person's own still has both. A sample has no button that only pretends to share, save or set a level.
+- **Samples say they are samples** (review, Dec 21), on their first and last screen. Nothing is sent, so
+  there is no consent step and no 18+ box; a photo of the person's own still has both. A sample has no
+  button that only pretends to share, save or set a level.
+- **The porch plays our server's real answer** (review, Dec 22), recorded with `live_test.py --record` and
+  shown through the same screens as an upload. Most visitors only try a sample, so it has to be true. The
+  boarding pass and the ride screenshot have prepared answers until the server can change them.
 
 ### Design
 

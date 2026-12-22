@@ -121,19 +121,68 @@ LEVELS = {
 MAX_CANDIDATES = 24  # close-ups of named clues per plan, besides the grid
 # Far-apart look-alike places the planner can steer a photo towards. Region level only: a stand-in
 # never names the user's area (every street name is checked absent within 25 miles of them). Each
-# has the look of its street signs and plates so all the decoys in one photo agree.
+# has the look of its street signs and plates, its trees and its houses, so all the decoys in one photo agree.
 #
 # Names are common all over their country and, where there was a choice, rare in the US: this code is
 # public, so a stand-in also says "no such street near the user", and that says least about a name
 # most users have never met. Short ones (SHORT_NAME) are needed for second tries on small signs.
 DECOYS = (
-    Decoy("pnw", "a rainy town in the Pacific Northwest of the US", 47.0, -122.5),
-    Decoy("desert_sw", "a dry desert town in Arizona or New Mexico in the US", 33.5, -111.5),
-    Decoy("texas", "a dry suburb in central Texas in the US", 30.3, -97.7),
-    Decoy("florida", "a humid suburb in Florida in the US, with palms", 27.9, -82.5),
-    Decoy("us_ne", "a leafy town in the northeastern US", 42.5, -72.5),
-    Decoy("us_se", "a humid town in the southeastern US", 32.5, -84.0),
-    Decoy("us_mw", "a flat town in the US Midwest", 41.5, -90.0),
+    Decoy(
+        "pnw",
+        "a rainy town in the Pacific Northwest of the US",
+        47.0, -122.5,
+        trees="tall dark green firs and cedars",
+        shrubs="ferns and rhododendron bushes",
+        houses="wooden siding in a muted grey green, white trim and a dark shingle roof",
+    ),
+    Decoy(
+        "desert_sw",
+        "a dry desert town in Arizona or New Mexico in the US",
+        33.5, -111.5,
+        trees="mesquite and palo verde trees in full green leaf",
+        shrubs="low green desert bushes",
+        houses="smooth beige plaster walls, white trim and a low grey shingle roof",
+    ),
+    Decoy(
+        "texas",
+        "a dry suburb in central Texas in the US",
+        30.3, -97.7,
+        trees="dark green live oaks and cedar elms",
+        shrubs="clipped evergreen hedges",
+        houses="tan brick walls, white trim and a grey shingle roof",
+    ),
+    Decoy(
+        "florida",
+        "a humid suburb in Florida in the US, with palms",
+        27.9, -82.5,
+        trees="cabbage palms and broad live oaks",
+        shrubs="glossy green hedges and low fan palms",
+        houses="pale painted plaster walls, white trim and a light grey shingle roof",
+    ),
+    Decoy(
+        "us_ne",
+        "a leafy town in the northeastern US",
+        42.5, -72.5,
+        trees="maples, oaks and birches",
+        shrubs="round green yews and hydrangea bushes",
+        houses="white clapboard siding, dark shutters and a grey shingle roof",
+    ),
+    Decoy(
+        "us_se",
+        "a humid town in the southeastern US",
+        32.5, -84.0,
+        trees="tall loblolly pines and broad magnolias",
+        shrubs="azalea and holly bushes",
+        houses="red brick walls, white trim and a dark shingle roof",
+    ),
+    Decoy(
+        "us_mw",
+        "a flat town in the US Midwest",
+        41.5, -90.0,
+        trees="broad maples, ashes and lindens",
+        shrubs="low clipped green bushes",
+        houses="pale vinyl siding, white trim and a grey shingle roof",
+    ),
     Decoy(
         "spain_med",
         "a town on Spain's Mediterranean coast: dry hills, palms and pines, pale stucco houses",
@@ -150,6 +199,9 @@ DECOYS = (
         plate="spain",
         plates_look="a white European plate with a blue strip on the left",
         language="Spanish",
+        trees="umbrella pines, cypresses and olive trees",
+        shrubs="oleander and rosemary bushes",
+        houses="pale stucco walls, plain wooden shutters and a low clay tile roof",
     ),
     Decoy(
         "chile_central",
@@ -167,6 +219,9 @@ DECOYS = (
         plate="chile",
         plates_look="a white plate with black characters",
         language="Spanish",
+        trees="tall eucalyptus and dark green peppertrees",
+        shrubs="dense green hedges",
+        houses="plain plastered walls in a light colour and a low metal roof",
     ),
     Decoy(
         "australia_south",
@@ -183,6 +238,9 @@ DECOYS = (
         plate="australia",
         plates_look="a white plate with dark blue characters",
         drives="left",
+        trees="tall gum trees with grey green leaves",
+        shrubs="bottlebrush and green wattle bushes",
+        houses="red brick walls and a grey corrugated metal roof",
     ),
     Decoy(
         "za_cape",
@@ -199,6 +257,9 @@ DECOYS = (
         plate="za",
         plates_look="a white plate with black characters",
         drives="left",
+        trees="stone pines and broad green oaks",
+        shrubs="dense green hedges",
+        houses="white plastered walls and a dark tiled roof",
     ),
     Decoy(
         "canada",
@@ -206,6 +267,9 @@ DECOYS = (
         45.5, -75.0,
         plate="canada",
         plates_look=US_PLATE.replace("state", "province"),
+        trees="sugar maples, spruces and birches",
+        shrubs="low green junipers",
+        houses="brown brick walls, white trim and a dark shingle roof",
     ),
     Decoy(
         "uk",
@@ -222,6 +286,9 @@ DECOYS = (
         plate="uk",
         plates_look="a long white plate with black characters",
         drives="left",
+        trees="oaks, beeches and sycamores",
+        shrubs="clipped green hedges",
+        houses="red brick walls, white window frames and a grey slate roof",
     ),
 )
 
@@ -385,7 +452,9 @@ class EditLoop:
                 steps.append(EditStep(c.kind, c.box, "blank", 1.0))
         # Road paint is worn off, never re-lettered (a painted word is a regional habit); yard
         # decorations and towers come out (a swapped one still reads as the same regional thing).
-        return [replace(e, action="remove") if e.kind in REMOVE_KINDS else e for e in steps]
+        # Trees, hills and houses are repainted: "take off every letter" would leave a hill as it is.
+        rules = dict.fromkeys(REMOVE_KINDS, "remove") | dict.fromkeys(SCENE_SWAPS, "swap")
+        return [replace(e, action=rules.get(e.kind, e.action)) for e in steps]
 
     async def _write(self, e: EditStep, cast: Cast, again: bool = False) -> Write:
         """The lettering for one sign: our text, or (first try on other signs) the model's own wording."""

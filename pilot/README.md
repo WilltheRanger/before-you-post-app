@@ -76,6 +76,7 @@ Before a demo, and after a change to anything that is sent to Google:
 ```bash
 python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
 python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
+python scripts/live_test.py --only porch --record    # and the app's porch sample plays this answer
 ```
 
 The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
@@ -83,6 +84,9 @@ taken it? That works even while the credits are used up. The real thing sends th
 through the server the way the app does. For each it says whether the photo passed, whether every sign was
 changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
 what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
+
+Whoever tries the porch in the app sees a recording of our server's answer (`web/src/assets/recordings/`), so it
+has to be made again when the porch comes out differently.
 
 ## API
 
@@ -227,7 +231,7 @@ calls is exact for those drawings, and how long the models think is an average o
 photo the server's log has the real figure (`usd=`).
 
 **Compared live on Dec 22**, on two made-up photos (a porch, and the same with two more signs) and 75 small
-signs. The porch went from 19 to 11 cents, the other from 31 to 19, and both still passed.
+signs. The porch went from 19 to 11 cents, the other from 31 to 17, and both still passed.
 
 | Setting | What it does | What came out | Now |
 |---|---|---|---|
@@ -235,6 +239,12 @@ signs. The porch went from 19 to 11 cents, the other from 31 to 19, and both sti
 | `BYP_EDIT_SHEET=1` | signs that would take two pictures or more share one | four small signs for 4 c instead of 16, all lettered right; 6 c if they are large | on |
 | `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | read the same 75 signs for 60% of the price; nobody has compared what else it finds | off |
 | all five looks in one request | half the price of five requests | read only 35 of the 75 signs | taken out |
+
+The image model is also told exactly what trees, hills and houses become (`SCENE_SWAPS` in `editor.py`, with the
+words for each look-alike place in `DECOYS`, `edit_loop.py`). Told to make them "typical of" a place, it improvised
+a water tower on the horizon and a desert with red cliffs. That second photo, a street with palms, then still said
+where it was after three rounds and 17 cents. With the exact words it passed, for 6 and for 19 cents: a second
+round is what costs money, and chance has a say in it.
 
 `python scripts/ab_savings.py --budget-usd 2` buys such a comparison: two made-up photos fixed with each
 setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only
@@ -322,25 +332,31 @@ seconds.
   early still compares like with like, only with fewer tries.
 - Versions that are the same picture are asked about once, and share the answer (`same_as` in the results). That
   is every photo without clues: there is nothing to blur in it and nothing to fix.
+- Google's half-price tier is full at times, above all for its big models. On Dec 22 it turned Gemini 3.1 Pro away for
+  a quarter of an hour, and then answered in 20 seconds. So a question is tried seven times, over 45 minutes. When
+  eight in a row get no answer, the run leaves that model and prints what to add to the command to get the rest at
+  full price. The answers that are there are kept.
 
-What to expect for 120 photos as the original, blurred and fixed, with 3 runs, which is 1,080 attempts for each
-attacker. The prices are real. That an attempt takes 2,000 to 4,000 tokens to think and answer is a guess, until a
-first run is back:
+What to expect for 120 photos as the original, blurred and fixed (Thursday's sealed half is 60 of them). What
+Google's models cost comes from three made-up photos on Dec 22, and how long Opus thinks is a guess. So go by
+`--budget-usd`, and look at the real average once the first answers are back:
 
-| Attacker | An attempt | All 1,080 |
-|---|---|---|
-| `flash` | 0.5 cents | $5 (twice that from Jan 1) |
-| `gemini:gemini-3.1-pro-preview` | 2 cents | $22 |
-| `gemini:gemini-4-carbon` | 3.3 cents | $36 |
-| `opus` | 4.4 cents | $48 |
+| Attacker | An attempt | Once at all of them (360) | Three times (1,080) |
+|---|---|---|---|
+| `flash` | 0.7 to 1.9 cents, 1.3 on average (twice that from Jan 1) | $5 | $14 |
+| `gemini:gemini-3.1-pro-preview` | 1.8 to 8.6 cents, 4.1 on average | $15 | $45 |
+| `gemini:gemini-4-carbon` | 2.6 cents for the one photo it had room for | | |
+| `opus` | about 4.4 cents | $16 | $48 |
 
-That is $110, and the accounts have $40 (Google) and $60 (Anthropic) set aside. This takes $18 of the one and $48
-of the other, and the strongest attacker still gets three tries at everything:
+The accounts have $40 (Google) and $60 (Anthropic) set aside, and putting the photos through the fixer and our own
+check takes about $15 of Google's. This takes about $20 more of Google's and $48 of Anthropic's, and the strongest
+attacker gets three tries at everything:
 
 ```bash
-python -m eval.run_attack ... --only-versions original,blur,fix --attackers flash,opus --runs 3 --budget-usd 55
-python -m eval.run_attack ... --only-versions original,fix --runs 1 --budget-usd 15 \
-    --attackers gemini:gemini-3.1-pro-preview,gemini:gemini-4-carbon
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 3 --budget-usd 55 --attackers opus
+# beside it, in a second terminal and with the same -o
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 1 --budget-usd 22 \
+    --attackers flash,gemini:gemini-3.1-pro-preview
 ```
 
 Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.

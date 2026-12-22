@@ -1,0 +1,13 @@
+{
+  "on": "Dec 22",
+  "lines": [
+    {"type": "found", "clues": [{"kind": "street_sign", "box": [0.022, 0.203, 0.381, 0.276]}, {"kind": "street_sign", "box": [0.1495, 0.2484, 0.2368, 0.3634]}, {"kind": "house_number", "box": [0.711, 0.4829, 0.7871, 0.5084]}, {"kind": "skyline", "box": [0.252, 0.454, 0.427, 0.519]}]},
+    {"type": "checking"},
+    {"type": "fixed", "kind": "street_sign", "box": [0.0, 0.1592, 0.4097, 0.287]},
+    {"type": "fixed", "kind": "street_sign", "box": [0.1425, 0.1794, 0.2437, 0.3807]},
+    {"type": "fixed", "kind": "house_number", "box": [0.711, 0.4829, 0.7871, 0.5084]},
+    {"type": "fixed", "kind": "skyline", "box": [0.245, 0.452, 0.429, 0.52]},
+    {"type": "checking"},
+    {"type": "result", "fixes": [{"kind": "street_sign", "box": [0.0, 0.1592, 0.4097, 0.287], "action": "swapped"}, {"kind": "street_sign", "box": [0.1425, 0.1794, 0.2437, 0.3807], "action": "swapped"}, {"kind": "house_number", "box": [0.711, 0.4829, 0.7871, 0.5084], "action": "swapped"}, {"kind": "skyline", "box": [0.245, 0.452, 0.429, 0.52], "action": "swapped"}], "not_fixed": [{"kind": "house", "box": [0.345, 0.089, 1.0, 0.804], "reason": "too_big"}], "before": {"band": "town"}, "after": {"band": "far", "passed": true, "reasons": [], "clues": [{"kind": "house", "box": [0.343, 0.133, 1.0, 0.81], "confirmed": null, "warning_only": false}, {"kind": "vegetation", "box": [0.687, 0.566, 0.796, 0.654], "confirmed": null, "warning_only": false}, {"kind": "vegetation", "box": [0.227, 0.463, 0.444, 0.542], "confirmed": null, "warning_only": false}], "checklist_hits": [], "hidden_data": [], "near_chance": {"town": true, "street": true}, "tested_against": "prescreen"}}
+  ]
+}
