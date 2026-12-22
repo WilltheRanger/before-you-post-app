@@ -5,13 +5,10 @@ choice, each asked twice with the options under other keys, plus the yes/no
 clue checklist. The photo is billed once however many questions are asked, so
 this costs about 0.04 cents.
 
-Decisions leans towards the first keys. It doesn't care in which order the
-options are listed, but on one photo the first few keys got almost twice the
-share of the others, whatever they stood for (Dec 22). Ours were numbered by
-distance, so the first was the town the photo was taken in, and a photo that
-says nothing about its place could look as if it did. So the keys are dealt
-out anew for each question. They also no longer tell Google which of the
-places is the real one.
+Numbering places by distance gave the closest town the first key. A
+preference for that key could look like evidence in the photo. Assign
+new random keys for each question to keep the ordering from revealing
+which place is closest to the user.
 
 Request shape follows public write-ups of the Decisions API
 (POST {base}/decisions with model, input and questions). Verify field names

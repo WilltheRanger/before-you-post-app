@@ -111,11 +111,11 @@ record; this is the short list. Newest first within each section.
   answer is inconclusive. The new scenery and distant-plate edits still await this trial.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
-- **The check sees our signs empty, not covered** (review, Dec 22). It must not read our made-up names, so they used
-  to be behind plain patches, and those looked like something was hidden. On one real street corner Decisions said
-  0.66 to "could the town be found" with patches, and 0.43 with our lettering taken off the signs. 0.5 is a no.
-- **The towns and streets Decisions picks from have new, random keys every time** (review, Dec 22). It leans towards
-  the first keys, and the first one used to be the place nearest to the user.
+- **Remove invented lettering from the internal check copy** (review, Dec 22). A plain rectangle
+  over a sign makes the edit visible. Keep its face and edges, and remove only the added letters.
+  The exported photo keeps the lettering and is the one the independent judge sees.
+- **Randomize the answer keys for towns and streets** (review, Dec 22). Assign fresh keys for each
+  question so they give no clue about which place is closest to the user.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
 - **A second reader that isn't Google's** (review, Dec 21): Gemini finds the clues, edits them and judges the
   result, so a sign it misses goes out unnoticed, which is how the project began. A small text and barcode
