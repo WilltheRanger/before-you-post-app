@@ -20,21 +20,21 @@ export default function Settings() {
   const saved = useSaved()
   const prefs = usePrefs()
   const [theme, setTheme] = useTheme()
-  const desktop = useMedia('(min-width: 768px)', true)
+  const desktop = useMedia('(min-width: 1024px)', true)
   return (
     <div className="flex min-h-dvh flex-col bg-page">
       <AppHeader
         right={
           <>
             {session ? null : <AccountMenu className="max-md:hidden" />}
-            <Button asChild size="sm" className="px-3 md:px-4">
+            <Button asChild size="sm" className="px-3 max-[379px]:px-2 md:px-4">
               <Link href="/check">Fix a photo</Link>
             </Button>
             {session ? <AccountMenu /> : null}
           </>
         }
       />
-      <main className="mx-auto w-full max-w-[1344px] flex-1 px-4 pb-20 pt-6 md:px-12 md:pt-12">
+      <main className="mx-auto w-full max-w-[1344px] flex-1 px-4 pb-16 pt-6 md:px-12 lg:pt-12">
         <CompactContext.Provider value={!desktop}>
           <PageHeadingContext.Provider value={true}>
             <SettingsScreen

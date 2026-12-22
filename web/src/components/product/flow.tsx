@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Brush, Camera, ChevronRight, Download, Locate, Server, Share, Trash2 } from 'lucide-react'
+import { Brush, Camera, Download, Locate, Server, Share, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { BAND_LABEL } from '@/components/brand/band'
@@ -429,10 +429,11 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
       {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
       <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
         <StartBand />
-        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
+        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12 [@media(max-height:720px)]:!py-8" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
       </div>
-      <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10">Or try a sample</p>
-      <SampleList ctx={ctx} center className="mt-5 w-[640px] gap-6" />
+      <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10 [@media(max-height:720px)]:!mt-8">Or try a sample</p>
+      {/* as wide as the card above it, so the column keeps its two edges down the page */}
+      <SampleList ctx={ctx} className="mt-5 max-w-[760px] [@media(max-height:720px)]:mt-3" />
     </div>
   )
 }
@@ -453,7 +454,7 @@ function StartBand() {
     const column = anchor?.parentElement
     if (!band || !anchor || !column) return
     const place = () => {
-      band.style.top = `${-Math.round(anchor.getBoundingClientRect().top + window.scrollY)}px`
+      band.style.top = `${-Math.ceil(anchor.getBoundingClientRect().top + window.scrollY)}px`
     }
     place()
     const ro = new ResizeObserver(place)
@@ -474,69 +475,84 @@ function StartBand() {
   )
 }
 
-function SampleList({ ctx, center, rows, className }: { ctx: FlowCtx; center?: boolean; rows?: boolean; className?: string }) {
-  /* The thumbnail is hidden from screen readers (the ride sample draws a whole screenshot, whose words
-     made the button's name differ from what it shows), so each button is named by its visible words. */
-  const thumb = (s: Sample, size: string) => (
-    <span
-      aria-hidden
-      data-slot={s.slot}
-      className={cn(
-        'relative block shrink-0 overflow-hidden rounded-lg bg-slot transition-[box-shadow,translate] duration-[var(--dur-menu)] ease-[var(--ease)]',
-        size,
-        s.screen && 'ring-1 ring-[var(--hairline-strong)]',
-      )}
-    >
-      {s.photo ? (
-        <img src={s.photo.original} alt="" draggable={false} decoding="async" loading="lazy" className="absolute inset-0 size-full object-cover" />
-      ) : s.screen === 'ride' ? (
+/* Where a wide window onto each photo sits, as object-position: over the sign and the house number, and over the
+   printed pass. */
+const VIEW: Partial<Record<Sample['id'], number>> = { porch: 27, pass: 74 }
+
+/*
+  The samples: what a photo shows and what gives it away, which is all there is to know before trying one.
+  On a desktop each is a picture, and the three are as wide as the drop card. On a phone each is a row like the
+  clue list's: a close-up, two lines of words and a hairline.
+*/
+function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; className?: string }) {
+  /* The pictures are hidden from screen readers (the ride sample draws a whole screenshot, whose words made
+     the button's name differ from what it shows), so each button is named by its visible words. */
+  const picture = (s: Sample) =>
+    s.photo ? (
+      <img
+        src={s.photo.original}
+        alt=""
+        draggable={false}
+        decoding="async"
+        loading="lazy"
+        className="absolute inset-0 size-full object-cover"
+        style={{ objectPosition: `50% ${VIEW[s.id]}%` }}
+      />
+    ) : s.screen === 'ride' ? (
+      // the pickup, the driver and the plate; a phone's close-up is too small for words, so there it is the map
+      <span className={cn('absolute inset-x-0 block text-left', rows ? 'top-0' : 'bottom-0')} style={{ aspectRatio: s.aspect, translate: rows ? '0 -6.5%' : '0 12.3%' }}>
         <ScreenShot version="original" />
-      ) : null}
-    </span>
+      </span>
+    ) : null
+  const words = (s: Sample) => (
+    <>
+      <span className="block text-body font-medium text-ink-1">
+        <span className="sr-only">Try the </span>
+        {s.name}
+        <span className="sr-only"> sample</span>
+      </span>
+      <span className="block text-small text-ink-3">{s.hint}</span>
+    </>
   )
   if (rows)
-    // phones: one row per sample, with what an AI reads in it, so the start has something to try
-    // where it used to leave a gap above the buttons
     return (
-      <ul className={cn('-mx-2 flex flex-col', className)}>
+      <ul className={cn('flex flex-col', className)}>
         {SAMPLES.map((s) => (
-          <li key={s.id}>
+          <li key={s.id} className="border-t border-hairline">
             <button
               onClick={() => ctx.pick(s.id)}
-              className="flex w-full items-center gap-4 rounded-xl p-2 text-left transition-colors duration-[var(--dur-press)] hover:bg-raised active:bg-raised"
+              className="-mx-2 flex w-[calc(100%+16px)] items-center gap-4 rounded-lg px-2 py-2.5 text-left max-[379px]:gap-3 transition-colors duration-[var(--dur-press)] hover:bg-raised active:bg-raised"
             >
-              {thumb(s, 'size-14')}
-              <span className="min-w-0 flex-1">
-                <span className="block text-body font-medium text-ink-1">
-                  <span className="sr-only">Try the </span>
-                  {s.name}
-                  <span className="sr-only"> sample</span>
-                </span>
-                <span className="block truncate text-small text-ink-3">{s.hint}</span>
+              <span aria-hidden data-slot={s.slot} className="relative block aspect-[7/4] w-[84px] shrink-0 overflow-hidden rounded-md bg-slot max-[379px]:w-[70px]">
+                {picture(s)}
+                {s.screen ? <span className="absolute inset-0 rounded-md shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
               </span>
-              <ChevronRight aria-hidden className="size-[18px] shrink-0 text-ink-3" strokeWidth={1.75} />
+              <span className="min-w-0 flex-1 [&>:last-child]:truncate">{words(s)}</span>
             </button>
           </li>
         ))}
       </ul>
     )
   return (
-    <ul className={cn('grid grid-cols-3 gap-3', className)}>
+    <ul className={cn('grid w-full grid-cols-3 gap-4', className)}>
       {SAMPLES.map((s) => (
         <li key={s.id}>
           <button
             onClick={() => ctx.pick(s.id)}
-            className={cn('group flex w-full flex-col gap-2 rounded-lg', center ? 'items-center text-center' : 'text-left')}
+            className="group flex w-full flex-col items-center gap-3 rounded-lg text-center outline-none"
           >
-            {thumb(
-              s,
-              'aspect-square w-full group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_var(--brand)] group-active:translate-y-0 group-active:scale-[0.98]',
-            )}
-            <span className="text-small text-ink-2">
-              <span className="sr-only">Try the </span>
-              {s.name}
-              <span className="sr-only"> sample</span>
+            <span
+              aria-hidden
+              data-slot={s.slot}
+              className={cn(
+                'relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-slot transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] [@media(max-height:720px)]:aspect-[5/3]',
+                'group-hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] group-focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+              )}
+            >
+              {picture(s)}
+              {s.screen ? <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
             </span>
+            <span className="whitespace-nowrap">{words(s)}</span>
           </button>
         </li>
       ))}
@@ -610,18 +626,18 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           lead={START_LEAD}
           band
           actions={
-            <>
+            <div className="flex flex-col gap-2">
               <Button size="tall" className="w-full" onClick={() => (ctx.choose ? ctx.choose(true) : ctx.go('consent'))}>
                 <Camera strokeWidth={1.75} /> Take a photo
               </Button>
               <Button size="tall" variant="secondary" className="w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
                 Choose from your photos
               </Button>
-            </>
+            </div>
           }
         >
           <div>
-            <p className="mb-1 text-small text-ink-3">Or try a sample</p>
+            <p className="mb-2 text-small text-ink-3">Try a sample</p>
             <SampleList ctx={ctx} rows />
           </div>
         </PanelShell>

@@ -21,6 +21,8 @@ export function CompareSlider({
   showChanges = false,
   initial = 50,
   from,
+  wait = false,
+  view,
   className,
   radius = 'rounded-xl',
   originalMarks = true,
@@ -33,8 +35,12 @@ export function CompareSlider({
   sample: Pick<Sample,'aspect'|'slot'|'photo'|'screen'|'clues'>
   showChanges?: boolean
   initial?: number
-  /** where the divider starts: it glides to `initial` once, instead of leaning */
-  from?: number
+  /** where the divider starts: it glides to `initial` once */
+  from: number
+  /** the glide holds back while this is true, and the divider stays out of sight */
+  wait?: boolean
+  /** a crop of the photo, the same in both copies (photo-slot.tsx) */
+  view?: React.ComponentProps<typeof PhotoSlot>['view']
   className?: string
   radius?: string
   originalMarks?: boolean
@@ -45,27 +51,28 @@ export function CompareSlider({
   /** drawn over both copies, whichever side of the divider it falls on */
   over?: React.ReactNode
 }) {
-  const [pos, setPos] = React.useState(() => (from === undefined || matchMedia('(prefers-reduced-motion: reduce)').matches ? initial : from))
+  const [pos, setPos] = React.useState(() => (matchMedia('(prefers-reduced-motion: reduce)').matches ? initial : from))
   const touched = React.useRef(false)
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
   const finger = React.useRef<{ x: number; y: number; to?: number } | null>(null)
   const rootRef = React.useRef<HTMLDivElement>(null)
-  // once, shortly after it comes into view: the divider leans right and settles back, so it reads as
-  // something to drag. Any touch of the slider stops it. On a screen of the app it is in view at
-  // once; on the landing page it waits until it is scrolled to.
+  // once, shortly after it comes into view: the divider glides to its place, so it reads as something to
+  // drag. Any touch of the slider stops it. On a screen of the app it is in view at once; on the landing
+  // page it waits until it is scrolled to, and for `wait`.
   React.useEffect(() => {
     const el = rootRef.current
-    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!el || wait || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     let raf = 0
     let start = 0
     const tick = (now: number) => {
       if (touched.current) return
       const t = Math.min(1, Math.max(0, (now - start) / 1100))
-      // out and back, eased: sin(pi t) with a soft start
-      const lean = Math.sin(Math.PI * t) * (1 - 0.35 * t)
-      setPos(from === undefined ? initial + 14 * lean : from + (initial - from) * (1 - (1 - t) ** 4))
+      setPos(from + (initial - from) * (1 - (1 - t) ** 4))
       if (t < 1) raf = requestAnimationFrame(tick)
-      else setPos(initial)
+      else {
+        setPos(initial)
+        touched.current = true // once is enough, also when the window changes size later
+      }
     }
     const io = new IntersectionObserver(
       ([e]) => {
@@ -81,7 +88,7 @@ export function CompareSlider({
       io.disconnect()
       cancelAnimationFrame(raf)
     }
-  }, [initial, from])
+  }, [initial, from, wait])
   const edited = sample.clues.filter((c) => c.rect && !c.fix.startsWith('Kept'))
   const guard = useGuard()
   // With screen security on there is no divider to drag: the fixed copy fills the frame and the
@@ -95,6 +102,7 @@ export function CompareSlider({
           photo={sample.photo}
           screen={sample.screen}
           tone={guard.shown ? 'original' : 'fixed'}
+          view={view}
           radius={radius}
           eager={eager}
         >
@@ -110,7 +118,7 @@ export function CompareSlider({
   return (
     <div ref={rootRef} className={cn('relative select-none', className)}>
       {/* original, full; its clues were shown on the find step, so here it stays clean */}
-      <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} photo={sample.photo} screen={sample.screen} radius={radius} eager={eager}>
+      <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} photo={sample.photo} screen={sample.screen} view={view} radius={radius} eager={eager}>
         {originalMarks
           ? sample.clues.map((c) => (c.rect && !wide(c.rect) ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
           : null}
@@ -118,7 +126,7 @@ export function CompareSlider({
       </PhotoSlot>
       {/* fixed, revealed from the handle to the right edge */}
       <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${pos}%)` }}>
-        <PhotoSlot aspect={sample.aspect} slot={`Fixed. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone="fixed" radius={radius} eager={eager}>
+        <PhotoSlot aspect={sample.aspect} slot={`Fixed. ${sample.slot}`} photo={sample.photo} screen={sample.screen} view={view} tone="fixed" radius={radius} eager={eager}>
           {showChanges
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
             : null}
@@ -127,7 +135,10 @@ export function CompareSlider({
       </div>
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.12),0_0_12px_rgb(10_37_64/0.18)]"
+        className={cn(
+          'pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.12),0_0_12px_rgb(10_37_64/0.18)] transition-opacity duration-300',
+          wait && 'opacity-0',
+        )}
         style={{ left: `${pos}%` }}
       />
       {over ? <div className={cn('pointer-events-none absolute inset-0', sample.photo && 'on-photo')}>{over}</div> : null}
@@ -171,7 +182,8 @@ export function CompareSlider({
           aria-label="Divider between original and fixed"
           className={cn(
             'grid size-10 place-items-center rounded-full bg-white text-[#0a2540] outline-none',
-            'shadow-[0_0_0_1px_rgb(10_37_64/0.08),0_2px_4px_rgb(10_37_64/0.12),0_8px_20px_-4px_rgb(10_37_64/0.28)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+            wait && 'opacity-0 focus-visible:opacity-100',
+            'shadow-[0_0_0_1px_rgb(10_37_64/0.08),0_2px_4px_rgb(10_37_64/0.12),0_8px_20px_-4px_rgb(10_37_64/0.28)] transition-[box-shadow,opacity] duration-[var(--dur-press)] ease-[var(--ease)]',
             'focus-visible:shadow-[0_0_0_3px_var(--brand),0_8px_20px_-4px_rgb(10_37_64/0.28)]',
           )}
         >

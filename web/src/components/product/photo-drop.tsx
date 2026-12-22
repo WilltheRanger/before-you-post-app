@@ -78,11 +78,14 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
     <label
       data-over={over || undefined}
       className={cn(
-        'group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl bg-surface px-8 py-11 text-center',
-        'shadow-[inset_0_0_0_1px_var(--hairline),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
+        'group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
+        // at night the card and the band behind it are two dark blues, so it takes a lighter one
+        '[--drop-edge:var(--hairline)] [--drop:var(--card-surface)] [[data-theme=dark]_&]:[--drop-edge:var(--hairline-strong)] [[data-theme=dark]_&]:[--drop:var(--slot)]',
+        'shadow-[inset_0_0_0_1px_var(--drop-edge),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
         'hover:shadow-[inset_0_0_0_1px_var(--hairline-strong),var(--shadow-float)]',
-        'has-[:focus-visible]:shadow-[inset_0_0_0_1px_var(--hairline),0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
-        'data-[over]:bg-[color-mix(in_oklab,var(--brand)_6%,var(--card-surface))] data-[over]:shadow-[inset_0_0_0_2px_var(--brand),var(--shadow-float)]',
+        // inside the card: a blue ring round it would be lost on the blue band
+        'has-[:focus-visible]:shadow-[inset_0_0_0_3px_var(--brand-ink),var(--shadow-card)]',
+        'data-[over]:bg-[color-mix(in_oklab,var(--brand)_6%,var(--drop))] data-[over]:shadow-[inset_0_0_0_2px_var(--brand-ink),var(--shadow-float)]',
         className,
       )}
     >
@@ -103,9 +106,9 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
       />
       <p className="text-lead text-ink-1">
         Drop a photo here or{' '}
-        <span className="text-brand-ink underline-offset-4 group-hover:underline">choose one</span>
+        <span className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 group-hover:decoration-current">choose one</span>
       </p>
-      <p id={hintId} aria-live="polite" className={cn('-mt-1 text-small', problem ? 'font-medium text-ink-1' : 'text-ink-3')}>
+      <p id={hintId} aria-live="polite" className={cn('-mt-1 text-small', problem ? 'font-medium text-ink-1' : 'text-ink-3 [[data-theme=dark]_&]:text-ink-2')}>
         {problem ? PROBLEM[problem] : 'JPEG, HEIC or PNG'}
       </p>
     </label>

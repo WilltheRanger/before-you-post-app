@@ -132,6 +132,16 @@ def test_a_model_that_stays_full_is_left_with_a_word_on_how_to_go_on(tmp_path, m
     assert "attempts left" not in capsys.readouterr().out
 
 
+def test_a_run_says_so_when_the_credits_are_used_up(tmp_path, monkeypatch, capsys):
+    server = Gemini(*[0] * 5, *[402] * 99)
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: _gemini(server, flex=True))
+    files = _files(tmp_path, {f"p{i}": BLUE for i in range(30)}, versions=("original",))
+    run_attack.main(files + ["--attackers", "flash", "--runs", "1", "--concurrency", "1", "-o", str(tmp_path / "r.jsonl")])
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("  25 of flash: the credits on the account are used up") and "--full-price" not in last
+    assert len(server.bodies) == 5 + ledger.HOPELESS
+
+
 def test_one_answer_in_between_and_a_model_is_asked_on(tmp_path, monkeypatch, capsys, waits):
     server = Gemini(*([503] * 7 * 7 + [0]) * 3)  # seven attempts of seven tries each, then an answer
     monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: _gemini(server, flex=True))
