@@ -2,7 +2,7 @@
 
 Instructions for coding agents (Claude Code, Codex, Cursor, Copilot and others) working in this
 repository. Humans: this is also the short version of the rules. The full context is in
-[README.md](README.md); UI skills are in [SKILLS.md](SKILLS.md).
+[docs/team-guide.md](docs/team-guide.md); UI skills are in [SKILLS.md](SKILLS.md).
 
 **Project:** Before You Post, a privacy check that finds and quietly fixes the clues in a photo
 that let an AI locate where it was taken, then re-attacks the fixed photo. Built for ForgeHacks
@@ -12,14 +12,14 @@ that let an AI locate where it was taken, then re-attacks the fixed photo. Built
 
 ## 0. Before you do anything
 
-1. Read [README.md](README.md) sections **Threat model** and **Privacy and safety rules**. They are
+1. Read the [team guide](docs/team-guide.md)'s sections **Threat model** and **Privacy and safety rules**. They are
    short and they override everything else here except a direct instruction from a teammate.
 2. Check which branch you are on. Never work on `main` directly.
 3. Set the git identity for this clone (see section 2).
 4. If the task touches UI, read [SKILLS.md](SKILLS.md) and load the skill it names.
 5. Skim [docs/decisions.md](docs/decisions.md) so you don't reopen a settled question, and
    [docs/environment.md](docs/environment.md) if you run anything in a cloud session.
-6. If you don't know which role owns the area you're changing, look it up in the README's
+6. If you don't know which role owns the area you're changing, look it up in the team guide's
    **Team roles** table and mention that owner in the PR.
 
 ---
@@ -183,7 +183,7 @@ npm run build       # type check and build; must succeed before a PR
 
 ### Eval
 
-See the README's **Evaluation** section. Eval runs against paid APIs: always pass a
+See the team guide's **Evaluation** section. Eval runs against paid APIs: always pass a
 `--budget-usd`, keep `--runs` small while testing, and never point an eval at the sealed test set
 before the lock run.
 

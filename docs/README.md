@@ -1,11 +1,12 @@
 # docs/
 
-Deeper notes for teammates and their coding agents. Start with the root
-[README.md](../README.md), [AGENTS.md](../AGENTS.md) and [SKILLS.md](../SKILLS.md); come here for
+Deeper notes for teammates and their coding agents. Start with [team-guide.md](team-guide.md),
+[AGENTS.md](../AGENTS.md) and [SKILLS.md](../SKILLS.md); come here for
 what has already been decided, what we have measured, and how the environment behaves.
 
 | File | Read it when |
 |---|---|
+| [team-guide.md](team-guide.md) | first: the product, the threat model, privacy rules, roles, schedule, conventions |
 | [decisions.md](decisions.md) | before proposing a change to scope, models, rules or the UI; settled questions and open ones |
 | [api.md](api.md) | before wiring the app to the server; fields, responses and fake mode |
 | [photo-fixer.md](photo-fixer.md) | to see what happens to a photo, run the app with the server, or connect optional providers |

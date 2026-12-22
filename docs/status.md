@@ -19,4 +19,4 @@ Last updated Dec 21.
 | Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |
 | Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. A live run waits for Gemini credits. |
 
-The day-by-day schedule is in the root README; the full task list with owners is in the build plan.
+The day-by-day schedule is in the [team guide](team-guide.md#build-week-schedule); the full task list with owners is in the build plan.
