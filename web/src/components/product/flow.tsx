@@ -598,6 +598,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title="Your photo will be sent to our server"
+          pinned={false} // every line above the button is there to be read first
           actions={
             <>
               <label className="mb-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-raised px-4 py-3">
@@ -699,6 +700,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                   other(compact ? 'Another sample' : 'Try another sample', () => ctx.pick(next.id)),
                 )
           }
+          foot={own ? <Foot sent={own.sent} /> : null}
         >
           {own ? (
             <SaveToAccount
@@ -709,8 +711,6 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             />
           ) : null}
           {sample.clues.length ? <CropList sample={sample} clues={sample.clues} /> : null}
-          {own?.sent ? <Receipt sent={own.sent} /> : null}
-          {own ? <MapCredits /> : null}
         </PanelShell>
       )
     }
@@ -727,6 +727,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
               : main('Choose another photo', () => ctx.go('start'))
           }
+          foot={own ? <Foot sent={own.sent} /> : null}
         >
           {/* still better than posting the original, and the lead says what it gives away: a quiet row, like
               "Save to your account" under a pass */}
@@ -741,8 +742,6 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           {sample.clues.length ? (
             <CropList sample={sample} clues={[...sample.clues.filter(showing), ...sample.clues.filter((c) => !showing(c))]} />
           ) : null}
-          {own?.sent ? <Receipt sent={own.sent} /> : null}
-          {own ? <MapCredits /> : null}
         </PanelShell>
       )
     }
@@ -761,6 +760,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         />
       )
   }
+}
+
+/* Under an ending for their own photo: what left this device, and whose map it was checked on. */
+function Foot({ sent }: { sent?: Sent }) {
+  return (
+    <>
+      {sent ? <Receipt sent={sent} /> : null}
+      <MapCredits />
+    </>
+  )
 }
 
 function MapCredits() {
@@ -785,12 +794,16 @@ export function PanelShell({
   band = false,
   children,
   actions,
+  pinned = true,
+  foot,
 }: {
   title: string
   lead?: string
   band?: boolean // the phone start: the heading sits at the foot of the grain band
   children?: React.ReactNode
   actions?: React.ReactNode
+  pinned?: boolean // desktop: the actions stay in a window that is too short for the rest
+  foot?: React.ReactNode // small print: after the actions on desktop, before their bar on a phone
 }) {
   const compact = React.useContext(CompactContext)
   const onPage = React.useContext(PageHeadingContext)
@@ -830,19 +843,30 @@ export function PanelShell({
             the softer ink fell to 3:1 */}
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
-      {children ? <div className={cn('mt-6 flex flex-col gap-6', !compact && 'lg:mt-8', onBand && 'pb-3')}>{children}</div> : null}
+      {children ? (
+        <div className={cn('mt-6 flex flex-col gap-6', !compact && 'lg:mt-8', onBand && 'pb-3')}>
+          {children}
+          {compact ? foot : null}
+        </div>
+      ) : null}
       {actions ? (
         <div
           data-bar={(compact && onPage) || undefined}
           className={cn(
             'flex flex-col gap-2 pt-8',
-            // on phones the actions sit in a bar at the bottom; on desktop they follow the content
-            compact && 'sticky bottom-0 z-10 -mx-4 mt-auto gap-1 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]',
+            // on phones the actions sit in a bar at the bottom; on desktop they follow the content, and in
+            // a short window the content fades out under them
+            compact
+              ? 'sticky bottom-0 z-10 -mx-4 mt-auto gap-1 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
+              : onPage &&
+                  pinned &&
+                  'sticky bottom-0 z-10 -mb-6 bg-[linear-gradient(to_top,var(--page)_calc(100%-32px),transparent)] pb-6',
           )}
         >
           {actions}
         </div>
       ) : null}
+      {foot && !compact ? <div className="flex flex-col gap-6 pt-12">{foot}</div> : null}
     </div>
   )
 }
