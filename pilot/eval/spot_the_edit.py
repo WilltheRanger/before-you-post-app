@@ -34,6 +34,7 @@ from statistics import median
 import numpy as np
 
 from byp.config import Settings
+from byp.fix.edit_loop import SCENE_KINDS
 from byp.images import decode_safely, encode_jpeg, social_compress
 
 from .metrics import shared, wilson
@@ -52,6 +53,7 @@ WORDS = {
     "house": "house front",
     "other": "scene",
 }
+SCENERY = SCENE_KINDS | {"other"}  # repainted by the image model. The rest is lettering, on signs and plates
 SENT = re.compile(r"BYP-([0-9a-f]{32})((?:-[0-9a-f]{6}[rw]\d{1,4})+)")
 
 
@@ -93,7 +95,7 @@ def build(args: argparse.Namespace) -> int:
         return 1
 
     settings = Settings()
-    said = load_checked(args.check) if args.check else {}
+    said = {photo: r for file in args.check for photo, r in load_checked(file).items()}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "pairs.json").exists():  # what an earlier draw showed, or it would stay online
@@ -110,6 +112,8 @@ def build(args: argparse.Namespace) -> int:
         kinds = [f.split(":")[0] for f in said.get((photo_id, "fix"), {}).get("fixes", [])]
         words = list(dict.fromkeys(WORDS.get(k, k.replace("_", " ")) for k in kinds))
         shown.append({"id": lot(args.seed, photo_id)[:6], **files, "blurred": version == "blur", "changed": words})
+        if kinds:
+            shown[-1]["scenery"] = not SCENERY.isdisjoint(kinds)
         print(f"  {shown[-1]['id']}  {photo_id}{'  (blurred)' if version == 'blur' else ''}")
 
     test = {
@@ -172,6 +176,12 @@ def report(args: argparse.Namespace) -> int:
     else:
         print("That is no better than guessing.")
 
+    scenery = {p["id"]: p.get("scenery") for p in test["pairs"]}
+    for kind, what in ((False, "Only lettering changed"), (True, "Trees, hills or houses changed too")):
+        some = [i for i, pair in enumerate(pairs) if scenery[pair] is kind]
+        if len(some) > 1:
+            print(f"  {what}, {len(some)} pairs: {shared(right[:, some], seen[:, some]).fmt()}")
+
     checks = {k: ok for k, (ok, _) in picks.items() if blurred[k[1]]}
     if checks:
         print(f"Blur: {wilson(sum(checks.values()), len(checks)).fmt()} picked the blurred photo.")
@@ -194,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build", help="draw the pairs and make the page")
     b.add_argument("--manifest", required=True, help="splits.csv, with place_type")
     b.add_argument("--versions", required=True, nargs="+", help="versions.csv from make_versions, one or more, with the versions fix and blur")
-    b.add_argument("--check", help="what fix_photos wrote, to say at the end what was changed")
+    b.add_argument("--check", nargs="+", default=[], help="what fix_photos wrote, one file or more: what was changed in each photo")
     b.add_argument("--pairs", type=int, default=30)
     b.add_argument("--blurred", type=int, default=4, help="photos to blur, besides the pairs")
     b.add_argument("--leave-out", default="", metavar="IDS", help="pairs that shouldn't be shown, with commas between them")

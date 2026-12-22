@@ -35,7 +35,7 @@ def photos(folder, n=20, homes=(), unchanged=()):
             same = pid in unchanged and name != "original"
             versions.append({"photo_id": pid, "version": name, "path": folder / f"{pid}-original.jpg" if same else path})
         manifest.append({"photo_id": pid, "place_type": "home" if pid in homes else "public", "lat": 10.0, "lon": -140.0})
-        check.append({"photo_id": pid, "version": "fix", "fixes": ["house_number:swapped", "house_number:swapped", "vegetation:swapped"]})
+        check.append({"photo_id": pid, "version": "fix", "fixes": ["house_number:swapped", "house_number:swapped", *(["vegetation:swapped"] if i % 2 else [])]})
     for name, rows in (("versions.csv", versions), ("splits.csv", manifest)):
         with open(folder / name, "w", newline="") as f:
             w = csv.DictWriter(f, rows[0])
@@ -87,7 +87,8 @@ def test_the_page_says_nothing_about_a_photo_and_treats_both_copies_alike(data, 
     for secret in ("garden", "original", str(data), "140"):
         assert secret not in page
     pair = shown(out)["pairs"][0]
-    assert pair["changed"] == ["house number", "trees"]
+    said = {tuple(p["changed"]): p["scenery"] for p in shown(out)["pairs"]}
+    assert said == {("house number",): False, ("house number", "trees"): True}
     copies = [Image.open(out / pair[role]) for role in ("untouched", "edited")]
     assert [c.size for c in copies] == [(128, 96)] * 2
     assert not any(c.info.get("exif") for c in copies)
@@ -233,6 +234,24 @@ def test_the_report_adds_up_the_table_and_what_people_sent(data, tmp_path, capsy
     assert "Our fix: 101/202 (50.0%" in said and "no better than guessing" in said
     assert "Blur: 19/20 (95.0%" in said
     assert "Without the 1 people who missed a blurred one: 96/192" in said
+
+
+def test_changed_scenery_is_counted_apart_from_changed_lettering(data, tmp_path, capsys):
+    build(data, tmp_path / "page")
+    pairs = [p for p in shown(tmp_path / "page")["pairs"] if not p["blurred"]]
+    goes = [f"BYP-{n:032x}" + "".join(f"-{p['id']}{'r' if p['scenery'] or n % 2 else 'w'}5" for p in pairs) for n in range(20)]
+    (tmp_path / "sent.txt").write_text("\n".join(goes))
+    capsys.readouterr()
+    page = tmp_path / "page/pairs.json"
+    assert spot_the_edit.main(["report", str(tmp_path / "sent.txt"), "--test", str(page)]) == 0
+    said = capsys.readouterr().out
+    trees = sum(p["scenery"] for p in pairs)
+    assert f"Only lettering changed, {len(pairs) - trees} pairs: {10 * (len(pairs) - trees)}/{20 * (len(pairs) - trees)} (50.0%" in said
+    assert f"Trees, hills or houses changed too, {trees} pairs: {20 * trees}/{20 * trees} (100.0%" in said
+    # without the file that says what was changed, there is nothing to tell them apart by
+    page.write_text(json.dumps({**json.loads(page.read_text()), "pairs": [{**p, "scenery": None} for p in shown(tmp_path / "page")["pairs"]]}))
+    spot_the_edit.main(["report", str(tmp_path / "sent.txt"), "--test", str(page)])
+    assert "lettering" not in capsys.readouterr().out
 
 
 def test_nothing_to_count(data, tmp_path, capsys):
