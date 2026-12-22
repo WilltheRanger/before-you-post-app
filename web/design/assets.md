@@ -11,9 +11,11 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 | File | Size | Used in | What it shows |
 |---|---|---|---|
 | `porch.webp` | 928 × 1152 | hero loop, "You be the AI", app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
-| `porch-fixed.webp` | 928 × 1152 | hero, "You be the AI", compare slider | The same photo after the quiet fix: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
+| `porch-fixed.webp` | 928 × 1152 | hero wipe, "You be the AI", compare slider | The same photo after the quiet fix: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
 | `pass.webp` | 928 × 1152 | "Every clue, found" scan loop, app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
 | `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, flight number and date, booking code and barcode. Rebuilt after review as the original with only those areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before. The flight number and date were added in round 7: together they look up the real route |
+| `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Believable stand-ins" | 2× crops of the street sign, original and fixed, glare painted out |
+| `number-before.webp`, `number-after.webp` | 504 × 300 | "Believable stand-ins" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |
 
 Clue boxes for each photo are in `src/lib/samples.ts`, as percentages of the photo (the pass's boxes are turned to follow the paper, and their badges sit on different sides so none touch).
 
@@ -21,7 +23,7 @@ The round 4 review found a bright glare on the street sign and a soft plaque who
 
 ## The porch at night
 
-In `src/assets/photos/night/`, WebP, no metadata, all cut and painted from `porch.webp` and `porch-fixed.webp` by script, with no image model, for "You be the AI" and the hero's turning pieces. Places are in the porch photo's own pixels.
+In `src/assets/photos/night/`, WebP, no metadata, all cut and painted from `porch.webp` and `porch-fixed.webp` by script, with no image model, for "You be the AI". Places are in the porch photo's own pixels.
 
 | File | Size | What it is |
 |---|---|---|
@@ -31,7 +33,6 @@ In `src/assets/photos/night/`, WebP, no metadata, all cut and painted from `porc
 | `sign-from`, `sign-to` | 981 × 245 | The big street sign and its stand-in, flattened and lettered again from the photo's own letters so they stay sharp up close |
 | `cross-from`, `cross-to` | 889 × 218 | The small sign and its stand-in |
 | `number-from`, `number-to` | 404 × 188 | The house number and its stand-in |
-| `behind-signs`, `behind-number` | 360 × 220, 84 × 54 | What stands behind the pieces while they are out of the hero photo |
 
 ## Row photos (Unsplash)
 
@@ -58,7 +59,6 @@ The pass and the tickets showed real people's names, so the same image model red
 |---|---|
 | Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the two "Swapped, not blurred" phones, the ride sample in the app, its start tile |
 | Phone frame, status bar | `components/product/phone.tsx` |
-| The signpost | `components/site/signpost.tsx`. Every name on it is made up |
 
 ## Share picture
 
@@ -73,7 +73,6 @@ The Comma, from the logo thread's set (`/mnt/project-files/logo/`, not in the re
 | Asset | Source | License |
 |---|---|---|
 | Inter Variable | `@fontsource-variable/inter` 5.3.2 (npm) | SIL Open Font License 1.1 |
-| Overpass Bold, the signpost's letters | `@fontsource/overpass` 5.3.1, cut to capitals, digits, space, `&`, `-` and `.` (3.7 KB, `src/assets/fonts/`, licence beside it) | SIL Open Font License 1.1 |
 | Icons | `lucide-react` 1.94.0 | ISC |
 | Map credit | text "Clues checked against map data © OpenStreetMap contributors" on the result screen, "Map data © OpenStreetMap contributors" in the footer | ODbL attribution |
 

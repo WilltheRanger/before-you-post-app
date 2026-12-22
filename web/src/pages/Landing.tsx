@@ -1,17 +1,22 @@
 import * as React from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
 import { ScanLoop } from '@/components/site/scan-loop'
 import { YouBeTheAI } from '@/components/site/you-be-the-ai'
-import { Signpost } from '@/components/site/signpost'
 import { RideScreen } from '@/components/product/ride-screen'
 import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/components/product/phone-3d'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompareSlider } from '@/components/product/compare-slider'
 import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
+import { MagnifierLens } from '@/components/ui/magnifier-lens'
 import { getSample } from '@/lib/samples'
 import { cn } from '@/lib/utils'
+import signBefore from '@/assets/photos/sign-before.webp'
+import signAfter from '@/assets/photos/sign-after.webp'
+import numberBefore from '@/assets/photos/number-before.webp'
+import numberAfter from '@/assets/photos/number-after.webp'
 import rowStreetSign from '@/assets/photos/row/street-sign.webp'
 import rowBoardingPass from '@/assets/photos/row/boarding-pass.webp'
 import rowFountain from '@/assets/photos/row/fountain.webp'
@@ -34,7 +39,13 @@ export default function Landing() {
         <WhyRow />
         <YouBeTheAI />
 
-        <Signpost />
+        <Split
+          title="Believable stand-ins"
+          body="Each clue is swapped for a believable stand-in, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
+          panel="raised"
+        >
+          <FixCrops />
+        </Split>
 
         <SwapBand />
 
@@ -145,6 +156,47 @@ function Split({
         </Reveal>
       </div>
     </section>
+  )
+}
+
+/* The fix, up close: each swapped clue cropped from the same photo, original beside fixed. */
+const CROPS = [
+  { label: 'Street sign', before: signBefore, after: signAfter, w: 704, h: 216 },
+  { label: 'House number', before: numberBefore, after: numberAfter, w: 504, h: 300 },
+]
+
+function FixCrops() {
+  return (
+    <div className="flex w-full max-w-[640px] flex-col gap-8 px-6 py-10 md:px-10 md:py-14">
+      <div aria-hidden className="grid grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] gap-x-3 text-small text-ink-3 md:gap-x-4">
+        <span>Original</span>
+        <span />
+        <span>Fixed</span>
+      </div>
+      {CROPS.map((c) => (
+        <figure key={c.label} className="flex flex-col gap-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] items-center gap-x-3 md:gap-x-4">
+            {/* a lens follows the mouse over either crop, so anyone can look for seams (magnifier-lens.tsx) */}
+            <MagnifierLens
+              src={c.before}
+              width={c.w}
+              height={c.h}
+              alt={`${c.label}, original`}
+              imgClassName="h-auto w-full rounded-xl shadow-[var(--shadow-card)] ring-1 ring-hairline"
+            />
+            <ArrowRight className="size-5 text-ink-3" strokeWidth={1.75} aria-hidden />
+            <MagnifierLens
+              src={c.after}
+              width={c.w}
+              height={c.h}
+              alt={`${c.label}, fixed`}
+              imgClassName="h-auto w-full rounded-xl shadow-[var(--shadow-card)] ring-1 ring-hairline"
+            />
+          </div>
+          <figcaption className="text-body font-medium text-ink-1">{c.label}</figcaption>
+        </figure>
+      ))}
+    </div>
   )
 }
 

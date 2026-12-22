@@ -40,9 +40,9 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
 | Hero sky drift | always, on the landing | the dusk sky inside the hero; its clip-path edge stays put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
-| Hero loop | in view (30%) | the porch photo, its marks and chip | see beats | | found 2600 · fixing 1900 · far off 3200 · reset 700 · checking 700 · both signs 550, the number 650: about 10s, paused off screen |
+| Hero loop | in view (30%) | the porch photo, its marks and chip | see beats | | found 2600 · fixing 1500 · far off 3400 · reset 700 · checking 700 · three clues 550, 550, 650: about 11s, paused off screen |
 | Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Your block" |
-| Beat: fixing | after found | the two street signs and the house number, as pieces over the photo | transform (translate3d, rotateY and rotateX) in the photo's own perspective; drop-shadow | out toward the viewer, half a turn, back into place | 1700ms: out by 30%, turning from 20% to 76%, back from 62%; the number 180ms after the signs. The outlines fade in 150ms as they lift. The fixed photo takes over once they land |
+| Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
 | Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out (it stays uncovered while it fades); dots, "Checking" | 600ms, `--ease` |
 | Scan loop (pass photo) | in view (35%) | highlighter strokes (round 5, replacing numbered boxes), list rows, chip | stroke-dashoffset of a mask; opacity | one clue every 650ms × 5, each stroke drawn left to right in 420ms (`--ease`; the route's second line 180ms after its first), hold 3000 on "Your town", fade 600 | about 8s a loop |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
@@ -60,17 +60,17 @@ Round 6, the owner's picks (Dec 20). The second check's wipe, sweep and letter r
 |---|---|---|---|---|---|
 | Slider lean | 500ms after a compare slider is 60% in view, once: the landing's second check, the app's result | the divider, and the fixed side with it | x; clip | leans 14% to the right and back | 1100ms, out and back on a sine with a soft start. Any touch of the slider stops it; under reduced motion it stays put |
 
-Round 8 (Dec 21), the landing's playable parts. Nothing here loops: each plays once by itself when it comes into view, then moves only when somebody moves it.
+Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game plays once, by itself or in someone's hand, only while it fills half the window; nothing in it loops.
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
 | Pin to comma | on load, once | the headline's comma | transform, opacity; then the path | drops from 1.2em above at 2.6×, lands, then its tail swings past the comma and settles | drop 400ms after 580ms, ease-in; bend 620ms, a damped spring. On phones the hole closes as it bends |
-| The light | pointer; "Show me"; once by itself 900ms after the section is 55% in view | the round light, its soft pool | transform | eases toward the pointer (0.26 of the way a frame), or to the next clue (0.055) | runs only while it moves |
-| The sky | distance to the nearest clue: warm under 200px of the photo, hot under 60 | two warmer skies over the cold one | opacity | 0 ↔ 1 | 800ms, `--ease` |
-| The word | the sky changes | its letters | transform, opacity | up from behind the rooftops, 42ms apart; the old word sinks | 620ms in, 260ms out |
+| The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, until someone takes it | the round light, its soft pool | transform | eases toward the pointer (0.26 of the way a frame), or to the next clue (0.055) | runs only while it moves |
+| The ring | distance to the nearest clue | the light's edge | colour | white → highlighter yellow, from 230 to 60 of the photo's pixels away | follows the light |
+| The guess | a clue is found (the light on it for 150ms) | the giant word's letters | transform, opacity | up from behind the rooftops, 42ms apart; the old word sinks | 620ms in, 260ms out |
+| The sky | the same | two warmer skies over the cold one | opacity | 0 ↔ 1 | 800ms, `--ease` |
 | Porch light | the last clue is found | the lit porch | opacity | 0 → 1 | 700ms, `--ease` |
-| Swap | "Swap them" | the signs, the number | rotateY, rotateX | half a turn to the stand-ins | 1300ms |
-| Signpost | a mouse brushing past, a flick, a click, "Spin the signs"; once by itself at 45% in view | each sign about the pole | rotateY; the light on each face follows the angle | keeps the push, slows, and settles on the nearest face like a weathervane | friction 1.15/s, then a spring (k 58, c 5.4) under 420°/s. The name changes while the sign is edge-on |
+| The fix | by itself, 2.4s after the last clue | one white line; the ember sky and the porch light go, the stand-ins come, in the street and inside the light | one length, `--fix-x`, that places the line and every clip-path, so they can't drift apart | left to right | 1400ms, `--ease-sweep` |
 
 Interaction feedback, not decoration, so it stays:
 
@@ -86,7 +86,7 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
 - One gradient moves per screen: the dusk sky drifts inside the hero on the landing (its grain stays still), and the signature gradient is the sweep in the app. The grain bands and the closing's dusk are still.
-- Only transform, opacity, colour, background, drop-shadow (the hero's pieces while they are out) and one SVG path (the comma) animate; no layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
+- Only transform, opacity, colour, background, clip-path (the wipes) and one SVG path (the comma) animate; the game's 2px line moves with `left`, in step with its clips. No other layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
-- No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, the comma is simply there, the light jumps to each clue, the signs show the next name without turning, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean, the row is a still band, and the level pill's knob jumps.
+- No pulse, ping, float, parallax or hover scale. Signs never spin, flip or fly out of a photo (the owner, Dec 21). Cards don't lift on hover unless they are clickable.
+- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, the comma is simply there, the light waits for "Show me" and jumps to each clue, the stand-ins appear at once, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean, the row is a still band, and the level pill's knob jumps.
