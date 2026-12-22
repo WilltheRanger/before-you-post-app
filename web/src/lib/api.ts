@@ -158,10 +158,12 @@ const FIXED: Record<FixResponse['fixes'][number]['action'], string> = {
 }
 // the server takes these out whole (REMOVE_KINDS in edit_loop.py), so there is nothing left to read or not
 const TAKEN_OUT = ['road_marking', 'yard_decor', 'tower', 'instruction_text']
-// house numbers and street signs get stand-ins the server made up, never the real place
+// these get stand-ins the server made up: never the real place, and a code that says it isn't a real one
 const MADE_UP: Record<string, string> = {
   house_number: 'Swapped for a made-up number',
   street_sign: 'Swapped for a street that isn’t near you',
+  boarding_pass: 'Swapped for made-up details',
+  qr_code: 'Redrawn with fake data',
 }
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {

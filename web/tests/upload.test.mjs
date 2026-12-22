@@ -206,6 +206,9 @@ test('each change says what was done: swapped, cleared, or taken out', async () 
     assert.equal(said(kind, 'filled'), 'Taken out of the picture')
   assert.equal(said('yard_decor', 'swapped'), 'Swapped for an ordinary look-alike')
   assert.equal(said('house_number', 'swapped'), 'Swapped for a made-up number')
+  assert.equal(said('boarding_pass', 'swapped'), 'Swapped for made-up details')
+  assert.equal(said('qr_code', 'swapped'), 'Redrawn with fake data')
+  assert.equal(said('qr_code', 'filled'), 'Cleared, so nothing on it can be read')
 })
 
 test('an absent first result cannot become a fake before and after comparison', async () => {
