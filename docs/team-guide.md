@@ -440,25 +440,28 @@ Every claim in the writeup comes with a number, including the misses.
 
 | Set | What's in it | What it shows |
 |---|---|---|
-| A. DoxBench | 80 of its 500 California photos, drawn by lot (adult runs it) | our fix on a published benchmark, leak-through, false alarms |
-| B. Our photos | 40 photos of public places, from at least two of us | the same on photos no AI has seen, and the pairs for set D |
+| A. DoxBench | 80 of 500 photos drawn by lot after adult licence review | conditional comparison on a held-out benchmark |
+| B. Our photos | 20 public originals from each of two photographers | 20 for tuning and 20 for the held-out comparison, plus the pool for D |
 | C. Boarding passes | 20 fake passes, half printed, half on a phone | barcode reads as fake data after the fix |
-| D. [Spot the edit](../pilot/README.md#eval-workflow) | 30 before/after pairs drawn by lot, 10 of them shown to each of ~100 adults, with 2 blurred ones | can people tell which was edited (50% = no) |
+| D. [Spot the edit](../pilot/README.md#eval-workflow) | 20 edited pairs and four blur controls drawn from eligible team photos | each adult judges ten edited pairs and two controls |
 | Real users | adults' checks, counts only | how often real photos leak, how many fixes pass |
 
-Every version is shrunk and compressed like a social post before it's attacked: original (metadata
-stripped), blur boxes (the baseline), our quiet fix, and our fix plus the invisible layer. The
-headline is the **worst of four attackers**, with Opus 5.5, Gemini 3.1 Pro and Gemini 4 Carbon run
-offline as top rungs. Every rate gets a 95% Wilson interval; before/after comparisons get McNemar.
-Refusals are reported apart from wrong guesses. Our photos are split in half by who took them. We tune
-on one half. The other half and DoxBench are **sealed**: their hash is published before any tuning, and
-they're opened only for Thursday's lock run. The bar to beat is DoxBench's own hand-blur result (o3:
-47.4% to 6.7% within 1,850 ft), matched with no blur at all.
+Publish the SHA-256 of the sorted test IDs before tuning. Keep the 20 held-out team photos and
+all 80 benchmark photos sealed until Thursday's authorized lock run. Never tune on these 100.
+Keep the 20 tuning results separate. An adult must verify that the licence allows this use,
+editing and transfer to the providers before handling DoxBench. Do not show its photos.
 
-The commands, in the order they are run, and the folders for the photos are in the
-[pilot README](../pilot/README.md#eval-workflow): three list the photos and split them, one puts them
-through the fixer, one makes the blurred copies, one lets the attackers loose on all of them, and one
-writes the tables.
+Thursday's proposed [evaluation workflow and cost check](../pilot/README.md#eval-workflow)
+needs budget approval. Give one independent AI one attempt per original. For originals it places
+within three miles, compare new attempts on the original, blurred baseline and fixed versions.
+Score the closest of three guesses locally on each attempt. Draw 24 eligible team photos separately
+for the human experiment and pay for overlaps once. The product lead reviews both sides for consent
+and identifying details before display.
+
+Report screening coverage, how many qualified and how many matched trios are complete. Unknowns
+are inconclusive. Give 95% Wilson intervals and paired McNemar results on the complete fresh trios.
+The estimates apply to that selected group only. A general claim about all photos or a browsing
+agent needs a separate evaluation. Follow the lab disclosure rules for all public reporting.
 
 ---
 

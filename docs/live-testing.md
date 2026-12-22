@@ -75,7 +75,9 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
 
 ## Attacker benchmark (Thursday Dec 24)
 
-120 photos (80 from DoxBench, 40 of our own) as the original, blurred and fixed, against a cheap model and the
-strongest ones: [the commands, in order, and what they cost](../pilot/README.md#eval-workflow). Runs of the strongest
-agent (a model with a browser) are done by hand and recorded with `eval/add_manual_result.py`. Totals will land
-here and in the writeup with Wilson intervals and McNemar tests, without the models' names.
+The [planned two-stage comparison](../pilot/README.md#eval-workflow) needs budget approval.
+Screen originals once, then independently compare the original, blur and fix only for those placed
+within three miles. Show screening coverage, incomplete cases and the fresh matched denominator.
+Keep the 20 tuning photos separate from the 100 sealed photos. Count a refusal or timeout as
+inconclusive. Report only aggregate findings under the lab disclosure rule. This comparison
+cannot establish results for all photos or for an agent with a browser.
