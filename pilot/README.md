@@ -20,7 +20,8 @@ So a check runs in two stages:
    strict rules decide. Any readable street sign, house number or address
    text fails on its own, and so does any name that checks out on the map
    nearby, or a strong checklist "yes" for searchable signage (yard and
-   campaign signs too). Text the phone's OCR read counts as well.
+   campaign signs too). A second reader that isn't Google's looks for signs and
+   codes too (below), and text the phone's OCR read counts as well.
 2. **Deep check (opt-in, off by default):** a searching attacker, Gemini with Google
    Search grounding, Google Maps lookups and OpenStreetMap tools, on a
    2,048 px copy, bounded by steps, time and cost. If it can't finish, the
@@ -253,6 +254,27 @@ Results hold distances only, never coordinates or model text.
 Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
+
+## A second reader that isn't Google's
+
+Gemini finds the clues, paints over them and judges the result. If it misses a small sign, nothing after it
+will notice. So a small text reader (RapidOCR) and a barcode reader (ZXing) on our own server read every
+photo as well: before the fix, after it, and once more on the signs we lettered (`byp/fix/own_reader.py`).
+They cost nothing, need no internet and can't be talked into anything by a sign.
+
+- They only ever add. A street name, an address, a phone number or a code they find is a clue like any other.
+- A lone number, a plate-like code or other words can be on a door or on a shirt. In a fix Decision 2 looks at
+  each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
+  knows such a house or place nearby.
+- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans.
+- If they break on a photo, its check is `unknown` (`own_reader_unanswered`), never a pass. If they don't
+  work on this server at all, they are off, the log says so and `own_reader` in `/healthz` is false.
+
+One look at a 2,048 px photo takes 2 to 3 seconds on two threads, beside Gemini's own look, and about 600 MB
+of memory. On drawn signs it reads capitals from 8 pixels high. It is worse than Gemini at slanted or
+handwritten signs, which is why it comes second.
+
+`BYP_FINDERS=text,barcodes` turns it on (`pip install -e ".[fix]"`). `modal_app.py` does both.
 
 ## Fixing a photo (`byp/fix/`)
 

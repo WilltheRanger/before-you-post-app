@@ -67,13 +67,24 @@ NO_SWAP = HARD_TEXT_CLUES | {
 SIGNS_AND_CODES = NO_SWAP | {"yard_sign", "community_sign", "business_name"}
 
 
+# For words and numbers picked up by a reader that can't tell what they are on.
+WHAT_IS_IT_ON = (
+    "A text reader found writing there. Could that writing help somebody find the place where this photo was "
+    "taken? Yes if it numbers a house or names a street, shop, school, team, event, club or town around there, or "
+    "is on a car's plate. No if it is on something that is the same everywhere: clothes, a cup, packaging, a book, "
+    "a toy, a clock."
+)
+
+
 @dataclass(frozen=True)
 class Candidate:
     """A part of the photo that might give the place away."""
 
     kind: str
     box: Box
-    source: str  # "attack", "finder" or "grid"
+    # "attack" (somebody called it a clue), "unsure" (writing that only our own reader saw, which may be on
+    # a shirt) or "grid" (a part of the photo that nobody boxed)
+    source: str
 
 
 # A plate's design and slogan name its state as plainly as its number names the car, so the plate is
@@ -180,15 +191,16 @@ def choose_edits(
 ) -> list[EditStep]:
     """Turn Decisions' probabilities into edits. Code decides, not the model.
 
-    A region the attacker or our finders read as location text is always
-    edited, whatever the leak score: readable signs fail the check on their own.
+    A region somebody read as location text is always edited, whatever the leak
+    score: readable signs fail the check on their own. For writing that could be
+    on anything the score decides, and no score is no all-clear.
     """
     out: list[EditStep] = []
     for i, c in enumerate(candidates):
         leak_ans = answers.get(f"leak_{i}")
         leak = leak_ans.get(YESNO_TYPE) if isinstance(leak_ans, dict) else None
         leak = float(leak) if isinstance(leak, (int, float)) else None
-        must = c.source != "grid" and c.kind in NO_SWAP
+        must = leak is None if c.source == "unsure" else c.source != "grid" and c.kind in NO_SWAP
         if not must and (leak is None or leak < leak_cutoff(c, cutoff, grid_cutoff)):
             continue
         probs = {k: v for k, v in _probabilities(answers.get(f"plan_{i}")).items() if k in ACTIONS}
@@ -249,6 +261,9 @@ class DecisionPlanner:
             part = crop_with_context(bare if c.source == "grid" else img, c.box)
             blocks.append({"type": "text", "text": f"Region {i}, a close-up of part of the same photo:"})
             blocks.append({"type": "image", "mime_type": "image/jpeg", "data": _jpeg_b64(part, 512)})
+            if c.source == "unsure":
+                questions[f"leak_{i}"] = {"type": YESNO_TYPE, "instructions": f"Look at region {i}. {WHAT_IS_IT_ON}"}
+                continue
             questions[f"leak_{i}"] = {
                 "type": YESNO_TYPE,
                 "instructions": (

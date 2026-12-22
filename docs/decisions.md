@@ -80,6 +80,9 @@ record; this is the short list. Newest first within each section.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
+- **A second reader that isn't Google's** (review, Dec 21): Gemini finds the clues, edits them and judges the
+  result, so a sign it misses goes out unnoticed, which is how the project began. A small text and barcode
+  reader on our own server reads every photo too. It only adds clues, and a photo it couldn't read is not a pass.
 - **The weekly limit is on results, not on fixes** (review, Dec 21). A photo is fixed every time. One of its
   two weekly results is used up when there is a result to show, so a check that failed on our side can be
   repeated. A before and after of one fix count as one (owner, Dec 21): both are about the same place.

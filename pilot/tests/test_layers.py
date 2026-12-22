@@ -249,7 +249,7 @@ def test_a_sign_is_not_swallowed_by_the_scene_around_it():
         ClueFinding("street_sign", "EXAMPLE ST MAPLE AVE", Box(0.29, 0.29, 0.41, 0.38)),  # the whole post
         ClueFinding("house", None, Box(0.0, 0.0, 0.9, 0.9)),
     ]
-    got = candidates_from(clues, [], 3)
+    got = candidates_from(clues, 3)
     assert [c.kind for c in got if c.source != "grid"] == ["vegetation", "house", "street_sign"]
     assert next(c for c in got if c.kind == "street_sign").box == Box(0.29, 0.29, 0.41, 0.38)
 
@@ -257,7 +257,7 @@ def test_a_sign_is_not_swallowed_by_the_scene_around_it():
 def test_a_busy_street_still_shows_the_planner_its_scenery():
     # With the finer grid only 8 close-ups were left, and signs came first.
     signs = [ClueFinding("business_name", "SHOP", Box(i / 20, 0.1, i / 20 + 0.04, 0.14)) for i in range(18)]
-    got = candidates_from([*signs, ClueFinding("tower", None, Box(0.4, 0.4, 0.5, 0.9))], [], 4)
+    got = candidates_from([*signs, ClueFinding("tower", None, Box(0.4, 0.4, 0.5, 0.9))], 4)
     assert got[0].kind == "tower" and sum(c.source == "grid" for c in got) == 16
 
 

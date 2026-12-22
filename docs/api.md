@@ -28,15 +28,16 @@ Send the same photo again to see the screen for a photo that has had both (`no_c
 ## `GET /healthz`
 
 Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
-takes a photo without a location), `nano`, `geo`, `deep` and `turnstile`. Only offer available
-features; a missing flag means no. Fake mode never earns a live verdict.
+takes a photo without a location), `nano`, `geo`, `deep`, `turnstile` and `own_reader` (our own sign reader
+works beside Google's). Only offer available features; a missing flag means no. Fake mode never earns a live verdict.
 When Turnstile is enabled, every POST needs its own proof. API replies use `Cache-Control: private, no-store`.
 
 ## `POST /v1/fix`: one photo end to end
 
 The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
-clues (no location guess) in the whole photo and in four close-ups of it, then **Gemini Decision 2 decides** in one call which parts give the
-place away (those boxes, our own finders' boxes and a 3 x 3 grid) and what each should become:
+clues (no location guess) in the whole photo and in four close-ups of it, and our own reader adds the signs
+and codes it missed. Then **Gemini Decision 2 decides** in one call which parts give the
+place away (those boxes and a 3 x 3 grid) and what each should become:
 given a stand-in, swapped for a look-alike, or removed. It also picks one far-away look-alike place
 the scene already resembles, and every stand-in (street names, plate format, sign style, the
 language of other notices) follows that one place so the decoys agree. **The image model
@@ -56,7 +57,7 @@ real nearby ones. The band comes from that evidence:
 | `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street, or one right beside it, above chance; or Decisions says the exact street or building is searchable |
 | `town` | Decisions picks your town, or a neighbour within 3 miles, above chance, or says the town is searchable; a strong yes on searchable signage; a number plate, pole tag, ticket or QR code that can still be read; readable address text the map can't place near you |
 | `far` | none of the above |
-| `unknown` | the clue finder, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
+| `unknown` | the clue finder, our own reader, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
 
 The check zooms in, as an attacker would (`byp/providers/zoom.py`). A model spends the same number of
 tokens on any picture, so a sign across the road is easily lost in one look at a whole photo. All five
@@ -151,7 +152,8 @@ comes without `lat` and `lon`. It gets the same edits, rounds and progress lines
   "fixed, not scored". Any other reason beside it means the fix isn't complete: something can still be
   read (`readable_location_text`, `readable_code`, `name_lookup_unknown`) or searched for
   (`searchable_town`, `searchable_spot`, `checklist_*`), or a part of the check gave no answer
-  (`clue_finder_*`, `scorer_*`, `searchable_unanswered`). `not_fixed` lists what was still found.
+  (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`). `not_fixed` lists what was
+  still found.
 
 Nothing is looked up on a map, and nothing in the answer says whether the photo fits a place, so it uses
 none of the photo's two weekly results. The hourly limit, the bot check, consent and the daily limits
@@ -169,8 +171,8 @@ limit is on results, not on fixes: a photo is fixed every time.
 - When both are gone, `reasons` starts with `no_checks_left` and `before` is `null`. Read it like
   `no_location`: on its own it means fixed, not scored.
 - When part of the check gave no answer, `reasons` starts with `no_answer`. After it come the part that
-  failed (`clue_finder_*`, `scorer_*`, `searchable_unanswered`, `name_lookup_unknown`) and anything that can
-  still be read. On its own it means we couldn't look up how many results the photo has left. **A check like
+  failed (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`,
+  `name_lookup_unknown`) and anything that can still be read. On its own it means we couldn't look up how many results the photo has left. **A check like
   that uses nothing up, so offer to try again.** `before` is `null`. (If an earlier round of the same fix did
   get its answer, one of the two is gone.)
 
@@ -188,7 +190,8 @@ with `tested_against=local`. A pass still requires the normal check.
 
 `business_searchable` means the blind Maps probe cited the name. `confirmed_clue` covers a
 nearby match. `business_lookup_unknown` means the name checks were inconclusive, and
-`name_lookup_unknown` that the map couldn't be asked about a name in the photo. `readable_code` is a
+`name_lookup_unknown` that the map couldn't be asked about a name in the photo. `own_reader_unanswered`
+means that the sign reader on our own server gave no answer. `readable_code` is a
 number plate, pole tag, ticket or QR code that can still be read. None of these
 reasons permits a pass. Missing guesses, incomplete town or street distributions
 (`town_score_*`, `street_score_*`) and partial
@@ -255,8 +258,9 @@ house numbers and plates get made-up text; other signs (no-parking, yard, busine
 wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
-only rejected when the read-back is the real text, any one name of it, close to it, unreadable to
-judge, or (for street signs) a street that exists within 25 miles. A rejected one is retried once
+only rejected when either of our two readers sees the real text, any one name of it or something close to
+it, when it is unreadable to judge, when a code on it still scans, or (for street signs) when it names a street
+that exists within 25 miles. A rejected one is retried once
 with a shorter name, and only then made plain. Decoy street names come from names common all over the
 country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
 the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words

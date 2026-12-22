@@ -37,6 +37,7 @@ from .fix.edit_loop import LEVELS, EditLoop
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
+from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
@@ -175,6 +176,7 @@ def build_pipeline(
             searcher=searcher,
             local=local,
             business=BusinessChecks(settings, calls, spend or SpendGuard(settings.daily_spend_limit_usd)),
+            finders=own_finders(settings.finders),
         )
     if settings.providers == "fake":
         return CheckPipeline(
@@ -184,6 +186,7 @@ def build_pipeline(
             osm=FakeOsm(),
             local=local,
             business=OfflineBusinesses(),
+            finders=own_finders(settings.finders),
         )
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
@@ -222,7 +225,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
             editor=BudgetedEditor(editor, calls),
             reader=BudgetedReader(reader, calls),
             spotter=spotter,
-            finders=make_finders(settings.finders) if settings.finders else [],
+            finders=own_finders(settings.finders),
         )
     if settings.fix_engine != "fill":
         raise ValueError(f"unknown BYP_FIX_ENGINE={settings.fix_engine!r}")
@@ -447,6 +450,7 @@ def create_app(
             "geo": trap is not None,
             "turnstile": bool(settings.turnstile_secret),
             "deep": pipeline.searcher is not None,
+            "own_reader": bool(pipeline.finders),
         }
 
     @app.post("/v1/enhance")

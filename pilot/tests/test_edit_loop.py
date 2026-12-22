@@ -215,7 +215,7 @@ def test_decoys_are_far_from_the_user():
 
 def test_candidates_put_named_clues_first_and_add_a_grid():
     outcome = CheckOutcome(verdict=None, cost_usd=0, attack=sign_attack())  # type: ignore[arg-type]
-    cands = collect_candidates(outcome, [], 3)
+    cands = collect_candidates(outcome, 3)
     assert cands[0] == Candidate("street_sign", SIGN, "attack")
     assert [c.source for c in cands[1:]] == ["grid"] * 9
 
