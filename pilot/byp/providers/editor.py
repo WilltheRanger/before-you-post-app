@@ -139,6 +139,18 @@ EDITOR_SYSTEM = (
 )
 
 
+def _part_of_the_scene(e: EditStep, decoy: Decoy | None) -> str:
+    """Nobody named what gives the place away here, so only the scenery changes and every object stays."""
+    look = f"as they look in {decoy.description}" if decoy else "in a look common almost anywhere"
+    much = "The last try barely changed this area: the change must be obvious at a glance" if e.firm else "Leave what fits already"
+    return (
+        "a part of the scene that hints at the place. Repaint only its scenery, where it gives the region away: "
+        f"plants, ground cover, hills, and the materials and trim of houses, {look}, with nothing readable. "
+        f"{much}. Take nothing out: every person, animal, vehicle, sign, post, pole, wire, path and building "
+        "keeps its place, shape and size."
+    )
+
+
 def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()) -> str:
     lines = [
         "Edit this personal photo so it no longer shows where it was taken. It must still look like the same "
@@ -203,6 +215,9 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
         )
     for e in edits:
         i += 1
+        if e.unnamed:
+            lines.append(f"{i}. {_box_1000(e)}: {_part_of_the_scene(e, decoy)}")
+            continue
         what = KIND_WORDS.get(e.kind, KIND_WORDS["other"])
         if e.kind in ("qr_code", "boarding_pass") and e.action != "remove":
             # A code has no letters to take off, and one that still scans gives away as much as a sign.

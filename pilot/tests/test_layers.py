@@ -62,6 +62,19 @@ class Paint:
         return EditResult(Status.OK, out)
 
 
+class After:
+    """One planner for the first round and another for the rest."""
+
+    name = "after"
+
+    def __init__(self, first, then):
+        self.first, self.then, self.calls = first, then, 0
+
+    async def plan(self, *args, **kw):
+        self.calls += 1
+        return await (self.first if self.calls == 1 else self.then).plan(*args, **kw)
+
+
 class Spy(SequenceAttacker):
     def __init__(self, results):
         super().__init__(results)
@@ -155,6 +168,42 @@ def test_a_signs_soft_edge_stays_out_of_the_sign_next_to_it():
         layers.lettered[box] = Patch.of((0, 0, 400, 200), [box], base, back, size)
     img = layers.photo()
     assert (img[60:80, 80:320] == 10).all() and (img[84:104, 80:320] == 240).all()
+
+
+POST = Box(0.28, 0.28, 0.42, 0.6)  # the sign and the pole it hangs on
+
+
+@pytest.mark.parametrize("action", ["remove", "blank", "swap"])
+@pytest.mark.parametrize("kind", ["street_sign", "community_sign", "other"])
+async def test_the_post_our_sign_hangs_on_is_left_standing(kind, action):
+    """A later look boxes the whole post, sees no writing on it (our signs are plain there) and Decisions
+    wants it gone. The photo came back with our sign in mid-air (Dec 22)."""
+
+    class Wants(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [EditStep(c.kind, c.box, action, 1.0) for c in candidates if c.source != "grid"])
+
+    ed = Paint()
+    looks = [found(("street_sign", "EXAMPLE ST", SIGN)), found((kind, None, POST))]
+    lp, _ = loop([], attacker=Spy(looks), planner=Wants(), editor=ed)
+    if action == "remove":  # the first look's own sign is still lettered
+        lp.planner = After(FakePlanner(), Wants())
+    out = await lp.run(grey(8), lat=LAT, lon=LON, level="max")
+    assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1)] and out.stopped == "nothing_to_edit"
+    img = pixels(out.photo)
+    assert np.abs(img[inside(img, POST) & ~inside(img, SIGN, pad=60)] - 128).mean() < 8
+
+
+async def test_another_sign_on_the_post_is_lettered_and_the_post_still_stands():
+    class Wants(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [EditStep(c.kind, c.box, "remove", 1.0) for c in candidates if c.source != "grid"])
+
+    ed = Paint()
+    looks = [found(("street_sign", "EXAMPLE ST", SIGN)), found(("street_sign", "HOLLOWAY RD", POST)), FAR_OFF]
+    lp, _ = loop([], attacker=Spy(looks), planner=After(FakePlanner(), Wants()), editor=ed)
+    out = await lp.run(grey(8), lat=LAT, lon=LON)
+    assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1), (0, 1)] and out.after.verdict.passed
 
 
 async def test_a_code_is_taken_off_not_reworded():

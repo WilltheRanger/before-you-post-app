@@ -261,17 +261,17 @@ def same_clue(kind_a: str, a: Box, kind_b: str, b: Box) -> bool:
     return kind_a == kind_b and kind_a in SIGN_KINDS and max(share(a, b), share(b, a)) > 0.6
 
 
-def candidates_from(clues: list, grid: int) -> list[Candidate]:
+def candidates_from(clues: list, grid: int, max_area: float = 1.0) -> list[Candidate]:
     """What the planner looks at: scene clues first, then signs, then the grid.
 
     Signs come second because they are edited whatever the planner says; the scene is what it
-    decides about, and there is only room for so many close-ups.
+    decides about, and there is only room for so many close-ups. ``max_area``: see ``Level``.
     """
     out: list[Candidate] = []
     for c in clues:
         if c.box is None or area(c.box) <= 0:
             continue
-        new = Candidate(c.kind, c.box.clamp(), "attack")
+        new = Candidate(c.kind, c.box.clamp(), "attack", area(c.box) > max_area)
         i = next((i for i, old in enumerate(out) if same_clue(new.kind, new.box, old.kind, old.box)), None)
         if i is None:
             out.append(new)
@@ -719,6 +719,7 @@ class EditLoop:
         # Without a location, the place this looks most like may well be where it was taken.
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
+        ours: list[EditStep] = []  # the signs we lettered, each boxed as the look that found it did
         tried: list[Tried] = []  # every part repainted so far, and whether it showed
         waiting: list[EditStep] = []  # scenery that changes next, unless the photo passes with it
         too_big: dict[Box, NotFixed] = {}
@@ -744,7 +745,8 @@ class EditLoop:
             t = time.perf_counter()
             cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in read or [])])
             # A STOP sign is no clue. It only changes when the photo moves to a place with another language.
-            candidates = candidates_from([c for c in clues if not is_everyday(c)], grid)
+            named = [c for c in clues if not is_everyday(c)] + [e for e in waiting if not e.unnamed]
+            candidates = candidates_from(named, grid, max_area)
             plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
             cost += plan.cost_usd
             timings["plan"] = timings.get("plan", 0) + _ms(t)
@@ -768,12 +770,15 @@ class EditLoop:
             for e in steps:
                 is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
+                hung = _holds(e, ours)
                 if is_sign and any(share(e.box, b) > 0.5 for b in layers.plain):
                     pass  # it carries our stand-in, and no sign is plainer than the one the check saw
+                elif hung and not any(c.text and share(c.box, e.box) > 0.5 for c in (*clues, *missed)):
+                    pass  # a whole post, and nothing on it can be read: the signs are ours
                 elif area(e.box) > max_area:
                     if not any(overlap(e.box, b) > 0.6 for b in too_big):
                         too_big[e.box] = NotFixed(e.kind, e.box, "too_big")
-                elif is_sign and s.edit_standins and e.action != "remove":
+                elif is_sign and s.edit_standins and (hung or e.action != "remove"):  # ours would hang in mid-air
                     w = await self._write(e, cast)
                     if w.box not in sign_of:
                         letters.append(w)
@@ -807,6 +812,7 @@ class EditLoop:
                 e
                 for e in edits
                 if _is_scene(e)
+                and not e.unnamed  # the next check says whether it takes more
                 # With a look-alike decoy, trees and hills that already fit it may rightly stay.
                 and (e.action == "remove" or cast.decoy is None or e.kind not in SCENE_SWAPS)
                 and main.change[e.box] < s.edit_min_scene_change
@@ -836,6 +842,7 @@ class EditLoop:
             for w in letters:
                 layers.plain[w.box] = Patch.flat(photo, w.box, sign_of[w.box].box)
                 layers.lettered.setdefault(w.box, layers.plain[w.box])
+            ours += sign_of.values()
 
             async def check_twin() -> CheckOutcome:
                 nonlocal twin
@@ -1070,6 +1077,16 @@ def _deals_with(e: EditStep, c: ClueFinding) -> bool:
         return False
     # A street sign in front of a big storefront is not part of the storefront's sign.
     return e.kind == c.kind or area(e.box) <= 8 * area(c.box)
+
+
+def _holds(e: EditStep, ours: list[EditStep]) -> bool:
+    """Whether signs we lettered hang on what this edit is for: a later look may box their whole post. Taken
+    for one more sign, the post was painted away and our signs were left in mid-air (seen live, Dec 22)."""
+    if e.unnamed or e.kind not in SIGN_KINDS | {"other"}:
+        return False
+    # A post is about as wide as its signs. The storefront behind it isn't, and has a sign of its own.
+    wide = e.box.x1 - e.box.x0
+    return any(share(o.box, e.box) > 0.6 and (e.kind == o.kind or wide <= 2 * (o.box.x1 - o.box.x0)) for o in ours)
 
 
 def _has_writing(e: EditStep, seen: list[ClueFinding]) -> bool:
