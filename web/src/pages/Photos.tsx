@@ -2,7 +2,8 @@ import * as React from 'react'
 import { Link } from 'wouter'
 import { AccountMenu } from '@/components/account/account-menu'
 import { AppHeader } from '@/components/account/app-header'
-import { SavedScreen, SavedViewer } from '@/components/account/saved'
+import { SavedNone, SavedScreen, SavedViewer } from '@/components/account/saved'
+import { AccountSplit } from '@/components/account/split'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
 import { Button } from '@/components/ui/button'
 import { useSaved, useSession, type SavedPhoto } from '@/lib/account'
@@ -17,30 +18,40 @@ export default function Photos() {
   const session = useSession()
   const items = useSaved()
   const [open, setOpen] = React.useState<SavedPhoto | null>(null)
-  const desktop = useMedia('(min-width: 768px)', true)
+  const desktop = useMedia('(min-width: 1024px)', true)
+  const any = !!session && items.length > 0
   return (
-    <div className="flex min-h-dvh flex-col bg-page">
-      <AppHeader
-        right={
-          <>
-            {/* logged out: "Log in" before the button (a phone has the page's own right under this bar); logged
-                in: the account circle after it */}
-            {session ? null : <AccountMenu className="max-md:hidden" />}
-            <Button asChild size="sm" className="px-3 md:px-4">
-              <Link href="/check">Fix a photo</Link>
-            </Button>
-            {session ? <AccountMenu /> : null}
-          </>
-        }
-      />
-      <main className="mx-auto w-full max-w-[1344px] flex-1 px-4 pb-16 pt-6 md:px-12 md:pt-12">
-        <CompactContext.Provider value={!desktop}>
-          <PageHeadingContext.Provider value={true}>
-            <SavedScreen items={items} loggedIn={!!session} onOpen={setOpen} />
-          </PageHeadingContext.Provider>
-        </CompactContext.Provider>
-      </main>
-      <SavedViewer item={open} onClose={() => setOpen(null)} />
-    </div>
+    <CompactContext.Provider value={!desktop}>
+      <PageHeadingContext.Provider value={true}>
+        <div className="flex min-h-dvh flex-col bg-page">
+          <AppHeader
+            bleed={!any && desktop}
+            right={
+              <>
+                {/* one main button on the page: with nothing to show, it is the one under the words */}
+                {any || !session ? (
+                  <Button asChild size="sm" variant={any ? 'primary' : 'secondary'} className="px-3 max-[379px]:px-2 md:px-4">
+                    <Link href="/check">Fix a photo</Link>
+                  </Button>
+                ) : null}
+                {session ? <AccountMenu /> : null}
+              </>
+            }
+          />
+          {any ? (
+            <main className="mx-auto w-full max-w-[1344px] flex-1 px-4 pb-16 pt-6 md:px-12 lg:pt-12">
+              <SavedScreen items={items} onOpen={setOpen} />
+            </main>
+          ) : (
+            <main className="flex flex-1 flex-col">
+              <AccountSplit>
+                <SavedNone loggedIn={!!session} />
+              </AccountSplit>
+            </main>
+          )}
+          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={() => setOpen(null)} />
+        </div>
+      </PageHeadingContext.Provider>
+    </CompactContext.Provider>
   )
 }
