@@ -101,10 +101,6 @@ SIGN_KINDS = STAND_IN_KINDS | DECOY_SIGN_KINDS
 T = TypeVar("T")
 
 
-class UnverifiedNotice(Exception):
-    """The editor could not preserve a parking restriction. Do not export a misleading sign."""
-
-
 @dataclass(frozen=True)
 class Level:
     """How hard the fix works. ``None`` keeps the server's setting."""
@@ -532,7 +528,9 @@ class EditLoop:
             here = [r for r in lines or [] if overlap(r.box, w.box) > 0.3]
             second = " ".join(r.text for r in in_order(here, rgb.shape[1], rgb.shape[0]) if r.text)
             # A blank, a translation or a different restriction is not a valid replacement.
-            if w.text == NO_PARKING and (not ours or (second and not matches(second, NO_PARKING))):
+            # (On a small sign our own reader may get only one of the two words. That is no other restriction.)
+            agrees = matches(second, NO_PARKING) or set(words(second)) <= set(words(NO_PARKING))
+            if w.text == NO_PARKING and not (ours and agrees):
                 return False
             if any(not r.text for r in here) or (
                 real and lettering_leaks(w.kind, second, real, matches(second, w.text, w.also))
@@ -570,13 +568,14 @@ class EditLoop:
         cast: Cast,
         lat: float | None,
         lon: float | None,
-    ) -> tuple[set[Box], float]:
+    ) -> tuple[set[Box], set[Box], float]:
         """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
-        make the rest plain (``flat``). Returns the signs that keep our text. ``was``: the photo before this round."""
+        make the rest plain (``flat``). Returns the signs that keep our text, and those that have to stay as they
+        came. ``was``: the photo before this round."""
         good, cost = await self._proofread(photo, [w for w in letters if w.box in came_back], cast, layers.base, lat, lon)
         retry = [w for w in letters if w.box not in good]
         if not retry:
-            return good, cost
+            return good, set(), cost
         # A late reading can turn a street sign into a notice. Replace its entire first patch,
         # including the extra margin the editor used for the street sign's outline.
         again = [replace(await self._write(sign_of[w.box], cast, again=True), box=w.box) for w in retry]
@@ -588,16 +587,16 @@ class EditLoop:
         cost += redo.cost_usd + read_cost
         layers.lettered.update({b: redo.patches[b] for b in kept})
         good |= kept
-        failed = [w for w in letters if w.box not in good]
-        if any(w.box not in good and (w.text == NO_PARKING or cast.no_parking(w.box)) for w in again):
-            raise UnverifiedNotice()
+        # A parking ban that came out blank or wrong would mislead people. The real one stays, and the answer says so.
+        real = {w.box for w in again if w.box not in good and (w.text == NO_PARKING or cast.no_parking(w.box))}
+        failed = [w for w in letters if w.box not in good | real]
         for w in failed:
             # Still the real text, close to it, or unreadable to judge: last resort, a plain sign.
             # Counted so the owner hears about it.
             layers.lettered[w.box] = flat[w.box]
         if failed and redo.answered:
             cost += await self._plain_signs(was, failed, layers)
-        return good, cost
+        return good, real, cost
 
     async def _plain_signs(self, was: np.ndarray, failed: list[Write], layers: Layers) -> float:
         """The plain sign our own code painted will do for the check, but these are for somebody to look at:
@@ -783,6 +782,7 @@ class EditLoop:
         may_stay = s.scenery_last and not lv.every_clue  # trees, hills and houses, in a photo that passes with them
         view: list[ClueFinding] = []  # what is left in because it is the view, from every look so far
         tried: list[Tried] = []  # every part repainted so far, and whether it showed
+        real_signs: list[NotFixed] = []  # parking bans that no edit got right. They go back as they came
 
         def large(c: ClueFinding) -> bool:
             return _is_view(c) and area(c.box) > lv.most_view(s)
@@ -950,7 +950,9 @@ class EditLoop:
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
                 hung = _holds(e, ours)
                 if is_sign and any(share(e.box, b) > 0.5 for b in layers.plain):
-                    pass  # it carries our stand-in, and no sign is plainer than the one the check saw
+                    # It carries our stand-in, and no sign is plainer than the one the check saw. Or it is a parking ban
+                    # that no edit got right.
+                    pass
                 elif hung and not any(c.text and share(c.box, e.box) > 0.5 for c in (*clues, *missed)):
                     pass  # a whole post, and nothing on it can be read: the signs are ours
                 elif area(e.box) > max_area:
@@ -996,10 +998,14 @@ class EditLoop:
             def barely(e: EditStep, crops: CropEdits) -> bool:
                 return _is_scene(e) and not e.unnamed and crops.change[e.box] < s.edit_min_scene_change
 
+            may_fail = {w.box for w in letters if w.text == NO_PARKING}  # not done before it's read back
+
             async def painted(crops: CropEdits, boxes: list[Box]) -> None:
                 for b in boxes:
-                    if b in sign_of or not barely(scenery[b], crops):  # those get another try first
-                        await fixed((sign_of.get(b) or scenery[b]).kind, b)
+                    if b in sign_of and b not in may_fail:
+                        await fixed(sign_of[b].kind, b)
+                    elif b in scenery and not barely(scenery[b], crops):  # those get another try first
+                        await fixed(scenery[b].kind, b)
 
             main = await self._edit_crops(photo, edits, letters, cast.scene, on_back=painted)
             cost += main.cost_usd
@@ -1042,18 +1048,30 @@ class EditLoop:
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
                 return await self._recheck(data, lat, lon, mode, lv.deep, probes, score, reading)
 
+            def put_back(real: set[Box]) -> None:
+                nonlocal letters
+                for b in real:
+                    layers.lettered[b] = layers.plain[b] = Patch.real(layers.base, b)
+                    real_signs.append(NotFixed(sign_of[b].kind, sign_of[b].box, "still_found"))
+                letters = [w for w in letters if w.box not in real]
+
             t = time.perf_counter()
             settle = self._settle(photo, was, letters, sign_of, main.patches, flat, layers, cast, lat, lon)
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
                 written = {w: main.patches[w.box] for w in letters if w.box in main.patches}
                 beside.append(checking := asyncio.create_task(check_twin(written)))
-                good, letter_cost = await settle
-                await signs_done(letters, sign_of, good)
+                good, real, letter_cost = await settle
+                await signs_done([w for w in letters if w.box not in real], sign_of, good)
                 after = await checking
+                put_back(real)
+                if real:  # that check saw those signs plain, and it is the photo as it goes back that has to pass
+                    cost += after.cost_usd
+                    after = await check_twin({})
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
-                good, letter_cost = await settle
+                good, real, letter_cost = await settle
+                put_back(real)
                 if all(layers.lettered[w.box] is flat[w.box] for w in letters):
                     for w in letters:
                         del layers.lettered[w.box], layers.plain[w.box]
@@ -1090,7 +1108,7 @@ class EditLoop:
         data = await asyncio.to_thread(encode_jpeg, Image.fromarray(photo), s.fix_jpeg_quality)
         # What is left in, so the app can say so in words. The view always: it can give the place away to somebody
         # else, even if this check didn't get there.
-        not_fixed = list(too_big.values())
+        not_fixed = [*too_big.values(), *real_signs]
 
         def left_in(c: ClueFinding, reason: str) -> None:
             if not any(alike(c.box, n.box) or (c.kind == n.kind and overlap(c.box, n.box) > 0.6) for n in not_fixed):

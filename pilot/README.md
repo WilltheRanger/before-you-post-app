@@ -260,7 +260,8 @@ shows that the script works. It never asks for the same thing twice (`scripts/re
 The new distant-plate, wire, hill and tree edits have only been tested offline. Look for cut-off wires,
 floating treetops and the old ridgeline. A plate's colours alone can identify a region. A NO PARKING
 notice should keep those words even if the nearby signs change language. Check that the local
-schedule is gone and that the editor hasn't changed the restriction.
+schedule is gone and that the editor hasn't changed the restriction. If the answer lists the sign as
+`still_found`, it has to look exactly as it did in the original.
 
 Use a consenting adult's approved photo outside the sealed set. Agree on a maximum cost covering every
 request and retry before running it. The 40-cent setting stops **another round** from starting. Calls

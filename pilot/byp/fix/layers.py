@@ -129,6 +129,13 @@ class Patch:
         out[:] = np.median(spot.reshape(-1, 3), axis=0).astype(np.uint8) if spot.size else 0
         return cls(at, (box,), out)
 
+    @classmethod
+    def real(cls, photo: np.ndarray, box: Box) -> Patch:
+        """The box as it is in ``photo``: a sign that has to stay, on top of whatever was painted around it."""
+        h, w = photo.shape[:2]
+        at = x0, y0, x1, y1 = _window(box.to_pixels(w, h), h, w)
+        return cls(at, (box,), photo[y0:y1, x0:x1].copy())
+
     def only(self, *boxes: Box) -> Patch:
         kept = tuple(b for b in self.boxes if b in boxes)
         return replace(self, boxes=kept)

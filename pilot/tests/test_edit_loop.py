@@ -520,35 +520,83 @@ async def test_parking_restriction_first_read_while_proofreading_replaces_the_en
     assert out.made_plain == 0 and [f.action for f in out.fixes] == ["swapped"]
 
 
+PARKING_BAN = ClueFinding("street_sign", "NO PARKING THURSDAY", SIGN)
+
+
+def _spot(jpeg: bytes, box: Box) -> np.ndarray:
+    img = Image.open(io.BytesIO(jpeg)).convert("RGB")
+    x0, y0, x1, y1 = box.to_pixels(*img.size)
+    return np.asarray(img)[y0:y1, x0:x1].astype(int)
+
+
+def _unchanged(before: bytes, after: bytes, box: Box) -> bool:
+    return np.abs(_spot(before, box) - _spot(after, box)).mean() < 2.0
+
+
 @pytest.mark.parametrize("wrong", ["NO STOPPING", "NO ESTACIONAR", "NO PARKING THURSDAY", "", None])
-def test_unverified_parking_notice_never_exports_a_blank_or_incorrect_sign(wrong):
+def test_a_parking_ban_that_comes_out_wrong_twice_goes_back_as_it_was(wrong):
     from byp.providers.reader import FakeReader
 
-    notice = ClueFinding("street_sign", "NO PARKING THURSDAY", SIGN)
-    lp, ed = loop(
-        [AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)], reader=FakeReader(ok=False, read=wrong)
-    )
+    spy = SpyAttacker([AttackResult(Status.OK, NEAR, [PARKING_BAN]), AttackResult(Status.OK, FAR)])
+    lp, ed = loop([], attacker=spy, reader=FakeReader(ok=False, read=wrong))
+    photo = make_jpeg(seed=1)
     with TestClient(create_app(lp.settings, pipeline=lp.check, fixer=lp)) as app:
-        response = post(app, make_jpeg())
+        body = post(app, photo).json()
     assert [w.text for w in ed.letters] == ["NO PARKING", "NO PARKING"]
-    assert response.status_code == 503 and set(response.json()) == {"detail"}
+    assert body["fixes"] == [] and [(n["kind"], n["reason"]) for n in body["not_fixed"]] == [("street_sign", "still_found")]
+    # Never a blank or another restriction, and the check that counts saw the real sign as well.
+    back = base64.b64decode(body["photo"].split(",")[1])
+    assert _unchanged(photo, back, SIGN) and _unchanged(photo, spy.sent[-1], SIGN)
+    assert not _unchanged(photo, spy.sent[1], SIGN)  # the one that ran while we still tried
 
 
-def test_a_disagreeing_second_reader_stops_the_stream_without_a_photo(monkeypatch):
+async def test_a_photo_has_to_pass_with_the_real_parking_ban_in_it():
+    from byp.providers.reader import FakeReader
+
+    found = AttackResult(Status.OK, NEAR, [PARKING_BAN])
+    lp, ed = loop([found, AttackResult(Status.OK, FAR), found], reader=FakeReader(ok=False, read="NO STOPPING"))
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert not out.after.verdict.passed and out.after.verdict.band.value == "block"
+    assert [(n.kind, n.reason) for n in out.not_fixed] == [("street_sign", "still_found")]
+    assert len(ed.letters) == 2 and out.stopped == "nothing_to_edit"  # and it isn't tried again round after round
+
+
+async def test_the_rest_of_the_photo_is_fixed_around_a_real_parking_ban():
+    class OneWrong:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, ["NO STOPPING" if text == "NO PARKING" else text for text, _ in expected], 0.0
+
+    trees, number = Box(0.0, 0.0, 0.55, 0.5), ClueFinding("house_number", "4821", NUMBER)
+    clues = [PARKING_BAN, ClueFinding("vegetation", None, trees), number]
+    lp, _ = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], reader=OneWrong())
+    photo, events = make_jpeg(seed=1), []
+
+    async def on_event(ev):
+        events.append(ev)
+
+    out = await lp.run(photo, lat=LAT, lon=LON, level="strong", on_event=on_event)
+    assert {(f.kind, f.action) for f in out.fixes} == {("vegetation", "swapped"), ("house_number", "swapped")}
+    assert {e["kind"] for e in events if e["type"] == "fixed"} == {"vegetation", "house_number"}
+    # The trees behind the sign were painted over it, and it still is what it was.
+    assert not _unchanged(photo, out.photo, trees) and not _unchanged(photo, out.photo, NUMBER)
+    assert _unchanged(photo, out.photo, SIGN)
+
+
+@pytest.mark.parametrize(("second", "tries"), [("PARKING", 1), ("NO", 1), ("NO PARKING", 1), ("NO STOPPING", 2)])
+def test_a_second_reader_may_miss_a_word_but_not_read_another(monkeypatch, second, tries):
     from byp.fix.regions import Region
 
-    async def disagree(finders, rgb):
-        return [Region("community_sign", SIGN, "NO STOPPING")]
+    async def own_reader(finders, rgb):
+        return [Region("community_sign", SIGN, second)]
 
-    monkeypatch.setattr("byp.fix.edit_loop.read_lines", disagree)
-    notice = ClueFinding("community_sign", "NO PARKING THURSDAY", SIGN)
-    lp, ed = loop([AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)])
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [PARKING_BAN]), AttackResult(Status.OK, FAR)])
     with TestClient(create_app(lp.settings, pipeline=lp.check, fixer=lp)) as app:
         response = post(app, make_jpeg(), stream="true")
-    events = [json.loads(line) for line in response.text.splitlines() if line.strip()]
-    assert len(ed.letters) == 2 and events[-1]["type"] == "error"
-    assert all("photo" not in event and event["type"] != "result" for event in events)
-    assert "NO STOPPING" not in response.text and "THURSDAY" not in response.text
+    result = [json.loads(line) for line in response.text.splitlines() if line.strip()][-1]
+    assert result["type"] == "result" and len(ed.letters) == tries
+    assert [f["action"] for f in result["fixes"]] == (["swapped"] if tries == 1 else [])
+    assert "STOPPING" not in response.text and "THURSDAY" not in response.text
 
 
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
@@ -569,9 +617,10 @@ async def test_no_stand_ins_when_turned_off():
 class SpyAttacker(SequenceAttacker):
     def __init__(self, results):
         super().__init__(results)
-        self.images = []
+        self.sent, self.images = [], []
 
     async def attack(self, image_jpeg, *, ocr_texts):
+        self.sent.append(image_jpeg)
         self.images.append(np.asarray(Image.open(io.BytesIO(image_jpeg)).convert("RGB")).astype(int))
         return await super().attack(image_jpeg, ocr_texts=ocr_texts)
 
