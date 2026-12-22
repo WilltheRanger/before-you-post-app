@@ -32,12 +32,12 @@ To fix a photo of your own, set `VITE_API_BASE_URL` to the check server's addres
 | `#/` | Landing page |
 | `#/check` | Camera, photo picker and the fix |
 | `#/check?sample=porch` | Plays a sample: a made-up photo with our server's recorded answer. `pass` and `screenshot` have prepared answers. Nothing is sent, and the screens say which it is. |
-| `#/login`, `#/signup` | Log in and create an account with an emailed code (a preview: nothing leaves the browser, any six digits work) |
+| `#/login`, `#/signup` | Log in and create an account with an emailed code |
 | `#/photos` | Saved fixed copies |
 | `#/settings` | Account, screen security, the default privacy level, theme and delete |
 | `#/screens` | Design previews in phone frames |
 
-Accounts are a front-end preview until a server keeps them: `ACCOUNT_PREVIEW` in `src/lib/account.ts` keeps the account and the saved copies in this browser and sends no email. Screen security (Settings) keeps originals off screen until they are held, since a web page can't block screenshots.
+The check server emails the codes and keeps the accounts (`src/lib/login.ts`, [API](../docs/api.md#accounts)). Saved copies stay in this browser. Built without a server, accounts are a preview (`ACCOUNT_PREVIEW` in `src/lib/account.ts`): nothing leaves the browser and any six digits work. Screen security (Settings) keeps originals off screen until they are held, since a web page can't block screenshots.
 
 `src/assets/recordings/` has the server's answers that samples play. When a fix changes on the server, record them again: `python scripts/live_test.py --only porch --record` in `pilot/` ([more](../pilot/README.md#quick-start-no-keys)).
 

@@ -14,7 +14,7 @@ Last updated Dec 21.
 | Attacker benchmark | in progress | eval owner | set B versions, cheap models, then Opus 5.5 and Gemini 3.1 Pro batches; manual Opus browser runs |
 | Spot-the-edit test | built, waits for photos | product lead | `pilot/eval/spot_the_edit.py`: the page, the picks in Supabase (a migration to apply) and the count. It needs 34 fixed photos of public places and a deploy. |
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
-| Accounts, saved photos, screen security (web) | front-end preview | product lead / on-device ML | `#/login`, `#/photos`, `#/settings`. Email-code sign in, saving fixed copies only. No server yet: `ACCOUNT_PREVIEW` keeps everything in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
+| Accounts, saved photos, screen security | built, off until it is set up | product lead / on-device ML; server: attack and rules owner | `#/login`, `#/photos`, `#/settings`, `pilot/byp/accounts.py`. Email-code log in through Supabase Auth, with limits per device, address and day. [What to set up](api.md#accounts). Saved copies stay in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
 | Research: techniques that lower AI geolocation, plan improvements | starting | product lead | findings will feed `decisions.md` once the owner accepts them |
 | Repo layout | settled | all | `web/` (app), `pilot/` (server and eval), `training/` (town detector). See the README |
 | Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web, server and detector suites and the build |

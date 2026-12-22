@@ -10,7 +10,7 @@ import { Confirm } from '@/components/ui/confirm'
 import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
-import { ACCOUNT_PREVIEW, deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
 import { cn } from '@/lib/utils'
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -98,9 +98,7 @@ export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (i
           </li>
         ))}
       </ul>
-      {ACCOUNT_PREVIEW ? (
-        <p className={cn('mt-8 text-small text-ink-3', !compact && 'mt-10')}>In this preview, saved photos stay in this browser.</p>
-      ) : null}
+      <p className={cn('mt-8 text-small text-ink-3', !compact && 'mt-10')}>Saved photos stay in this browser.</p>
     </div>
   )
 }

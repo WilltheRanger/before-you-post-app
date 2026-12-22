@@ -48,12 +48,12 @@ With screen security on (Settings), every step above keeps the original off scre
 | Screen | L1 | L2 | L3 / L4 |
 |---|---|---|---|
 | Log in | "Log in" + "Email me a code" | The email field, under the heading and its line, beside a fixed copy that fills the left of the window (on a phone, under the form) | "New here? Create an account"; Close back home |
-| Check your email | "Check your email" + "Log in" (disabled until six digits; the sixth submits) | Six digit boxes in two groups of three | "This preview sends no email. Any six digits work."; "Use another email", "Send a new code"; a wrong code says so under the boxes |
+| Check your email | "Check your email" + "Log in" (disabled until six digits; the sixth submits) | Six digit boxes in two groups of three | "Use another email", "Send a new code"; a wrong code says so under the boxes |
 | Create your account / Create an account | The title + "Create account" / "Email me a code" (disabled until 18+) | The 18+ box | What an account keeps, in one plain paragraph; "Have an account? Log in" |
 | Save to your account (from a result) | The result stays L1 | A quiet "Save to your account" row under the lead; logged out it opens the log in flow in a sheet titled "Log in to save this photo" | "Saved to your account" + View once saved |
-| Saved photos | The wall of fixed copies, with no words on them | "Saved photos" and its line; "Fix a photo" in the header | The preview line. With nothing to show, the log in layout: "Saved photos" + "Log in" and "Create an account" when logged out, "No saved photos yet" + "Fix a photo" when logged in |
+| Saved photos | The wall of fixed copies, with no words on them | "Saved photos" and its line; "Fix a photo" in the header | "Saved photos stay in this browser". With nothing to show, the log in layout: "Saved photos" + "Log in" and "Create an account" when logged out, "No saved photos yet" + "Fix a photo" when logged in |
 | A saved photo (the whole window) | The photo + "Download" | "Share" where the device can share files; the other photos, small | Name and date; "Delete from your account", which asks first |
-| Settings | "Settings" | The groups: Account, On this device, Delete | The close-up of what a screenshot would catch; "Browsers can’t block either one"; the preview line |
+| Settings | "Settings" | The groups: Account, On this device, Delete | The close-up of what a screenshot would catch; "Browsers can’t block either one"; "Saved photos stay in this browser" |
 
 The site's nav has three parts: the name, the page's sections in the middle, and on the right what you can do. Logged out, "Log in" is an outlined button beside "Fix a photo", never one more section link (the owner, Dec 22); logged in, an avatar (the email's first letter) follows "Fix a photo", with Saved photos, Settings and Log out in its menu. A phone's menu ends on the same pair of buttons, under the page's sections and Settings.
 

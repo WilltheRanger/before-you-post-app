@@ -228,6 +228,35 @@ hands in what one person picked:
 picks couldn't be saved. Then the page hands them in again, and a pick that we already have stays as it was. We keep
 these fields and the day, and nothing else about anybody.
 
+## Accounts
+
+Logging in with a six-digit code sent by email (`pilot/byp/accounts.py`). Off unless `BYP_ACCOUNTS=1`; `accounts`
+in `/healthz` says which. All four are `POST` with JSON.
+
+| Route | Send | Get |
+|---|---|---|
+| `/v1/login/code` | `email` | `sent: true`, whether or not the address has an account |
+| `/v1/login` | `email`, `code` | `status`: `wrong`, or `ok` or `new` with `session` and `ends` (seconds since 1970) |
+| `/v1/account` | `age_18_plus: true`, and the session of a `new` login | `status: ok` with the session to keep, for 30 days |
+| `/v1/account/delete` | the session | `deleted: true` |
+
+A session goes in the `Authorization` header (`Bearer ...`). 401 means log in again, 429 too many codes or tries,
+and 503 that Supabase didn't answer: nobody is let in without the limits. An hour allows 5 codes and 10 tries for an
+address, and 10 codes and 30 tries for a device. The whole site sends 200 codes a day at most (`BYP_LOGIN_*`).
+
+Supabase Auth keeps the email address and that the person said they are 18 or older. An address that was sent a code
+is kept there even if the person never finishes. Saved photos are not sent. A session is signed, not stored: logging
+out forgets it on that device only, and changing `SUPABASE_SECRET_KEY` ends them all.
+
+To switch it on, the adult who owns the Supabase account:
+
+1. Runs `pilot/supabase/migrations/20261222060000_login_limits.sql` in the SQL editor.
+2. Sets up an email sender under Authentication > Emails > SMTP settings. Supabase's own sender only writes to
+   members of the team, a few times an hour.
+3. Puts `{{ .Token }}` in the "Magic link" and "Confirm signup" templates, and takes the link out. Sets the code's
+   length to 6 under Authentication > Providers > Email, and its life to 10 minutes.
+4. Adds `BYP_ACCOUNTS=1` to the Modal secret `byp-pilot` and deploys the server.
+
 ## Showing the result
 
 | `band` | `passed` | Say |

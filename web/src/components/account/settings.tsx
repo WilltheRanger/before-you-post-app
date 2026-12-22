@@ -10,6 +10,7 @@ import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
 import { PageTitle } from '@/components/account/page-title'
 import { SavedPicture } from '@/components/account/saved'
+import { LoginError } from '@/lib/login'
 import { ACCOUNT_PREVIEW, deleteAccount, deleteAllSaved, logOut, type SavedPhoto, type Session } from '@/lib/account'
 import { getSample } from '@/lib/samples'
 import { THEMES, type Theme } from '@/lib/theme'
@@ -148,7 +149,9 @@ export function SettingsScreen(s: SettingsState) {
           </Group>
         ) : null}
 
-        {ACCOUNT_PREVIEW ? <p className="text-small text-ink-3">In this preview, your account and saved photos stay in this browser.</p> : null}
+        <p className="text-small text-ink-3">
+          {ACCOUNT_PREVIEW ? 'In this preview, your account and saved photos stay in this browser.' : 'Saved photos stay in this browser.'}
+        </p>
       </div>
 
       <Confirm
@@ -169,8 +172,12 @@ export function SettingsScreen(s: SettingsState) {
         description="Your email and every saved photo are deleted. This can’t be undone."
         action="Delete account"
         onAction={async () => {
-          await deleteAccount()
-          toast('Account deleted')
+          try {
+            await deleteAccount()
+            toast('Account deleted')
+          } catch (e) {
+            toast(e instanceof LoginError ? e.message : 'We couldn’t delete your account. Try again later.')
+          }
         }}
       />
     </div>

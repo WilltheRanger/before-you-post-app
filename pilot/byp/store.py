@@ -1,10 +1,12 @@
-"""The only things the server keeps, in Supabase (tables in ``supabase/migrations``).
+"""What the server keeps, in Supabase (tables in ``supabase/migrations``).
 
 1. The weekly photo limit: salted photo fingerprints, kept 7 days, through the
    ``take_photo_slot`` RPC. It holds across containers and restarts, which the
    in-memory limiter in ``limits.py`` can't.
 2. Daily counts per band, through the ``count_check`` RPC. No per-check rows.
-3. While the spot-the-edit test runs (``spot.py``), what people picked in it,
+3. When accounts are on (``accounts.py``): the accounts, in Supabase Auth, and
+   salted keys for the login limits, kept a day.
+4. While the spot-the-edit test runs (``spot.py``), what people picked in it,
    through the ``save_spot_picks`` RPC.
 
 Nothing else is sent: no photos, locations, guesses, distances, model text or
