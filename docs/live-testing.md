@@ -57,12 +57,19 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
   up, a request it understands gets HTTP 402 and one with a wrong field gets HTTP 400. So
   `scripts/live_test.py --rehearse` can check everything we send for free. On Dec 22 Google would have taken
   all 73 requests of a few whole fixes (45 looks and readings, 15 questions to Decisions, 13 image edits), all
-  fourteen shapes, and the switched-off savings. What the models answer is still untested.
+  fourteen shapes, and the switched-off savings.
 - The API takes a mask with an image edit: `imageMetadata.referenceType` is `BASE_IMAGE` on the photo and
   `MASK` on a picture of the same size, white where it may paint (Dec 22, asked for free). We don't use it.
-- **We know of no live fix since the branches came together on Dec 21, 03:03 UTC**: the credits ran out
-  that night. In the next run, look for `edit lost=` in the server's log. It gives the reason for every
-  image edit that wasn't used (`wrong_aspect`, `misaligned`, `http_429`), and a good run has none.
+- **Live fixes run again since Dec 22**, on made-up photos: see
+  [what a photo costs](../pilot/README.md#what-a-photo-costs). If a fix looks half done, look for `edit lost=` in the server's log. It gives the reason for every image edit that
+  wasn't used (`wrong_aspect`, `misaligned`, `http_429`).
+- **How much a model may think** (Dec 22): `gemini-nano-banana-3` takes `thinkingLevel` minimal, medium and high, and
+  refuses low. `gemini-3.8-flash` refuses minimal.
+- **A small picture costs as much as a big one** (Dec 22): Nano Banana 3 also makes pictures of any
+  `"<width>x<height>"` from about 0.26 megapixels. One of 608 x 432 is billed like 1K, one of 1,440 x 1,440 like 2K.
+- **Google's half-price tier** (`serviceTier: "flex"`, tried on Dec 22) does bill half, and says so in
+  `usageMetadata.serviceTier`. Flash answered within two minutes. Gemini 3.1 Pro was turned away (HTTP 503, "high
+  demand", free) for a quarter of an hour, then answered in 20 seconds, and 4 Carbon was full most of the time.
 
 ## Attacker benchmark (in progress)
 

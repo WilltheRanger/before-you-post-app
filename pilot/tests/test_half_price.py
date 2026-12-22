@@ -30,7 +30,7 @@ FOUND_IT = {"refused": False, "clues": [], "guesses": [{"lat": 10.0, "lon": -140
 
 
 class Gemini:
-    """Answers every question, at the price it is asked for."""
+    """Answers every question, at the price it is asked for. ``before``: HTTP errors that come first, 0 for an answer."""
 
     def __init__(self, *before, tier="flex", answer=FOUND_IT):
         self.before, self.tier, self.answer = list(before), tier, answer
@@ -39,8 +39,8 @@ class Gemini:
     def __call__(self, req):
         self.bodies.append(json.loads(req.content))
         self.patience.append((req.extensions["timeout"]["read"], req.headers.get("X-Server-Timeout")))
-        if self.before:
-            return httpx.Response(self.before.pop(0), json={})
+        if self.before and (error := self.before.pop(0)):
+            return httpx.Response(error, json={})
         usage = {"promptTokenCount": 2000, "candidatesTokenCount": 400, "serviceTier": self.tier}
         content = {"parts": [{"text": json.dumps(self.answer)}]}
         return httpx.Response(200, json={"candidates": [{"content": content}], "usageMetadata": usage})
@@ -87,9 +87,56 @@ async def test_a_full_house_is_tried_again_for_minutes_and_then_left(waits):
     server = Gemini(503, 429, 503)
     assert (await _gemini(server, flex=True).attack(make_jpeg(), ocr_texts=[])).status is Status.OK
     assert [15 <= waits[0] <= 23, 60 <= waits[1] <= 90, 120 <= waits[2] <= 180, len(waits)] == [True, True, True, 3]
+    waits.clear()
     server = Gemini(*[503] * 9)
     res = await _gemini(server, flex=True).attack(make_jpeg(), ocr_texts=[])
-    assert (res.status, res.detail, res.cost_usd, len(server.bodies)) == (Status.ERROR, "http_503", 0.0, 4)
+    assert (res.status, res.detail, res.cost_usd, len(server.bodies)) == (Status.ERROR, "http_503", 0.0, 7)
+    assert 30 * 60 < sum(waits) < 60 * 60  # nobody is waiting, and room at this price comes and goes
+
+
+class Full:
+    """Google's half-price tier with room for some models only. Nobody waits for full price."""
+
+    def __init__(self, *full):
+        self.full, self.asked = set(full), Counter()
+
+    def attacker(self, spec, *, half_price=False):
+        def answer(req):
+            self.asked[spec, half_price] += 1
+            return httpx.Response(503, json={}) if half_price and spec in self.full else Gemini()(req)
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+        return GeminiAttacker(api_key="k", model="gemini-3.8-flash", client=client, flex=half_price)
+
+
+@pytest.mark.parametrize("at_once, most", [("1", 8), ("32", 40)])
+def test_a_model_that_stays_full_is_left_with_a_word_on_how_to_go_on(tmp_path, monkeypatch, capsys, waits, at_once, most):
+    big = "gemini:gemini-4-carbon"
+    google, out = Full(big), tmp_path / "r.jsonl"
+    monkeypatch.setattr(run_attack, "make_attacker", google.attacker)
+    files = _files(tmp_path, {f"p{i}": BLUE for i in range(30)}, versions=("original", "fix"))
+    command = files + ["--attackers", f"flash,{big}", "--runs", "1", "--concurrency", at_once, "-o", str(out)]
+    run_attack.main(command)
+    said = capsys.readouterr().out
+    assert google.asked["flash", True] == 60 and 8 * 7 <= google.asked[big, True] <= most * 7
+    assert said.count(f"{big}: no answer 8 times in a row (http_503)") == 1 and "60 attempts left" in said
+    # The line it prints works as it stands, and nothing that has an answer is asked again.
+    (line,) = [line for line in said.splitlines() if "at the end of the same command: " in line]
+    assert line.startswith(f"  60 of {big}: Google has no room for it at half the price")
+    run_attack.main(command + line.split("same command: ")[1].split())
+    assert google.asked["flash", True] == 60 and google.asked["flash", False] == 0 and google.asked[big, False] == 60
+    done = report.load_results(str(out))
+    assert Counter(r["attacker"] for r in done if r["status"] == "ok") == {"flash": 60, big: 60}
+    assert "attempts left" not in capsys.readouterr().out
+
+
+def test_one_answer_in_between_and_a_model_is_asked_on(tmp_path, monkeypatch, capsys, waits):
+    server = Gemini(*([503] * 7 * 7 + [0]) * 3)  # seven attempts of seven tries each, then an answer
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: _gemini(server, flex=True))
+    files = _files(tmp_path, {f"p{i}": BLUE for i in range(30)}, versions=("original",))
+    out = tmp_path / "r.jsonl"
+    run_attack.main(files + ["--attackers", "flash", "--runs", "1", "--concurrency", "1", "-o", str(out)])
+    assert len(out.read_text().splitlines()) == 30 and "in a row" not in capsys.readouterr().out
 
 
 async def test_every_step_of_a_search_and_every_look_can_wait():
@@ -285,7 +332,7 @@ def test_what_was_sent_is_never_sent_again(attack, monkeypatch):
     assert server.sizes == [50, 10] and not rows and "the same command goes on from here" in said
     assert [len(sent) for sent in json.loads(attack.book.read_text()).values()] == [50, 10]
 
-    said, rows = attack(server, attackers="fake")  # fetched whoever is asked this time
+    said, rows = attack(server, "--only-versions", "original", attackers="fake,opus", runs=2)
     assert Counter(r["attacker"] for r in rows) == {"opus": 60, "fake": 60} and server.sizes == [50, 10]
     assert "50 attempts that were sent earlier" in said and f"estimated spend ${60 * OPUS_USD:.2f}" in said
     assert not server.batches
@@ -407,8 +454,20 @@ def test_a_photo_that_was_withdrawn_leaves_no_result(attack):
     attack.book.write_text(json.dumps({"msgbatch_0": [["gone", "original", "opus", 0]]}))
     server = Anthropic(done_after=0)
     server.batches["msgbatch_0"] = [{"custom_id": "0", "params": {"model": "claude-opus-5-5"}}]
+    said, rows = attack(server)
+    assert "gone" not in {r["photo_id"] for r in rows} and server.deleted[0] == "msgbatch_0"
+
+
+def test_a_run_with_other_attackers_leaves_a_batch_to_the_run_that_sent_it(attack):
+    attack.book.write_text(json.dumps({"msgbatch_0": [["p0", "original", "opus", 0]]}))
+    server = Anthropic(done_after=0)
+    server.batches["msgbatch_0"] = [{"custom_id": "0", "params": {"model": "claude-opus-5-5"}}]
     said, rows = attack(server, attackers="fake")
-    assert {r["attacker"] for r in rows} == {"fake"} and server.deleted == ["msgbatch_0"]
+    assert {r["attacker"] for r in rows} == {"fake"} and not server.deleted
+    assert "1 attempts of opus are still at Anthropic, for a run with --attackers opus" in said
+    said, rows = attack(server)
+    assert "fetching 1 attempts" in said and server.deleted[0] == "msgbatch_0"
+    assert Counter(r["attacker"] for r in rows) == {"fake": 60, "opus": 60}
 
 
 def test_in_a_hurry_claude_is_asked_one_by_one(tmp_path, monkeypatch):

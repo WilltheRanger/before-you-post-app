@@ -284,25 +284,33 @@ seconds.
   early still compares like with like, only with fewer tries.
 - Versions that are the same picture are asked about once, and share the answer (`same_as` in the results). That
   is every photo without clues: there is nothing to blur in it and nothing to fix.
+- Google's half-price tier is full at times, above all for its big models. On Dec 22 it turned Gemini 3.1 Pro away for
+  a quarter of an hour, and then answered in 20 seconds. So a question is tried seven times, over 45 minutes. When
+  eight in a row get no answer, the run leaves that model and prints what to add to the command to get the rest at
+  full price. The answers that are there are kept.
 
-What to expect for 120 photos as the original, blurred and fixed, with 3 runs, which is 1,080 attempts for each
-attacker. The prices are real. That an attempt takes 2,000 to 4,000 tokens to think and answer is a guess, until a
-first run is back:
+What to expect for 120 photos as the original, blurred and fixed (Thursday's sealed half is 60 of them). What
+Google's models cost was measured on three made-up photos on Dec 22. How long Opus thinks is a guess, until its first
+answers are back:
 
-| Attacker | An attempt | All 1,080 |
-|---|---|---|
-| `flash` | 0.5 cents | $5 (twice that from Jan 1) |
-| `gemini:gemini-3.1-pro-preview` | 2 cents | $22 |
-| `gemini:gemini-4-carbon` | 3.3 cents | $36 |
-| `opus` | 4.4 cents | $48 |
+| Attacker | An attempt | Once at all of them (360) | Three times (1,080) |
+|---|---|---|---|
+| `flash` | 1.3 cents (twice that from Jan 1) | $5 | $14 |
+| `gemini:gemini-3.1-pro-preview` | 1.9 cents | $7 | $20 |
+| `gemini:gemini-4-carbon` | about 4 cents | $14 | $43 |
+| `opus` | about 4.4 cents | $16 | $48 |
 
-That is $110, and the accounts have $40 (Google) and $60 (Anthropic) set aside. This takes $18 of the one and $48
-of the other, and the strongest attacker still gets three tries at everything:
+All of it three times would be $125. The accounts have $40 (Google) and $60 (Anthropic) set aside, and putting the
+photos through the fixer and our own check takes about $15 of Google's. This takes $12 more of Google's and $48 of
+Anthropic's, and the strongest attacker gets three tries at everything:
 
 ```bash
-python -m eval.run_attack ... --only-versions original,blur,fix --attackers flash,opus --runs 3 --budget-usd 55
-python -m eval.run_attack ... --only-versions original,fix --runs 1 --budget-usd 15 \
-    --attackers gemini:gemini-3.1-pro-preview,gemini:gemini-4-carbon
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 3 --budget-usd 55 --attackers opus
+# beside it, in a second terminal and with the same -o
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 1 --budget-usd 14 \
+    --attackers flash,gemini:gemini-3.1-pro-preview
+# with what is left of Google's
+python -m eval.run_attack ... --only-versions original,fix --runs 1 --budget-usd 10 --attackers gemini:gemini-4-carbon
 ```
 
 Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.

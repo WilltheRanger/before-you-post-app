@@ -21,6 +21,7 @@ MARGIN = 1.2  # the next may cost this much more
 GUESS_USD = 0.10  # until enough are back. Half a cent to nine cents is usual
 FIRST = 20  # of those that go together: sent ahead of the others, to learn what one costs
 FEW = 10  # with money for fewer than this it isn't worth another hour's wait
+HOPELESS = 8  # attempts in a row without an answer: no use in making more
 
 
 class Purse:
