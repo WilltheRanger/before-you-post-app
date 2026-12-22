@@ -338,6 +338,8 @@ def how_to_go_on(spec: str, lost: str | None, full_price: bool) -> str:
     """What to do about the attempts an attacker has left. ``lost``: what came back when it stopped answering."""
     if lost is None:
         return ""
+    if lost == "http_402":
+        return ": the credits on the account are used up. Once there are some, the same command goes on from here"
     if full_price or lost not in {"http_429", "http_503"}:
         return f": no answers any more ({lost})"
     return (
