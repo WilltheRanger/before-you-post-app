@@ -115,12 +115,12 @@ _PLATE_FORMATS = {
 }
 
 
-def plate_for(fmt: str, original: str, rng: random.Random) -> str:
+def plate_for(fmt: str, original: str | list[str], rng: random.Random) -> str:
     """A made-up plate number in a decoy place's format, nothing like the real one."""
     pick = {"L": _PLATE_LETTERS, "D": "0123456789"}
     while True:
         out = "".join(rng.choice(pick.get(c, c)) for c in _PLATE_FORMATS[fmt])
-        if not lettering_leaks("license_plate", out, original):
+        if not lettering_leaks("license_plate", out, original or ""):
             return out
 
 
@@ -132,11 +132,12 @@ def _shared_run(a: str, b: str) -> int:
     return SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
 
 
-def lettering_leaks(kind: str, read: str | None, real: str | None, ours: bool = False) -> bool:
+def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, ours: bool = False) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 
     ``read`` is what a reader sees there now and ``real`` what the sign said before ("" if nothing on
-    it was legible, None if nobody looked). ``ours`` says it reads exactly as the stand-in we asked for.
+    it was legible, None or nothing if nobody looked), or a list of readings that may differ a little.
+    ``ours`` says it reads exactly as the stand-in we asked for.
 
     Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
     nothing could be read back to judge, or any one name or number on the real sign is still there,
@@ -147,8 +148,10 @@ def lettering_leaks(kind: str, read: str | None, real: str | None, ours: bool = 
     got = _closed_up(read)
     if not got or ours:
         return False  # nothing legible points nowhere; our own text was picked to be unlike the real one
-    if real is None:
+    if not real and real != "":
         return True  # nothing to compare it with, so it could be the real text
+    if isinstance(real, list):
+        return any(lettering_leaks(kind, read, one) for one in real)
     true = _closed_up(real)
     if not true:
         return False

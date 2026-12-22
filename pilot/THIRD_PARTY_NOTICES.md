@@ -5,9 +5,9 @@ downloaded separately, and only when the matching option is used.
 
 | Project | Licence | Used for | How |
 |---|---|---|---|
-| [RapidOCR](https://github.com/RapidAI/RapidOCR) with PP-OCR models | Apache-2.0 | reading sign text | `fix` extra |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | running the models | `fix` extra |
-| [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) | Apache-2.0 | finding barcodes and QR codes | `fix` extra |
+| [RapidOCR](https://github.com/RapidAI/RapidOCR) with PP-OCR models | Apache-2.0 | reading sign text | `fix` extra, and on the deployed server |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | MIT | running the models | `fix` extra, and on the deployed server |
+| [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) | Apache-2.0 | finding barcodes and QR codes | `fix` extra, and on the deployed server |
 | [open-image-models](https://github.com/ankandrew/open-image-models) | MIT | finding number plates | `fix` extra |
 | [OpenCV](https://github.com/opencv/opencv-python) | Apache-2.0 (package MIT) | filling flat surfaces | `fix` and `eval` extras |
 | [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) ([weights](https://huggingface.co/andraniksargsyan/migan)) | MIT | filling textured surfaces | `scripts/fetch_models.py migan` |
@@ -20,19 +20,19 @@ The optional Places index uses [Overture Maps data](https://overturemaps.org/att
 Review the release and source-specific attribution terms for the chosen extract. No extract is bundled.
 The optional Google Places, Maps and Gemini APIs are hosted services subject to their provider terms.
 
-The phone build includes PaddleOCR.js and PP-OCRv5 (Apache-2.0), OpenCV.js (Apache-2.0),
-ZXing-WASM (MIT, ZXing-C++ Apache-2.0), exifr (MIT), ONNX Runtime Web (MIT) and
-[MI-GAN model weights](https://github.com/Picsart-AI-Research/MI-GAN/blob/main/LICENSE-WEIGHTS) (MIT).
-The web build emits `models/NOTICE.txt`. The separately trained town graph is described in the
-[model card](../training/README.md). The training tools also use HTTPX (BSD-3-Clause) to
-read a subset of [Open Images](https://storage.googleapis.com/openimages/web/factsfigures_v7.html).
+The web app reads the location saved in a photo with exifr (MIT). It ships no models.
+
+The separately trained town graph is described in the [model card](../training/README.md), with its
+notices in [training/NOTICE.txt](../training/NOTICE.txt). Its tests run it with ONNX Runtime Web (MIT).
+The training tools also use HTTPX (BSD-3-Clause) to read a subset of
+[Open Images](https://storage.googleapis.com/openimages/web/factsfigures_v7.html).
 Google LLC licenses its annotations under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 We filtered and resized them and grouped the labels. The source photos have individual
 rights holders. No photos or annotations ship in the repository.
 
 **Don't swap pi-heif for pillow-heif.** pillow-heif's source is BSD, but its installable package
-bundles x265 and is GPL-2.0. pi-heif is decode-only and no longer updated, so before a public
-launch convert HEIC on the phone, as planned, or find a maintained decoder.
+bundles x265 and is GPL-2.0. pi-heif is decode-only and no longer updated. The app already sends a
+JPEG, so only somebody calling the API directly needs it.
 
 **To clear before any commercial use:**
 

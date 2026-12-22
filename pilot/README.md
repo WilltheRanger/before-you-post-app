@@ -1,7 +1,7 @@
 # Before You Post: pilot check server and eval pipeline
 
-The current FastAPI service is in `pilot/byp`. For browser setup, the on-device
-repair loop, GeoCLIP and place checks, see [the photo fixer](../docs/photo-fixer.md).
+The current FastAPI service is in `pilot/byp`. For the app's side of a fix, the
+browser setup, GeoCLIP and place checks, see [the photo fixer](../docs/photo-fixer.md).
 
 ## Threat model
 
@@ -20,7 +20,8 @@ So a check runs in two stages:
    strict rules decide. Any readable street sign, house number or address
    text fails on its own, and so does any name that checks out on the map
    nearby, or a strong checklist "yes" for searchable signage (yard and
-   campaign signs too). Text the phone's OCR read counts as well.
+   campaign signs too). A second reader that isn't Google's looks for signs and
+   codes too (below), and text sent along in `ocr_texts` counts as well.
 2. **Deep check (opt-in, off by default):** a searching attacker, Gemini with Google
    Search grounding, Google Maps lookups and OpenStreetMap tools, on a
    2,048 px copy, bounded by steps, time and cost. If it can't finish, the
@@ -43,11 +44,10 @@ Three parts:
   (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
   tests and the pilot go/no-go.
 
-- `byp/fix/`: the fix step: find clues, fill them in, attack again. A
-  reference for the on-device version, with an endpoint for building the app.
+- `byp/fix/`: the fix step: find clues, swap them, attack again. Every photo
+  the app fixes goes through it.
 
-The on-device (browser) version of the fix, barcode redraw, the deep fix, the
-learned layer and the privacy signal are not here.
+The deep fix, the learned layer and the privacy signal are not here.
 
 ## Quick start (no keys)
 
@@ -70,6 +70,19 @@ curl -F image=@photo.jpg -F lat=10.0 -F lon=-140.31 -F consent=true \
 Live: copy `.env.example` to `.env`, set `BYP_PROVIDERS=live` and
 `GEMINI_API_KEY` (paid tier; also turn logging off at aistudio.google.com/logs, Settings), then run the
 same command. Deploy with `modal deploy modal_app.py` (see its docstring).
+
+Before a demo, and after a change to anything that is sent to Google:
+
+```bash
+python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
+python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
+```
+
+The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
+taken it? That works even while the credits are used up. The real thing sends the app's own sample photos
+through the server the way the app does. For each it says whether the photo passed, whether every sign was
+changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
+what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
 
 ## API
 
@@ -188,43 +201,44 @@ is in memory in one Modal container.
 
 ### What a photo costs
 
-| Photo, at Normal | Image edits | Cost | From Jan 1, 2027 |
-|---|---|---|---|
-| nothing to hide | 0 | 1.1 c (was 2.4) | 2.3 c |
-| one house number | 1 (was 2) | 6.7 c (was 10.8) | 9.1 c |
-| a house number, a street sign and trees | 1 (was 3) | 6.9 c (was 15.1) | 9.3 c |
-| the same, if the trees give the town away | 2 (was 3) | 12.3 c (was 15.1) | 15.9 c |
-| a porch with four signs, an ornament and trees | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
-| the same, if the trees give the town away | 5 (was 6) | 24.8 c (was 27.6) | 28.6 c |
-| one that never passes, whatever is changed | 3 (was 7) | 17.8 c (was 34.3) | 22.5 c |
-| `/v1/check` alone | 0 | 1.2 c | 2.4 c |
+| Photo, at Normal | Image edits | Cost | Until Dec 21 | From Jan 1, 2027 |
+|---|---|---|---|---|
+| nothing to hide | 0 | 0.8 c | 0.8 c | 1.5 c |
+| one house number | 1 | 5.7 c | 7.4 c | 7.3 c |
+| a house number, a street sign and trees | 1 | 5.9 c | 7.6 c | 7.6 c |
+| the same, if the trees give the town away | 2 | 10.7 c | 14.2 c | 13.2 c |
+| a porch with four signs, an ornament and trees | 2 (was 4) | 11.8 c | 24.8 c | 13.7 c |
+| the same, if the trees give the town away | 3 (was 5) | 16.7 c | 31.3 c | 19.3 c |
+| one that never passes, whatever is changed | 3 | 15.7 c | 20.8 c | 18.8 c |
+| `/v1/check` alone | 0 | 0.8 c | 0.8 c | 1.6 c |
 
-An image edit is 4.1 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
-the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, and a question to
-Decisions 0.03 to 0.2. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.45.
+An image edit is 4 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
+the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, a plan 0.3, a question
+to Decisions 0.03. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.4.
 
 Normal leaves trees, hills and houses alone in a photo that passes with them, and changes them in the second
 round if it doesn't (owner, Dec 21). When they can stay, that saves a picture, 4 cents. When they can't, it
-costs one more check and plan than changing everything at once, 1.3 cents and about half a minute, and also a
+costs one more check and plan than changing everything at once, 1 cent and about half a minute, and also a
 picture if an ornament or a tower had to go in the first round. `BYP_SCENERY_LAST=0` changes them every time.
 
-These are worked out, not measured (Dec 21; "was" is `main` at a10955e, before these savings).
-`scripts/cost_of_a_fix.py` runs the real check and fix on made-up drawings against a made-up Gemini, spends
-nothing, and prices every request at Google's prices. The number of calls is exact for those drawings; how
-long the models think is a guess. For a live photo the server's log has the real figure (`usd=`).
+The table is worked out, not measured: `scripts/cost_of_a_fix.py` runs the real check and fix on made-up
+drawings against a made-up Gemini, spends nothing, and prices every request at Google's prices. The number of
+calls is exact for those drawings, and how long the models think is an average of 200 live answers. For a live
+photo the server's log has the real figure (`usd=`).
 
-These are built and off, because each may change how a photo looks or what is found. What each does to the
-house number and to the porch above (the one that passes with its trees), in cents:
+**Compared live on Dec 22**, on two made-up photos (a porch, and the same with two more signs) and 75 small
+signs. The porch went from 19 to 11 cents, the other from 31 to 19, and both still passed.
 
-| Setting | What it does | House number | Porch | What to look at first |
-|---|---|---|---|---|
-| `BYP_EDIT_SHEET=1` | letters up to four signs on one picture | 0 | -6.5 | sharpness of the new lettering |
-| `BYP_EDIT_THINKING=minimal` | the image model thinks less | -0.5 | -2.0 | edits that miss or look pasted |
-| `BYP_LOOKS_TOGETHER=1` | the photo and its close-ups in one request | -1.0 | -1.0 | small signs it no longer finds |
-| `BYP_SPOT_THINKING=minimal` | the clue finder thinks less | -0.9 | -0.9 | the same |
-| `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | -1.0 | -1.1 | the same |
+| Setting | What it does | What came out | Now |
+|---|---|---|---|
+| `BYP_EDIT_THINKING=minimal` | the image model thinks less before it paints | a picture costs 3.8 to 4.2 c instead of 4.0 to 12, and looks as good | on |
+| `BYP_EDIT_SHEET=1` | signs that would take two pictures or more share one | four small signs for 4 c instead of 16, all lettered right; 6 c if they are large | on |
+| `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | read the same 75 signs for 60% of the price; nobody has compared what else it finds | off |
+| all five looks in one request | half the price of five requests | read only 35 of the 75 signs | taken out |
 
-The three about the clue finder save twice as much from Jan 1, the cheaper model three times.
+`python scripts/ab_savings.py --budget-usd 2` buys such a comparison: two made-up photos fixed with each
+setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only
+shows that the script works. It never asks for the same thing twice (`scripts/replay.py`).
 
 ## Eval workflow
 
@@ -285,6 +299,27 @@ Claude attackers run without server-side refusal fallbacks on purpose, so a
 refusal is recorded as `refused` for the model under test, not re-run on
 another model.
 
+## A second reader that isn't Google's
+
+Gemini finds the clues, paints over them and judges the result. If it misses a small sign, nothing after it
+will notice. So a small text reader (RapidOCR) and a barcode reader (ZXing) on our own server read every
+photo as well: before the fix, after it, and once more on the signs we lettered (`byp/fix/own_reader.py`).
+They cost nothing, need no internet and can't be talked into anything by a sign.
+
+- They only ever add. A street name, an address, a phone number or a code they find is a clue like any other.
+- A lone number, a plate-like code or other words can be on a door or on a shirt. In a fix Decision 2 looks at
+  each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
+  knows such a house or place nearby.
+- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans.
+- If they break on a photo, its check is `unknown` (`own_reader_unanswered`), never a pass. If they don't
+  work on this server at all, they are off, the log says so and `own_reader` in `/healthz` is false.
+
+One look at a 2,048 px photo takes 2 to 3 seconds on two threads, beside Gemini's own look, and about 600 MB
+of memory. On drawn signs it reads capitals from 8 pixels high. It is worse than Gemini at slanted or
+handwritten signs, which is why it comes second.
+
+`BYP_FINDERS=text,barcodes` turns it on (`pip install -e ".[fix]"`). `modal_app.py` does both.
+
 ## Fixing a photo (`byp/fix/`)
 
 `POST /v1/fix` takes one photo end to end. The request and response are in
@@ -312,9 +347,8 @@ BYP_PROVIDERS=fake BYP_FIX_ENGINE=fill BYP_FINDERS=text,barcodes,plates BYP_FILL
     uvicorn byp.app:app --reload
 ```
 
-`BYP_SERVER_FIX=0` disables the original-file route. That route requires
-separate `consent_original`. The on-device path can use `/v1/check` and the
-opt-in `/v1/enhance` with an edited copy.
+`BYP_SERVER_FIX=0` disables `/v1/fix`, and with it every fix in the app. The
+route requires `consent_original`, since it takes the unfixed photo.
 
 `BYP_STANDINS=1` enables stand-ins for the fill engine. The image editor uses
 `BYP_EDIT_STANDINS`, on by default. A fake street name requires verified absence
@@ -453,15 +487,9 @@ Street View isn't wired in yet: it needs a Maps Platform key.
 
 ## Unverified, check on first live run
 
-- **Decisions API request shape.** Built from public write-ups:
-  `POST /v1beta/decisions` with `model`, `input` blocks and a `questions` map;
-  yes/no questions use type `noul`. The parser is tolerant, but confirm against
-  Google's reference.
-- **`store: false`** is sent on every Gemini call. The generateContent reference
-  documents it as overriding project logging. For Decisions it's unconfirmed, so if
-  the API rejects the field, the scorer retries once without it and stops sending it.
-- **Model IDs** `gemini-3.8-flash`, `gemini-decision-2` and the Gemini Pro name are
-  pinned in env vars. Check them against the models list.
+- **What the models answer.** Google takes every request we send (`scripts/live_test.py --rehearse`, Dec 22),
+  but nothing written since the evening of Dec 20 has had a real answer yet: the picture shapes, the close-ups,
+  fixes without a location, and the question what a number is written on. `scripts/live_test.py` tries them all.
 - **What we count as spent** comes from the token counts in each reply. Google's prices
   were read on Dec 21; compare a day's `usd=` figures in the log with the bill once.
 - **OSM:** the true town is the admin_level 8 boundary containing the point,

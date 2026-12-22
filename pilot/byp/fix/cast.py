@@ -21,7 +21,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..images import Box
-from ..names import close, street, streets_in
+from ..names import close, street, streets_in, words
 from ..providers.base import ClueFinding
 from ..providers.planner import Decoy
 from .regions import overlap
@@ -31,6 +31,7 @@ from .standins import (
     everyday_words,
     fake_house_number,
     free_street_names,
+    lettering_leaks,
     no_street_words,
     plate_for,
 )
@@ -60,10 +61,22 @@ class Cast:
         if (kind, box, text) not in self._signs:
             self._signs.append((kind, box, text))
 
-    def real(self, box: Box) -> str | None:
-        """Everything read off the signs in this box. "" if nothing legible, None if nobody looked."""
-        here = [text for _, b, text in self._signs if text is not None and overlap(b, box) > 0.3]
-        return "\n".join(dict.fromkeys(here)) if here else None
+    def readings(self, box: Box) -> list[str]:
+        """What each look read off the signs in this box, "" for nothing legible. Empty if nobody looked.
+
+        Two looks at one sign may read it a little differently ("4821", "No. 4821"), so whatever is
+        compared with the real sign is compared with each reading on its own: against both at once, half
+        of what is there looks like something new.
+        """
+        out: dict[str, str] = {}
+        for _, b, text in self._signs:
+            if text is not None and overlap(b, box) > 0.3:
+                out.setdefault("".join(words(text)), text)
+        return list(out.values())
+
+    def _real(self, box: Box) -> str:
+        """All of them, one per line."""
+        return "\n".join(self.readings(box))
 
     # --- stand-ins ------------------------------------------------------------------
 
@@ -102,18 +115,18 @@ class Cast:
         return self._language != "English"
 
     def _number(self, box: Box) -> str:
-        said = self.real(box) or ""
+        said = self._real(box)
         real = next((w for w in said.split() if any(c.isdigit() for c in w)), "")
         key = "".join(c for c in real if c.isdigit()) or box
         while key not in self._numbers:
             made = fake_house_number(real, self._rng)
-            if made not in self._numbers.values():
+            if made not in self._numbers.values() and not lettering_leaks("house_number", made, said.split("\n")):
                 self._numbers[key] = made
         return self._numbers[key]
 
     def _plate(self, box: Box) -> str:
-        real = "".join(c for c in (self.real(box) or "").upper() if c.isalnum())
-        key = real or box
+        real = ["".join(words(text)).upper() for text in self.readings(box)]
+        key = next(filter(None, real), box)
         if key not in self._plates:
             self._plates[key] = plate_for(self.decoy.plate if self.decoy else "us", real, self._rng)
         return self._plates[key]
@@ -128,7 +141,7 @@ class Cast:
 
     def _address(self, box: Box) -> Any:
         """The street in a written address ("4821 Oak St"), if that is what this says."""
-        for line in (self.real(box) or "").splitlines():
+        for line in self._real(box).splitlines():
             number, _, rest = line.strip().partition(" ")
             named = streets_in(rest) if number.isdigit() else []
             if named and named[0].kind:
@@ -147,7 +160,7 @@ class Cast:
 
     def _real_streets(self, box: Box) -> list[Any]:
         out: list[Any] = []
-        for s in streets_in(self.real(box) or ""):
+        for s in streets_in(self._real(box)):
             # "4821 Oak St" comes as itself and as Oak St: here it is one sign for one street.
             out = [o for o in out if not (o.core.endswith(s.core) and o.core[: -len(s.core)].isdigit())]
             if not any(s.same(o) for o in out):
@@ -168,7 +181,7 @@ class Cast:
 
     def _capitals(self, box: Box, text: str) -> str:
         """Street signs are mostly in capitals; follow the real one only if it was read in mixed case."""
-        letters = [c for c in self.real(box) or "" if c.isalpha()]
+        letters = [c for c in self._real(box) if c.isalpha()]
         return text if letters and any(c.islower() for c in letters) else text.upper()
 
     async def _street(self, real: Any, shorten: bool = False) -> str:

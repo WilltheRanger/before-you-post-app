@@ -22,6 +22,7 @@ import ipaddress
 import json
 import logging
 import os
+import random
 import uuid
 from typing import Annotated
 
@@ -37,6 +38,7 @@ from .fix.edit_loop import LEVELS, EditLoop
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
+from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
@@ -102,21 +104,26 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
                 base_url=settings.gemini_base_url,
                 prompt=prompt,
                 long_edge=settings.finder_long_edge,
-                thinking=settings.spot_thinking,
                 flex=settings.flex,
             ),
             calls,
             settings.ask_again_s,
         )
 
-    if settings.zoom < 2:
+    if settings.looks == 1:
         return look(SPOT_PROMPT)
-    return ZoomSpotter(look(SPOT_PROMPT), look(CLOSE_UP_PROMPT), settings.zoom, settings.looks_together)
+    return ZoomSpotter(look(SPOT_PROMPT), look(CLOSE_UP_PROMPT), settings.zoom)
 
 
 def build_pipeline(
-    settings: Settings, calls: CallBudget | None = None, spend: SpendGuard | None = None, *, trap=None
+    settings: Settings,
+    calls: CallBudget | None = None,
+    spend: SpendGuard | None = None,
+    *,
+    trap=None,
+    rng: random.Random | None = None,
 ) -> CheckPipeline:
+    """``rng``: only from a script that wants the same photo to be asked about in the same words twice."""
     calls = calls or CallBudget(settings.gemini_daily_max)
     local = (
         trap if trap is not None and settings.local_attacker == "geoclip" else build_local_attacker(settings)
@@ -140,6 +147,7 @@ def build_pipeline(
             model=settings.decision_model,
             base_url=settings.gemini_base_url,
             send_store_false=settings.decisions_send_store_false,
+            rng=rng,
         )
         osm = OsmClient(
             overpass_url=settings.overpass_url,
@@ -177,6 +185,7 @@ def build_pipeline(
             searcher=searcher,
             local=local,
             business=BusinessChecks(settings, calls, spend or SpendGuard(settings.daily_spend_limit_usd)),
+            finders=own_finders(settings.finders),
         )
     if settings.providers == "fake":
         return CheckPipeline(
@@ -186,11 +195,15 @@ def build_pipeline(
             osm=FakeOsm(),
             local=local,
             business=OfflineBusinesses(),
+            finders=own_finders(settings.finders),
         )
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
 
-def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None) -> FixPipeline | EditLoop:
+def build_fixer(
+    settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None, *, rng: random.Random | None = None
+) -> FixPipeline | EditLoop:
+    """``rng``: as above. Without one, nobody can tell which made-up names come next."""
     fake = settings.providers == "fake"
     if settings.fix_engine == "edit":
         calls = calls or CallBudget(settings.gemini_daily_max)
@@ -224,7 +237,8 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
             editor=BudgetedEditor(editor, calls),
             reader=BudgetedReader(reader, calls),
             spotter=spotter,
-            finders=make_finders(settings.finders) if settings.finders else [],
+            finders=own_finders(settings.finders),
+            rng=rng,
         )
     if settings.fix_engine != "fill":
         raise ValueError(f"unknown BYP_FIX_ENGINE={settings.fix_engine!r}")
@@ -449,6 +463,7 @@ def create_app(
             "geo": trap is not None,
             "turnstile": bool(settings.turnstile_secret),
             "deep": pipeline.searcher is not None,
+            "own_reader": bool(pipeline.finders),
         }
 
     @app.post("/v1/enhance")
@@ -763,14 +778,18 @@ def create_app(
 
         class WebFiles(StaticFiles):
             async def get_response(self, path, scope):
-                # Match the static host, including revalidated worker scripts on WebKit.
+                # Match the static host (web/public/_headers, which also says what they are for).
                 response = await super().get_response(path, scope)
+                policy = "frame-ancestors 'none'"
+                if scope["path"].startswith("/assets/"):
+                    policy += ", default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
                 response.headers.update(
                     {
                         "Cross-Origin-Opener-Policy": "same-origin",
-                        "Cross-Origin-Embedder-Policy": "require-corp",
                         "Referrer-Policy": "no-referrer",
                         "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": policy,
+                        "Permissions-Policy": "camera=(self), geolocation=(self), microphone=()",
                     }
                 )
                 return response

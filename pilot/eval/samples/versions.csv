@@ -1,0 +1,5 @@
+photo_id,version,path
+porch,original,../web/src/assets/photos/porch.webp
+porch,fix,../web/src/assets/photos/porch-fixed.webp
+pass,original,../web/src/assets/photos/pass.webp
+pass,fix,../web/src/assets/photos/pass-fixed.webp

@@ -53,6 +53,13 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
 - **Nano Banana 3 makes pictures in fourteen shapes** (1:1, 5:4, 4:3, 3:2, 16:9, 21:9, 4:1, 8:1 and most of
   them upright), and the API refuses any other name in `imageConfig.aspectRatio` (Dec 21). `countTokens`
   checks a request like that without making a picture or costing anything.
+- **Google looks at the format of a request before it looks at the credits** (Dec 22): with the credits used
+  up, a request it understands gets HTTP 402 and one with a wrong field gets HTTP 400. So
+  `scripts/live_test.py --rehearse` can check everything we send for free. On Dec 22 Google would have taken
+  all 73 requests of a few whole fixes (45 looks and readings, 15 questions to Decisions, 13 image edits), all
+  fourteen shapes, and the switched-off savings. What the models answer is still untested.
+- The API takes a mask with an image edit: `imageMetadata.referenceType` is `BASE_IMAGE` on the photo and
+  `MASK` on a picture of the same size, white where it may paint (Dec 22, asked for free). We don't use it.
 - **We know of no live fix since the branches came together on Dec 21, 03:03 UTC**: the credits ran out
   that night. In the next run, look for `edit lost=` in the server's log. It gives the reason for every
   image edit that wasn't used (`wrong_aspect`, `misaligned`, `http_429`), and a good run has none.

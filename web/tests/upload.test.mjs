@@ -2,8 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { serverKinds } from './server-kinds.mjs'
 
+// a photo the server fixed and then passed
+const passing = {
+  photo: 'data:image/jpeg;base64,/9j/2Q==',
+  fixes: [],
+  not_fixed: [],
+  before: { band: 'block' },
+  after: {
+    band: 'far',
+    passed: true,
+    reasons: [],
+    clues: [],
+    hidden_data: [],
+    near_chance: { town: true, street: true },
+    checklist_hits: [],
+    tested_against: 'prescreen',
+  },
+}
+
 test('a server address must be configured before any photo can leave the device', async () => {
-  const { endpoint } = await import('../src/worker/transport.ts')
+  const { endpoint } = await import('../src/lib/server.ts')
   const origin = 'https://app.example'
   assert.equal(endpoint('/', origin), origin)
   assert.equal(endpoint('https://check.example/app/', origin), 'https://check.example/app')
@@ -19,37 +37,55 @@ test('a server address must be configured before any photo can leave the device'
   }
 })
 
-test('only a matching library photo or a direct capture gets a rounded location for a server fix', async () => {
+test('location matching rejects missing, stale, remote and inaccurate readings', async () => {
+  const { permittedPosition } = await import('../src/lib/phone-access.ts')
+  const gps = { latitude: 1.234567, longitude: 2.345678, accuracy: 5, timestamp: 100000 }
+  assert.ok(permittedPosition(gps, gps, false, 100000))
+  assert.notEqual(permittedPosition(gps, gps, false, 100000).latitude, gps.latitude)
+  assert.equal(permittedPosition(gps, null, false, 100000), null)
+  assert.equal(permittedPosition(gps, { ...gps, latitude: 3 }, false, 100000), null)
+  assert.equal(permittedPosition(gps, null, true, 300000), null)
+  assert.equal(permittedPosition({ ...gps, accuracy: 900 }, null, true, 100000), null)
+  assert.ok(permittedPosition(gps, null, true, 100000))
+})
+
+test('only a matching library photo or a direct capture gets a rounded location for a score', async () => {
   const { eligibleUpload } = await import('../src/lib/phone-access.ts')
   const live = { latitude: 0.01012345, longitude: 0.01056789, accuracy: 5, timestamp: Date.now() }
-  const position = await eligibleUpload(new Blob(), true, async () => live)
+  const shot = (minutes) => new File(['x'], 'capture.jpg', { lastModified: Date.now() - minutes * 60_000 })
+  const position = await eligibleUpload(shot(0), true, async () => live)
   assert.ok(position)
   assert.notEqual(position.lat, live.latitude)
   assert.notEqual(position.lon, live.longitude)
-  assert.equal(await eligibleUpload(new Blob(), false, async () => live), null)
-  assert.equal(await eligibleUpload(new Blob(), true, async () => null), null)
+  assert.equal(await eligibleUpload(shot(0), true, async () => null), null)
+  // Somebody who comes back to a photo later may have left the place it shows. The same photo a
+  // minute on, at a stronger level, still counts.
+  assert.ok(await eligibleUpload(shot(5), true, async () => live))
+  assert.equal(await eligibleUpload(shot(11), true, () => assert.fail('asked for the location')), null)
+  // no location in the file, so the person isn't asked for theirs
+  assert.equal(await eligibleUpload(new Blob(), false, () => assert.fail('asked for the location')), null)
+})
+
+test('a photo from somewhere else is sent without any location, and never half of one', async () => {
+  const { fixForm } = await import('../src/lib/api.ts')
+  const photo = new File(['photo'], 'IMG_0001.jpg', { type: 'image/jpeg' })
+  const [here, elsewhere] = [{ lat: 0.01, lon: 0.02 }, null].map((where) =>
+    Object.fromEntries(fixForm(photo, where, 'proof', 'strong')),
+  )
+  assert.deepEqual([here.lat, here.lon, here.compare], ['0.01', '0.02', 'true'])
+  for (const key of ['lat', 'lon', 'compare']) assert.equal(key in elsewhere, false, key)
+  for (const form of [here, elsewhere]) {
+    for (const key of ['consent', 'consent_original', 'age_18_plus', 'stream']) assert.equal(form[key], 'true', key)
+    assert.equal(form.level, 'strong')
+    assert.equal(form.turnstile_token, 'proof')
+    assert.equal(form.image.name, 'photo')
+  }
 })
 
 test('the server path only displays a pass for a complete, consistent live result', async () => {
   const { resultSample, uploadSample } = await import('../src/lib/api.ts')
   const before = uploadSample('blob:test', [150, 120])
-  const reply = {
-    photo: 'data:image/jpeg;base64,/9j/2Q==',
-    fixes: [],
-    not_fixed: [],
-    hidden_data: [],
-    before: { band: 'block' },
-    after: {
-      band: 'far',
-      passed: true,
-      reasons: [],
-      clues: [],
-      hidden_data: [],
-      near_chance: { town: true, street: true },
-      checklist_hits: [],
-      tested_against: 'prescreen',
-    },
-  }
+  const reply = passing
   assert.equal(resultSample(before, reply, false).outcome, 'result')
   assert.equal(resultSample(before, reply, true).outcome, 'unknown')
   for (const change of [
@@ -71,22 +107,118 @@ test('the server path only displays a pass for a complete, consistent live resul
   )
   assert.throws(() => resultSample(before, { ...reply, photo: 'https://elsewhere.example/track' }, false))
 })
+
+test('a location saved in the file is listed as removed, after what the server changed', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const plate = { kind: 'license_plate', box: [0.2, 0.4, 0.6, 0.8], action: 'swapped' }
+  const list = (located) =>
+    resultSample(uploadSample('blob:test', [150, 120], located), { ...passing, fixes: [plate] }, false).sample.clues.map(
+      (c) => [c.n, c.type, c.fix],
+    )
+  const swapped = [1, 'Licence plate', 'Swapped for an ordinary look-alike']
+  assert.deepEqual(list(false), [swapped])
+  assert.deepEqual(list(true), [swapped, [2, 'Location in the file', 'Removed']])
+})
+
+test('an example answer shows no band at all', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const reply = { ...passing, before: { band: 'block' } }
+  const { sample } = resultSample(uploadSample('blob:test', [150, 120]), reply, true)
+  assert.deepEqual([sample.before, sample.after], [undefined, undefined])
+})
+
+test('a photo sent without a location comes back fixed, with no band before or after', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const sign = { kind: 'street_sign', box: [0.2, 0.4, 0.6, 0.8], action: 'swapped' }
+  const answer = (reasons) => ({
+    ...passing,
+    before: null,
+    fixes: [sign],
+    after: { ...passing.after, band: 'unknown', passed: false, reasons, near_chance: { town: false, street: false } },
+  })
+  const run = (reasons) => resultSample(uploadSample('blob:test', [150, 120]), answer(reasons), false)
+  const { sample, outcome, why } = run(['no_location'])
+  assert.equal(outcome, 'unscored')
+  assert.match(why, /taken where you are now/)
+  assert.deepEqual([sample.before, sample.after], [undefined, undefined])
+  // nobody compared the made-up name with a place, so the list doesn't say it isn't near
+  assert.equal(sample.clues[0].fix, 'Swapped for another street name')
+  assert.match(run(['no_checks_left']).why, /this week/)
+  assert.equal(run(['no_checks_left']).sample.clues[0].fix, 'Swapped for a street that isn’t near you')
+  assert.equal(run(['no_location', 'searchable_spot']).outcome, 'miss')
+  assert.equal(run(['no_location', 'clue_finder_error']).outcome, 'unknown')
+})
+
+test('the photo shows each clue the server names, and each part once it has changed', async () => {
+  const { track } = await import('../src/lib/api.ts')
+  const found = [
+    { kind: 'house_number', box: [0.1, 0.1, 0.2, 0.2] },
+    { kind: 'street_sign', box: [0.6, 0.1, 0.8, 0.2] },
+    { kind: 'business_name', box: [0.62, 0.22, 0.78, 0.3] },
+    { kind: 'skyline', box: [0.1, 0.1, 5, 0.2] },
+  ]
+  let clues = track([], { type: 'found', clues: found })
+  const state = () => clues.map((c) => [c.n, c.type, !!c.changed])
+  assert.deepEqual(state(), [[1, 'House number', false], [2, 'Street sign', false], [3, 'Business name', false]])
+  assert.deepEqual(clues[0].rect, { x: 10, y: 10, w: 10, h: 10 })
+  // one change covers the sign and the name under it
+  clues = track(clues, { type: 'fixed', kind: 'street_sign', box: [0.55, 0.05, 0.85, 0.35] })
+  assert.deepEqual(state(), [[1, 'House number', false], [2, 'Street sign', true], [3, 'Business name', true]])
+  assert.equal(track(clues, { type: 'checking' }), clues)
+  assert.equal(track(clues, { type: 'fixed', kind: 'street_sign', box: [0.5, 0.5, 0.5, 0.5] }), clues)
+  // a change to something the first look missed joins the list; a kind from a newer server still has a name
+  clues = track(clues, { type: 'fixed', kind: 'added_later', box: [0.4, 0.8, 0.5, 0.9] })
+  assert.deepEqual(state().at(-1), [4, 'Scene detail', true])
+})
+
+test('a clue that was changed and still shows is one clue, and says so', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const { missLead } = await import('../src/lib/outcome.ts')
+  const name = { kind: 'business_name', box: [0.6, 0.6, 0.8, 0.7] }
+  const run = (left) =>
+    resultSample(
+      uploadSample('blob:test', [150, 120]),
+      {
+        ...passing,
+        fixes: [{ ...name, action: 'swapped' }],
+        not_fixed: [{ ...name, reason: 'still_found', ...left }],
+        after: { ...passing.after, passed: false, band: 'town', reasons: ['searchable_town'] },
+      },
+      false,
+    ).sample.clues
+  const list = (left) => run(left).map((c) => [c.n, c.type, c.fix])
+  assert.deepEqual(list({ box: [0.61, 0.59, 0.8, 0.7] }), [[1, 'Business name', 'Changed, but it still gives a clue']])
+  assert.equal(missLead(run({}), 'town'), 'The business name still gives your town away, and painting it out would show.')
+  // another one somewhere else, or something else in the same place, is a clue of its own
+  assert.equal(list({ box: [0.1, 0.1, 0.2, 0.2] }).length, 2)
+  assert.equal(list({ kind: 'street_sign' }).length, 2)
+  assert.throws(() => run({ kind: 'added_later' }))
+})
+
+test('each change says what was done: swapped, cleared, or taken out', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const box = [0.2, 0.4, 0.6, 0.8]
+  const said = (kind, action) =>
+    resultSample(uploadSample('blob:test', [120, 80]), { ...passing, fixes: [{ kind, box, action }] }, false).sample.clues[0].fix
+  assert.equal(said('business_name', 'filled'), 'Cleared, so nothing on it can be read')
+  // a garden ornament or a tower is gone: there is no "it" left to read
+  for (const kind of ['yard_decor', 'tower', 'road_marking', 'instruction_text'])
+    assert.equal(said(kind, 'filled'), 'Taken out of the picture')
+  assert.equal(said('yard_decor', 'swapped'), 'Swapped for an ordinary look-alike')
+  assert.equal(said('house_number', 'swapped'), 'Swapped for a made-up number')
+  assert.equal(said('boarding_pass', 'swapped'), 'Swapped for made-up details')
+  assert.equal(said('qr_code', 'swapped'), 'Redrawn with fake data')
+  assert.equal(said('qr_code', 'filled'), 'Cleared, so nothing on it can be read')
+})
+
 test('an absent first result cannot become a fake before and after comparison', async () => {
   const { resultSample, uploadSample } = await import('../src/lib/api.ts')
   const original = uploadSample('blob:test', [120, 80])
-  const after = {
-    band: 'far',
-    passed: true,
-    reasons: [],
-    clues: [],
-    hidden_data: [],
-    near_chance: { town: true, street: true },
-    checklist_hits: [],
-    tested_against: 'prescreen',
-  }
-  const input = { after, photo: 'data:image/jpeg;base64,/9j/2Q==', hidden_data: [], fixes: [], not_fixed: [] }
+  const input = passing
   for (const before of [null, { band: 'unknown' }, { band: 'other' }]) {
-    assert.equal(resultSample(original, { ...input, before }, false).outcome, 'unknown')
+    const { sample, outcome } = resultSample(original, { ...input, before }, false)
+    // the fixed photo did pass; there is just nothing to compare it with
+    assert.deepEqual([outcome, sample.before, sample.after], ['result', undefined, 'far'])
   }
   for (const entry of [
     { kind: 'untrusted', box: [0.2, 0.4, 0.6, 0.8], action: 'filled' },
@@ -101,9 +233,8 @@ test('every clue kind the server can name shows up in the result', async () => {
   const box = [0.2, 0.4, 0.6, 0.8]
   const reply = {
     photo: 'data:image/jpeg;base64,/9j/2Q==',
-    hidden_data: [],
     fixes: serverKinds.map((kind) => ({ kind, box, action: 'swapped' })),
-    not_fixed: serverKinds.map((kind) => ({ kind, box, reason: 'still_found' })),
+    not_fixed: serverKinds.map((kind) => ({ kind, box: [0.7, 0.1, 0.9, 0.3], reason: 'still_found' })), // another one
     before: { band: 'block' },
     after: {
       band: 'town',
@@ -154,9 +285,47 @@ test('the reason a photo stays findable names what was swapped only when somethi
   const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it is part of the view' }
   const gps = { n: 3, type: 'Location in the file', group: '', fix: 'Removed' }
   assert.equal(
-    missLead([tower, gps]),
+    missLead([tower, gps], 'town'),
     'The skyline still gives your town away, and painting it out would show.',
   )
+  assert.match(missLead([tower], 'block'), /gives your block away/)
+  assert.match(missLead([tower]), /gives the place away/) // no score, so no telling how near
+  assert.match(missLead([sign, sign, tower]), /^We swapped the street sign\. /)
   assert.match(missLead([sign, tower]), /^We swapped the street sign\. The skyline still gives/)
   assert.match(missLead([sign, gps]), /^The view itself/)
+})
+
+test('a fix that was not enough offers the next level, and only the last one gives up', async () => {
+  const { missLead, missTitle } = await import('../src/lib/outcome.ts')
+  const rect = { x: 1, y: 1, w: 1, h: 1 }
+  const sign = { n: 1, type: 'Street sign', group: '', rect, fix: 'Swapped' }
+  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it is part of the view' }
+  assert.equal(missTitle('town', 'strong'), 'It still gives your town away')
+  assert.equal(missTitle(undefined, 'max'), 'It still gives the place away') // no score, so no telling how near
+  assert.equal(missTitle('town'), 'We can’t hide this one quietly')
+  assert.equal(
+    missLead([sign, tower], 'town', 'strong'),
+    'We swapped the street sign. The skyline still shows. Strong changes more of the photo.',
+  )
+  assert.equal(
+    missLead([sign], 'town', 'max'),
+    'We swapped the street sign. What’s left is the view itself. Max changes more of the photo. It may look edited.',
+  )
+})
+
+test('the receipt says what left the device, what stayed and what is kept', async () => {
+  const { receipt } = await import('../src/lib/outcome.ts')
+  const lines = (sent) => Object.fromEntries(receipt({ size: [1536, 2048], located: true, saved: [], ...sent }))
+  const here = lines({ saved: ['location', 'time', 'camera'] })
+  assert.deepEqual(here.Sent, [
+    'A copy of the picture, 1,536 × 2,048 pixels, for our server and the AI services it uses',
+    'Your location, rounded to about 100 m',
+  ])
+  assert.deepEqual(here['Stayed here'], ['The original, with the location, time and camera saved in it'])
+  assert.deepEqual(here['Kept by us'], ['Counts, and a photo fingerprint for seven days'])
+  const elsewhere = lines({ located: false, saved: ['camera'] })
+  assert.equal(elsewhere.Sent[1], 'No location')
+  assert.deepEqual(elsewhere['Stayed here'], ['The original, with the camera saved in it'])
+  assert.deepEqual(elsewhere['Kept by us'], ['Counts only'])
+  assert.deepEqual(lines({})['Stayed here'], ['The original'])
 })

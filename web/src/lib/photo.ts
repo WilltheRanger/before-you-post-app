@@ -1,0 +1,62 @@
+/*
+  The photo the person picked, and the copy of it that is sent. The copy is drawn again from the
+  picture, so it holds the picture and nothing else: the location, the time and the camera saved in
+  the file never leave this device.
+*/
+
+import { isHeic, jpegFromHeic } from './heic.ts'
+
+export const MAX_MB = 40 // more than a phone's camera saves; a much bigger one can stall the browser
+
+const LONG_EDGE = 2048 // the server works at this size, so more pixels would only slow the upload
+
+/* The photo as this browser shows it, upright; null when it can't open the file. */
+function openPhoto(url: string) {
+  return new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = url
+  })
+}
+
+/*
+  A photo somebody picked, as this browser can show it: the file itself, or a JPEG made here from an
+  iPhone's HEIC. That takes a moment, so `slow` is told first. Null when neither works.
+*/
+export async function openPicked(file: Blob, slow: () => void) {
+  const shown = async (photo: Blob) => {
+    const url = URL.createObjectURL(photo)
+    const img = await openPhoto(url)
+    if (!img) URL.revokeObjectURL(url)
+    return img && { url, size: [img.naturalWidth, img.naturalHeight] as [number, number] }
+  }
+  const asItIs = await shown(file)
+  if (asItIs) return asItIs
+  try {
+    if (!(await isHeic(file))) return null
+    slow()
+    const jpeg = await jpegFromHeic(file, LONG_EDGE)
+    return jpeg && (await shown(jpeg))
+  } catch {
+    return null
+  }
+}
+
+export async function copyToSend(url: string): Promise<{ photo: Blob; size: [number, number] } | null> {
+  const img = await openPhoto(url)
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!img || !ctx) return null
+  const { naturalWidth: w, naturalHeight: h } = img
+  const scale = Math.min(1, LONG_EDGE / Math.max(w, h))
+  canvas.width = Math.max(1, Math.round(w * scale))
+  canvas.height = Math.max(1, Math.round(h * scale))
+  // a JPEG has no see-through parts: without a ground, a PNG's would turn black
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  const photo = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95))
+  return photo && { photo, size: [canvas.width, canvas.height] }
+}

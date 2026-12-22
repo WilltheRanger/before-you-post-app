@@ -22,7 +22,7 @@ from torch.nn import functional as F
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 
 SIZE = 256
-# Channel zero is background. Keep in sync with worker/town.ts.
+# Channel zero is background. Keep in sync with filter/town.ts.
 CLASSES = {
     "n02747177": "bin",
     "n03710193": "mailbox",

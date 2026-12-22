@@ -15,6 +15,8 @@ export type Clue = {
   group: string
   rect?: Rect // absent for hidden data, which has no place in the picture
   fix: string
+  changed?: boolean // while the server works on a photo: this one has been swapped
+  still?: boolean // it was swapped, and the last attack still pointed at it
 }
 
 export type Sample = {
@@ -28,11 +30,13 @@ export type Sample = {
   photo?: { original: string; fixed: string } // sample photos: AI-made, fictional places and people
   screen?: 'ride' // the ride sample is a screenshot drawn in code (ride-screen.tsx), not a photo
   clues: Clue[]
-  before: Band
-  after: Band
+  // how close an AI got, before and after the fix; an upload has them once the server says
+  before?: Band
+  after?: Band
 }
+type Example = Sample & Required<Pick<Sample, 'before' | 'after'>>
 
-export const SAMPLES: Sample[] = [
+export const SAMPLES: Example[] = [
   {
     id: 'porch',
     name: 'Front porch',
@@ -103,5 +107,8 @@ export const SCAN_STEPS = [
   'Judging if the clues can be searched',
   'Checking clues against the map',
 ]
+
+// the person's own photo: what the server says it is doing, as it says it (api.ts, FixProgress)
+export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Attacking the fixed photo again']
 
 export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Attacking the fixed photo again']

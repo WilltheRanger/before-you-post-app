@@ -32,12 +32,14 @@ from __future__ import annotations
 import asyncio
 import time
 import unicodedata
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass, field, replace
 
 from .business import BusinessChecks, Match, OfflineBusinesses, name_key
 from .config import Settings
-from .fix.regions import classify_text, names_a_street
+from .fix.finders import Finder
+from .fix.own_reader import Read, read_jpeg
+from .fix.regions import classify_text, names_a_street, overlap
 from .geo import haversine_m, round_location
 from .images import decode_safely, social_compress
 from .injection import looks_like_instructions
@@ -135,6 +137,8 @@ class CheckOutcome:
     tested_against: str = "prescreen"
     # Kinds of hidden data found in the upload. Never the values.
     hidden_data: list[HiddenData] = field(default_factory=list)
+    # The clues the reader on our own server found. None: it failed. Internal only, like the rest above.
+    read: list[Read] | None = field(default_factory=list)
 
 
 class CheckPipeline:
@@ -148,8 +152,10 @@ class CheckPipeline:
         searcher: Attacker | None = None,
         local: Attacker | None = None,
         business: BusinessChecks | OfflineBusinesses | None = None,
+        finders: Sequence[Finder] = (),
     ) -> None:
         self.settings = settings
+        self.finders = finders  # our own reader; empty if this server has none
         self.local = local
         self.business = business
         self.attacker = attacker
@@ -272,11 +278,17 @@ class CheckPipeline:
         return confirmed, match
 
     async def _check_clues(
-        self, attack: AttackResult, ocr_texts: list[str], lat: float | None, lon: float | None, probes: Probes
+        self,
+        attack: AttackResult,
+        ocr_texts: list[str],
+        lat: float | None,
+        lon: float | None,
+        probes: Probes,
+        own: Sequence[Read] = (),
     ) -> list[CheckedClue]:
-        """Check the attacker's clues and the phone's OCR text against the map.
+        """Check the attacker's clues, the phone's OCR text and what our own reader found against the map.
 
-        OCR text counts too: whatever the phone could read, a tool-using
+        Read text counts too: whatever a small free reader can read, a tool-using
         attacker can read and search.
         """
         out: list[CheckedClue] = []
@@ -285,8 +297,12 @@ class CheckPipeline:
         # sign is no clue at all, whatever it was called.
         listed = [(c, _kind_by_text(c)) for c in attack.clues if not is_everyday(c)]
         read = [(classify_ocr(text), text) for text in ocr_texts if not ordinary(text)]
+        mine = [(r.kind, r.text) for r in own if r.text]
         await self.ask_map(
-            [*((c.kind, c.text) for c, _ in listed), *((kind, c.text) for c, kind in listed), *read], lat, lon, probes
+            [*((c.kind, c.text) for c, _ in listed), *((kind, c.text) for c, kind in listed), *read, *mine],
+            lat,
+            lon,
+            probes,
         )
         for clue, kind in listed:
             confirmed, match = await self.lookup(clue.kind, clue.text, lat, lon, probes)
@@ -327,6 +343,27 @@ class CheckPipeline:
                     only_nearby=kind == "business_name",
                 )
             )
+        for r in own:
+            key = _name_key(r.kind, r.text or "")
+            if r.text and key in seen:
+                continue
+            if any(k == r.kind and c.box and overlap(c.box, r.box) > 0.3 and (c.text or not r.text) for c, k in listed):
+                continue  # the same sign, read a little differently
+            seen.add(key)
+            confirmed = probes.names.get(key)
+            if not r.sure and not confirmed:
+                continue  # 23 can be a shirt: it only counts if there is such a house on the user's block
+            out.append(
+                CheckedClue(
+                    kind=r.kind,
+                    box=r.box,
+                    has_text=bool(r.text),
+                    confirmed=confirmed,
+                    warning_only=False,
+                    instructions=r.kind == "instruction_text",
+                    only_nearby=not r.sure,
+                )
+            )
         return out
 
     async def run(
@@ -342,11 +379,13 @@ class CheckPipeline:
         verify_geo: Attacker | None = None,
         probes: Probes | None = None,
         looked: Awaitable[AttackResult] | None = None,
+        read: Awaitable[list[Read] | None] | None = None,
     ) -> CheckOutcome:
         """``need_clues`` skips the free local model, which can't say what gave the place away.
 
         ``looked``: somebody is already listing the clues in this very photo, so don't pay twice.
         Only for the default mode, where the first step lists clues and guesses nothing.
+        ``read``: the same for our own reader.
         """
         s = self.settings
         ocr = ocr_texts or []
@@ -390,20 +429,22 @@ class CheckPipeline:
         token = fake_location.set(None if lat is None else (lat, lon))
         try:
             t1 = time.perf_counter()
-            attack, score = await asyncio.gather(
+            attack, score, own = await asyncio.gather(
                 looked if looked is not None and self.searchable else self.attacker.attack(sharp, ocr_texts=ocr),
                 self._score(jpeg, lat, lon, mode, ocr),
+                read if read is not None else read_jpeg(self.finders, sharp),
             )
             timings["attack_and_score"] = _ms(t1)
 
             t2 = time.perf_counter()
-            clues = await self._check_clues(attack, ocr, lat, lon, probes)
+            clues = await self._check_clues(attack, ocr, lat, lon, probes, own or [])
             timings["osm_checks"] = _ms(t2)
         finally:
             fake_location.reset(token)
 
         gps = any(h.kind == "gps" for h in hidden)
-        verdict = self._decide(attack, score, clues, lat, lon, gps, require_street=mode == "photo")
+        blind = own is None
+        verdict = self._decide(attack, score, clues, lat, lon, gps, require_street=mode == "photo", blind=blind)
         cost = attack.cost_usd + (score.cost_usd if score else 0.0)
 
         # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
@@ -427,7 +468,7 @@ class CheckPipeline:
                 detail=search.detail,
             )
             clues = clues + await self._check_clues(merged, [], lat, lon, probes)
-            verdict = self._decide(merged, score, clues, lat, lon, gps, require_street=mode == "photo")
+            verdict = self._decide(merged, score, clues, lat, lon, gps, require_street=mode == "photo", blind=blind)
 
         timings["total"] = _ms(t0)
         return CheckOutcome(
@@ -441,6 +482,7 @@ class CheckPipeline:
             search=search,
             tested_against=tested,
             hidden_data=hidden,
+            read=None if own is None else [r for r in own if r.sure or any(c.box is r.box for c in clues)],
         )
 
     def judge(
@@ -450,7 +492,14 @@ class CheckPipeline:
         fails whatever the picture shows. Nothing is asked again."""
         gps = any(h.kind == "gps" for h in hidden)
         verdict = self._decide(
-            checked.attack, checked.score, checked.verdict.clues, lat, lon, gps, require_street=mode == "photo"
+            checked.attack,
+            checked.score,
+            checked.verdict.clues,
+            lat,
+            lon,
+            gps,
+            require_street=mode == "photo",
+            blind=checked.read is None,
         )
         return replace(checked, verdict=verdict, hidden_data=hidden)
 
@@ -458,7 +507,16 @@ class CheckPipeline:
         """The same check as if the photo had come without a location: no band, and nothing in the answer
         that says whether it fits the place it was compared with. ``why`` is one of ``rules.UNSCORED``."""
         gps = any(h.kind == "gps" for h in checked.hidden_data)
-        verdict = self._decide(checked.attack, checked.score, checked.verdict.clues, None, None, gps, unscored=why)
+        verdict = self._decide(
+            checked.attack,
+            checked.score,
+            checked.verdict.clues,
+            None,
+            None,
+            gps,
+            unscored=why,
+            blind=checked.read is None,
+        )
         return replace(checked, verdict=verdict)
 
     def _decide(
@@ -472,7 +530,9 @@ class CheckPipeline:
         require_score: bool = True,
         require_street: bool = False,
         unscored: str = NO_LOCATION,
+        blind: bool = False,
     ) -> Verdict:
+        """``blind``: our own reader was asked and gave no answer."""
         s = self.settings
         if self.searchable:
             return decide_searchable(
@@ -487,6 +547,7 @@ class CheckPipeline:
                 gps_in_file=gps_in_file,
                 require_street=require_street,
                 unscored=unscored if lat is None else "",
+                own_reader_failed=blind,
             )
         return decide(
             attack=attack,
@@ -503,6 +564,7 @@ class CheckPipeline:
             require_score=require_score,
             require_street=require_street,
             gps_in_file=gps_in_file,
+            own_reader_failed=blind,
         )
 
     async def score_only(
