@@ -20,7 +20,7 @@ So a check runs in two stages:
    strict rules decide. Any readable street sign, house number or address
    text fails on its own, and so does any name that checks out on the map
    nearby, or a strong checklist "yes" for searchable signage (yard and
-   campaign signs too). Text sent along in `ocr_texts` counts as well.
+   campaign signs too). Text the phone's OCR read counts as well.
 2. **Deep check (opt-in, off by default):** a searching attacker, Gemini with Google
    Search grounding, Google Maps lookups and OpenStreetMap tools, on a
    2,048 px copy, bounded by steps, time and cost. If it can't finish, the
