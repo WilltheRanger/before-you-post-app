@@ -1,0 +1,242 @@
+"""The spot-the-edit test: the draw, the page, the picks that come in, and what they add up to."""
+
+import csv
+import io
+import json
+
+import httpx
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from byp.app import create_app
+from byp.config import Settings
+from byp.store import SupabaseStore
+from eval import spot_the_edit
+from eval.metrics import shared, wilson
+
+GO = "0123456789abcdef0123456789abcdef"
+
+
+def photos(folder, n=20, homes=(), unchanged=()):
+    """The files that the earlier steps leave behind, for made-up photos."""
+    folder.mkdir()
+    rng = np.random.default_rng(1)
+    versions, manifest, check = [], [], []
+    for i in range(n):
+        pid = f"garden{i}"
+        plain = Image.fromarray(rng.integers(0, 255, (30, 40, 3), np.uint8)).resize((400, 300))
+        smaller = plain.resize((256, 192))
+        smaller.paste((200, 30, 30), (30, 30, 60, 50))
+        for name, img in (("original", plain), ("blur", plain.rotate(1)), ("fix", smaller)):
+            path = folder / f"{pid}-{name}.jpg"
+            img.save(path, quality=95)
+            same = pid in unchanged and name != "original"
+            versions.append({"photo_id": pid, "version": name, "path": folder / f"{pid}-original.jpg" if same else path})
+        manifest.append({"photo_id": pid, "place_type": "home" if pid in homes else "public", "lat": 10.0, "lon": -140.0})
+        check.append({"photo_id": pid, "version": "fix", "fixes": ["house_number:swapped", "house_number:swapped", "vegetation:swapped"]})
+    for name, rows in (("versions.csv", versions), ("splits.csv", manifest)):
+        with open(folder / name, "w", newline="") as f:
+            w = csv.DictWriter(f, rows[0])
+            w.writeheader()
+            w.writerows(rows)
+    (folder / "check.jsonl").write_text("".join(json.dumps(r) + "\n" for r in check))
+
+
+@pytest.fixture(autouse=True)
+def small(monkeypatch):
+    """Tiny copies, or these tests take a minute."""
+    monkeypatch.setenv("BYP_EXPORT_LONG_EDGE", "256")
+    monkeypatch.setenv("BYP_SOCIAL_LONG_EDGE", "128")
+
+
+@pytest.fixture(scope="module")
+def data(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("spot") / "data"
+    photos(folder, homes={"garden3", "garden4"}, unchanged={"garden5"})
+    return folder
+
+
+def build(data, out, *more):
+    files = ["--manifest", f"{data}/splits.csv", "--versions", f"{data}/versions.csv", "--check", f"{data}/check.jsonl"]
+    return spot_the_edit.main(["build", *files, "-o", str(out), *more])
+
+
+def shown(out):
+    return json.loads((out / "pairs.json").read_text())
+
+
+def test_the_draw_takes_only_public_photos_that_the_fix_changed(data, tmp_path, capsys):
+    assert build(data, tmp_path / "page", "--pairs", "30", "--blurred", "3") == 0
+    said = capsys.readouterr().out
+    assert "20 photos, 19 of them changed by the fix, 17 of those taken in a public place" in said
+    names = [line.split()[1] for line in said.splitlines() if line.startswith("  ")]
+    assert len(names) == len(set(names)) == 17
+    assert not {"garden3", "garden4", "garden5"} & set(names)
+    test = shown(tmp_path / "page")
+    assert [p["blurred"] for p in test["pairs"]].count(True) == 3
+    assert (test["each"], test["checks"]) == (10, 2)
+
+
+def test_the_page_says_nothing_about_a_photo_and_treats_both_copies_alike(data, tmp_path):
+    out = tmp_path / "page"
+    assert build(data, out) == 0
+    page = (out / "index.html").read_text()
+    assert json.dumps(shown(out)) in page
+    for secret in ("garden", "original", str(data), "140"):
+        assert secret not in page
+    pair = shown(out)["pairs"][0]
+    assert pair["changed"] == ["house number", "trees"]
+    copies = [Image.open(out / pair[role]) for role in ("untouched", "edited")]
+    assert [c.size for c in copies] == [(128, 96)] * 2
+    assert not any(c.info.get("exif") for c in copies)
+
+
+def test_the_same_seed_draws_the_same_pairs_and_a_pair_can_be_left_out(data, tmp_path):
+    out = tmp_path / "page"
+    build(data, out, "--pairs", "10", "--blurred", "2")
+    first = shown(out)
+    build(data, out, "--pairs", "10", "--blurred", "2")
+    assert shown(out) == first
+    mine = out / "mine.jpg"
+    mine.write_bytes(b"not ours")
+    gone = first["pairs"][0]
+    build(data, out, "--pairs", "10", "--blurred", "2", "--leave-out", gone["id"])
+    ids = [p["id"] for p in shown(out)["pairs"]]
+    assert gone["id"] not in ids and len(ids) == 12
+    assert ids[:9] == [p["id"] for p in first["pairs"][1:10]]  # the others stay where they were
+    assert shown(out)["id"] != first["id"]
+    assert not (out / gone["edited"]).exists()  # nor does its picture stay online
+    assert mine.exists()  # and nothing else is touched
+
+
+def test_too_few_public_photos_make_no_page(data, tmp_path, capsys):
+    ids = [p["id"] for p in shown_ids(data, tmp_path)][:6]
+    assert build(data, tmp_path / "small", "--leave-out", ",".join(ids)) == 1
+    assert 'Is place_type "public" in the manifest?' in capsys.readouterr().err
+    assert not (tmp_path / "small").exists()
+
+
+def shown_ids(data, tmp_path):
+    build(data, tmp_path / "all")
+    return shown(tmp_path / "all")["pairs"]
+
+
+# --- the server --------------------------------------------------------------------------------
+
+
+class Table:
+    """save_spot_picks over PostgREST."""
+
+    def __init__(self):
+        self.calls, self.down = [], False
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.calls.append((req.url.path, json.loads(req.content)))
+        return httpx.Response(503 if self.down else 204)
+
+
+@pytest.fixture
+def server(data, tmp_path, monkeypatch):
+    build(data, tmp_path / "page")
+    monkeypatch.setenv("BYP_SPOT_DIR", str(tmp_path / "page"))
+    table = Table()
+    http = httpx.AsyncClient(transport=httpx.MockTransport(table))
+    store = SupabaseStore(url="https://proj.supabase.test", key="sk", per_week=2, client=http)
+    client = TestClient(create_app(Settings(providers="fake"), store=store))
+    return client, table, [p["id"] for p in shown(tmp_path / "page")["pairs"]]
+
+
+def test_the_page_and_the_picks(server):
+    client, table, ids = server
+    page = client.get("/spot/")
+    assert page.status_code == 200 and "Which photo did we edit?" in page.text
+    assert "default-src 'none'" in page.headers["content-security-policy"]
+    assert client.get("/spot/spot.js").status_code == 200
+    picks = [{"pair": ids[0], "right": True, "seconds": 7}, {"pair": ids[1], "right": False, "seconds": 0}]
+    r = client.post("/v1/spot", json={"test": GO, "picks": picks})
+    assert (r.status_code, r.json()) == (200, {"saved": 2})
+    path, body = table.calls[0]
+    assert path == "/rest/v1/rpc/save_spot_picks"
+    assert body == {"p_test": "01234567-89ab-cdef-0123-456789abcdef", "p_picks": picks}
+
+
+def test_picks_that_make_no_sense_are_refused(server):
+    client, table, ids = server
+    good = {"pair": ids[0], "right": True, "seconds": 7}
+    for picks in ([], [good] * 41, [good | {"seconds": -1}], [good | {"seconds": 9999}], [{"pair": ids[0]}]):
+        assert client.post("/v1/spot", json={"test": GO, "picks": picks}).status_code == 422
+    assert client.post("/v1/spot", json={"test": "me", "picks": [good]}).status_code == 422
+    assert client.post("/v1/spot", json={"test": GO, "picks": [good | {"pair": "zzzzzz"}]}).status_code == 400
+    assert table.calls == []
+
+
+def test_the_page_hears_when_the_picks_were_not_saved(server, monkeypatch):
+    client, table, ids = server
+    table.down = True
+    body = {"test": GO, "picks": [{"pair": ids[0], "right": True, "seconds": 7}]}
+    assert client.post("/v1/spot", json=body).status_code == 503
+    # No database at all, as on a laptop.
+    assert TestClient(create_app(Settings(providers="fake"))).post("/v1/spot", json=body).status_code == 503
+
+
+def test_one_address_can_only_send_so_many(server):
+    client, table, ids = server
+    body = {"test": GO, "picks": [{"pair": ids[0], "right": True, "seconds": 7}] * 40}
+    assert [client.post("/v1/spot", json=body).status_code for _ in range(31)] == [200] * 30 + [429]
+
+
+def test_without_a_test_the_server_has_no_such_page(tmp_path, monkeypatch):
+    monkeypatch.setenv("BYP_SPOT_DIR", str(tmp_path))  # there, but empty
+    client = TestClient(create_app(Settings(providers="fake")))
+    assert client.get("/spot/").status_code == client.post("/v1/spot", json={}).status_code == 404
+
+
+# --- the count ---------------------------------------------------------------------------------
+
+
+def test_the_report_adds_up_the_table_and_what_people_sent(data, tmp_path, capsys):
+    build(data, tmp_path / "page")
+    pairs = shown(tmp_path / "page")["pairs"]
+    ours, blurred = ([p["id"] for p in pairs if p["blurred"] == b] for b in (False, True))
+    table = io.StringIO()
+    w = csv.writer(table)
+    w.writerow(["test", "pair", "correct", "seconds", "day"])
+    for person in range(20):
+        go = f"{person:08x}-89ab-cdef-0123-456789abcdef"
+        for i, pair in enumerate(ours[:10]):
+            w.writerow([go, pair, "true" if (person + i) % 2 else "false", 8, "2026-12-24"])
+        w.writerow([go, blurred[0], "t" if person else "f", 2, "2026-12-24"])
+    (tmp_path / "picks.csv").write_text(table.getvalue())
+    # One of them sent the same picks again, somebody else only that way, and one pair is from an older draw.
+    again = f"{1:08x}89abcdef0123456789abcdef"
+    (tmp_path / "sent.txt").write_text(f"here BYP-{again}-{ours[0]}r8\nhi! BYP-{GO}-{ours[0]}r12-{ours[1]}w3-ffffffr1 bye")
+    capsys.readouterr()
+    sources = [str(tmp_path / "picks.csv"), str(tmp_path / "sent.txt")]
+    assert spot_the_edit.main(["report", *sources, "--test", str(tmp_path / "page" / "pairs.json")]) == 0
+    said = capsys.readouterr().out
+    assert "21 people, 202 picks on 10 pairs, 8 seconds a pair" in said
+    assert "(1 picks belong to pairs that this test doesn't have" in said
+    assert "Our fix: 101/202 (50.0%" in said and "no better than guessing" in said
+    assert "Blur: 19/20 (95.0%" in said
+    assert "Without the 1 people who missed a blurred one: 96/192" in said
+
+
+def test_nothing_to_count(data, tmp_path, capsys):
+    build(data, tmp_path / "page")
+    (tmp_path / "sent.txt").write_text("I liked it!")
+    assert spot_the_edit.main(["report", str(tmp_path / "sent.txt"), "--test", str(tmp_path / "page/pairs.json")]) == 1
+
+
+def test_picks_of_one_person_or_one_pair_count_for_less_than_as_many_coins():
+    rng = np.random.default_rng(2)
+    tried = np.ones((60, 30), int)
+    coins = (rng.random(tried.shape) < 0.5).astype(int)
+    k = wilson(int(coins.sum()), coins.size)
+    assert shared(coins, tried).hi - shared(coins, tried).lo < 1.35 * (k.hi - k.lo)
+    by_pair = (rng.random(tried.shape) < rng.choice([0.2, 0.8], 30)).astype(int)
+    k = wilson(int(by_pair.sum()), by_pair.size)
+    assert shared(by_pair, tried).hi - shared(by_pair, tried).lo > 4 * (k.hi - k.lo)
+    everybody = shared(np.ones((3, 5), int), np.ones((3, 5), int))
+    assert everybody.hi == 1 and everybody.lo == wilson(15, 15).lo

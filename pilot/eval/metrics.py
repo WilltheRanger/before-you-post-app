@@ -37,6 +37,24 @@ def wilson(k: int, n: int, z: float = Z95) -> Rate:
     return Rate(k, n, max(0.0, centre - half), min(1.0, centre + half))
 
 
+def shared(hit: np.ndarray, tried: np.ndarray) -> Rate:
+    """The share of hits when people (rows) each try some of the same things (columns), with 0 and 1 in both arrays.
+
+    Some people are better at it and some things are easier, so 1,000 such tries say less than 1,000 tosses of a
+    coin. This allows for both (Cameron, Gelbach and Miller 2011, "Robust Inference With Multiway Clustering").
+    Made-up tests with 100 people, 10 tries each and 30 things: the true share is inside 95 to 97% of the time. A
+    Wilson interval held it 73 to 92% of the time.
+    """
+    from scipy.stats import t as student  # comes with the eval extra
+
+    k, n = int(hit.sum()), int(tried.sum())
+    off = hit - k / n * tried
+    rows, columns, single = (off.sum(axis=1) ** 2).sum(), (off.sum(axis=0) ** 2).sum(), (off**2).sum()
+    half = student.ppf(0.975, max(1, min(tried.shape) - 1)) * math.sqrt(max(rows + columns - single, single)) / n
+    coins = wilson(k, n)  # never narrower than this, not even when everybody was right
+    return Rate(k, n, max(0.0, min(coins.lo, k / n - half)), min(1.0, max(coins.hi, k / n + half)))
+
+
 @dataclass(frozen=True)
 class McNemar:
     b: int  # hit before, miss after
