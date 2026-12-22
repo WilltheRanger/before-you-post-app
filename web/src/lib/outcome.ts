@@ -15,6 +15,8 @@ export const kept = (c: Clue) => c.fix.startsWith('Kept')
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
 export const showing = (c: Clue) => kept(c) || !!c.still
 
+const list = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
+
 const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town' ? 'your town' : 'the place')
 
 /*
@@ -30,10 +32,7 @@ export function missLead(clues: Clue[], band?: Band, next?: Level) {
   const swapped = seen.filter((c) => !showing(c))
   const still = seen.filter(showing)
   const many = still.length > 1
-  const names = (cs: Clue[]) =>
-    [...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))]
-      .join(', ')
-      .replace(/, ([^,]*)$/, ' and $1')
+  const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
   const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
   const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''
   if (next) {
@@ -43,4 +42,28 @@ export function missLead(clues: Clue[], band?: Band, next?: Level) {
   }
   if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
   return `${did}${Names(still)} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
+}
+
+export type Sent = {
+  size: [number, number] // of the copy
+  located: boolean // their rounded location went with it
+  saved: string[] // the kinds of details in the file, which stayed behind
+}
+
+/* What left this device with a photo, what stayed on it and what our server keeps. Kinds only, never the
+   place or the time themselves. */
+export function receipt({ size, located, saved }: Sent): [string, string[]][] {
+  const pixels = size.map((n) => n.toLocaleString('en-US')).join(' × ')
+  return [
+    [
+      'Sent',
+      [
+        `A copy of the picture, ${pixels} pixels, for our server and the AI services it uses`,
+        located ? 'Your location, rounded to about 100 m' : 'No location',
+      ],
+    ],
+    ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],
+    // without a location there is no score, and only scores are limited by photo
+    ['Kept by us', [located ? 'Counts, and a photo fingerprint for seven days' : 'Counts only']],
+  ]
 }

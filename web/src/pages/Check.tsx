@@ -20,8 +20,8 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample } from '@/lib/api'
-import { afterError } from '@/lib/outcome'
-import { challenge, eligibleUpload, savedPosition } from '@/lib/phone-access'
+import { afterError, type Sent } from '@/lib/outcome'
+import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
 import { capabilities, type Capabilities } from '@/lib/server'
 import { CameraCapture } from '@/components/product/camera-capture'
@@ -31,7 +31,7 @@ import { readPrefs } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
 // in-app camera, or with a location saved in the file to compare with theirs.
-type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean }
+type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean; saved: string[] }
 
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
@@ -84,6 +84,7 @@ export default function Check() {
   const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
   const [why, setWhy] = React.useState('')
   const [demo, setDemo] = React.useState(false)
+  const [sent, setSent] = React.useState<Sent>()
   const server = React.useRef<Promise<Capabilities> | null>(null)
   const bot = React.useRef<HTMLDivElement>(null)
   const library = React.useRef<HTMLInputElement>(null)
@@ -146,7 +147,7 @@ export default function Check() {
     if (step !== 'scan' || !upload || !adult) return
     const ctrl = new AbortController()
     const { signal } = ctrl
-    async function fix({ file, sample, camera, scored }: Upload) {
+    async function fix({ file, sample, camera, scored, saved }: Upload) {
       // asked when they picked the photo; a server that was still waking up gets a second chance
       const can = await (server.current ?? capabilities()).catch(capabilities)
       server.current = null
@@ -158,9 +159,9 @@ export default function Check() {
       const where = scored ? await eligibleUpload(file, camera) : null
       if (signal.aborted) return
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
-      const sent = await copyToSend(sample.photo!.original)
-      if (!sent) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
-      const response = await fixPhoto(sent, where, signal, proof, level, (p) => {
+      const copied = await copyToSend(sample.photo!.original)
+      if (!copied) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
+      const response = await fixPhoto(copied.photo, where, signal, proof, level, (p) => {
         const show = () => {
           setClues((seen) => track(seen, p))
           setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
@@ -177,6 +178,7 @@ export default function Check() {
       setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
       setDemo(can.fake)
+      setSent({ size: copied.size, located: !!where, saved })
       go(result.outcome)
     }
     fix(upload).catch((e: unknown) => {
@@ -197,9 +199,10 @@ export default function Check() {
     if (!file.size || file.size > MAX_MB * 1024 * 1024) return void toast(`Choose a photo up to ${MAX_MB} MB.`)
     const id = ++sequence.current
     const opening = `opening-${id}`
-    const [photo, saved] = await Promise.all([
+    const [photo, position, saved] = await Promise.all([
       openPicked(file, () => toast.loading('Opening your photo', { id: opening })),
       savedPosition(file),
+      savedDetails(file),
     ])
     toast.dismiss(opening)
     if (sequence.current !== id) {
@@ -211,8 +214,8 @@ export default function Check() {
     // while the person reads what will be sent.
     server.current = capabilities()
     server.current.catch(() => {})
-    const s = uploadSample(photo.url, photo.size, !!saved)
-    setUpload({ file, sample: s, camera, scored: camera || !!saved })
+    const s = uploadSample(photo.url, photo.size, !!position)
+    setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
     setCapturing(false)
     setAdult(false)
     setCopy(null)
@@ -225,14 +228,20 @@ export default function Check() {
     !!copy && matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [copy] })
   const shareFixed = () => {
     if (!copy) return
+    // the better the fix, the easier it is to post the wrong one later
+    const remind = (which: string) => toast(`${which} The original looks the same.`, { duration: 8000 })
     if (shares)
-      return void navigator.share({ files: [copy] }).catch((e: unknown) => {
-        if (!(e instanceof DOMException && e.name === 'AbortError')) toast('We couldn’t open the share sheet. Try again.')
-      })
+      return void navigator.share({ files: [copy] }).then(
+        () => remind('If you saved it, it’s the newest of your photos.'),
+        (e: unknown) => {
+          if (!(e instanceof DOMException && e.name === 'AbortError')) toast('We couldn’t open the share sheet. Try again.')
+        },
+      )
     const a = document.createElement('a')
     a.href = sample.photo!.fixed
     a.download = copy.name
     a.click()
+    remind(`Look for ${copy.name}.`)
   }
 
   const ctx: FlowCtx = {
@@ -261,7 +270,7 @@ export default function Check() {
     share: shareFixed,
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
-    own: upload ? { scored: upload.scored, clues, shares, demo, why } : undefined,
+    own: upload ? { scored: upload.scored, clues, shares, demo, why, sent } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
   }

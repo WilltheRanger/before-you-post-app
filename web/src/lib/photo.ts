@@ -43,7 +43,7 @@ export async function openPicked(file: Blob, slow: () => void) {
   }
 }
 
-export async function copyToSend(url: string): Promise<Blob | null> {
+export async function copyToSend(url: string): Promise<{ photo: Blob; size: [number, number] } | null> {
   const img = await openPhoto(url)
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
@@ -57,5 +57,6 @@ export async function copyToSend(url: string): Promise<Blob | null> {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95))
+  const photo = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95))
+  return photo && { photo, size: [canvas.width, canvas.height] }
 }

@@ -35,6 +35,26 @@ export async function savedPosition(file: Blob): Promise<Position | null> {
   }
 }
 
+// What cameras save beside the picture, by the names people would use, with the tags that hold it.
+const DETAILS: [string, string[]][] = [
+  ['location', ['GPSLatitude']],
+  ['time', ['DateTimeOriginal', 'CreateDate', 'ModifyDate']],
+  ['camera', ['Make', 'Model']],
+  ['serial number', ['SerialNumber', 'LensSerialNumber']],
+  ['owner’s name', ['OwnerName', 'Artist']],
+]
+
+/* The kinds of details saved in the file, for the receipt under the answer. Only that they are there. */
+export async function savedDetails(file: Blob): Promise<string[]> {
+  try {
+    const { default: exifr } = await import('exifr')
+    const found = await exifr.parse(await shortFormatList(file), DETAILS.flatMap(([, tags]) => tags))
+    return DETAILS.filter(([, tags]) => tags.some((tag) => found?.[tag])).map(([name]) => name)
+  } catch {
+    return []
+  }
+}
+
 // How long a photo from the in-app camera counts as taken here. Somebody who fixes it again later, at a
 // stronger level say, may have left, and a photo of home scored from across town would look far off.
 const STILL_HERE_MS = 10 * 60_000

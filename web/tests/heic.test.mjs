@@ -10,15 +10,19 @@ const box = (kind, ...parts) => {
   return [...u32(body.length + 8), ...ascii(kind), ...body]
 }
 
-// a made-up place, 10° 30' N 20° 15' E, the way a camera saves it
+// a made-up place, 10° 30' N 20° 15' E, and a made-up camera and time, the way a camera saves them
 const degrees = (d, m) => [...u32(d), ...u32(1), ...u32(m), ...u32(1), ...u32(0), ...u32(1)]
 const entry = (tag, type, count, value) => [...u16(tag), ...u16(type), ...u32(count), ...value]
 const exif = [
   ...ascii('MM'), ...u16(42), ...u32(8),
-  ...u16(1), ...entry(0x8825, 4, 1, u32(26)), ...u32(0),
+  // at 8: the maker, and where the next two lists are
+  ...u16(3), ...entry(0x010f, 2, 4, [...ascii('Abc'), 0]), ...entry(0x8769, 4, 1, u32(50)), ...entry(0x8825, 4, 1, u32(88)), ...u32(0),
+  // at 50: the time
+  ...u16(1), ...entry(0x9003, 2, 20, u32(68)), ...u32(0), ...ascii('2026:12:21 12:00:00'), 0,
+  // at 88: the place
   ...u16(4),
-  ...entry(1, 2, 2, [...ascii('N'), 0, 0, 0]), ...entry(2, 5, 3, u32(80)),
-  ...entry(3, 2, 2, [...ascii('E'), 0, 0, 0]), ...entry(4, 5, 3, u32(104)),
+  ...entry(1, 2, 2, [...ascii('N'), 0, 0, 0]), ...entry(2, 5, 3, u32(142)),
+  ...entry(3, 2, 2, [...ascii('E'), 0, 0, 0]), ...entry(4, 5, 3, u32(166)),
   ...u32(0), ...degrees(10, 30), ...degrees(20, 15),
 ]
 
@@ -54,6 +58,19 @@ test('the location saved by any iPhone can be read, the newest included', async 
   const jpeg = new Blob([new Uint8Array([255, 216, 255, 224, ...Array(40).fill(0)])])
   assert.equal(await shortFormatList(jpeg), jpeg)
   assert.equal((await shortFormatList(new Blob([]))).size, 0)
+})
+
+test('the receipt can say which details a file holds, and never the details', async (t) => {
+  const { savedDetails } = await import('../src/lib/phone-access.ts')
+  // exifr reads a Blob with the browser's FileReader, which Node leaves out
+  t.after(() => delete globalThis.FileReader)
+  globalThis.FileReader = class {
+    readAsArrayBuffer(blob) {
+      blob.arrayBuffer().then((bytes) => ((this.result = bytes), this.onloadend()))
+    }
+  }
+  assert.deepEqual(await savedDetails(iphone(IPHONE_17)), ['location', 'time', 'camera'])
+  assert.deepEqual(await savedDetails(new Blob(['not a photo'])), [])
 })
 
 test('Display P3 is told by the profile or by its number', () => {

@@ -16,9 +16,10 @@ import { LEVELS, LEVEL_NAME, PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
 import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard, useOriginalHidden } from './guard'
+import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
-import { kept, missLead, missTitle, showing } from '@/lib/outcome'
+import { kept, missLead, missTitle, showing, type Sent } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
 
@@ -48,6 +49,7 @@ export type FlowCtx = {
     shares: boolean // this device opens its share sheet; others download the copy
     demo?: boolean // the server gives example answers
     why?: string // why the check didn't finish, or why there is no score
+    sent?: Sent // what left this device, once there is an answer
   }
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
@@ -707,6 +709,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             />
           ) : null}
           {sample.clues.length ? <CropList sample={sample} clues={sample.clues} /> : null}
+          {own?.sent ? <Receipt sent={own.sent} /> : null}
           {own ? <MapCredits /> : null}
         </PanelShell>
       )
@@ -738,6 +741,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           {sample.clues.length ? (
             <CropList sample={sample} clues={[...sample.clues.filter(showing), ...sample.clues.filter((c) => !showing(c))]} />
           ) : null}
+          {own?.sent ? <Receipt sent={own.sent} /> : null}
           {own ? <MapCredits /> : null}
         </PanelShell>
       )
@@ -761,7 +765,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
 
 function MapCredits() {
   return (
-    <p className="text-small text-ink-3">
+    // the last line of an ending: on a phone it keeps clear of the button bar under it
+    <p className="text-small text-ink-3 max-lg:pb-3">
       Map data from{' '}
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
         © OpenStreetMap contributors
@@ -788,7 +793,8 @@ export function PanelShell({
   actions?: React.ReactNode
 }) {
   const compact = React.useContext(CompactContext)
-  const Heading = React.useContext(PageHeadingContext) ? 'h1' : 'h2'
+  const onPage = React.useContext(PageHeadingContext)
+  const Heading = onPage ? 'h1' : 'h2'
   const onBand = band && compact
   return (
     // on phones the panel fills the screen so the actions sit at the bottom; on desktop it is only as
@@ -827,6 +833,7 @@ export function PanelShell({
       {children ? <div className={cn('mt-6 flex flex-col gap-6', !compact && 'lg:mt-8', onBand && 'pb-3')}>{children}</div> : null}
       {actions ? (
         <div
+          data-bar={(compact && onPage) || undefined}
           className={cn(
             'flex flex-col gap-2 pt-8',
             // on phones the actions sit in a bar at the bottom; on desktop they follow the content

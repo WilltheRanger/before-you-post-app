@@ -296,3 +296,20 @@ test('a fix that was not enough offers the next level, and only the last one giv
     'We swapped the street sign. What’s left is the view itself. Max changes more of the photo. It may look edited.',
   )
 })
+
+test('the receipt says what left the device, what stayed and what is kept', async () => {
+  const { receipt } = await import('../src/lib/outcome.ts')
+  const lines = (sent) => Object.fromEntries(receipt({ size: [1536, 2048], located: true, saved: [], ...sent }))
+  const here = lines({ saved: ['location', 'time', 'camera'] })
+  assert.deepEqual(here.Sent, [
+    'A copy of the picture, 1,536 × 2,048 pixels, for our server and the AI services it uses',
+    'Your location, rounded to about 100 m',
+  ])
+  assert.deepEqual(here['Stayed here'], ['The original, with the location, time and camera saved in it'])
+  assert.deepEqual(here['Kept by us'], ['Counts, and a photo fingerprint for seven days'])
+  const elsewhere = lines({ located: false, saved: ['camera'] })
+  assert.equal(elsewhere.Sent[1], 'No location')
+  assert.deepEqual(elsewhere['Stayed here'], ['The original, with the camera saved in it'])
+  assert.deepEqual(elsewhere['Kept by us'], ['Counts only'])
+  assert.deepEqual(lines({})['Stayed here'], ['The original'])
+})

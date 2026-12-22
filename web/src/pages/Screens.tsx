@@ -25,6 +25,7 @@ const own: FlowCtx['own'] = {
   scored: true,
   shares: true,
   clues: porch.clues.filter((c) => c.rect).map((c) => ({ ...c, changed: c.n < 3 })),
+  sent: { size: [1650, 2048], located: true, saved: ['location', 'time', 'camera'] },
 }
 
 const BOARD = [
@@ -37,7 +38,7 @@ const BOARD = [
     ctx: staticCtx({
       sample: { ...porch, before: undefined, after: undefined },
       step: 'unscored',
-      own: { ...own, scored: false, why: UNSCORED.no_location },
+      own: { ...own, scored: false, why: UNSCORED.no_location, sent: { size: [1650, 2048], located: false, saved: ['time', 'camera'] } },
     }),
   },
   { title: 'It still shows, one level up to try', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
