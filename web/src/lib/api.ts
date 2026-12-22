@@ -171,8 +171,9 @@ const MADE_UP: Record<string, string> = {
   boarding_pass: 'Made-up details',
   qr_code: 'Redrawn with fake data',
 }
-// Normal leaves these in: what the photo shows, like its hills or its house. Strong changes them.
-export const PART_OF_VIEW = 'Kept: part of the view'
+// Normal leaves these in: what the photo shows, like its hills or its house. The headline says why, so the list
+// needs no more than this.
+export const PART_OF_VIEW = 'Kept'
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
   too_big: 'Kept: too big to change quietly',
@@ -203,13 +204,15 @@ const named = (kind: string) => {
 /* The clues while the server works on the photo: each one it found, and whether it has changed yet. */
 export function track(clues: Clue[], p: FixProgress): Clue[] {
   if (p.type === 'found')
-    return p.clues.filter((c) => validBox(c.box)).map((c, i) => ({ n: i + 1, ...named(c.kind), rect: rect(c.box), fix: '' }))
+    return p.clues
+      .filter((c) => validBox(c.box))
+      .map((c, i) => ({ n: i + 1, ...named(c.kind), rect: rect(c.box), fix: c.stays ? PART_OF_VIEW : '' }))
   if (p.type !== 'fixed' || !validBox(p.box)) return clues
   // a change can cover a little more than the clue, or several clues at once
   const [l, t, r, b] = p.box.map((v) => v * 100)
-  const under = ({ rect: c }: Clue) => {
+  const under = ({ rect: c, fix }: Clue) => {
     const [x, y] = [c!.x + c!.w / 2, c!.y + c!.h / 2]
-    return x >= l && x <= r && y >= t && y <= b
+    return fix !== PART_OF_VIEW && x >= l && x <= r && y >= t && y <= b
   }
   if (clues.some(under)) return clues.map((c) => (under(c) ? { ...c, changed: true } : c))
   return [...clues, { n: clues.length + 1, ...named(p.kind), rect: rect(p.box), fix: '', changed: true }]

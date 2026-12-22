@@ -3,7 +3,7 @@ import { Check, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { LOOK_ALIKE } from '@/lib/api'
 import type { Clue, Rect, Sample } from '@/lib/samples'
-import { kept } from '@/lib/outcome'
+import { inView, kept } from '@/lib/outcome'
 import { PhotoSlot } from './photo-slot'
 import { CompactContext } from './layout-context'
 import { useOriginalHidden } from './guard'
@@ -194,7 +194,7 @@ export function Clues({
                 <FileText className="size-[18px]" strokeWidth={1.5} />
               </span>
             )}
-            <Words small c={c} says={c.changed ? (c.rect ? 'Swapped' : 'Removed') : undefined} />
+            <Words small c={c} says={inView(c) ? c.fix : c.changed ? (c.rect ? 'Swapped' : 'Removed') : undefined} />
           </li>
         ))}
       </ul>
@@ -231,8 +231,8 @@ export function Clues({
                   {hidden ? null : <span className={column}>Saved</span>}
                   <span className={column}>{final || c.changed ? 'Removed' : null}</span>
                 </span>
-              ) : final && kept(c) ? (
-                <CloseUp sample={sample} c={c} tone="original" wide={!hidden} badge="clue" />
+              ) : (final && kept(c)) || inView(c) ? (
+                <CloseUp sample={sample} c={c} tone="original" wide={!hidden} badge="clue" arrives={final ? undefined : i * 50} />
               ) : (
                 <div className={pair}>
                   {hidden ? null : <CloseUp sample={sample} c={c} tone="original" badge={c.changed && !final ? 'change' : 'clue'} arrives={final ? undefined : i * 50} />}
@@ -245,7 +245,7 @@ export function Clues({
               )}
               <div className="min-w-0" style={final ? undefined : fadeIn(i * 50)}>
                 {located(c) ? (
-                  <Words c={c} says={final || wipes ? (c.changed || final ? c.fix : undefined) : c.changed ? 'Swapped' : undefined} seen={final && c.fix === LOOK_ALIKE} />
+                  <Words c={c} says={final || inView(c) || (wipes && c.changed) ? c.fix : c.changed ? 'Swapped' : undefined} seen={final && c.fix === LOOK_ALIKE} />
                 ) : (
                   <span className="text-body font-medium text-ink-1">
                     {c.type}
