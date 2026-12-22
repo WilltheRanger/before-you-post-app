@@ -64,6 +64,7 @@ class Drawing:
     things: tuple[Thing, ...]
     stubborn: bool = False  # Decisions still knows the town whatever is changed
     timid: bool = False  # the image model hands scenery back as it was until it is told to try harder
+    common: bool = False  # its scenery could be in many places: the photo passes with it as it is
 
 
 SIGN = Thing("house_number", Box(0.42, 0.30, 0.52, 0.37), "4821")
@@ -77,7 +78,10 @@ DECOR = Thing("yard_decor", Box(0.06, 0.55, 0.16, 0.68))
 DRAWINGS = {
     "nothing to fix": Drawing(()),
     "one house number": Drawing((SIGN,)),
-    "front porch": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR)),
+    "house with trees": Drawing((SIGN, STREET, TREES), common=True),
+    "house with palms": Drawing((SIGN, STREET, TREES)),
+    "front porch": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR), common=True),
+    "porch with palms": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR)),
     "shy image model": Drawing((SIGN, STREET, TREES, HILLS), timid=True),
     "never passes": Drawing((SIGN, STREET, TREES, HILLS), stubborn=True),
 }
@@ -266,7 +270,8 @@ class FakeGemini:
         words = sum(len(b.get("text", "")) for b in body["input"]) + len(json.dumps(body["questions"]))
         tokens = IMAGE_TOKENS_IN * len(pictures) + words // 4
         looks = [self._see(np.asarray(p)) for p in pictures]
-        whole = any(self._known(i, real, strokes) for i, real, _, strokes, _ in looks[0]) or self.drawing.stubborn
+        telling = [x for x in looks[0] if not (self.drawing.common and self.drawing.things[x[0]] == TREES)]
+        whole = any(self._known(i, real, strokes) for i, real, _, strokes, _ in telling) or self.drawing.stubborn
         answers = {}
         named = len(pictures) - 1 - self.tiles
         for key, q in body["questions"].items():

@@ -193,13 +193,21 @@ is in memory in one Modal container.
 |---|---|---|---|
 | nothing to hide | 0 | 1.1 c (was 2.4) | 2.3 c |
 | one house number | 1 (was 2) | 6.7 c (was 10.8) | 9.1 c |
-| a porch with six clues | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
-| one that never passes, whatever is changed | 3 (was 7) | 16.6 c (was 34.3) | 20.2 c |
+| a house number, a street sign and trees | 1 (was 3) | 6.9 c (was 15.1) | 9.3 c |
+| the same, if the trees give the town away | 2 (was 3) | 12.3 c (was 15.1) | 15.9 c |
+| a porch with four signs, an ornament and trees | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
+| the same, if the trees give the town away | 5 (was 6) | 24.8 c (was 27.6) | 28.6 c |
+| one that never passes, whatever is changed | 3 (was 7) | 17.8 c (was 34.3) | 22.5 c |
 | `/v1/check` alone | 0 | 1.2 c | 2.4 c |
 
 An image edit is 4.1 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
 the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, and a question to
 Decisions 0.03 to 0.2. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.45.
+
+Normal leaves trees, hills and houses alone in a photo that passes with them, and changes them in the second
+round if it doesn't (owner, Dec 21). When they can stay, that saves a picture, 4 cents. When they can't, it
+costs one more check and plan than changing everything at once, 1.3 cents and about half a minute, and also a
+picture if an ornament or a tower had to go in the first round. `BYP_SCENERY_LAST=0` changes them every time.
 
 These are worked out, not measured (Dec 21; "was" is `main` at a10955e, before these savings).
 `scripts/cost_of_a_fix.py` runs the real check and fix on made-up drawings against a made-up Gemini, spends
@@ -207,7 +215,7 @@ nothing, and prices every request at Google's prices. The number of calls is exa
 long the models think is a guess. For a live photo the server's log has the real figure (`usd=`).
 
 These are built and off, because each may change how a photo looks or what is found. What each does to the
-house number and to the porch above, in cents:
+house number and to the porch above (the one that passes with its trees), in cents:
 
 | Setting | What it does | House number | Porch | What to look at first |
 |---|---|---|---|---|
@@ -216,7 +224,6 @@ house number and to the porch above, in cents:
 | `BYP_LOOKS_TOGETHER=1` | the photo and its close-ups in one request | -1.0 | -1.0 | small signs it no longer finds |
 | `BYP_SPOT_THINKING=minimal` | the clue finder thinks less | -0.9 | -0.9 | the same |
 | `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | -1.0 | -1.1 | the same |
-| `BYP_SCENERY_LAST=1` | trees, hills and houses only if the photo still fails without | 0 | +1.3 | saves 4 to 5 on a photo that passes with its trees as they were, costs a round on one that doesn't |
 
 The three about the clue finder save twice as much from Jan 1, the cheaper model three times.
 
