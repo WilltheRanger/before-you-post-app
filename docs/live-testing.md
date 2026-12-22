@@ -61,15 +61,16 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
 - The API takes a mask with an image edit: `imageMetadata.referenceType` is `BASE_IMAGE` on the photo and
   `MASK` on a picture of the same size, white where it may paint (Dec 22, asked for free). We don't use it.
 - **Live fixes run again since Dec 22**, on made-up photos: see
-  [what a photo costs](../pilot/README.md#what-a-photo-costs). If a fix looks half done, look for `edit lost=` in the server's log. It gives the reason for every image edit that
-  wasn't used (`wrong_aspect`, `misaligned`, `http_429`).
+  [what a photo costs](../pilot/README.md#what-a-photo-costs). If a fix looks half done, look for `edit lost=` in the
+  server's log. It gives the reason for every image edit that wasn't used (`wrong_aspect`, `misaligned`, `http_429`).
 - **How much a model may think** (Dec 22): `gemini-nano-banana-3` takes `thinkingLevel` minimal, medium and high, and
   refuses low. `gemini-3.8-flash` refuses minimal.
 - **A small picture costs as much as a big one** (Dec 22): Nano Banana 3 also makes pictures of any
   `"<width>x<height>"` from about 0.26 megapixels. One of 608 x 432 is billed like 1K, one of 1,440 x 1,440 like 2K.
 - **Google's half-price tier** (`serviceTier: "flex"`, tried on Dec 22) does bill half, and says so in
   `usageMetadata.serviceTier`. Flash answered within two minutes. Gemini 3.1 Pro was turned away (HTTP 503, "high
-  demand", free) for a quarter of an hour, then answered in 20 seconds, and 4 Carbon was full most of the time.
+  demand", free) for a quarter of an hour, then answered in 20 seconds, and 4 Carbon was full most of the time. The
+  same question cost 3.1 Pro 2 cents on two photos and 9 on a third.
 
 ## Attacker benchmark (in progress)
 

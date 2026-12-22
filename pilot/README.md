@@ -290,27 +290,25 @@ seconds.
   full price. The answers that are there are kept.
 
 What to expect for 120 photos as the original, blurred and fixed (Thursday's sealed half is 60 of them). What
-Google's models cost was measured on three made-up photos on Dec 22. How long Opus thinks is a guess, until its first
-answers are back:
+Google's models cost comes from three made-up photos on Dec 22, and how long Opus thinks is a guess. So go by
+`--budget-usd`, and look at the real average once the first answers are back:
 
 | Attacker | An attempt | Once at all of them (360) | Three times (1,080) |
 |---|---|---|---|
-| `flash` | 1.3 cents (twice that from Jan 1) | $5 | $14 |
-| `gemini:gemini-3.1-pro-preview` | 1.9 cents | $7 | $20 |
-| `gemini:gemini-4-carbon` | about 4 cents | $14 | $43 |
+| `flash` | 0.7 to 1.9 cents, 1.3 on average (twice that from Jan 1) | $5 | $14 |
+| `gemini:gemini-3.1-pro-preview` | 1.8 to 8.6 cents, 4.1 on average | $15 | $45 |
+| `gemini:gemini-4-carbon` | 2.6 cents for the one photo it had room for | | |
 | `opus` | about 4.4 cents | $16 | $48 |
 
-All of it three times would be $125. The accounts have $40 (Google) and $60 (Anthropic) set aside, and putting the
-photos through the fixer and our own check takes about $15 of Google's. This takes $12 more of Google's and $48 of
-Anthropic's, and the strongest attacker gets three tries at everything:
+The accounts have $40 (Google) and $60 (Anthropic) set aside, and putting the photos through the fixer and our own
+check takes about $15 of Google's. This takes about $20 more of Google's and $48 of Anthropic's, and the strongest
+attacker gets three tries at everything:
 
 ```bash
 python -m eval.run_attack ... --only-versions original,blur,fix --runs 3 --budget-usd 55 --attackers opus
 # beside it, in a second terminal and with the same -o
-python -m eval.run_attack ... --only-versions original,blur,fix --runs 1 --budget-usd 14 \
+python -m eval.run_attack ... --only-versions original,blur,fix --runs 1 --budget-usd 22 \
     --attackers flash,gemini:gemini-3.1-pro-preview
-# with what is left of Google's
-python -m eval.run_attack ... --only-versions original,fix --runs 1 --budget-usd 10 --attackers gemini:gemini-4-carbon
 ```
 
 Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.
