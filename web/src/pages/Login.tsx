@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { AppHeader } from '@/components/account/app-header'
 import { AuthLayout, useAuthFlow, type AuthMode } from '@/components/account/auth'
+import { AccountSplit } from '@/components/account/split'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/lib/account'
@@ -24,7 +25,7 @@ export default function Login({ mode }: { mode: AuthMode }) {
   const query = next === '/photos' ? '' : `?next=${next}`
   const session = useSession()
   const finished = React.useRef(false)
-  const desktop = useMedia('(min-width: 768px)', true)
+  const desktop = useMedia('(min-width: 1024px)', true)
   const flow = useAuthFlow({
     mode,
     onDone: (_email, created) => {
@@ -42,8 +43,9 @@ export default function Login({ mode }: { mode: AuthMode }) {
   return (
     <div className="isolate flex min-h-dvh flex-col overflow-x-clip bg-page">
       <AppHeader
+        bleed={desktop}
         right={
-          <Button asChild variant="ghost" size="sm" className="px-3 text-ink-1">
+          <Button asChild variant="ghost" size="sm" className="-mr-3 px-3">
             <Link href="/">
               <X strokeWidth={1.5} /> Close
             </Link>
@@ -53,31 +55,34 @@ export default function Login({ mode }: { mode: AuthMode }) {
       <main className="flex flex-1 flex-col">
         <CompactContext.Provider value={!desktop}>
           <PageHeadingContext.Provider value={true}>
-            <AuthLayout
-              flow={flow}
-              switcher={
-                flow.step === 'email' ? (
-                  mode === 'login' ? (
+            <AccountSplit>
+              <AuthLayout
+                flow={flow}
+                switcher={
+                  flow.step !== 'email' ? null : mode === 'login' ? (
                     <>
-                      New here?{' '}
-                      <Link href={`/signup${query}`} className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 hover:decoration-current">
-                        Create an account
-                      </Link>
+                      New here? <Other href={`/signup${query}`}>Create an account</Other>
                     </>
                   ) : (
                     <>
-                      Have an account?{' '}
-                      <Link href={`/login${query}`} className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 hover:decoration-current">
-                        Log in
-                      </Link>
+                      Have an account? <Other href={`/login${query}`}>Log in</Other>
                     </>
                   )
-                ) : null
-              }
-            />
+                }
+              />
+            </AccountSplit>
           </PageHeadingContext.Provider>
         </CompactContext.Provider>
       </main>
     </div>
+  )
+}
+
+function Other(props: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      {...props}
+      className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 hover:decoration-current"
+    />
   )
 }

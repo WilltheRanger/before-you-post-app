@@ -344,7 +344,7 @@ export default function Check() {
         <CompactContext.Provider value={!desktop}>
           <PageHeadingContext.Provider value={true}>
             {capturing ? (
-              <CameraCapture onCapture={(file) => void onPhoto(file, true)} onCancel={reset} />
+              <CameraCapture onCapture={(file) => void onPhoto(file, true)} onCancel={reset} onLibrary={() => library.current?.click()} />
             ) : onBand ? (
               // a little above the middle of the window, where the eye lands
               <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col justify-center px-12 pb-16 pt-8 [@media(max-height:860px)]:pb-6 [@media(max-height:860px)]:pt-4">

@@ -462,3 +462,17 @@ What was wrong, going through every screen with the kit's critique:
 An independent reviewer, given the pictures and the kit's rubric, asked for one layout from the wait to the answer (it was two), numbers that stay the same, larger corner labels on the desktop photo, the slider's handle on its line, both buttons in one row on a short window, and a headline that fits one line. All made.
 
 Checked: every step and ending at 1280 × 660, 1360 × 800, 1440 × 790, 1900 × 1000, 820 × 1180, 390 × 844, 390 × 664, 375 × 553 and 320 × 568, light and dark; a landscape photo; the three samples; screen security on; ten clues at once, two and none; reduced motion; the slider by keyboard, by touch and by a tap; saving to the account; axe finds nothing in twelve states at 1360 and 390; the tests, `tsc` and the build pass; no console errors.
+
+## Round 10 · the start and the account pages
+
+The other screens the same way, shown to the owner today next to new (Dec 22). They took the start and turned down a new "Your photo will be sent to our server": named rows on hairlines, no icons, the 18+ box and both buttons in one row. "The old one is better", so that step stays as it was. The account pages keep their forms and cards for the same reason, and the photos do the work.
+
+- Start: the samples are as wide as the drop card and cropped to what gives each one away, with that said under each name. The ride sample shows its driver and plate; it showed an empty map. "choose one" is underlined before it is hovered. At night the card is a lighter blue, since it vanished against the band, and dragging a photo over it and the focus ring show there too.
+- Log in, Create an account, and saved photos with nothing to show: a fixed copy fills the left of the window. They were a narrow column on an empty page, and three pages with three layouts.
+- Saved photos: larger, in their own shapes, without captions. An opened one takes the window, like the result; it was a small copy in a sheet, smaller than the photo's first showing. Focus returns to the photo that was open last.
+- Settings: three groups instead of five, three of which held a single row, and pictures where there were only words.
+- Camera (phones): the view fills the width under the header, where the photo stays in the next steps, with the bar of two buttons the other steps have. It was a rounded frame in the middle of the page. When the camera can't open, "Choose from your photos" is there; there was only "Go back".
+
+An independent reviewer, given pictures of the start and the kit's rubric, asked for the lighter card at night, the underline, better crops and no hover effect on the samples. All made.
+
+Checked: every account page logged in and out, with none, three and nine photos, an opened one, deleting, and the switch, at 1360 × 800, 1280 × 660, 820 × 1180, 390 × 844 and 360 × 640, light and dark; the start at the same sizes, with a photo dragged over it and a wrong file; the opened photo by keyboard and by touch; the save sheet; axe finds nothing in thirteen account states and on the start, at 1360 and 390, light and dark; the tests, `tsc` and the build pass; no console errors.

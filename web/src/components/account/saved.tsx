@@ -1,166 +1,178 @@
 import * as React from 'react'
-import { Download, Share2, Trash2 } from 'lucide-react'
+import { Dialog } from 'radix-ui'
+import { Download, Share2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'wouter'
+import { Wordmark } from '@/components/brand/band'
+import { PageTitle, titleSize } from '@/components/account/page-title'
 import { Button } from '@/components/ui/button'
 import { Confirm } from '@/components/ui/confirm'
-import { ResponsiveSheet } from '@/components/ui/sheet'
 import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
-import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
+import { CompactContext } from '@/components/product/layout-context'
 import { ACCOUNT_PREVIEW, deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
 import { cn } from '@/lib/utils'
 
-const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const ratio = (aspect: string) => {
-  const [w, h] = aspect.split('/').map((v) => parseFloat(v))
+const drawn = (item: SavedPhoto) => item.sample === 'screenshot'
+/* A photo's own shape; the ride screenshot, drawn in code, has its phone's. */
+const ratio = (item: SavedPhoto) => {
+  if (drawn(item)) return 390 / 844
+  const [w, h] = item.aspect.split('/').map((v) => parseFloat(v))
   return w && h ? w / h : 4 / 5
 }
 
-/*
-  A saved fixed copy. A photo fills its frame; the ride screenshot, drawn in code, keeps its phone
-  shape on a sunken ground, as it does in the app's endings. Opened, the band of the copy's own check
-  sits flush in the corner, like everywhere else (a copy fixed on the device alone has none). The
-  grid's tiles leave it off: saved copies mostly share one answer, and a label on every tile is noise.
-*/
-function SavedPicture({ item, tile = false }: { item: SavedPhoto; tile?: boolean }) {
+const tileId = (item: SavedPhoto) => `saved-${item.id}`
+
+/* A saved fixed copy, filling whatever frame it is put in. */
+export function SavedPicture({ item }: { item: SavedPhoto }) {
   const url = useSavedUrl(item)
-  const drawn = item.sample === 'screenshot'
-  return (
-    <div
-      className="relative w-full overflow-hidden rounded-xl bg-slot"
-      style={{ aspectRatio: tile ? '4 / 5' : drawn ? '0.8' : item.aspect }}
-      role="img"
-      aria-label={`${savedName(item)}, fixed copy`}
-    >
-      {drawn ? (
-        <div className="absolute inset-0 grid place-items-center bg-sunken">
-          <div className="relative h-[88%] overflow-hidden rounded-lg ring-1 ring-[var(--hairline-strong)]" style={{ aspectRatio: '390 / 844' }}>
-            <ScreenShot version="fixed" />
-          </div>
-        </div>
-      ) : url ? (
-        <img src={url} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full select-none object-cover" />
-      ) : null}
-      {item.after && !tile ? (
-        <VerdictChip state={item.after} live={false} corner="bl" radius="xl" className="pointer-events-none absolute bottom-0 left-0" />
-      ) : null}
-    </div>
+  return drawn(item) ? (
+    <span className="absolute inset-x-0 top-0 block text-left" style={{ aspectRatio: '390 / 844' }}>
+      <ScreenShot version="fixed" />
+    </span>
+  ) : url ? (
+    <img src={url} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full select-none object-cover" />
+  ) : null
+}
+
+/* The page before there is anything on it: logged out, or with nothing saved yet. It sits in AccountSplit. */
+export function SavedNone({ loggedIn }: { loggedIn: boolean }) {
+  return loggedIn ? (
+    <>
+      <PageTitle title="No saved photos yet" lead="Fix a photo, then choose Save to your account to keep a copy here." />
+      <Button asChild size="tall" className="mt-8 w-full">
+        <Link href="/check">Fix a photo</Link>
+      </Button>
+    </>
+  ) : (
+    <>
+      <PageTitle title="Saved photos" lead="Log in to see the fixed copies you saved. We never keep the originals." />
+      <div className="mt-8 flex flex-col gap-2">
+        <Button asChild size="tall">
+          <Link href="/login">Log in</Link>
+        </Button>
+        <Button asChild size="tall" variant="secondary">
+          <Link href="/signup">Create an account</Link>
+        </Button>
+      </div>
+    </>
   )
 }
 
-/* The saved photos: a grid of fixed copies, newest first; a plain panel when there are none. */
-export function SavedScreen({
-  items,
-  loggedIn,
-  onOpen,
-}: {
-  items: SavedPhoto[]
-  loggedIn: boolean
-  onOpen: (item: SavedPhoto) => void
-}) {
+/*
+  The saved photos: a wall of fixed copies, newest first, each in its own shape. A row's photos share one height
+  and fill its width; the last row keeps the usual height rather than stretching. A few photos are shown large.
+  The photos carry the page, so a tile has no words on it: its name and date are the button's label, and are
+  written out once it is open.
+*/
+export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (item: SavedPhoto) => void }) {
   const compact = React.useContext(CompactContext)
-  const Heading = React.useContext(PageHeadingContext) ? 'h1' : 'h2'
+  const few = items.length <= 3
+  const height = compact ? '[--h:200px]' : few ? '[--h:clamp(280px,56dvh,480px)]' : '[--h:clamp(220px,34dvh,320px)]'
   return (
     <div className="flex flex-col">
-      <div className="flex flex-col gap-2">
-        <Heading
-          className={cn(
-            'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
-            !compact && 'md:text-section md:leading-[44px] md:tracking-[-0.02em]',
-          )}
-        >
-          Saved photos
-        </Heading>
-        <p className="text-body text-ink-2">Fixed copies you saved. We never keep the originals.</p>
-      </div>
-      {!loggedIn ? (
-        <Empty title="Log in to see your saved photos" body="Saved photos stay in your account until you delete them.">
-          <Button asChild size="tall">
-            <Link href="/login">Log in</Link>
-          </Button>
-          <Button asChild size="tall" variant="secondary">
-            <Link href="/signup">Create an account</Link>
-          </Button>
-        </Empty>
-      ) : items.length === 0 ? (
-        <Empty title="No saved photos yet" body="Fix a photo, then choose Save to your account to keep a copy here.">
-          <Button asChild size="tall">
-            <Link href="/check">Fix a photo</Link>
-          </Button>
-        </Empty>
-      ) : (
-        <ul
-          className={cn(
-            'mt-6 grid grid-cols-2 gap-x-3 gap-y-5',
-            !compact && 'sm:grid-cols-3 md:mt-10 md:gap-x-6 md:gap-y-8 lg:grid-cols-4 xl:grid-cols-5',
-          )}
-        >
-          {items.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(item)}
-                className="group flex w-full flex-col gap-2 rounded-xl text-left outline-none focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]"
-              >
-                <span className="block w-full rounded-xl transition-[translate,box-shadow] duration-[var(--dur-menu)] ease-[var(--ease)] group-hover:-translate-y-0.5 group-hover:shadow-[0_0_0_2px_var(--brand)] group-active:translate-y-0">
-                  <SavedPicture item={item} tile />
-                </span>
-                <span className="flex flex-col">
-                  <span className="truncate text-body text-ink-1">{savedName(item)}</span>
-                  <span className="tabular text-small text-ink-3">Saved {day.format(item.savedAt)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {ACCOUNT_PREVIEW && loggedIn ? (
-        <p className="mt-10 text-small text-ink-3 md:mt-12">In this preview, saved photos stay in this browser.</p>
+      <PageTitle title="Saved photos" lead="Fixed copies you saved. We never keep the originals." />
+      <ul
+        className={cn(
+          'mt-6 flex flex-wrap gap-2',
+          !compact && 'mt-10 gap-3',
+          height,
+          // takes the room left in the last row (on a phone, two photos fill their row)
+          !(compact && few) && "after:grow-[999] after:content-['']",
+        )}
+      >
+        {items.map((item) => (
+          <li key={item.id} style={{ flexGrow: ratio(item) * 100, flexBasis: `calc(var(--h) * ${ratio(item)})` }}>
+            <button
+              id={tileId(item)}
+              type="button"
+              onClick={() => onOpen(item)}
+              aria-label={`${savedName(item)}, saved ${when.format(item.savedAt)}`}
+              className="relative block w-full overflow-hidden rounded-lg bg-slot outline-none transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]"
+              style={{ aspectRatio: ratio(item) }}
+            >
+              <SavedPicture item={item} />
+              {drawn(item) ? <span className="absolute inset-0 rounded-lg shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {ACCOUNT_PREVIEW ? (
+        <p className={cn('mt-8 text-small text-ink-3', !compact && 'mt-10')}>In this preview, saved photos stay in this browser.</p>
       ) : null}
     </div>
   )
 }
 
-function Empty({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
-  const compact = React.useContext(CompactContext)
-  return (
-    <div
-      className={cn(
-        'mt-6 flex flex-col items-start rounded-2xl bg-raised px-6 py-10',
-        !compact && 'md:mt-10 md:items-center md:px-10 md:py-20 md:text-center',
-      )}
-    >
-      <p className="text-lead font-medium text-ink-1">{title}</p>
-      <p className="mt-1 max-w-[30rem] text-body text-ink-2">{body}</p>
-      <div className={cn('mt-6 flex w-full flex-col gap-2', !compact && 'md:w-auto md:flex-row')}>{children}</div>
-    </div>
-  )
-}
-
 /*
-  One saved photo, opened: the picture, then Download (the one primary action) and Share where the
-  device can share files. Delete sits apart as a quiet action and asks first.
+  One saved photo, opened over the whole window and laid out like the result it came from: the photo edge to edge
+  with its answer in the corner, the name and what to do with it beside it (under it on a phone). Download is the
+  one primary action; Share shows where the device can share files; deleting is quiet and asks first. The other
+  photos are a click or an arrow key away.
 */
-export function SavedViewer({ item, onClose }: { item: SavedPhoto | null; onClose: () => void }) {
-  const [shown, setShown] = React.useState<SavedPhoto | null>(item)
+export function SavedViewer({
+  items,
+  item,
+  onOpen,
+  onClose,
+}: {
+  items: SavedPhoto[]
+  item: SavedPhoto | null
+  onOpen: (item: SavedPhoto) => void
+  onClose: () => void
+}) {
   const [asking, setAsking] = React.useState(false)
-  // keep the last photo while the sheet closes, so it doesn't empty mid-animation
-  React.useEffect(() => {
-    if (item) setShown(item)
-  }, [item])
+  const last = React.useRef(item)
+  if (item) last.current = item
+  const step = (by: number) => {
+    const next = items[items.findIndex((i) => i.id === item?.id) + by]
+    if (next) onOpen(next)
+  }
   return (
     <>
-      <ResponsiveSheet
-        open={!!item}
-        onOpenChange={(o) => !o && onClose()}
-        title={shown ? savedName(shown) : ''}
-        description={shown ? `Fixed copy, saved ${when.format(shown.savedAt)}` : undefined}
-        width={560}
-      >
-        {shown ? <ViewerBody item={shown} onDelete={() => setAsking(true)} /> : null}
-      </ResponsiveSheet>
+      <Dialog.Root open={!!item} onOpenChange={(o) => !o && onClose()}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-page" />
+          <Dialog.Content
+            className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-page outline-none data-[state=open]:animate-[overlay-in_240ms_var(--ease)]"
+            // back to the wall, on the photo that was open last
+            onCloseAutoFocus={(e) => {
+              e.preventDefault()
+              if (last.current) document.getElementById(tileId(last.current))?.focus()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') step(1)
+              if (e.key === 'ArrowLeft') step(-1)
+            }}
+          >
+            <header className="sticky top-0 z-20 shrink-0 bg-page">
+              <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
+                <Wordmark />
+                <Dialog.Close asChild>
+                  <Button variant="ghost" size="sm" className="-mr-3 px-3">
+                    <X strokeWidth={1.5} /> Close
+                  </Button>
+                </Dialog.Close>
+              </div>
+            </header>
+            {item ? (
+              <ViewerBody
+                item={item}
+                items={items}
+                onOpen={onOpen}
+                onDelete={() => setAsking(true)}
+                words={(name, saved) => (
+                  <>
+                    <Dialog.Title asChild>{name}</Dialog.Title>
+                    <Dialog.Description asChild>{saved}</Dialog.Description>
+                  </>
+                )}
+              />
+            ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <Confirm
         open={asking}
         onOpenChange={setAsking}
@@ -168,8 +180,8 @@ export function SavedViewer({ item, onClose }: { item: SavedPhoto | null; onClos
         description="It’s removed from your account. This can’t be undone."
         action="Delete photo"
         onAction={async () => {
-          if (!shown) return
-          await deleteSaved(shown.id)
+          if (!item) return
+          await deleteSaved(item.id)
           onClose()
           toast('Photo deleted')
         }}
@@ -178,11 +190,26 @@ export function SavedViewer({ item, onClose }: { item: SavedPhoto | null; onClos
   )
 }
 
-export function ViewerBody({ item, onDelete }: { item: SavedPhoto; onDelete?: () => void }) {
+export function ViewerBody({
+  item,
+  items,
+  onOpen,
+  onDelete,
+  words,
+}: {
+  item: SavedPhoto
+  items: SavedPhoto[]
+  onOpen?: (item: SavedPhoto) => void
+  onDelete?: () => void
+  /** the dialog wraps the name and the date in its own title and description */
+  words?: (name: React.ReactElement, saved: React.ReactElement) => React.ReactNode
+}) {
+  const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
   const [canShare, setCanShare] = React.useState(false)
   React.useEffect(() => {
     let alive = true
+    setCanShare(false)
     savedFile(item)
       .then((blob) => {
         if (!alive || !blob) return
@@ -193,49 +220,133 @@ export function ViewerBody({ item, onDelete }: { item: SavedPhoto; onDelete?: ()
       alive = false
     }
   }, [item])
-  const name = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
+  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
   async function share() {
     try {
       const blob = await savedFile(item)
       if (!blob) return
-      await navigator.share({ files: [new File([blob], name, { type: blob.type })] })
+      await navigator.share({ files: [new File([blob], file, { type: blob.type })] })
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) toast('Couldn’t share. Download the copy instead.')
     }
   }
-  const drawn = item.sample === 'screenshot'
-  return (
-    <div className="flex flex-col">
-      {/* held to a height, so on a phone the sheet keeps its buttons on screen */}
-      <div
-        className="mx-auto w-full [--tall:40dvh] md:[--tall:48dvh]"
-        style={{ maxWidth: `calc(var(--tall) * ${drawn ? 0.8 : ratio(item.aspect)})` }}
-      >
-        <SavedPicture item={item} />
-      </div>
-      {/* stacked on a phone, so the buttons keep their height there and share the row from sm up */}
-      <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-        {url ? (
-          <Button asChild size="tall" className="sm:flex-1">
-            <a href={url} download={name}>
-              <Download strokeWidth={1.5} /> Download
-            </a>
-          </Button>
-        ) : (
-          // the drawn sample screenshot has no file of its own
-          <Button size="tall" className="sm:flex-1" onClick={() => toast('Fixed screenshot ready to share')}>
-            <Download strokeWidth={1.5} /> Download
-          </Button>
-        )}
-        {canShare ? (
-          <Button size="tall" variant="secondary" className="sm:flex-1" onClick={share}>
-            <Share2 strokeWidth={1.5} /> Share
-          </Button>
-        ) : null}
-      </div>
-      <Button variant="ghost" size="tall" className="mt-2 w-full text-danger-ink hover:text-danger-ink" onClick={onDelete}>
-        <Trash2 strokeWidth={1.5} /> Delete from your account
-      </Button>
+
+  const r = ratio(item)
+  const answer = item.after ? (
+    <VerdictChip state={item.after} live={false} size={compact ? 'app' : 'hero'} corner="bl" radius="none" className="pointer-events-none absolute bottom-0 left-0" />
+  ) : null
+  const picture = (
+    <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
+      <SavedPicture item={item} />
     </div>
+  )
+  // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
+  const photo = compact ? (
+    <div className={cn('relative flex justify-center bg-sunken', drawn(item) && 'py-5')}>
+      <div className={cn('w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
+        {picture}
+      </div>
+      {answer}
+    </div>
+  ) : (
+    <div
+      className="sticky top-16 flex h-[calc(100dvh-64px)] items-center justify-center self-start bg-sunken"
+      style={{ width: `min(62vw, calc((100dvh - 64px) * ${drawn(item) ? 0.8 : r}))` }}
+    >
+      <div
+        className={cn('w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
+        style={drawn(item) ? { maxWidth: `calc((100dvh - 64px) * 0.88 * ${r})` } : undefined}
+      >
+        {picture}
+      </div>
+      {answer}
+    </div>
+  )
+
+  const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
+  const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
+  const actions = (
+    <div className="flex gap-2">
+      {canShare ? (
+        <Button size="tall" variant="secondary" className="flex-1" onClick={share}>
+          <Share2 strokeWidth={1.5} /> Share
+        </Button>
+      ) : null}
+      {url ? (
+        <Button asChild size="tall" className="flex-1">
+          <a href={url} download={file}>
+            <Download strokeWidth={1.5} /> Download
+          </a>
+        </Button>
+      ) : (
+        // the drawn sample screenshot has no file of its own
+        <Button size="tall" className="flex-1" onClick={() => toast('Fixed screenshot ready to share')}>
+          <Download strokeWidth={1.5} /> Download
+        </Button>
+      )}
+    </div>
+  )
+  const others = items.length > 1 ? <Others items={items} item={item} onOpen={onOpen} /> : null
+  const remove = (
+    <Button variant="link" className="min-h-11 px-0 text-small font-normal" onClick={onDelete}>
+      Delete from your account
+    </Button>
+  )
+  if (compact)
+    return (
+      <div className="flex flex-1 flex-col">
+        {photo}
+        <div className="flex flex-1 flex-col px-4 pt-5">
+          {words ? words(name, saved) : <>{name}{saved}</>}
+          {others ? <div className="mt-3">{others}</div> : null}
+          <div className="flex">{remove}</div>
+          <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]">{actions}</div>
+        </div>
+      </div>
+    )
+  return (
+    <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
+      {photo}
+      <div className="flex px-8 xl:px-12">
+        <div className="mx-auto flex w-full max-w-[440px] flex-col justify-center py-6">
+          {words ? words(name, saved) : <>{name}{saved}</>}
+          <div className="mt-8">{actions}</div>
+          <div className="mt-2 flex">{remove}</div>
+          {others ? <div className="mt-8">{others}</div> : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* The other saved photos, small, in one row that scrolls sideways. The one that is open has the ring. */
+function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto; onOpen?: (item: SavedPhoto) => void }) {
+  const row = React.useRef<HTMLUListElement>(null)
+  React.useEffect(() => {
+    const here = row.current?.querySelector<HTMLElement>('[aria-current]')
+    if (here && row.current) row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2
+  }, [item])
+  return (
+    <ul ref={row} aria-label="Your saved photos" className="relative -m-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none]">
+      {items.map((i) => (
+        <li key={i.id} className="shrink-0">
+          <button
+            type="button"
+            aria-label={`${savedName(i)}, saved ${when.format(i.savedAt)}`}
+            aria-current={i.id === item.id || undefined}
+            onClick={() => onOpen?.(i)}
+            className={cn(
+              'relative block h-16 w-[52px] overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
+              i.id === item.id
+                ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]'
+                : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+            )}
+          >
+            <SavedPicture item={i} />
+            {drawn(i) ? <span className="absolute inset-0 rounded-md shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
