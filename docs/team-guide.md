@@ -450,13 +450,15 @@ Every version is shrunk and compressed like a social post before it's attacked: 
 stripped), blur boxes (the baseline), our quiet fix, and our fix plus the invisible layer. The
 headline is the **worst of four attackers**, with Opus 5.5, Gemini 3.1 Pro and Gemini 4 Carbon run
 offline as top rungs. Every rate gets a 95% Wilson interval; before/after comparisons get McNemar.
-Refusals are reported apart from wrong guesses. The test set is **sealed**: its hash is published
-before the build, and it's opened only for Thursday's lock run. The bar to beat is DoxBench's own
-hand-blur result (o3: 47.4% to 6.7% within 1,850 ft), matched with no blur at all.
+Refusals are reported apart from wrong guesses. Our photos are split in half by who took them. We tune
+on one half. The other is **sealed**: its hash is published before any tuning, and it's opened only
+for Thursday's lock run. The bar to beat is DoxBench's own hand-blur result (o3: 47.4% to 6.7% within
+1,850 ft), matched with no blur at all.
 
-The commands, in the order they are run, are in the [pilot README](../pilot/README.md#eval-workflow): one puts the
-photos through the fixer, one makes the blurred copies, one lets the attackers loose on all of them, and one writes
-the tables.
+The commands, in the order they are run, and the folders for the photos are in the
+[pilot README](../pilot/README.md#eval-workflow): two list the photos and split them, one puts them
+through the fixer, one makes the blurred copies, one lets the attackers loose on all of them, and one
+writes the tables.
 
 ---
 
@@ -611,5 +613,5 @@ The plan docs are private to the team; ask the product lead for access.
 | **Searching attacker** | A tool-using Gemini agent; opt-in deep check and eval only, too slow for the fast path |
 | **Leak-through** | Photos we passed that a stronger attacker still placed |
 | **Set A/B/C/D** | DoxBench / our photos / boarding passes / spot-the-edit |
-| **Sealed test set** | Hashed before the build, opened only for the lock run |
+| **Sealed test set** | Half of our photos and all of DoxBench. Hashed before any tuning, opened only for the lock run |
 | **Kickoff tag** | Git tag on the first build-week commit, to prove what was built during the hackathon |

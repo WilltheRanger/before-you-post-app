@@ -253,8 +253,9 @@ shows that the script works. It never asks for the same thing twice (`scripts/re
 ## Eval workflow
 
 ```bash
-# 1. manifest.csv: photo_id,path,lat,lon,source,photographer,place_type,condition
-python -m eval.make_splits data/manifest.csv -o data/splits.csv      # prints the sealed test hash
+# 1. list our photos, with the place that is saved in each file, then split them: half to tune on, half sealed
+python -m eval.make_manifest data/photos -o data/manifest.csv
+python -m eval.make_splits data/manifest.csv -o data/splits.csv      # prints the hash of the sealed half
 # 2. put the photos through the fixer, as the app would. First for free: does every photo open, has it a place?
 python -m eval.fix_photos --manifest data/splits.csv --split tune --dry-run
 python -m eval.fix_photos --manifest data/splits.csv --split tune \
@@ -289,6 +290,22 @@ python -m eval.spot_the_edit report spot_picks.csv --test out/spot/pairs.json
 
 `data/` and `out/` are git-ignored: they come from teammates' home photos.
 Results hold distances only, never coordinates or model text.
+
+**Step 1 starts with the photos.** Every photographer gets a folder (a letter is enough), and in it one for each kind:
+
+| Folder | What belongs there | How many, all together |
+|---|---|---|
+| `data/photos/<who>/public/` | streets, shops, parks: anything that everybody may see, with no stranger up close | 50, of which the spot-the-edit test needs 34 |
+| `data/photos/<who>/home/` | outside a teammate's home, and the family said yes | 50 |
+| `data/photos/<who>/plain/` | nothing that gives the place away, for the false alarms | 20 |
+
+- Take them with the phone's own camera, with its location switched on, and hand over the file itself. On an iPhone,
+  AirDrop keeps the place if "Location" is on under Options at the top of the share sheet. Messengers take it out.
+- `make_manifest` lists what it finds and names the photos that need a look: no place in the file, a phone that
+  wasn't sure where it was, the same photo twice. It never shows a place. Run it again when there are more.
+- `make_splits` keeps each person's photos on one side, so there have to be at least two photographers. Put the hash
+  that it prints into `docs/status.md` and push it before anybody tunes anything: the date of that commit is our
+  proof that the test photos were fixed beforehand.
 
 **Step 2 runs the server's own code**, so it needs what the server has: `GEMINI_API_KEY`, `pip install -e ".[eval,fix]"`
 for our own sign reader, and OpenStreetMap, which our cloud containers can't reach. Run it on your own computer. A
