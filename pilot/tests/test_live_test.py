@@ -76,6 +76,12 @@ async def test_a_rehearsal_shows_what_google_would_refuse(online, capsys):
     assert "gemini-nano-banana-3" in said and "refused with 400: No such shape." in said
 
 
+async def test_a_refusal_that_the_fix_gets_over_still_counts_in_a_rehearsal(online, capsys):
+    online(Google(lambda body: "No such question." if "decoy" in body.get("questions", {}) else ""))
+    assert await main(["--rehearse", "--only", "plate"]) == 1
+    assert "refused with 400: No such question." in capsys.readouterr().out
+
+
 async def test_a_field_we_leave_out_after_being_told_is_no_problem(online, capsys):
     online(Google(lambda body: "Unknown parameter 'store'." if "questions" in body and "store" in body else ""))
     assert await main(["--rehearse", "--only", "porch"]) == 0

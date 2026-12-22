@@ -298,8 +298,11 @@ async def main(argv: list[str] | None = None) -> int:
         speed = "" if args.rehearse else f"{statistics.median(seconds):6.1f} s each, the slowest {max(seconds):.1f} s"
         print(f"  {model:<22}{len(seconds):4}{speed}")
     for (model, status, words), n in line.refused.items():
-        # Decisions doesn't know "store". Our code leaves it out from then on.
-        print(f"  {model:<22}{n:4} refused with {status}: {words}{' (expected)' if chr(39) + 'store' in words else ''}")
+        # Decisions doesn't know this field. Our code leaves it out from then on.
+        expected = status == 400 and "'store'" in words
+        # A live run asks again when Google is busy, and what comes of it is what counts.
+        bad += args.rehearse and not expected
+        print(f"  {model:<22}{n:4} refused with {status}: {words}{' (expected)' if expected else ''}")
     if not args.rehearse:
         print(f"\n{tape}\nBefore and after, side by side: {OUT}. Please look at them.")
     return 1 if bad else 0
@@ -313,7 +316,7 @@ async def run(only: list[str], app, fixer, line: Line, tape: Tape, lost: Lost) -
         nonlocal bad
         bad += bool(wrong)
         bill = "" if rehearsal else f"{time.perf_counter() - began:5.0f} s{100 * (tape.paid_usd - spent):7.1f} cents"
-        print(f"  {'LOOK' if wrong else 'ok'} \t{name:<9}{about:<39}{bill}  {'; '.join(wrong)}".rstrip(), flush=True)
+        print(f"  {'LOOK' if wrong else 'ok':<6}{name:<9}{about:<39}{bill}  {'; '.join(wrong)}".rstrip(), flush=True)
 
     for step in STEPS:
         if step.name not in only:
