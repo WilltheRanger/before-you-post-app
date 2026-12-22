@@ -42,7 +42,10 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
         {saved ? (
           <>
             <BookmarkCheck aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
-            Saved to your account
+            {/* beside the column heads on a phone there is room for one word */}
+            <span>
+              Saved<span className="@max-[440px]:sr-only"> to your account</span>
+            </span>
           </>
         ) : null}
       </p>
@@ -53,7 +56,7 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
       ) : (
         <Button
           variant="ghost"
-          className="-ml-2 px-2"
+          className="-ml-2 px-2 text-small"
           disabled={busy}
           onClick={() => (session ? void save() : setAsking(true))}
         >

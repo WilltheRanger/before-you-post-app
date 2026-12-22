@@ -25,18 +25,21 @@ To fix a photo of your own, set `VITE_API_BASE_URL` to the check server's addres
 | `src/lib/api.ts` | `/v1/fix`: what is sent, the progress lines, the answer |
 | `src/lib/verdict.ts` | The last look at an answer. A new clue kind on the server needs its name here |
 | `src/lib/outcome.ts` | The words for an answer, and the receipt under it: what was sent, what stayed, what is kept |
+| `src/lib/recording.ts` | Plays what our server answered about a sample through the same screens as a live answer |
 
 | Route | Purpose |
 |---|---|
 | `#/` | Landing page |
 | `#/check` | Camera, photo picker and the fix |
-| `#/check?sample=porch` | Plays a sample: a made-up photo with prepared answers. Nothing is sent, and the screens say so. Also accepts `pass` and `screenshot`. |
+| `#/check?sample=porch` | Plays a sample: a made-up photo with our server's recorded answer. `pass` and `screenshot` have prepared answers. Nothing is sent, and the screens say which it is. |
 | `#/login`, `#/signup` | Log in and create an account with an emailed code (a preview: nothing leaves the browser, any six digits work) |
 | `#/photos` | Saved fixed copies |
 | `#/settings` | Account, screen security, the default privacy level, theme and delete |
 | `#/screens` | Design previews in phone frames |
 
 Accounts are a front-end preview until a server keeps them: `ACCOUNT_PREVIEW` in `src/lib/account.ts` keeps the account and the saved copies in this browser and sends no email. Screen security (Settings) keeps originals off screen until they are held, since a web page can't block screenshots.
+
+`src/assets/recordings/` has the server's answers that samples play. When a fix changes on the server, record them again: `python scripts/live_test.py --only porch --record` in `pilot/` ([more](../pilot/README.md#quick-start-no-keys)).
 
 The sample photos and names are fictional. See [asset notes](design/assets.md) and [design guidance](design/DESIGN.md). The footer saves the selected theme on this device.
 
