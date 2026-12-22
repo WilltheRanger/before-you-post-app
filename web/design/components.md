@@ -49,7 +49,7 @@ With screen security on (Settings), every step above keeps the original off scre
 | A saved photo (sheet) | The photo + "Download" | "Share" where the device can share files | "Delete from your account", which asks first |
 | Settings | "Settings" | The groups: Account, Screen security, Fixing, Appearance, Delete | The note under screen security that browsers can't block screenshots; the preview line |
 
-The site's nav adds "Log in" before "Fix a photo" when logged out, and an avatar (the email's first letter) after it when logged in, with Saved photos, Settings and Log out in its menu. On phones these sit in the menu sheet, under the page links.
+The site's nav has three parts: the name, the page's sections in the middle, and on the right what you can do. Logged out, "Log in" is an outlined button beside "Fix a photo", never one more section link (the owner, Dec 22); logged in, an avatar (the email's first letter) follows "Fix a photo", with Saved photos, Settings and Log out in its menu. A phone's menu ends on the same pair of buttons, under the page's sections and Settings.
 
 ## Component manifest
 
@@ -81,7 +81,7 @@ Sourcing note: the kit wants 21st.dev first, then shadcn/Magic UI. When this was
 | `Input` (`ui/input.tsx`) | L2 | shadcn Input pattern, token-styled: 48 tall, hairline ring, brand focus ring, a red ring when `aria-invalid` | Email field · Operate · no · needed | none |
 | `CodeInput` (`ui/code-input.tsx`) | L1 on its step | `input-otp` (MIT, no dependencies), the library shadcn's InputOTP wraps; one real input, so paste, autofill from a text and screen readers work | The six-digit code, in two groups of three · Operate · no · needed | none |
 | `Confirm` (`ui/confirm.tsx`) | L2 | Radix AlertDialog | Every delete asks first; bottom-anchored on phones, a 400 wide dialog from 768 · Operate · no · needed | none |
-| `AccountMenu` (`account/account-menu.tsx`) | L4 | Radix DropdownMenu | "Log in" link, or the avatar and its menu (Saved photos, Settings, Log out) · quiet · both · no · needed | none |
+| `AccountMenu` (`account/account-menu.tsx`) | L4 | Radix DropdownMenu | An outlined "Log in" button, or the avatar and its menu (Saved photos, Settings, Log out) · quiet · both · no · needed | none |
 | `AppHeader` (`account/app-header.tsx`) | L4 | Hand-built, the check page's header | Wordmark home and the page's own controls, with a hairline under it · quiet · Operate · no · needed | Comma logo |
 | `AuthLayout` + `useAuthFlow` (`account/auth.tsx`) | L1 | Hand-built | The email, code and finish steps, shared by the pages and the save sheet · Operate · no · needed | none |
 | `SaveToAccount` (`account/save-to-account.tsx`) | L3 | Hand-built | Opt-in saving of the fixed copy from a result · quiet row, not a third button · Operate · no · needed | none |
