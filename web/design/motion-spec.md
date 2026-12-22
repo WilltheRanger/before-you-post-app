@@ -70,6 +70,18 @@ Round 9, the app's wait and its result. The photo and the headline stay where th
 | Step bar | a step runs | the running part | transform | fills with the clues swapped so far (300ms), or on its own to 88%, quick at first and then slower | up to 26s; 900ms in a sample |
 | Slider glide | 500ms after the answer, once | the divider, and the fixed side with it | x; clip | from the original whole (a sample: the fixed copy whole) to the middle | 1100ms, ease-out. Any touch of the slider stops it; under reduced motion it rests in the middle at once |
 
+Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game plays once, by itself or in someone's hand, only while it fills half the window; nothing in it loops.
+
+| Moment | Trigger | Element | Property | From → to | Duration, easing |
+|---|---|---|---|---|---|
+| Pin to comma | on load, once | the headline's comma | transform, opacity; then the path | drops from 1.2em above at 2.6×, lands, then its tail swings past the comma and settles | drop 400ms after 580ms, ease-in; bend 620ms, a damped spring. On phones the hole closes as it bends |
+| The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, until someone takes it | the round light, its soft pool | transform | eases toward the pointer (0.26 of the way a frame), or to the next clue (0.055) | runs only while it moves |
+| The ring | distance to the nearest clue | the light's edge | colour | white → highlighter yellow, from 230 to 60 of the photo's pixels away | follows the light |
+| The guess | a clue is found (the light on it for 150ms) | the giant word's letters | transform, opacity | the old letters sink, then the new ones come up from behind the rooftops, 42ms apart; "Your" stays while only the end changes | 220ms out; 620ms in, from 140ms |
+| The sky | the same | two warmer skies over the cold one | opacity | 0 ↔ 1 | 800ms, `--ease` |
+| Porch light | the last clue is found | the lit porch | opacity | 0 → 1 | 700ms, `--ease` |
+| The fix | by itself, 2.4s after the last clue | one white line; the ember sky and the porch light go, the stand-ins come, in the street and inside the light | one length, `--fix-x`, that places the line and every clip-path, so they can't drift apart | left to right | 1400ms, `--ease-sweep` |
+
 Interaction feedback, not decoration, so it stays:
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
@@ -84,7 +96,7 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
 - One gradient moves per screen: the dusk sky drifts inside the hero on the landing (its grain stays still), and the signature gradient is the sweep in the app. The grain bands and the closing's dusk are still.
-- Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
+- Only transform, opacity, colour, background, clip-path (the wipes) and one SVG path (the comma) animate; the game's 2px line moves with `left`, in step with its clips. No other layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
-- No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean or glide, the row is a still band, and the level pill's knob jumps.
+- No pulse, ping, float, parallax or hover scale. Signs never spin, flip or fly out of a photo (the owner, Dec 21). Cards don't lift on hover unless they are clickable.
+- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, the comma is simply there, the light waits for "Show me" and jumps to each clue, the stand-ins appear at once, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean or glide, the row is a still band, and the level pill's knob jumps.
