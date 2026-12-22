@@ -19,7 +19,7 @@ Last updated Dec 22.
 | Repo layout | settled | all | `web/` (app), `pilot/` (server and eval), `training/` (town detector). See the README |
 | Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web, server and detector suites and the build |
 | Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |
-| Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. The separate real-export trial awaits a consented original and confirmation that request logging is off. |
+| Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. The separate real-export trial awaits a consented original, available Gemini credit and confirmation that request logging is off. |
 
 **Live Supabase project.** On Dec 22 the owner confirmed all three scripts were applied by
 hand in the SQL Editor. The project has no migration history table. **Do not rerun these scripts.**
@@ -28,5 +28,9 @@ The owner verified row-level security on the tables and that the anonymous role 
 - `20261220120000_counts_and_fingerprints`
 - `20261222020000_spot_the_edit`
 - `20261222060000_login_limits` (from PR #61)
+
+**Dec 22 rollout.** Cloudflare Pages published the web updates from PRs #60 and #61. Login stays off
+until the email sender and templates are ready. The Modal owner handles the separate backend deploy
+for the photo fixes in PR #62.
 
 The day-by-day schedule is in the [team guide](team-guide.md#build-week-schedule); the full task list with owners is in the build plan.
