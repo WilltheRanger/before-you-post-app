@@ -155,7 +155,8 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 - **Default to `BYP_PROVIDERS=fake`.** Fake providers return `block` for mostly red images,
   `far` for mostly blue, `town` otherwise. Use them for tests and UI work.
 - **Live calls cost real money on an adult's account.** Only run them when the task needs it, and
-  keep runs small. In the Claude Code cloud environment the Gemini key is injected by the proxy:
+  keep runs small. On made-up photos, go through `scripts/replay.py`: it never pays for the same request
+  twice. In the Claude Code cloud environment the Gemini key is injected by the proxy:
   set `GEMINI_API_KEY=dummy`, never ask for or print the real key.
 - `overpass-api.de` connections are cut from the cloud container; use fixed town lists
   (`scripts/live_check.py --towns`) or the cache there.

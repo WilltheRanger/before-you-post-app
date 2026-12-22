@@ -66,6 +66,7 @@ class Tape:
         self.asked = self.replayed = 0
         self.used_up = False  # a request wasn't sent, because it could have cost more than was left
         self.turned_down: Counter[int] = Counter()  # HTTP errors from Google, which cost nothing
+        self.pictures = 0  # asked of the image model since the last ``start_over``, paid for now or before
         self._times: Counter[str] = Counter()  # replies given to each question since the last ``start_over``
         self._names, self._order = random.Random(0), random.Random(0)
 
@@ -90,6 +91,7 @@ class Tape:
         """Another photo, or the same one again. A question that comes up twice in one fix has two replies on the
         tape, and now the first one is next. Chance falls the way it did before, so the made-up names are the same."""
         self._times.clear()
+        self.pictures = 0
         self._names.seed(0)
         self._order.seed(0)
 
@@ -112,6 +114,7 @@ class Tape:
         if not request.url.path.endswith(PAID):
             return await online()  # the map
         model = _model(request)
+        self.pictures += _paints(model)
         question = hashlib.sha256(request.url.path.encode() + b"\n" + request.content).hexdigest()[:40]
         kept = self._next(question)
         if kept.exists():
@@ -160,9 +163,14 @@ def _model(request: httpx.Request) -> str:
     return json.loads(request.content)["model"] if name == "decisions" else name.partition(":")[0]
 
 
+def _paints(model: str) -> bool:
+    price = price_of(model)
+    return bool(price and price.image_out)
+
+
 def _at_most(model: str) -> float:
     price = price_of(model)
-    if price and price.image_out:
+    if _paints(model):
         return EST_COST_PER_SHEET_USD
     return EST_COST_PER_CALL_USD if price is None or price.text_out else EST_COST_PER_PLAN_USD
 

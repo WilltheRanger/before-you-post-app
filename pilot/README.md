@@ -226,6 +226,10 @@ house number and to the porch above (the one that passes with its trees), in cen
 
 The three about the clue finder save twice as much from Jan 1, the cheaper model three times.
 
+`python scripts/ab_savings.py --budget-usd 2` buys what there is to compare: two made-up photos fixed with each
+setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only
+shows that the script works. It never asks for the same thing twice (`scripts/replay.py`).
+
 ## Eval workflow
 
 ```bash
