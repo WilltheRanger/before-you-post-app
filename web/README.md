@@ -1,6 +1,6 @@
 # Before You Post web app
 
-Run with Node 24 and npm. The first run fetches checksum-pinned OCR and fill weights. The app serves every model from its own origin.
+Run with Node 24 and npm. The app runs no models: it takes a photo, asks before sending it, shows what our server finds and swaps, and says what an AI could still find.
 
 ```sh
 cd web
@@ -11,23 +11,37 @@ npm run typecheck
 npm run build
 ```
 
-Open [the photo fixer](http://localhost:5173/#/check) and choose a file for an on-device edit. Review, zoom, touch up or save the edited JPEG without a server. **Normal**, **Strong** and **Max** control the first zoom scan and small-object removal. The first model load needs a network connection.
+Open [the app](http://localhost:5173/#/check). Without a server it only plays its samples, and says so when somebody picks a photo.
 
-Set `VITE_API_BASE_URL=/` before the build to serve from FastAPI, or use a separate HTTPS API origin. A connected build still starts with the local editor. **Check this copy online** checks just the edited copy. **Online fix options** opens a separate consent screen for uploading the original. See the [seven stages and setup](../docs/photo-fixer.md) and [API](../docs/api.md).
+To fix a photo of your own, set `VITE_API_BASE_URL` to the check server's address, for `npm run dev` as well as for the build, or to `/` when FastAPI also serves the app. [Running both, and what happens to a photo](../docs/photo-fixer.md) has the commands. The [API](../docs/api.md) has the fields.
+
+| Where | What |
+|---|---|
+| `src/pages/Check.tsx` | The flow for a sample and for the person's own photo |
+| `src/components/product/flow.tsx` | Every screen of that flow |
+| `src/lib/photo.ts` | Opens the photo and draws the copy that is sent, without the file's own data |
+| `src/lib/heic.ts` | iPhone photos (HEIC) in the browsers that can't open them. A decoder is fetched only then, and works on the device |
+| `src/lib/phone-access.ts` | The live location, the GPS in the file and which other details it holds, the bot check |
+| `src/lib/api.ts` | `/v1/fix`: what is sent, the progress lines, the answer |
+| `src/lib/verdict.ts` | The last look at an answer. A new clue kind on the server needs its name here |
+| `src/lib/outcome.ts` | The words for an answer, and the receipt under it: what was sent, what stayed, what is kept |
 
 | Route | Purpose |
 |---|---|
 | `#/` | Landing page |
-| `#/check` | Camera, photo picker and fixer |
-| `#/check?sample=porch` | Scripted sample flow. Also accepts `pass` and `screenshot`. |
+| `#/check` | Camera, photo picker and the fix |
+| `#/check?sample=porch` | Plays a sample: a made-up photo with prepared answers. Nothing is sent, and the screens say so. Also accepts `pass` and `screenshot`. |
 | `#/login`, `#/signup` | Log in and create an account with an emailed code (a preview: nothing leaves the browser, any six digits work) |
 | `#/photos` | Saved fixed copies |
 | `#/settings` | Account, screen security, the default privacy level, theme and delete |
 | `#/screens` | Design previews in phone frames |
-| `/tests/phone.html?mode=town` | [Worker tests](../docs/photo-fixer.md#verification) with synthetic scenes and the real phone models. Try `crossing`, `junction`, `night` and `panel`. Append `&max` to test stronger repairs. |
 
 Accounts are a front-end preview until a server keeps them: `ACCOUNT_PREVIEW` in `src/lib/account.ts` keeps the account and the saved copies in this browser and sends no email. Screen security (Settings) keeps originals off screen until they are held, since a web page can't block screenshots.
 
 The sample photos and names are fictional. See [asset notes](design/assets.md) and [design guidance](design/DESIGN.md). The footer saves the selected theme on this device.
 
-Keep `public/_headers` on static hosts. Camera and geolocation need HTTPS or localhost. `npm run models` prepares the browser assets explicitly, including their licence notices. The tracked [town model](../training/README.md) is separate from the downloaded assets. Vite embeds its SHA-256 digest into the worker at build or dev server startup. Restart the server after replacing the graph. The worker rejects a mismatched download and caches only verified model bytes.
+Keep `public/_headers` on static hosts. Camera and geolocation need HTTPS or localhost.
+
+A build that is connected to a server carries a policy in its page ([content-policy.ts](content-policy.ts)): the browser lets the app talk to that server and to Cloudflare's robot check, and to nobody else. So fonts, pictures and scripts have to be part of the build, and a new outside address has to be added there first. `npm run dev` runs without the policy: after a change like that, try a build too (`npm run build && npm run preview`).
+
+If you ran the app before Dec 21, delete `public/models/`: 100 MB of models nothing uses any more, which the build would still copy into `dist/`.

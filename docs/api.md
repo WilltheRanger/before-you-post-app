@@ -182,7 +182,7 @@ a result before they start, and answer 429 when there is none left.
 
 ## `POST /v1/check`: check an already-fixed photo
 
-Fields and response are in the [root README](../README.md#the-check-api). Send `ocr_texts` as
+Fields and response are in the [team guide](team-guide.md#the-check-api). Send `ocr_texts` as
 a JSON array of up to 60 strings of at most 120 characters. Include remaining readable evidence only.
 `deep=true` asks for a searching attack after a passing pre-screen. `geo=true` checks GeoCLIP's
 top three guesses on the exact upload and [three social re-encodes](photo-fixer.md#geoclip). A nearby guess can fail early
@@ -242,9 +242,10 @@ server doesn't send either.
 
 `web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
 when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
-The file picker always starts with on-device editing. A connected build can check just the edited
-JPEG. **Online fix options** also offers `/v1/fix` with `compare=true` after original-file consent.
-See [setup and verification](photo-fixer.md).
+It uses two routes: `/healthz`, asked when somebody picks a photo, and `/v1/fix` with `stream=true` once
+they agree. It sends `compare=true` with a location, and neither without one. The 18+ box and the consent
+step cover `consent_original`, and the image is a copy drawn again without the file's own data.
+See [how a photo gets fixed](photo-fixer.md).
 
 ```bash
 cd web && npm ci && VITE_API_BASE_URL=/ npm run build

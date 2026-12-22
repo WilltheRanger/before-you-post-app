@@ -1,7 +1,7 @@
 # Before You Post: pilot check server and eval pipeline
 
-The current FastAPI service is in `pilot/byp`. For browser setup, the on-device
-repair loop, GeoCLIP and place checks, see [the photo fixer](../docs/photo-fixer.md).
+The current FastAPI service is in `pilot/byp`. For the app's side of a fix, the
+browser setup, GeoCLIP and place checks, see [the photo fixer](../docs/photo-fixer.md).
 
 ## Threat model
 
@@ -44,11 +44,10 @@ Three parts:
   (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
   tests and the pilot go/no-go.
 
-- `byp/fix/`: the fix step: find clues, fill them in, attack again. A
-  reference for the on-device version, with an endpoint for building the app.
+- `byp/fix/`: the fix step: find clues, swap them, attack again. Every photo
+  the app fixes goes through it.
 
-The on-device (browser) version of the fix, barcode redraw, the deep fix, the
-learned layer and the privacy signal are not here.
+The deep fix, the learned layer and the privacy signal are not here.
 
 ## Quick start (no keys)
 
@@ -351,9 +350,8 @@ BYP_PROVIDERS=fake BYP_FIX_ENGINE=fill BYP_FINDERS=text,barcodes,plates BYP_FILL
     uvicorn byp.app:app --reload
 ```
 
-`BYP_SERVER_FIX=0` disables the original-file route. That route requires
-separate `consent_original`. The on-device path can use `/v1/check` and the
-opt-in `/v1/enhance` with an edited copy.
+`BYP_SERVER_FIX=0` disables `/v1/fix`, and with it every fix in the app. The
+route requires `consent_original`, since it takes the unfixed photo.
 
 `BYP_STANDINS=1` enables stand-ins for the fill engine. The image editor uses
 `BYP_EDIT_STANDINS`, on by default. A fake street name requires verified absence
