@@ -13,6 +13,8 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from byp.providers.ask import stopped
+
 Attempt = tuple[str, str, str, int]  # photo, version, attacker, run
 
 ENOUGH = 5  # attempts that have to be back before their price says anything about the next
@@ -86,6 +88,8 @@ class Lane:
 async def run_lanes(lanes: list[Lane], purse: Purse) -> None:
     """Make the attempts, for as long as there is money."""
     out: dict[asyncio.Task[None], Lane] = {}
+    stop = asyncio.Event()
+    stopped.set(stop)  # every attempt gets to see it
 
     async def go(lane: Lane, attempts: list[Any]) -> None:
         try:
@@ -106,11 +110,14 @@ async def run_lanes(lanes: list[Lane], purse: Purse) -> None:
                 del out[task]
                 task.result()
     finally:  # something is still out only after a crash or Ctrl-C
-        single = [task for task, lane in out.items() if not lane.together]
-        if single:
-            print(f"waiting for {len(single)} answers that are already paid for (Ctrl-C again to lose them)")
-        for task in out.keys() - set(single):
+        stop.set()  # what was turned away isn't tried again
+        single = {task for task, lane in out.items() if not lane.together}
+        for task in out.keys() - single:
             task.cancel()  # what went together is in the book
+        if single:
+            _, paid = await asyncio.wait(single, timeout=1)
+            if paid:
+                print(f"waiting for {len(paid)} answers that are already paid for (Ctrl-C again to lose them)")
         await asyncio.gather(*out, return_exceptions=True)
 
 

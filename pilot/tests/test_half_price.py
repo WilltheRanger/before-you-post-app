@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import signal
 from collections import Counter, deque
 
 import anthropic
@@ -55,15 +56,16 @@ def waits(monkeypatch):
     """No real waiting. What would have been waited."""
     waited = []
 
-    async def sleep(s):
+    async def wait(s, stop):
         waited.append(s)
+        return True
 
-    monkeypatch.setattr(ask.asyncio, "sleep", sleep)
+    monkeypatch.setattr(ask, "_waited", wait)
     return waited
 
 
 def _gemini(server, **kw):
-    return GeminiAttacker(api_key="k", model="gemini-3.8-flash", client=server.client, **kw)
+    return GeminiAttacker(**{"api_key": "k", "model": "gemini-3.8-flash", "client": server.client} | kw)
 
 
 async def test_a_question_that_can_wait_costs_half():
@@ -137,6 +139,32 @@ def test_one_answer_in_between_and_a_model_is_asked_on(tmp_path, monkeypatch, ca
     out = tmp_path / "r.jsonl"
     run_attack.main(files + ["--attackers", "flash", "--runs", "1", "--concurrency", "1", "-o", str(out)])
     assert len(out.read_text().splitlines()) == 30 and "in a row" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("turned_away", [httpx.Response(503, json={}), httpx.ConnectError("no")])
+def test_a_stopped_run_waits_for_answers_but_not_for_room(tmp_path, monkeypatch, capsys, turned_away):
+    asked = []
+
+    async def answer(req):
+        asked.append(req)
+        if len(asked) == 4:
+            asyncio.get_running_loop().call_soon(signal.raise_signal, signal.SIGINT)
+        if len(asked) % 2:
+            await asyncio.sleep(1.5)  # on its way when somebody presses Ctrl-C, and paid for
+            return Gemini()(req)
+        if isinstance(turned_away, Exception):
+            raise turned_away
+        return turned_away
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: _gemini(Gemini(), flex=True, client=client))
+    monkeypatch.setattr(ask, "FLEX_WAITS_S", (5.0,))
+    out = tmp_path / "r.jsonl"
+    files = _files(tmp_path, {f"p{i}": BLUE for i in range(4)}, versions=("original",))
+    assert run_attack.main(files + ["--attackers", "flash", "--runs", "1", "-o", str(out)]) == 130
+    assert "waiting for 2 answers that are already paid for" in capsys.readouterr().out
+    assert len(asked) == 4
+    assert Counter(json.loads(line)["status"] for line in out.read_text().splitlines()) == {"ok": 2, "error": 2}
 
 
 async def test_every_step_of_a_search_and_every_look_can_wait():
