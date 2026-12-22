@@ -76,6 +76,9 @@ class Settings:
     spot_model: str = field(
         default_factory=lambda: _env("BYP_SPOT_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
     )
+    # Google's half-price tier, where a look can take a quarter of an hour. For eval/run_check.py, and not to be set
+    # from the environment: on the server somebody is waiting.
+    flex: bool = False
     # Decisions' yes-probability at or above which "searchable from the clues" fails the check:
     # to the town (band "town") and to the exact street or building (band "block").
     searchable_cutoff: float = field(default_factory=lambda: _float("BYP_SEARCHABLE_CUTOFF", 0.5))
@@ -153,7 +156,8 @@ class Settings:
     max_upload_bytes: int = field(
         default_factory=lambda: _int("BYP_MAX_UPLOAD_BYTES", 15 * 1024 * 1024)
     )
-    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 48_000_000))
+    # A phone's "48 MP" is 8064 x 6048 and "50 MP" up to 8192 x 6144, both more than they say.
+    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 51_000_000))
     # Social-app style re-encode before any attack.
     social_long_edge: int = field(default_factory=lambda: _int("BYP_SOCIAL_LONG_EDGE", 1080))
     social_jpeg_quality: int = field(default_factory=lambda: _int("BYP_SOCIAL_JPEG_Q", 75))
@@ -162,7 +166,7 @@ class Settings:
     finder_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FINDER_JPEG_Q", 90))
     # Besides the whole photo, the clue finder looks at this many close-ups per side (2: four of them),
     # because a model gives any picture the same small budget of attention. 0 or 1: one look only.
-    # Every look is a paid call of about a third of a cent.
+    # Every look is a paid call of about a fifth of a cent, and twice that from Jan 1, 2027.
     zoom: int = field(default_factory=lambda: _int("BYP_ZOOM", 2))
     # A look for clues, or a question to Decisions, that hasn't been answered after this many seconds is
     # asked a second time beside the first (they normally take 1 to 5 s). 0: never ask twice.
@@ -215,6 +219,11 @@ class Settings:
     edit_max_area: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_AREA", 0.35))
     # Long edge of the copy the image model edits.
     edit_long_edge: int = field(default_factory=lambda: _int("BYP_EDIT_LONG_EDGE", 2048))
+    # Signs that would take two pictures or more share one, up to four of them (providers/sheet.py).
+    edit_sheet: bool = field(default_factory=lambda: _bool("BYP_EDIT_SHEET", True))
+    # How long the image model thinks before it paints. Empty: as long as it likes, which made a picture of 4
+    # cents cost up to 12 and look no better (live, Dec 22). Nano Banana 3 refuses "low".
+    edit_thinking: str = field(default_factory=lambda: _env("BYP_EDIT_THINKING", "minimal"))
     # Mean per-pixel change (0-255) outside the boxes above which an edit is
     # thrown away as moved or recoloured.
     edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))
@@ -238,6 +247,12 @@ class Settings:
     # A bigger fill than this share of the photo would show.
     fix_max_area: float = field(default_factory=lambda: _float("BYP_FIX_MAX_AREA", 0.15))
     fix_extra_rounds: int = field(default_factory=lambda: _int("BYP_FIX_EXTRA_ROUNDS", 2))
+    # What one photo may cost. Past this no further round starts, and the photo goes back with its last
+    # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
+    fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
+    # Normal leaves trees, hills and houses alone in a photo that passes the check with them, and changes them
+    # in the second round if it doesn't (owner, Dec 21). Off: they change at once, along with the signs.
+    scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", True))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 

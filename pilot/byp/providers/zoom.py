@@ -8,6 +8,9 @@ parts are sent as close-ups of their own, and what can be read there joins the l
 
 Every look has to answer. A close-up that failed may be the one with the sign in it, so the result is
 then "couldn't look", never "nothing there"; what the other looks found is still worth fixing.
+
+Each is a request of its own. All five in one cost half as much and read 35 of 75 small signs, where five
+requests read them all (live, Dec 22).
 """
 
 from __future__ import annotations

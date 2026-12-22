@@ -17,6 +17,8 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 | `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Believable stand-ins" | 2× crops of the street sign, original and fixed, glare painted out |
 | `number-before.webp`, `number-after.webp` | 504 × 300 | "Believable stand-ins" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |
 
+`src/assets/recordings/porch.webp` is the porch as our server fixed it (Dec 22), at the sample's size, and `porch.json` beside it has the server's answer. The app's porch sample plays them; the landing still draws `porch-fixed.webp`.
+
 Clue boxes for each photo are in `src/lib/samples.ts`, as percentages of the photo (the pass's boxes are turned to follow the paper, and their badges sit on different sides so none touch).
 
 The round 4 review found a bright glare on the street sign and a soft plaque whose number misread in the crop. Both were fixed with the same image model: it redrew the sign face and the plaque, and only those pixels were laid back into the photos and crops, lined up to the original, so nothing else in the frame moved.

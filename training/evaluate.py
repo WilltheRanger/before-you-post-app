@@ -170,7 +170,7 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--split", choices=["dev", "audit"], default="audit")
-    parser.add_argument("--model", type=Path, default=HERE.parent / "web/public/town.onnx")
+    parser.add_argument("--model", type=Path, default=HERE / "town.onnx")
     parser.add_argument("--wasm", action="store_true")
     args = parser.parse_args()
     evaluate(args.split, args.model, wasm=args.wasm)

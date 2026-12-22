@@ -7,6 +7,8 @@
   within 25 miles: one map question for the whole list instead of one per try.
 - When the map can't be asked, or has them all, the sign gets words that name no street at all
   (PRIVATE ROAD) instead of a blank.
+- A photo sent without a location has no map to ask. Its signs get names thousands of towns have, and
+  never beside a house number: "4821 Oak St" is somebody's address in some town.
 
 What the real signs say is used here to copy their shape and to stay away from it. It is never
 logged, returned or sent to the image model.
@@ -19,15 +21,17 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..images import Box
-from ..names import close, street, streets_in
+from ..names import close, street, streets_in, words
 from ..providers.base import ClueFinding
 from ..providers.planner import Decoy
 from .regions import overlap
 from .standins import (
+    EVERY_TOWN,
     US_STREETS,
     everyday_words,
     fake_house_number,
     free_street_names,
+    lettering_leaks,
     no_street_words,
     plate_for,
 )
@@ -37,7 +41,7 @@ SHORT_NAME = 10
 
 
 class Cast:
-    def __init__(self, osm, lat: float, lon: float, rng: random.Random) -> None:
+    def __init__(self, osm, lat: float | None, lon: float | None, rng: random.Random) -> None:
         self._osm, self._lat, self._lon, self._rng = osm, lat, lon, rng
         self.decoy: Decoy | None = None
         self._signs: list[tuple[str, Box, str | None]] = []  # kind, box, what it really says
@@ -57,10 +61,22 @@ class Cast:
         if (kind, box, text) not in self._signs:
             self._signs.append((kind, box, text))
 
-    def real(self, box: Box) -> str | None:
-        """Everything read off the signs in this box. "" if nothing legible, None if nobody looked."""
-        here = [text for _, b, text in self._signs if text is not None and overlap(b, box) > 0.3]
-        return "\n".join(dict.fromkeys(here)) if here else None
+    def readings(self, box: Box) -> list[str]:
+        """What each look read off the signs in this box, "" for nothing legible. Empty if nobody looked.
+
+        Two looks at one sign may read it a little differently ("4821", "No. 4821"), so whatever is
+        compared with the real sign is compared with each reading on its own: against both at once, half
+        of what is there looks like something new.
+        """
+        out: dict[str, str] = {}
+        for _, b, text in self._signs:
+            if text is not None and overlap(b, box) > 0.3:
+                out.setdefault("".join(words(text)), text)
+        return list(out.values())
+
+    def _real(self, box: Box) -> str:
+        """All of them, one per line."""
+        return "\n".join(self.readings(box))
 
     # --- stand-ins ------------------------------------------------------------------
 
@@ -76,12 +92,16 @@ class Cast:
         those other signs.
         """
         if kind == "house_number":
+            if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
+                return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name
             return self._number(box), ""
         if kind == "license_plate":
             return self._plate(box), ""
         if kind == "street_sign":
             return await self._corner(box, again)
         if kind == "map_or_address_text" and (named := self._address(box)):
+            if self._lat is None:
+                return self._number(box), ""
             return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
         return (everyday_words(kind, self._language, self._rng), "") if again else None
 
@@ -95,25 +115,33 @@ class Cast:
         return self._language != "English"
 
     def _number(self, box: Box) -> str:
-        said = self.real(box) or ""
+        said = self._real(box)
         real = next((w for w in said.split() if any(c.isdigit() for c in w)), "")
         key = "".join(c for c in real if c.isdigit()) or box
         while key not in self._numbers:
             made = fake_house_number(real, self._rng)
-            if made not in self._numbers.values():
+            if made not in self._numbers.values() and not lettering_leaks("house_number", made, said.split("\n")):
                 self._numbers[key] = made
         return self._numbers[key]
 
     def _plate(self, box: Box) -> str:
-        real = "".join(c for c in (self.real(box) or "").upper() if c.isalnum())
-        key = real or box
+        real = ["".join(words(text)).upper() for text in self.readings(box)]
+        key = next(filter(None, real), box)
         if key not in self._plates:
             self._plates[key] = plate_for(self.decoy.plate if self.decoy else "us", real, self._rng)
         return self._plates[key]
 
+    @property
+    def _numbered(self) -> bool:
+        """Whether the photo shows a house number, on its own or in a written address."""
+        return any(
+            kind == "house_number" or (kind == "map_or_address_text" and self._address(box))
+            for kind, box, _ in self._signs
+        )
+
     def _address(self, box: Box) -> Any:
         """The street in a written address ("4821 Oak St"), if that is what this says."""
-        for line in (self.real(box) or "").splitlines():
+        for line in self._real(box).splitlines():
             number, _, rest = line.strip().partition(" ")
             named = streets_in(rest) if number.isdigit() else []
             if named and named[0].kind:
@@ -132,7 +160,7 @@ class Cast:
 
     def _real_streets(self, box: Box) -> list[Any]:
         out: list[Any] = []
-        for s in streets_in(self.real(box) or ""):
+        for s in streets_in(self._real(box)):
             # "4821 Oak St" comes as itself and as Oak St: here it is one sign for one street.
             out = [o for o in out if not (o.core.endswith(s.core) and o.core[: -len(s.core)].isdigit())]
             if not any(s.same(o) for o in out):
@@ -153,7 +181,7 @@ class Cast:
 
     def _capitals(self, box: Box, text: str) -> str:
         """Street signs are mostly in capitals; follow the real one only if it was read in mixed case."""
-        letters = [c for c in self.real(box) or "" if c.isalpha()]
+        letters = [c for c in self._real(box) if c.isalpha()]
         return text if letters and any(c.islower() for c in letters) else text.upper()
 
     async def _street(self, real: Any, shorten: bool = False) -> str:
@@ -170,14 +198,19 @@ class Cast:
 
     async def _new_name(self, short: bool) -> str:
         if self._names is None:
-            pool = list(self.decoy.names) if self.decoy and self.decoy.names else list(US_STREETS)
-            self._names = await free_street_names(self._osm, pool, self._lat, self._lon) or []
+            if self._lat is None:
+                self._names = list(EVERY_TOWN)
+            else:
+                pool = list(self.decoy.names) if self.decoy and self.decoy.names else list(US_STREETS)
+                self._names = await free_street_names(self._osm, pool, self._lat, self._lon) or []
             self._rng.shuffle(self._names)
         real = [s.core for _, _, text in self._signs for s in streets_in(text or "")]
         used = [street(name).core for _, name in self._streets]
         # Nothing like a real sign here, and never one word twice ("Oak St" beside "Oak Ln").
         fits = lambda n: not any(close(street(n).core, c) for c in (*real, *used))  # noqa: E731
         order = sorted(self._names, key=lambda n: len(n) > SHORT_NAME) if short else self._names
+        if self._lat is None and self._numbered:
+            order = []
         name = next((n for n in order if fits(n)), None)
         if name:
             self._names.remove(name)

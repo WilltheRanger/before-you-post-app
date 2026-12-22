@@ -26,7 +26,7 @@ from PIL import Image
 from ..business import Match
 from ..config import Settings
 from ..geo import round_location
-from ..images import Box, decode_safely, encode_jpeg, shrink
+from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import HiddenData, scan_hidden_data
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.base import Status
@@ -177,10 +177,14 @@ class FixPipeline:
         timings: dict[str, int] = {}
         lat, lon = round_location(lat, lon, s.round_location_m)
         img = await asyncio.to_thread(
-            decode_safely, image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels
+            decode_safely,
+            image_bytes,
+            max_bytes=s.max_upload_bytes,
+            max_pixels=s.max_pixels,
+            long_edge=s.export_long_edge,
         )
         hidden = scan_hidden_data(image_bytes)
-        original = np.asarray(await asyncio.to_thread(shrink, img, s.export_long_edge))
+        original = np.asarray(img)
         cost = 0.0
         probes = Probes()
 

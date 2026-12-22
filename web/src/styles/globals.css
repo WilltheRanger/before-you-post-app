@@ -320,6 +320,13 @@
       --text-lead--line-height: 26px;
     }
   }
+  /* Messages stay clear of a phone's button bar: one row under an answer, two on the first steps. */
+  :root:has([data-bar]) {
+    --toast-bottom: 104px;
+  }
+  :root:has([data-bar] > :nth-child(2)) {
+    --toast-bottom: 164px;
+  }
   h1,
   h2,
   h3 {
@@ -395,6 +402,32 @@
   }
   to {
     opacity: 1;
+  }
+}
+/* one clue swapped in place: the fixed copy wipes in from the left inside the clue's box */
+@keyframes swap-in {
+  from {
+    clip-path: var(--in);
+  }
+  to {
+    clip-path: var(--out);
+  }
+}
+@keyframes wipe-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* the running part of the step bar: quick at first, then slower and slower, never quite full */
+@keyframes step-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(-12%);
   }
 }
 /* the scan sweep: the signature gradient crossing the photo, top to bottom */

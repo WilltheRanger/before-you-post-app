@@ -7,7 +7,8 @@ blended in only where it was meant to change, scenery first and signs on top.
 
 One stack gives two pictures. ``photo()`` is what the user gets back, its signs lettered with
 stand-ins we made up. ``twin()`` is what the check sees: the same picture with those signs plain.
-The two can only differ inside the lettered boxes.
+The two can only differ inside the lettered boxes. Nobody ever looks at the twin, so its plain signs are
+painted here, in the sign's own colour, instead of bought from the image model.
 """
 
 from __future__ import annotations
@@ -21,10 +22,22 @@ from PIL import Image, ImageFilter
 from ..images import Box
 
 
-def edit_mask(h: int, w: int, box: Box, pad: float = 0.06, feather_px: int = 6) -> np.ndarray:
+PAD = 0.06  # an edit also covers this much around its box, as a share of the longer side
+
+
+def _margin(long_edge: int, pad: float = PAD) -> int:
+    return max(3, round(pad * long_edge))
+
+
+def _feather(long_edge: int) -> int:
+    """Bigger parts fade in over a wider margin, so a repainted sky or hillside has no hard edge."""
+    return int(min(40, max(6, 0.04 * long_edge)))
+
+
+def edit_mask(h: int, w: int, box: Box, pad: float = PAD, feather_px: int = 6) -> np.ndarray:
     """0..1 weights: the box plus a small margin, with a soft edge so no seam shows."""
     x0, y0, x1, y1 = box.to_pixels(w, h)
-    m = max(3, round(pad * max(x1 - x0, y1 - y0)))
+    m = _margin(max(x1 - x0, y1 - y0), pad)
     hard = Image.new("L", (w, h), 0)
     hard.paste(255, (max(0, x0 - m), max(0, y0 - m), min(w, x1 + m), min(h, y1 + m)))
     soft = hard.filter(ImageFilter.GaussianBlur(feather_px)) if feather_px else hard
@@ -114,9 +127,7 @@ def _blend(onto: np.ndarray, pixels: np.ndarray, boxes: list[Box], keep: Iterabl
     weight = np.zeros((h, w), np.float32)
     for b in boxes:
         x0, y0, x1, y1 = b.to_pixels(w, h)
-        # Bigger parts fade in over a wider margin, so a repainted sky or hillside has no hard edge.
-        feather = int(min(40, max(6, 0.04 * max(x1 - x0, y1 - y0))))
-        weight = np.maximum(weight, edit_mask(h, w, b, feather_px=feather))
+        weight = np.maximum(weight, edit_mask(h, w, b, feather_px=_feather(max(x1 - x0, y1 - y0))))
     for b in keep:
         x0, y0, x1, y1 = b.to_pixels(w, h)
         weight[y0:y1, x0:x1] = 0.0
@@ -168,7 +179,6 @@ class Patch:
     at: tuple[int, int, int, int]  # where it sits, in photo pixels
     boxes: tuple[Box, ...]  # what was meant to change, in the photo's 0..1 coordinates
     pixels: np.ndarray
-    soft: bool = True  # False: pasted as it is, edge to edge
 
     @classmethod
     def of(cls, at: tuple[int, int, int, int], boxes: list[Box], sent: np.ndarray, back: np.ndarray, size) -> Patch:
@@ -176,18 +186,26 @@ class Patch:
         return cls(at, tuple(boxes), _matched(sent, back, [within(b, crop) for b in boxes]))
 
     @classmethod
-    def flat(cls, photo: np.ndarray, box: Box) -> Patch:
-        """The box in the plate's own colour: a sign without writing, for when no edit came back."""
+    def flat(cls, photo: np.ndarray, box: Box, sign: Box | None = None) -> Patch:
+        """The box in its sign's own colour and nothing else: the sign without any writing.
+
+        ``sign`` is where the sign itself is, if the box is larger. The patch reaches exactly as far over
+        the edge of the box as one from the image model does, so whatever it doesn't cover of the real
+        sign shows in both pictures, and the check sees it.
+        """
         h, w = photo.shape[:2]
+        x0, y0, x1, y1 = (sign or box).to_pixels(w, h)
+        spot = photo[y0 : max(y1, y0 + 1), x0 : max(x1, x0 + 1)]
         x0, y0, x1, y1 = box.to_pixels(w, h)
-        x1, y1 = max(x1, x0 + 1), max(y1, y0 + 1)
-        spot = photo[y0:y1, x0:x1]
-        out = np.empty_like(spot)
+        long_edge = max(x1 - x0, y1 - y0)
+        reach = _margin(long_edge) + 3 * _feather(long_edge)
+        at = (max(0, x0 - reach), max(0, y0 - reach), min(w, x1 + reach), min(h, y1 + reach))
+        out = np.empty((at[3] - at[1], at[2] - at[0], 3), np.uint8)
         out[:] = np.median(spot.reshape(-1, 3), axis=0).astype(np.uint8) if spot.size else 0
-        return cls((x0, y0, x0 + spot.shape[1], y0 + spot.shape[0]), (box,), out, soft=False)
+        return cls(at, (box,), out)
 
     def only(self, *boxes: Box) -> Patch:
-        return Patch(self.at, tuple(b for b in self.boxes if b in boxes), self.pixels, self.soft)
+        return Patch(self.at, tuple(b for b in self.boxes if b in boxes), self.pixels)
 
 
 def _crop_box(at: tuple[int, int, int, int], size: tuple[int, int]) -> Box:
@@ -214,8 +232,6 @@ def lay(base: np.ndarray, patches: Iterable[Patch], apart: bool = False) -> np.n
             before.append(p)
         here = out[y0:y1, x0:x1]
         boxes = [within(b, crop) for b in p.boxes]
-        if not p.soft:
-            boxes = [Box(0.0, 0.0, 1.0, 1.0)]
         out[y0:y1, x0:x1] = _blend(here, p.pixels, boxes, keep)
     return out
 

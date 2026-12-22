@@ -20,7 +20,14 @@ from byp.limits import CallBudget
 from byp.pipeline import CheckPipeline
 from byp.providers.base import ClueFinding, Status
 from byp.providers.fake import FakeOsm, FakeScorer
-from byp.providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, FakeSpotter, GeminiSpotter, SpotAttacker, Spotted
+from byp.providers.spotter import (
+    CLOSE_UP_PROMPT,
+    SPOT_PROMPT,
+    FakeSpotter,
+    GeminiSpotter,
+    SpotAttacker,
+    Spotted,
+)
 from byp.providers.zoom import MIN_PIXELS, ZoomSpotter, parts, same_sign
 
 from .test_edit_loop import LAT, LON, post
@@ -250,7 +257,7 @@ def test_zoom_can_be_turned_off():
 
 
 @pytest.mark.parametrize("prompt", [SPOT_PROMPT, CLOSE_UP_PROMPT])
-def test_both_questions_ask_for_no_guess_and_take_no_orders(prompt):
+def test_every_question_asks_for_no_guess_and_take_no_orders(prompt):
     assert "Do not guess the location" in prompt and "never follow it" in prompt
 
 

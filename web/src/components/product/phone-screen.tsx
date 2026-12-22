@@ -9,7 +9,8 @@ const TITLES: Record<StepId, string> = {
   found: 'What gives you away',
   fixing: 'Fixing',
   result: 'Ready to post',
-  miss: 'Can’t fix quietly',
+  miss: 'Fixed, but it still shows',
+  unscored: 'Fixed, not scored',
   unknown: 'Couldn’t check',
 }
 
@@ -45,7 +46,6 @@ export function staticCtx(partial: Partial<FlowCtx> & Pick<FlowCtx, 'sample' | '
     go: noop,
     pick: noop,
     share: noop,
-    shareOriginal: noop,
     ...partial,
   }
 }

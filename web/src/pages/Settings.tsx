@@ -26,7 +26,7 @@ export default function Settings() {
       <AppHeader
         right={
           <>
-            {session ? null : <AccountMenu linkClassName="mr-4" />}
+            {session ? null : <AccountMenu className="max-md:hidden" />}
             <Button asChild size="sm" className="px-3 md:px-4">
               <Link href="/check">Fix a photo</Link>
             </Button>

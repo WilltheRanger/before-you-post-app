@@ -142,7 +142,7 @@ class FakeOsm:
     """Offline stand-in for the OpenStreetMap client."""
 
     def __init__(self, confirmed_names: set[str] | None = None) -> None:
-        self.confirmed = {n.lower() for n in (confirmed_names or {"test street", "1234"})}
+        self.confirmed = {n.lower() for n in ({"test street", "1234"} if confirmed_names is None else confirmed_names)}
 
     async def nearby_towns(self, lat: float, lon: float, n: int, radius_m: float):
         opts = [
@@ -187,7 +187,7 @@ class OfflineMap:
         self.true_town = self.towns[0].key if self.towns else None
         self.streets = [Option(f"s{i:03d}", f"Placeholder Street {i}", 0.0, 0.0) for i in range(30)]
         self.trust_names = trust_names
-        random.shuffle(self.towns)
+        random.Random(0).shuffle(self.towns)  # always the same way, so that the same photo asks the same question
 
     async def nearby_towns(self, lat, lon, n, radius_m):
         return self.towns[:n], self.true_town

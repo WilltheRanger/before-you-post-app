@@ -86,7 +86,7 @@ async def test_edits_until_far_off_then_stops():
     lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)])
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "far" and out.after.verdict.passed
-    assert out.rounds == 1 and ed.calls == 2  # the stand-in, and a plain twin for the check
+    assert out.rounds == 1 and ed.calls == 1  # the stand-in; our own code paints the plain twin
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
 
 
@@ -112,13 +112,39 @@ async def test_at_most_two_extra_rounds_and_a_still_readable_sign_fails():
     assert [n.reason for n in out.not_fixed] == ["still_found"]
 
 
-async def test_editor_refusal_or_block_stops_and_never_passes():
-    for status in (Status.REFUSED, Status.BLOCKED, Status.ERROR):
-        lp, ed = loop([sign_attack()], editor=CountingEditor(EditResult(status=status)))
-        out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
-        # The stand-in and the checked twin's plain sign are asked for at once.
-        assert ed.calls == 2 and out.stopped == f"editor_{status.value}"
-        assert not out.after.verdict.passed and out.fixes == []
+@pytest.mark.parametrize(
+    ("answer", "calls"),
+    [
+        # It may still letter something else on the sign, or make it plain.
+        (EditResult(Status.REFUSED), 3),
+        (EditResult(Status.BLOCKED), 3),
+        # Nobody there: asking for something else is no use.
+        (EditResult(Status.ERROR, detail="http_503"), 1),
+        (EditResult(Status.ERROR, detail="ReadTimeout"), 1),
+        (EditResult(Status.ERROR, detail="daily_limit"), 1),
+    ],
+)
+async def test_editor_refusal_or_block_stops_and_never_passes(answer, calls):
+    img = make_jpeg(seed=4)
+    lp, ed = loop([sign_attack()], editor=CountingEditor(answer))
+    out = await lp.run(img, lat=LAT, lon=LON)
+    assert ed.calls == calls and out.stopped == f"editor_{answer.status.value}"
+    assert not out.after.verdict.passed and out.fixes == [] and out.made_plain == 0
+    # A sign that couldn't be changed at all goes back as it was, not as a painted-over board.
+    before, after = (np.asarray(Image.open(io.BytesIO(d)).convert("RGB")).astype(int) for d in (img, out.photo))
+    assert np.abs(before - after).mean() < 3.0
+
+
+async def test_a_sign_the_model_turns_down_once_is_lettered_on_the_second_try():
+    class Fussy(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            self.result = EditResult(Status.REFUSED) if self.calls == 0 else None
+            return await super().edit(rgb, edits, decoy, letters)
+
+    lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], editor=Fussy())
+    out = await lp.run(make_jpeg(seed=4), lat=LAT, lon=LON)
+    assert out.after.verdict.passed and ed.calls == 2 and lp.check.attacker.calls == 2
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
 
 
 async def test_planner_block_stops_and_never_passes():
@@ -137,7 +163,7 @@ async def test_refused_recheck_is_unknown_and_stops():
     lp, ed = loop([sign_attack(), AttackResult(Status.REFUSED)])
     out = await lp.run(make_jpeg(seed=6), lat=LAT, lon=LON)
     assert out.after.verdict.band.value == "unknown" and not out.after.verdict.passed
-    assert ed.calls == 2 and out.stopped == "attacker_refused"
+    assert ed.calls == 1 and out.stopped == "attacker_refused"
 
 
 async def test_oversized_edits_are_reported_not_made():
@@ -189,7 +215,7 @@ def test_decoys_are_far_from_the_user():
 
 def test_candidates_put_named_clues_first_and_add_a_grid():
     outcome = CheckOutcome(verdict=None, cost_usd=0, attack=sign_attack())  # type: ignore[arg-type]
-    cands = collect_candidates(outcome, [], 3)
+    cands = collect_candidates(outcome, 3)
     assert cands[0] == Candidate("street_sign", SIGN, "attack")
     assert [c.source for c in cands[1:]] == ["grid"] * 9
 
@@ -209,10 +235,15 @@ def test_plan_choice_code_decides():
         "plan_1": {"probabilities": {"leave": 0.6, "swap": 0.3, "blank": 0.1}},
         "leak_2": {"noul": 0.6},  # under the grid cutoff
         "leak_3": {"noul": 0.9},
+        # Nobody named a thing there, so there is none to take out.
         "plan_3": {"probabilities": {"remove": 0.9}},
     }
     edits = choose_edits(answers, cands, cutoff=0.5, grid_cutoff=0.7)
-    assert [(e.kind, e.action) for e in edits] == [("street_sign", "blank"), ("landmark", "swap"), ("other", "remove")]
+    assert [(e.kind, e.action, e.unnamed) for e in edits] == [
+        ("street_sign", "blank", False),
+        ("landmark", "swap", False),
+        ("other", "swap", True),
+    ]
 
 
 def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
@@ -244,6 +275,50 @@ def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
     assert "Example" not in json.dumps(body["questions"])
 
 
+@pytest.mark.parametrize("too_big", [False, True])
+def test_the_grid_is_judged_without_the_clues_that_change_anyway(too_big):
+    # A ninth of the photo is not repainted, and paid for, because of the sign or the trees in it.
+    photo = np.full((300, 300, 3), 120, np.uint8)
+    number, trees = Box(0.1, 0.1, 0.2, 0.16), Box(0.02, 0.2, 0.3, 0.32)
+
+    def draw(box, colour, shape, every=5):
+        x0, y0, x1, y1 = box.to_pixels(300, 300)
+        photo[y0:y1, x0:x1] = colour
+        photo[y0 + 4 : y1 - 4, x0 + 4 : x1 - 4 : every] = shape
+
+    draw(number, (30, 30, 200), (255, 255, 255))  # what it says
+    draw(trees, (20, 120, 20), (250, 160, 20))  # what grows there
+    as_it_was = photo.copy()
+    candidates = [
+        Candidate("vegetation", trees, "attack", too_big),
+        Candidate("house_number", number, "attack"),
+        Candidate("other", Box(0, 0, 1 / 3, 1 / 3), "grid"),
+    ]
+    req = DecisionPlanner(api_key="k", model="m").build_request(photo, candidates, [])
+    whole, scenery, sign, tile = (
+        np.asarray(Image.open(io.BytesIO(base64.b64decode(b["data"])))).astype(int) for b in req["input"] if b["type"] == "image"
+    )
+
+    def seen(img, colour) -> bool:
+        return bool((np.abs(img - colour).max(axis=2) < 90).sum() > 20)
+
+    words, leaves = (255, 255, 255), (250, 160, 20)
+    assert seen(whole, words) and seen(whole, leaves) and seen(sign, words) and seen(scenery, leaves)
+    # What can't be changed as a whole stays in the picture: a part of it still may be.
+    assert not seen(tile, words) and seen(tile, leaves) is too_big
+    assert (photo == as_it_was).all()
+    # And nothing is asked that a part without a name has no answer to.
+    assert set(req["questions"]) == {"leak_0", "plan_0", "leak_1", "plan_1", "leak_2"}
+
+
+@pytest.mark.parametrize("firm", [False, True])
+@pytest.mark.parametrize("decoy", [None, Decoy("uk", "a town in Britain", 0, 0, trees="oaks and beeches")])
+def test_nothing_is_taken_out_of_a_part_of_the_photo_that_nobody_named(decoy, firm):
+    text = edit_prompt([EditStep("other", Box(0, 0, 1 / 3, 1 / 3), "swap", 0.9, firm=firm, unnamed=True)], decoy)
+    assert "Take nothing out" in text and "Take the object out" not in text and "It becomes something" not in text
+    assert ("become oaks and beeches" in text) is (decoy is not None) and ("obvious at a glance" in text) is firm
+
+
 def test_planner_safety_block_is_blocked():
     def handler(request):
         return httpx.Response(400, json={"error": {"code": "safety", "message": "blocked"}})
@@ -261,7 +336,7 @@ def test_editor_prompt_forbids_new_text_and_names_only_boxes():
         Decoy("uk", "a town in Britain", 0, 0),
     )
     assert "Never add any other letters, numbers" in text
-    assert "[100, 100, 200, 400]" in text and "typical of a town in Britain" in text
+    assert "[100, 100, 200, 400]" in text and "No spire, dome, arch" in text and "Britain" not in text
 
 
 def test_editor_parses_image_and_refusals():
@@ -313,13 +388,16 @@ def test_endpoint_response_has_nothing_private():
 
 
 def test_endpoint_spend_cap_counts_every_edit_round():
-    assert post(client(daily_spend_limit_usd=0.2), make_jpeg(seed=13)).status_code == 503
+    assert post(client(daily_spend_limit_usd=0.15), make_jpeg(seed=13)).status_code == 503
 
 
 def test_endpoint_logs_nothing_private(caplog):
     caplog.set_level(logging.DEBUG)
-    assert post(client(), make_jpeg((220, 30, 30), seed=14)).status_code == 200
+    body = post(client(), make_jpeg((220, 30, 30), seed=14))
+    assert body.status_code == 200
     assert "fix rid=" in caplog.text
+    # What it cost is for us: in the log, never in the answer.
+    assert "usd=0." in caplog.text and "usd" not in body.text.replace(body.json()["photo"], "")
     for needle in (f"{LAT}", f"{LON}", "Test Street", "Britain"):
         assert needle not in caplog.text
 
@@ -339,7 +417,7 @@ async def test_a_small_clue_inside_an_edited_tile_is_its_own_fix():
                 edits=[EditStep("other", Box(0, 0, 0.45, 0.33), "swap", 0.9), EditStep("street_sign", SIGN, "blank", 1)],
             )
 
-    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits())
+    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], planner=TwoEdits(), scenery_last=False)
     out = await lp.run(make_jpeg(seed=16), lat=LAT, lon=LON)
     assert sorted((f.kind, f.action) for f in out.fixes) == [("other", "swapped"), ("street_sign", "swapped")]
 
@@ -542,12 +620,13 @@ async def test_two_signs_in_one_box_both_get_made_up_names_in_the_signs_capitals
     assert "MAPLE" not in w.text + w.also and "FIRST" not in w.text + w.also
 
 
-async def test_a_lettered_sign_still_flagged_is_wiped_again_on_the_twin_only():
+async def test_a_lettered_sign_still_flagged_is_not_bought_again():
+    # The check saw the sign perfectly plain. No sign is plainer than that, so it isn't the sign.
     still = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", None, SIGN)])
-    spy = SpyAttacker([sign_attack(), still, AttackResult(Status.OK, guesses=FAR)])
+    spy = SpyAttacker([sign_attack(), still])
     lp, writes = standin_loop([], FakeOsm(set()), attacker=spy)
     out = await lp.run(make_jpeg(seed=27), lat=LAT, lon=LON)
-    assert out.rounds == 2 and out.after.verdict.passed
+    assert lp.editor.calls == 1 and spy.calls == 2 and out.stopped == "nothing_to_edit" and not out.after.verdict.passed
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     assert _box_std(handed_back, SIGN) > _box_std(spy.images[-1], SIGN) + 5.0  # our lettering stays

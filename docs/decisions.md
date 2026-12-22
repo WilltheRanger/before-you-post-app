@@ -32,6 +32,29 @@ record; this is the short list. Newest first within each section.
 - Decision 2's cutoffs come from its own outputs on pilot photos, never carried over from
   Decision 1.
 
+### Cost
+
+- **No image edit for nothing** (review, Dec 21). One costs ten times what any other call does. So the plain
+  signs in the copy only the check sees are painted by our own code, a part of the scene is repainted once
+  more at most, and at Normal a photo that already passes and has nothing in it that must go (a sign, a plate,
+  a code, an ornament, a tower) goes back as it came. The grid is judged without the clues that get an edit of
+  their own, or a ninth of the photo is repainted for a hill that is changing anyway (review, Dec 22).
+- **Normal leaves trees, hills and houses alone in a photo that passes with them** (owner, Dec 21). That is
+  cheaper, and more of the photo stays real; the price is that an AI better than our check may still guess the
+  region. If the photo doesn't pass, they change in the second round. Without a location, without a result
+  left this week or without an answer from the check there is no pass, so they change then too. Yard
+  ornaments, towers and landmarks go whatever the check says, and Strong and Max change everything at once.
+- **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
+  Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
+- **The image model thinks as little as it can** (owner, Dec 22). Left to itself it thought for up to 11,000
+  tokens over one picture, which made it cost 12 cents instead of 4 and look no better.
+- **A saving that could show stays off until the photos have been compared** (review, Dec 21). Signs that are far
+  apart share one picture since they were (Dec 22). All looks in one request are gone: they missed half the small
+  signs. A cheaper clue finder waits. See [what a photo costs](../pilot/README.md#what-a-photo-costs).
+- **The benchmark asks at half the price** (review, Dec 22) and waits for its answers: Google's "flex" tier and
+  Anthropic's batches. Not Google's own batches: they keep the answers for six weeks, and every request of
+  ours says `store=false`. An Anthropic batch is deleted as soon as it is graded.
+
 ### Threat model and rules
 
 - **The benchmark attacker is a tool-using agent** (web search, maps, Street View), not a
@@ -49,6 +72,11 @@ record; this is the short list. Newest first within each section.
   garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
   names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
   cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
+- **Every fix runs on the server, with Nano Banana** (owner, Dec 21). The phone fixes nothing, and
+  without an upload people get nothing. So `/v1/fix` also takes a photo that wasn't taken where the
+  person stands: sent without a location, it is fixed and not scored (`no_location`), and never compared
+  with a place. Its street signs get one of seven names thousands of towns have. The owner picked common
+  names on Dec 21 for the phone's fix, which had no map either; this keeps to that.
 - **Look-alike decoys** (owner, Dec 21). Decisions picks one far-away place the scene already
   resembles (a dry, Mediterranean-climate hillside could pass for Spain's Mediterranean coast or central
   Chile; a US look-alike when a foreign switch would look forced). Every sign, plate and reworded
@@ -59,15 +87,45 @@ record; this is the short list. Newest first within each section.
   people drive on the other side of the road than in the photo is never picked.
 - **Scene clues change, not just get flagged** (red-team review, Dec 21): yard decorations, towers
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
-  place; an edit that barely changed anything gets one firmer try.
+  place (at Normal only if the photo doesn't pass with them, see [Cost](#cost)); an edit that barely changed
+  anything gets one firmer try.
+- **What they become is written down, not left to the image model** (owner, Dec 22: a framework for each run, so
+  that it doesn't have to think). Every decoy place has its trees, its shrubs and its houses ready in words, and
+  hills and skylines disappear behind those trees. Asked for something "typical of" a place, the model came up
+  with golden slopes, red cliffs and a water tower, which say where a photo is from better than what they replaced.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
+- **A second reader that isn't Google's** (review, Dec 21): Gemini finds the clues, edits them and judges the
+  result, so a sign it misses goes out unnoticed, which is how the project began. A small text and barcode
+  reader on our own server reads every photo too. It only adds clues, and a photo it couldn't read is not a pass.
+- **The weekly limit is on results, not on fixes** (review, Dec 21). A photo is fixed every time. One of its
+  two weekly results is used up when there is a result to show, so a check that failed on our side can be
+  repeated. A before and after of one fix count as one (owner, Dec 21): both are about the same place.
+  Without a result to spare, nothing in the answer or the progress says whether the photo fits the place.
 - **The app never shows the guess or a distance**, only a band in words, and never calls a photo
   "safe". This overrides the sample lines in the design inspiration doc ("AI placed this 300 ft
   from you", "Safe to post").
 - **It never blurs.** Fills and stand-ins only; if nothing passes quietly, say so.
+- **No fixing on the phone, and nothing without an upload** (owner, Dec 21: the lettering the phone drew
+  "makes it look worse"). The app has no scanner, no models and no offline mode: it can only say that it
+  couldn't check a photo it can't send. Consent covers sending the unfixed photo.
+- **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
+  time and camera saved in the file stay on the phone.
 - **No pins.** Live location only.
+- **The labs hear first** (build plan, "Disclosure"): an adult reports to each lab's safety program what its
+  model did with our photos, and per-model numbers come out 60 to 90 days after that. Until then the repo, the
+  README, the video and the Devpost text give totals and "the strongest attacker", without a name. The models
+  the app itself runs on are named, and so are their prices.
+- **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
+  photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
+  changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
+- **Samples say they are samples** (review, Dec 21), on their first and last screen. Nothing is sent, so
+  there is no consent step and no 18+ box; a photo of the person's own still has both. A sample has no
+  button that only pretends to share, save or set a level.
+- **The porch plays our server's real answer** (review, Dec 22), recorded with `live_test.py --record` and
+  shown through the same screens as an upload. Most visitors only try a sample, so it has to be true. The
+  boarding pass and the ride screenshot have prepared answers until the server can change them.
 
 ### Design
 
@@ -94,17 +152,9 @@ Don't decide these in code. If your work depends on one, ask.
 - **GPS left in the file:** on branch `h1matthew` it fails the check (`gps_in_file`, band `block`), and
   the response lists hidden data by kind (`hidden_data`). Needs the attack and rules owner's OK
   before it reaches `main`.
-- **Fixing on the server:** branch `h1matthew` has `/v1/fix`, off by default, because it needs the
-  unfixed photo and the plan says that never leaves the phone. Keep it for development only, or ship it
-  with its own consent?
 - **Stand-ins against the sign rule:** a swapped house number or street name is still readable, so the
   hard block on readable signs fails it. On `h1matthew` clues are left blank by default. Keep blanks,
   or let the check accept text we wrote ourselves?
-- **Privacy levels:** the frontend has Normal, Strong and Max, but no doc says what each one changes
-  on the server, so `/v1/fix` ignores them for now.
-- **Yard and campaign signs:** the pilot passed a photo near chance that showed a readable street
-  sign and a campaign yard sign. The strict rules now block on readable signs; whether yard/campaign
-  signs need their own fix route on the phone is open.
 - **OpenAI key:** without it, OpenAI Decisions drops out and Claude Sonnet 5.5 is the second
   attacker family.
 - **Fastino (GLiDE) terms:** an adult reads them before real photos go to it.

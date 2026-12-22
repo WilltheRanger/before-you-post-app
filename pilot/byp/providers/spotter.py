@@ -32,7 +32,8 @@ from ..fix.regions import classify_text
 from ..images import Box, box_from_gemini
 from .ask import ask, json_of
 from .base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, kind_of_writing, normalize_kind
-from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety, cost_from_usage
+from .gemini_flash import BLOCK_FINISH_REASONS, EST_COST_PER_CALL_USD, _looks_like_safety
+from .prices import lost_cost, reply_cost
 
 SPOT_PROMPT = """\
 You are the clue finder inside a privacy tool. The photo's owner wants to know what in it could \
@@ -177,10 +178,12 @@ class GeminiSpotter:
         long_edge: int = 1536,
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 60.0,
+        flex: bool = False,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
         self.name = model
+        self._flex = flex
         self._api_key = api_key
         self._prompt = prompt
         self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
@@ -213,16 +216,16 @@ class GeminiSpotter:
     async def spot(self, rgb: np.ndarray) -> Spotted:
         req = await asyncio.to_thread(self.build_request, rgb)
         try:
-            resp = await ask(self._client, self._url, req, self._api_key)
+            resp = await ask(self._client, self._url, req, self._api_key, flex=self._flex)
         except httpx.HTTPError as exc:
-            return Spotted(Status.ERROR, detail=type(exc).__name__)
+            return Spotted(Status.ERROR, detail=type(exc).__name__, cost_usd=lost_cost(exc, EST_COST_PER_CALL_USD))
         if resp.status_code == 400 and _looks_like_safety(resp):
             return Spotted(Status.BLOCKED, detail="http_400_safety")
         if resp.status_code != 200:
             return Spotted(Status.ERROR, detail=f"http_{resp.status_code}")
         body = json_of(resp)
         out = parse_spot(body)
-        out.cost_usd = cost_from_usage(self.name, (body or {}).get("usageMetadata"))
+        out.cost_usd = reply_cost(self.name, (body or {}).get("usageMetadata"), unknown=EST_COST_PER_CALL_USD)
         return out
 
 

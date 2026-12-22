@@ -3,6 +3,9 @@ import porchPhoto from '@/assets/photos/porch.webp'
 import porchFixedPhoto from '@/assets/photos/porch-fixed.webp'
 import passPhoto from '@/assets/photos/pass.webp'
 import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
+import porchAnswer from '@/assets/recordings/porch.json'
+import porchAnswerPhoto from '@/assets/recordings/porch.webp'
+import type { Recording } from './recording'
 
 // percent of the photo; r turns the box (degrees) around its centre, for text on a tilted page
 // r: turn in degrees; b: where the number badge sits (default top left), to keep badges off the text and apart
@@ -15,6 +18,8 @@ export type Clue = {
   group: string
   rect?: Rect // absent for hidden data, which has no place in the picture
   fix: string
+  changed?: boolean // while the server works on a photo: this one has been swapped
+  still?: boolean // it was swapped, and the last attack still pointed at it
 }
 
 export type Sample = {
@@ -28,11 +33,16 @@ export type Sample = {
   photo?: { original: string; fixed: string } // sample photos: AI-made, fictional places and people
   screen?: 'ride' // the ride sample is a screenshot drawn in code (ride-screen.tsx), not a photo
   clues: Clue[]
-  before: Band
-  after: Band
+  // how close an AI got, before and after the fix; an upload has them once the server says
+  before?: Band
+  after?: Band
+  // What our server really answered about it, which the app then plays. A sample without one has prepared
+  // answers, the ones above. (The porch has both: the landing page draws the prepared ones.)
+  recording?: Recording
 }
+type Example = Sample & Required<Pick<Sample, 'before' | 'after'>>
 
-export const SAMPLES: Sample[] = [
+export const SAMPLES: Example[] = [
   {
     id: 'porch',
     name: 'Front porch',
@@ -51,6 +61,7 @@ export const SAMPLES: Sample[] = [
       { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
+    recording: { ...(porchAnswer as unknown as Pick<Recording, 'on' | 'lines'>), photo: porchAnswerPhoto },
   },
   {
     id: 'pass',
@@ -103,5 +114,8 @@ export const SCAN_STEPS = [
   'Judging if the clues can be searched',
   'Checking clues against the map',
 ]
+
+// the person's own photo: what the server says it is doing, as it says it (api.ts, FixProgress)
+export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Attacking the fixed photo again']
 
 export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Attacking the fixed photo again']

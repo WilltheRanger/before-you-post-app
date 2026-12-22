@@ -16,11 +16,12 @@ _STREET = (
     r"parkway|pkwy|way|circle|cir|terrace|ter|highway|hwy|trail|trl)"
 )
 _HOUSE_NUMBER = re.compile(r"#?\s*\d{1,6}[A-Za-z]?")
-STREET_WORD = re.compile(
-    rf"\b{_STREET}\b|\b(rue|chemin|calle|avenida|rua|strada|vicolo|piazza)\b|"
-    r"(straat|straße|strasse|gasse|laan|plein)\b|[路街巷道町]([0-9０-９号番地段弄丁目]|$)",
-    re.IGNORECASE,
+_FOREIGN = (
+    r"\b(rue|chemin|calle|avenida|rua|strada|vicolo|piazza)\b|"
+    r"(straat|straße|strasse|gasse|laan|plein)\b|[路街巷道町]([0-9０-９号番地段弄丁目]|$)"
 )
+FOREIGN_STREET = re.compile(_FOREIGN, re.IGNORECASE)
+STREET_WORD = re.compile(rf"\b{_STREET}\b|{_FOREIGN}", re.IGNORECASE)
 _STREET_SIGN = re.compile(
     rf"(\d+\s+)?([NSEW]\.?\s+)?[A-Za-z0-9'.\- ]*[A-Za-z0-9]\s+{_STREET}\.?", re.IGNORECASE
 )
@@ -29,7 +30,7 @@ _UNIT = re.compile(r"\b(apt|apartment|suite|ste|unit)\b\.?\s*#?\s*\d", re.IGNORE
 _POSTCODE = re.compile(r"\b[A-Z]{2}\s+\d{5}(-\d{4})?\b")
 _PHONE = re.compile(r"\(?\b\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}\b")
 _WEBSITE = re.compile(r"\b(www\.|https?://)?[a-z0-9\-]{2,}\.(com|org|net|gov|edu|us)\b", re.IGNORECASE)
-# Orders and phrases that use a street word but name no street (the phone's list: web/src/worker/regions.ts).
+# Orders and phrases that use a street word but name no street.
 _ORDER = re.compile(
     r"\b(one|wrong|all|give|right[ -]of)[ -]?way\b|\bdrive[ -]?(thru|through|in|slow(ly)?|carefully)\b|"
     r"\broad ?(work|closed|narrows)\b|\bplace (your )?orders?\b",

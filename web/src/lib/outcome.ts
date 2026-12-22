@@ -1,5 +1,7 @@
+import type { Band } from '@/components/brand/band'
 import { ApiError } from './api.ts'
 import type { Clue } from './samples'
+import type { Level } from '@/components/product/privacy-level'
 
 /*
   Where a check that broke sends the person. What they can fix themselves (the photo's type, the 18+
@@ -10,19 +12,58 @@ export const afterError = (e: unknown): 'consent' | 'unknown' =>
   e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown'
 
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
+/* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
+export const showing = (c: Clue) => kept(c) || !!c.still
 
-/* Why a photo can't be hidden: what the fix swapped, and what it had to leave because painting it out would show. */
-export function missLead(clues: Clue[]) {
+const list = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
+
+const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town' ? 'your town' : 'the place')
+
+/*
+  After a fix that wasn't enough. `next` is the stronger level there is still to try: the headline then
+  says what the photo still does, and only the last level admits that we can't hide it.
+*/
+export const missTitle = (band?: Band, next?: Level) =>
+  next ? `It still gives ${place(band)} away` : 'We can’t hide this one quietly'
+
+/* What the fix swapped, what it had to leave, and what comes next. */
+export function missLead(clues: Clue[], band?: Band, next?: Level) {
   const seen = clues.filter((c) => c.rect)
-  const swapped = seen.filter((c) => !kept(c))
-  const still = seen.filter(kept)
-  if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
-  const names = (cs: Clue[]) =>
-    cs
-      .map((c) => `the ${c.type.toLowerCase()}`)
-      .join(', ')
-      .replace(/, ([^,]*)$/, ' and $1')
+  const swapped = seen.filter((c) => !showing(c))
+  const still = seen.filter(showing)
   const many = still.length > 1
-  const rest = `${names(still).replace(/^t/, 'T')} still ${many ? 'give' : 'gives'} your town away, and painting ${many ? 'them' : 'it'} out would show.`
-  return swapped.length ? `We swapped ${names(swapped)}. ${rest}` : rest
+  const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
+  const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
+  const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''
+  if (next) {
+    const left = still.length ? `${Names(still)} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
+    const more = next === 'max' ? 'Max changes more of the photo. It may look edited.' : 'Strong changes more of the photo.'
+    return `${did}${left} ${more}`
+  }
+  if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
+  return `${did}${Names(still)} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
+}
+
+export type Sent = {
+  size: [number, number] // of the copy
+  located: boolean // their rounded location went with it
+  saved: string[] // the kinds of details in the file, which stayed behind
+}
+
+/* What left this device with a photo, what stayed on it and what our server keeps. Kinds only, never the
+   place or the time themselves. */
+export function receipt({ size, located, saved }: Sent): [string, string[]][] {
+  const pixels = size.map((n) => n.toLocaleString('en-US')).join(' × ')
+  return [
+    [
+      'Sent',
+      [
+        `A copy of the picture, ${pixels} pixels, for our server and the AI services it uses`,
+        located ? 'Your location, rounded to about 100 m' : 'No location',
+      ],
+    ],
+    ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],
+    // without a location there is no score, and only scores are limited by photo
+    ['Kept by us', [located ? 'Counts, and a photo fingerprint for seven days' : 'Counts only']],
+  ]
 }

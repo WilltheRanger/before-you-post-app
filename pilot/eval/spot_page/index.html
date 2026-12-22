@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#f6f9fc" />
+    <title>Spot the edit</title>
+    <meta property="og:title" content="Can you spot the edit?" />
+    <meta property="og:description" content="Two photos, and we changed something in one of them. It takes two minutes." />
+    <link rel="stylesheet" href="spot.css" />
+    <!-- spot_the_edit.py puts the pairs here -->
+    <script type="application/json" id="test">{}</script>
+    <script src="spot.js" defer></script>
+  </head>
+  <body>
+    <main id="start" class="page" tabindex="-1">
+      <p class="brand">Before You Post</p>
+      <h1>Which photo did we edit?</h1>
+      <p>
+        You'll see <span id="how-many">a few</span> pairs. One photo in each pair is untouched, and in the other we
+        changed something. Pick the one we changed.
+      </p>
+      <p>It takes about two minutes. Tap a photo to look closer.</p>
+      <p class="small">We keep your picks and how long you looked, and nothing about you.</p>
+      <button id="begin" class="main" type="button">I'm 18 or older, start</button>
+      <noscript><p>This test needs JavaScript.</p></noscript>
+    </main>
+
+    <main id="pair" tabindex="-1" hidden>
+      <div class="top">
+        <p id="where" aria-live="polite"></p>
+        <div class="track"><div id="done"></div></div>
+      </div>
+      <div id="two">
+        <button type="button" aria-label="Look closer at A"><img id="photo-a" alt="Photo A" /><span>A</span></button>
+        <button type="button" aria-label="Look closer at B"><img id="photo-b" alt="Photo B" /><span>B</span></button>
+      </div>
+      <div class="ask">
+        <p id="question">Which one was edited?</p>
+        <div id="picks">
+          <button type="button">A</button>
+          <button type="button">B</button>
+        </div>
+        <button id="again" class="main" type="button" hidden>Try again</button>
+      </div>
+    </main>
+
+    <main id="end" class="page wide" tabindex="-1" hidden>
+      <p class="brand">Before You Post</p>
+      <h1 id="score"></h1>
+      <p id="coin"></p>
+      <p id="saved" class="small" aria-live="polite"></p>
+      <button id="copy" type="button" hidden>Copy my picks</button>
+      <div class="next">
+        <a id="app" class="main" href="/">Try it on your own photo</a>
+        <button id="share" type="button">Send this test to a friend</button>
+      </div>
+      <ol id="answers"></ol>
+    </main>
+  </body>
+</html>

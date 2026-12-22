@@ -2,6 +2,11 @@
 
 - Photos are grouped by photographer, so one person's photos never land in
   two splits ("Where or Who?" found mixing them inflates accuracy).
+- Our own photos (source "ours", from make_manifest.py) go half to tune and
+  half to test. There are only a few of us, so a draw with fixed shares would
+  mostly leave one of the two empty.
+- Run it again when there are more photos: a photographer who already has a
+  side in SPLITS stays on it.
 - Locked sources (DoxBench, VLM-GeoPrivacyBench, Im2GPS3k, YFCC4k, the pilot)
   always go to test and are never used for training or distillation.
 - The test split's sorted ids are hashed; publish the hash before the build
@@ -11,7 +16,7 @@ Manifest CSV columns (extra columns are kept):
     photo_id, path, lat, lon, source, photographer, place_type, condition
 
 Usage:
-    python -m eval.make_splits manifest.csv -o splits.csv [--seed 20261220]
+    python -m eval.make_splits data/manifest.csv -o data/splits.csv [--seed 20261220]
 """
 
 from __future__ import annotations
@@ -20,7 +25,10 @@ import argparse
 import csv
 import hashlib
 import sys
+from collections import Counter
+from pathlib import Path
 
+OURS = "ours"
 LOCKED_SOURCES = {"doxbench", "vlm-geoprivacybench", "im2gps3k", "yfcc4k", "pilot"}
 # Shares for unlocked photographer groups.
 DEFAULT_SHARES = (("train", 0.5), ("calib", 0.2), ("tune", 0.15), ("test", 0.15))
@@ -31,14 +39,35 @@ def _bucket(key: str, seed: int) -> float:
     return int.from_bytes(h[:8], "big") / 2**64
 
 
-def assign(rows: list[dict], seed: int, shares=DEFAULT_SHARES) -> list[dict]:
+def _source(row: dict) -> str:
+    return (row.get("source") or "").strip().lower()
+
+
+def _group(row: dict) -> str:
+    return (row.get("photographer") or "").strip() or f"solo:{row['photo_id']}"
+
+
+def halves(rows: list[dict], seed: int, before: list[dict]) -> dict[str, str]:
+    """A side for each photographer: the one with fewer photos so far. The seed decides who goes first."""
+    on = {"test": 0, "tune": 0}
+    side = {_group(r): r["split"] for r in before if _source(r) == OURS and r["split"] in on}
+    photos = Counter(_group(r) for r in rows if _source(r) == OURS)
+    for who in sorted(photos, key=lambda g: (g not in side, _bucket(g, seed))):
+        split = side.setdefault(who, min(on, key=on.get))
+        on[split] += photos[who]
+    return side
+
+
+def assign(rows: list[dict], seed: int, shares=DEFAULT_SHARES, before: list[dict] | None = None) -> list[dict]:
+    ours = halves(rows, seed, before or [])
     out = []
     for row in rows:
-        source = (row.get("source") or "").strip().lower()
-        if source in LOCKED_SOURCES:
+        group = _group(row)
+        if _source(row) in LOCKED_SOURCES:
             split = "test"
+        elif _source(row) == OURS:
+            split = ours[group]
         else:
-            group = (row.get("photographer") or "").strip() or f"solo:{row['photo_id']}"
             u, acc, split = _bucket(group, seed), 0.0, shares[-1][0]
             for name, share in shares:
                 acc += share
@@ -76,7 +105,11 @@ def main(argv: list[str] | None = None) -> int:
     if not rows:
         print("empty manifest", file=sys.stderr)
         return 1
-    rows = assign(rows, args.seed)
+    before = []
+    if Path(args.out).exists():
+        with open(args.out, newline="") as f:
+            before = list(csv.DictReader(f))
+    rows = assign(rows, args.seed, before=before)
     fields = list(rows[0].keys())
     with open(args.out, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -92,7 +125,9 @@ def main(argv: list[str] | None = None) -> int:
             "Leave those others out of training, or say so in the write-up.",
             file=sys.stderr,
         )
-    print("sealed test-set hash (publish this before the build):", sealed_hash(rows))
+    print("sealed test-set hash (publish this before anything is tuned):", sealed_hash(rows))
+    if before and sealed_hash(before) != sealed_hash(rows):
+        print(f"it was {sealed_hash(before)}. The test set has changed, so say that where you published it")
     return 0
 
 

@@ -22,7 +22,9 @@ import ipaddress
 import json
 import logging
 import os
+import random
 import uuid
+from pathlib import Path
 from typing import Annotated
 
 import httpx
@@ -37,6 +39,7 @@ from .fix.edit_loop import LEVELS, EditLoop
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
 from .fix.finders import make_finders
+from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
@@ -62,6 +65,8 @@ from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.reader import FakeReader, GeminiReader
 from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, GeminiSpotter, SpotAttacker, Spotter
 from .providers.zoom import ZoomSpotter
+from .rules import NO_ANSWER, NO_CHECKS_LEFT
+from .spot import add_spot_test
 
 log = logging.getLogger("byp")
 
@@ -69,13 +74,13 @@ MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
 OUR_FAULT = "Something went wrong on our side. Please try again."
-# Rough worst case for one check that looks at the photo once. Each close-up adds a call, and the
-# searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
-CHECK_USD = 0.02
-# Image edits in a typical round of the fix. A fix sets one such round aside; a busier photo or a
-# further round draws more as it goes (limits.Reservation), so the daily cap holds for every call
-# without each fix locking up its worst case.
-TYPICAL_EDITS = 6
+# Set aside for one check that looks at the photo once: the look and a question to Decisions. Each close-up
+# adds a call, and the searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
+CHECK_USD = 0.01
+# Image edits in the first round of a photo with a few signs and some trees (scripts/cost_of_a_fix.py). A fix
+# sets one such round aside; a busier photo or a further round draws more as it goes (limits.Reservation),
+# so the daily cap holds for every call without each fix locking up its worst case.
+TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
 
 
@@ -101,6 +106,7 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
                 base_url=settings.gemini_base_url,
                 prompt=prompt,
                 long_edge=settings.finder_long_edge,
+                flex=settings.flex,
             ),
             calls,
             settings.ask_again_s,
@@ -112,8 +118,14 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
 
 
 def build_pipeline(
-    settings: Settings, calls: CallBudget | None = None, spend: SpendGuard | None = None, *, trap=None
+    settings: Settings,
+    calls: CallBudget | None = None,
+    spend: SpendGuard | None = None,
+    *,
+    trap=None,
+    rng: random.Random | None = None,
 ) -> CheckPipeline:
+    """``rng``: only from a script that wants the same photo to be asked about in the same words twice."""
     calls = calls or CallBudget(settings.gemini_daily_max)
     local = (
         trap if trap is not None and settings.local_attacker == "geoclip" else build_local_attacker(settings)
@@ -128,6 +140,7 @@ def build_pipeline(
                     api_key=settings.gemini_api_key,
                     model=settings.attack_model,
                     base_url=settings.gemini_base_url,
+                    flex=settings.flex,
                 ),
                 calls,
             )
@@ -136,6 +149,7 @@ def build_pipeline(
             model=settings.decision_model,
             base_url=settings.gemini_base_url,
             send_store_false=settings.decisions_send_store_false,
+            rng=rng,
         )
         osm = OsmClient(
             overpass_url=settings.overpass_url,
@@ -173,6 +187,7 @@ def build_pipeline(
             searcher=searcher,
             local=local,
             business=BusinessChecks(settings, calls, spend or SpendGuard(settings.daily_spend_limit_usd)),
+            finders=own_finders(settings.finders),
         )
     if settings.providers == "fake":
         return CheckPipeline(
@@ -182,11 +197,15 @@ def build_pipeline(
             osm=FakeOsm(),
             local=local,
             business=OfflineBusinesses(),
+            finders=own_finders(settings.finders),
         )
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
 
-def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None) -> FixPipeline | EditLoop:
+def build_fixer(
+    settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None, *, rng: random.Random | None = None
+) -> FixPipeline | EditLoop:
+    """``rng``: as above. Without one, nobody can tell which made-up names come next."""
     fake = settings.providers == "fake"
     if settings.fix_engine == "edit":
         calls = calls or CallBudget(settings.gemini_daily_max)
@@ -208,6 +227,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
                 model=settings.edit_model,
                 base_url=settings.gemini_base_url,
                 long_edge=settings.edit_long_edge,
+                thinking=settings.edit_thinking,
             )
             reader = GeminiReader(
                 api_key=settings.gemini_api_key, model=settings.attack_model, base_url=settings.gemini_base_url
@@ -219,7 +239,8 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
             editor=BudgetedEditor(editor, calls),
             reader=BudgetedReader(reader, calls),
             spotter=spotter,
-            finders=make_finders(settings.finders) if settings.finders else [],
+            finders=own_finders(settings.finders),
+            rng=rng,
         )
     if settings.fix_engine != "fill":
         raise ValueError(f"unknown BYP_FIX_ENGINE={settings.fix_engine!r}")
@@ -305,6 +326,8 @@ def create_app(
         )
 
     working: set[asyncio.Task] = set()  # streamed fixes in progress; the event loop alone may forget a task
+    # Whether a photo can be fixed without a location. A guess attacker has nothing to compare then.
+    anywhere = isinstance(fixer, EditLoop) and pipeline.searchable
     looks = settings.looks if settings.providers == "live" and settings.attack_mode == "decisions" else 1
     per_client = client_limiter(settings.checks_per_client_per_hour)
     per_photo = photo_limiter(settings.scored_checks_per_photo_per_week)
@@ -354,14 +377,19 @@ def create_app(
         if not passed:
             raise HTTPException(403, "bot check failed")
 
-    def parse_common(lat: float, lon: float, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool) -> list[str]:
+    def parse_common(
+        lat: float | None, lon: float | None, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool
+    ) -> list[str]:
         if not consent:
             raise HTTPException(400, "consent is required before a photo leaves the phone")
         if not age_18_plus:
             raise HTTPException(403, "Before You Post is for adults (18+) only")
         if mode not in MODES:
             raise HTTPException(400, "mode must be photo or screenshot")
-        if not valid_lat_lon(lat, lon):
+        if lat is None and lon is None:  # only /v1/fix gets this far without one
+            if not anywhere:
+                raise HTTPException(400, "this server needs a location")
+        elif lat is None or lon is None or not valid_lat_lon(lat, lon):
             raise HTTPException(400, "invalid location")
         try:
             texts = json.loads(ocr_texts) if ocr_texts else []
@@ -379,7 +407,9 @@ def create_app(
             raise HTTPException(429, "too many checks from this device; try again later")
 
     def fingerprint(image_bytes: bytes) -> str:
-        img = decode_safely(image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels)
+        img = decode_safely(
+            image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels, long_edge=1024
+        )
         return salted_fingerprint(img, settings.fingerprint_salt)
 
     async def gate(
@@ -392,8 +422,9 @@ def create_app(
         deep: bool = False,
         extra_calls: int = 0,
         extra_usd: float = 0.0,
-    ) -> Reservation:
-        """Limits for ``checks`` model checks, of which ``scored`` results are shown."""
+    ) -> tuple[Reservation, str]:
+        """Limits for ``checks`` model checks, of which ``scored`` results are surely shown: those come off
+        the photo's weekly allowance now. Also returns the photo's fingerprint, to ask for more later."""
         await admit(request, turnstile_token)
         check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
         estimate = check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
@@ -402,7 +433,8 @@ def create_app(
         # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
         if calls.left() < (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
             raise HTTPException(503, TRY_LATER)
-        slot = await photo_slots.take(await asyncio.to_thread(fingerprint, image_bytes), scored)
+        fp = await asyncio.to_thread(fingerprint, image_bytes)
+        slot = await photo_slots.take(fp, scored) if scored else True
         if slot is None:
             raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
         if not slot:
@@ -410,7 +442,7 @@ def create_app(
         reservation = spend.reserve(estimate)
         if reservation is None:
             raise HTTPException(503, TRY_LATER)
-        return reservation
+        return reservation, fp
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError):
@@ -427,11 +459,13 @@ def create_app(
             "ok": True,
             "providers": settings.providers,
             "server_fix": fixer is not None,
+            "anywhere": anywhere,
             "nano": settings.nano_edit
             and (settings.providers == "fake" or (settings.paid_providers and bool(settings.gemini_api_key))),
             "geo": trap is not None,
             "turnstile": bool(settings.turnstile_secret),
             "deep": pipeline.searcher is not None,
+            "own_reader": bool(pipeline.finders),
         }
 
     @app.post("/v1/enhance")
@@ -522,7 +556,7 @@ def create_app(
         if geo and settings.trap_cost_usd <= 0:
             raise HTTPException(503, TRY_LATER)
         extra = settings.trap_cost_usd if geo else 0.0
-        pending = await gate(request, data, turnstile_token, deep=deep, extra_usd=extra)
+        pending, _ = await gate(request, data, turnstile_token, deep=deep, extra_usd=extra)
         with paid_from(pending):
             pending.draw(extra)
             outcome = await pipeline.run(
@@ -531,7 +565,7 @@ def create_app(
         del data
         v = outcome.verdict
         log.info(
-            "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s",
+            "check rid=%s mode=%s band=%s passed=%s tested=%s attack=%s score=%s ms=%s usd=%.4f",
             rid,
             mode,
             v.band.value,
@@ -540,6 +574,7 @@ def create_app(
             outcome.attack_status.value,
             outcome.score_status.value if outcome.score_status else "none",
             outcome.timings_ms.get("total"),
+            pending.spent,
         )
         await counts.count(v.band.value, v.passed, after_fix=False)
         return {"request_id": rid, **check_body(outcome)}
@@ -548,8 +583,8 @@ def create_app(
     async def fix(
         request: Request,
         image: PhotoUpload,
-        lat: float = Form(...),
-        lon: float = Form(...),
+        lat: float | None = Form(None),
+        lon: float | None = Form(None),
         mode: str = Form("photo"),
         consent: bool = Form(False),
         consent_original: bool = Form(False),
@@ -564,6 +599,9 @@ def create_app(
         With ``stream`` the answer is NDJSON: progress lines (``found`` with clue kinds and boxes,
         ``fixed`` per region, ``checking``), then one ``result`` line with the usual body. Progress
         never carries text, guesses or model words.
+
+        Without ``lat`` and ``lon`` the photo is fixed but not scored: "no_location" instead of a band. The
+        same goes for a photo that has had its two results for the week ("no_checks_left").
         """
         if fixer is None:
             raise HTTPException(404, "fixing on the server is not enabled")
@@ -572,33 +610,48 @@ def create_app(
         if not consent_original:
             raise HTTPException(400, "separate consent is required to send an unfixed photo")
         data = await image.read(settings.max_upload_bytes + 1)
-        # Comparing shows two results for one photo, so it uses both weekly checks.
-        shown = 2 if compare else 1
+        compare = compare and lat is not None  # without a location there is no result to show
+        # A before and after are about one place, so they count as one of the photo's weekly results. The edit
+        # loop asks for it once it has one to show, so a photo is fixed whether or not it can still be scored.
+        scored = 0 if anywhere else 1
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
         if isinstance(fixer, EditLoop):
-            # A look for clues, then a round of plan, edits (stand-ins and scene edits on the photo,
-            # plain signs for the checked twin), proofread and check. Later rounds, re-wipes and
-            # retries come out of the same daily limits, call by call.
+            # A look for clues (which the "before" result shares), then a round of plan, edits, proofread and
+            # check. Later rounds and retries come out of the same daily limits, call by call.
             deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
-            pending = await gate(
+            pending, fp = await gate(
                 request,
                 data,
                 turnstile_token,
-                checks=2 if compare else 1,
-                scored=shown,
-                extra_calls=looks + 2 + TYPICAL_EDITS,
+                checks=2,
+                scored=scored,
+                extra_calls=2 + TYPICAL_EDITS,
                 extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
                 deep=deep,
             )
         else:
-            pending = await gate(
-                request, data, turnstile_token, checks=shown + settings.fix_extra_rounds, scored=shown
-            )
+            # The photo as it came too, to compare.
+            checks = (2 if compare else 1) + settings.fix_extra_rounds
+            pending, fp = await gate(request, data, turnstile_token, checks=checks, scored=scored)
+
+        async def claim() -> str:
+            slot = await photo_slots.take(fp, 1)
+            # The limit couldn't be asked about: never show a result without it.
+            return "" if slot else NO_ANSWER if slot is None else NO_CHECKS_LEFT
 
         async def finish(data: bytes, on_event=None) -> dict:
             return await finish_fix(
-                data, rid, pending, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
+                data,
+                rid,
+                pending,
+                lat=lat,
+                lon=lon,
+                mode=mode,
+                compare=compare,
+                level=level,
+                on_event=on_event,
+                claim=claim if anywhere else None,
             )
 
         if stream and isinstance(fixer, EditLoop):
@@ -643,30 +696,36 @@ def create_app(
             return StreamingResponse(lines(), media_type="application/x-ndjson")
         return await finish(data)
 
-    async def finish_fix(data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, on_event=None) -> dict:
+    async def finish_fix(
+        data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, on_event=None, claim=None
+    ) -> dict:
         with paid_from(pending):
             if isinstance(fixer, EditLoop):
                 out = await fixer.run(
-                    data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event
+                    data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event, claim=claim
                 )
             else:
                 out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)
         del data
+        v = out.after.verdict
         log.info(
-            "fix rid=%s mode=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s",
+            "fix rid=%s mode=%s unscored=%s band=%s passed=%s rounds=%s fixes=%s attack=%s stopped=%s ms=%s usd=%.4f",
             rid,
             mode,
-            out.after.verdict.band.value,
-            out.after.verdict.passed,
+            "-" if v.scored else v.reasons[0],
+            v.band.value,
+            v.passed,
             out.rounds,
             len(out.fixes),
             out.after.attack_status.value,
             out.stopped or "-",
             out.timings_ms.get("total"),
+            pending.spent,
         )
         if out.before is not None:
             await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
-        await counts.count(out.after.verdict.band.value, out.after.verdict.passed, after_fix=True)
+        if v.scored or NO_ANSWER in v.reasons:  # the others weren't checks: "unknown" would look like a failure
+            await counts.count(v.band.value, v.passed, after_fix=True)
         return {
             "request_id": rid,
             "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),
@@ -714,6 +773,11 @@ def create_app(
             "checklist_hits": sorted(q for q, p in result.checklist.items() if p >= s.checklist_yes_cutoff),
         }
 
+    # The spot-the-edit test, for as long as a deploy comes with one (eval/spot_the_edit.py).
+    spot_dir = os.environ.get("BYP_SPOT_DIR", "")
+    if spot_dir and os.path.isfile(os.path.join(spot_dir, "pairs.json")):
+        add_spot_test(app, Path(spot_dir), store, client_key)
+
     # The built web app (web/dist), served from the same address so one deploy gives a link to try.
     web_dir = os.environ.get("BYP_WEB_DIR", "")
     if web_dir and os.path.isdir(web_dir):
@@ -721,14 +785,18 @@ def create_app(
 
         class WebFiles(StaticFiles):
             async def get_response(self, path, scope):
-                # Match the static host, including revalidated worker scripts on WebKit.
+                # Match the static host (web/public/_headers, which also says what they are for).
                 response = await super().get_response(path, scope)
+                policy = "frame-ancestors 'none'"
+                if scope["path"].startswith("/assets/"):
+                    policy += ", default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
                 response.headers.update(
                     {
                         "Cross-Origin-Opener-Policy": "same-origin",
-                        "Cross-Origin-Embedder-Policy": "require-corp",
                         "Referrer-Policy": "no-referrer",
                         "X-Content-Type-Options": "nosniff",
+                        "Content-Security-Policy": policy,
+                        "Permissions-Policy": "camera=(self), geolocation=(self), microphone=()",
                     }
                 )
                 return response

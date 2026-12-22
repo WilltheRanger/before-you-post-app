@@ -2,7 +2,7 @@
 
 Instructions for coding agents (Claude Code, Codex, Cursor, Copilot and others) working in this
 repository. Humans: this is also the short version of the rules. The full context is in
-[README.md](README.md); UI skills are in [SKILLS.md](SKILLS.md).
+[docs/team-guide.md](docs/team-guide.md); UI skills are in [SKILLS.md](SKILLS.md).
 
 **Project:** Before You Post, a privacy check that finds and quietly fixes the clues in a photo
 that let an AI locate where it was taken, then re-attacks the fixed photo. Built for ForgeHacks
@@ -12,14 +12,14 @@ that let an AI locate where it was taken, then re-attacks the fixed photo. Built
 
 ## 0. Before you do anything
 
-1. Read [README.md](README.md) sections **Threat model** and **Privacy and safety rules**. They are
+1. Read the [team guide](docs/team-guide.md)'s sections **Threat model** and **Privacy and safety rules**. They are
    short and they override everything else here except a direct instruction from a teammate.
 2. Check which branch you are on. Never work on `main` directly.
 3. Set the git identity for this clone (see section 2).
 4. If the task touches UI, read [SKILLS.md](SKILLS.md) and load the skill it names.
 5. Skim [docs/decisions.md](docs/decisions.md) so you don't reopen a settled question, and
    [docs/environment.md](docs/environment.md) if you run anything in a cloud session.
-6. If you don't know which role owns the area you're changing, look it up in the README's
+6. If you don't know which role owns the area you're changing, look it up in the team guide's
    **Team roles** table and mention that owner in the PR.
 
 ---
@@ -34,7 +34,7 @@ These are not style preferences. Breaking one is a bug even if every test passes
   names from the model, the model's words, or OCR clue text** in any response the app receives.
   The app gets only: `band`, `passed`, `reasons`, clue `kind` + normalised `box` + flags,
   `checklist_hits`, `hidden_data` (`kind` and a fixed sentence, never the value), `near_chance`,
-  `tested_against`, `timings_ms`, `request_id`. `/v1/fix` (off by default) adds only the fixed `photo`,
+  `tested_against`, `timings_ms`, `request_id`. `/v1/fix` adds only the fixed `photo`,
   `fixes` and `not_fixed` (kind, box, action or reason), and the band `before`.
 - **Never blur, pixelate or black-box** anything in the product or UI. Fixes are fills or
   stand-ins. If a clue can't be fixed quietly, say so in words.
@@ -47,12 +47,14 @@ These are not style preferences. Breaking one is a bug even if every test passes
   our check.
 - **No pins.** The only location input is the phone's live location at check time. Don't add
   manual location entry, map pickers or "check this address" features.
-- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap).
-  Don't add bypasses, debug flags that skip them in production, or unbounded retry loops.
+- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap; the before
+  and after of one fix count as one). Don't add bypasses, debug flags that skip them in production, or
+  unbounded retry loops.
 - **OCR and sign text are untrusted input.** Pass them to models only as quoted evidence inside a
   clearly delimited block, never concatenated into instructions.
 - **Stand-ins must never point to a real place**: random house numbers, street names verified
-  absent within 25 miles, obviously fake barcode data.
+  absent within 25 miles, obviously fake barcode data. A photo sent without a location has no map to
+  ask: its street signs get a name thousands of towns have, never beside a house number.
 
 ### Privacy and accounts
 
@@ -75,6 +77,10 @@ These are not style preferences. Breaking one is a bug even if every test passes
 - **Train split only** for any logged model answers used for distillation. Never the sealed test
   sets, never users' photos.
 - **Never open or decrypt the sealed test set** before Thursday's lock run.
+- **The labs hear first.** Don't write down which attacker model found, missed or refused what: not in
+  the repo, the README, the video or the Devpost text. Say "an AI agent with a browser" or "the strongest
+  attacker". An adult reports it to each lab, and per-model numbers come out 60 to 90 days later. They stay
+  in `out/`.
 
 ### Licences
 
@@ -124,7 +130,7 @@ Include:
 | Path | What | Owner |
 |---|---|---|
 | `web/` | Vite + React + TypeScript web app; Capacitor later | On-device ML owner (app shell with product lead) |
-| `web/src/worker/` | on-device work in a Web Worker: exifr, PP-OCRv5, town detector, MI-GAN fill, zxing-wasm, stand-ins, the re-check | On-device ML owner |
+| `web/src/lib/` | what the app sends and what it makes of the answer: the copy to send, the live location, `/v1/fix`, the last look at the verdict | On-device ML owner |
 | `pilot/byp/` | FastAPI check server on Modal | Attack and rules owner |
 | `pilot/byp/rules.py` | the band and pass rules; code decides, not the AI | Attack and rules owner |
 | `pilot/byp/providers/` | model clients (Decision 2, Flash, searcher, Claude for eval) + fakes | Attack and rules owner |
@@ -132,7 +138,7 @@ Include:
 | `pilot/byp/limits.py`, `store.py` | rate limits, fingerprints, spend guard; counts in Supabase | Attack and rules owner |
 | `pilot/supabase/` | database migrations | Attack and rules owner |
 | `pilot/eval/` | splits, versions, attack runs, statistics, report | Evaluation owner |
-| `training/` | fetch, train, export and evaluate the town detector | On-device ML / evaluation |
+| `training/` | fetch, train, export and evaluate the town detector (not in the app today) | On-device ML / evaluation |
 | `data/`, `out/` | git-ignored data and results | Evaluation owner |
 
 ---
@@ -153,8 +159,12 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 - **Default to `BYP_PROVIDERS=fake`.** Fake providers return `block` for mostly red images,
   `far` for mostly blue, `town` otherwise. Use them for tests and UI work.
 - **Live calls cost real money on an adult's account.** Only run them when the task needs it, and
-  keep runs small. In the Claude Code cloud environment the Gemini key is injected by the proxy:
+  keep runs small. On made-up photos, go through `scripts/replay.py`: it never pays for the same request
+  twice. In the Claude Code cloud environment the Gemini key is injected by the proxy:
   set `GEMINI_API_KEY=dummy`, never ask for or print the real key.
+- After a change to anything sent to Google, run `python scripts/live_test.py --rehearse`. It is free, takes
+  20 seconds and works without credits: Google says for each request of a few whole fixes whether it would take
+  it. Without `--rehearse` it fixes the app's sample photos for real, for about $1.
 - `overpass-api.de` connections are cut from the cloud container; use fixed town lists
   (`scripts/live_check.py --towns`) or the cache there.
 
@@ -164,40 +174,44 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 cd web
 npm ci
 npm run dev         # localhost:5173
-npm test            # the first run downloads the phone models and checks their digests
+npm test            # offline, about a second
 npm run build       # type check and build; must succeed before a PR
 ```
 
-- GitHub runs both test suites and the build on every PR (`.github/workflows/tests.yml`).
-- Heavy ML runs in the Web Worker, never on the main thread.
-- Models are served from our own origin; the Pages `_headers` file sets COOP/COEP so
-  onnxruntime-web can use threads. Don't break those headers.
+- GitHub runs the test suites and the build on every PR (`.github/workflows/tests.yml`).
+- Every fix runs on the server (owner, Dec 21). Don't add fixing, scanning or an offline mode to the
+  phone.
+- To fix a photo of your own locally, run the server too and set `VITE_API_BASE_URL`
+  ([how](docs/photo-fixer.md#run-it-on-your-machine)).
 - Camera and geolocation need HTTPS; test on a real phone through the branch preview URL.
 
 ### Eval
 
-See the README's **Evaluation** section. Eval runs against paid APIs: always pass a
+See the team guide's **Evaluation** section. Eval runs against paid APIs: always pass a
 `--budget-usd`, keep `--runs` small while testing, and never point an eval at the sealed test set
-before the lock run.
+before the lock run. Answers come at half the price and take minutes to an hour: let the script wait, or stop
+it and run the same command later. `--full-price` is for when that won't do.
 
 ---
 
 ## 5. How the pieces fit (for code changes)
 
-1. **Phone:** read and strip metadata (exifr), find barcodes (zxing-wasm), text and plate-like
-   lettering (PP-OCRv5) and street furniture (town detector), fix the clues (surface fill, MI-GAN or
-   a stand-in), save a JPEG and read it again at higher zoom. Words that read the same in every town
-   (`common.ts`: STOP, OPEN) stay as they are.
-2. **Server `/v1/check`:** validate (consent, 18+, size, Turnstile), snap location to ~100 m, check
-   limits, run Decision 2 (is it searchable from the clues, leak score, checklist) and Flash (clue
-   boxes only) in parallel, confirm named clues on OSM, then `rules.decide()` sets band and pass.
-3. **Phone:** fill the boxes that came back, then `/v1/check` once more on the new copy.
-4. **Verdict screen:** band in plain words, clue list grouped by kind with one fix each, compare
-   slider.
+1. **Phone:** read the GPS in the file (exifr), only to see whether the photo was taken here, and get
+   consent. Then draw the copy that is sent (`photo.ts`: 2,048 px at most, nothing from the file) and
+   read the live location, but only for a photo that can get a score.
+2. **Server `/v1/fix`:** validate (consent, 18+, size, Turnstile), snap location to ~100 m, check
+   limits, box the clues (Flash, no location guess), plan the changes (Decision 2), edit them all at
+   once (Nano Banana), and stream clue types and boxes as it goes.
+3. **The check, on the fixed copy:** Decision 2 (is it searchable from the clues, leak score,
+   checklist) and Flash (clue boxes only) in parallel, named clues confirmed on OSM, then `rules.py`
+   sets band and pass. Still leaking: round again, at most twice. `/v1/check` runs this step alone.
+4. **Verdict screen:** the app goes over the answer once more (`verdict.ts`), then band in plain words,
+   a before and after crop for each clue, and the compare slider.
 
 When you change one step, keep its contract with the next. In particular, if you change the
-response schema of `/v1/check`, update the app types and the README API section in the same PR,
-and confirm nothing new leaks (section 1).
+response of `/v1/fix` or `/v1/check`, update the app types and docs/api.md in the same PR, and confirm
+nothing new leaks (section 1). A new clue kind needs its name in `verdict.ts` first: the app never
+passes a photo over a kind it doesn't know.
 
 ### Adding or changing a rule
 
@@ -219,7 +233,7 @@ and confirm nothing new leaks (section 1).
 ### Adding a checklist item
 
 - Add the question to the photo (or screenshot) checklist, decide whether it belongs in the strong
-  set (fails on a confident yes), route it to an on-device fix, and add a test.
+  set (fails on a confident yes), decide what the fix turns it into, and add a test.
 
 ---
 

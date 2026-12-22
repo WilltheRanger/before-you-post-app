@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 
 import byp.app
-from byp.app import OUR_FAULT, TRY_LATER, create_app, visitor
+from byp.app import CHECK_USD, OUR_FAULT, TRY_LATER, TYPICAL_EDITS, create_app, visitor
 from byp.config import Settings
 from byp.limits import CallBudget, SlidingWindowLimiter, SpendGuard, paid_from
 from byp.providers.base import Status
-from byp.providers.budget import BudgetedEditor
+from byp.providers.budget import BudgetedEditor, BudgetedReader
 from byp.providers.editor import EST_COST_PER_EDIT_USD, EditResult, FakeEditor
 
 from .conftest import make_jpeg
@@ -141,6 +141,34 @@ async def test_no_edit_is_made_once_the_money_is_gone():
     assert len(seen) == 1
 
 
+@pytest.mark.parametrize(
+    ("answers", "status", "asked", "usd"),
+    [
+        ([Status.OK], Status.OK, 1, 0.002),
+        ([Status.ERROR, Status.OK], Status.OK, 2, 0.004),
+        ([Status.ERROR, Status.ERROR, Status.OK], Status.ERROR, 2, 0.004),
+        ([Status.BLOCKED, Status.OK], Status.OK, 2, 0.004),
+    ],
+)
+async def test_a_failed_reading_is_asked_for_once_more_before_the_signs_are_painted_again(answers, status, asked, usd):
+    class Reader:
+        name = "reader"
+        calls = 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.calls += 1
+            now = answers[self.calls - 1]
+            return now, ["SAMPLE ST" if now is Status.OK else None] * len(boxes), 0.002
+
+    inner, budget = Reader(), CallBudget(100)
+    got, reads, cost = await BudgetedReader(inner, budget).read(None, [None])
+    assert (got, reads, inner.calls) == (status, ["SAMPLE ST" if status is Status.OK else None], asked)
+    assert cost == pytest.approx(usd) and budget.left() == 100 - asked
+    # Nothing to read, nothing asked. And no reading once the day's calls are gone.
+    assert await BudgetedReader(inner, budget).read(None, []) == (Status.OK, [], 0.0) and inner.calls == asked
+    assert (await BudgetedReader(inner, CallBudget(0)).read(None, [None]))[0] is Status.ERROR and inner.calls == asked
+
+
 async def _paid_edit():
     return EditResult(Status.OK, cost_usd=EST_COST_PER_EDIT_USD)
 
@@ -186,8 +214,8 @@ def test_a_fix_that_crashes_keeps_no_money_and_says_so_in_our_words(stream, capl
     else:
         assert r.status_code == 500
     assert "private words" not in r.text and "private words" not in caplog.text
-    # Only the two edits that broke off stay counted: they may still be billed.
-    assert app.state.spend.spent_today == pytest.approx(2 * EST_COST_PER_EDIT_USD, abs=0.03)
+    # Only the edit that broke off stays counted: it may still be billed.
+    assert app.state.spend.spent_today == pytest.approx(EST_COST_PER_EDIT_USD, abs=0.01)
 
 
 def multipart(img: bytes, form: dict) -> tuple[bytes, bytes]:
@@ -228,7 +256,7 @@ async def test_a_phone_that_hangs_up_stops_the_fix_and_frees_its_money():
     await asyncio.wait_for(editor.reached.wait(), 20)
     held = app.state.spend.spent_today
     # One typical round, not the worst case (that was $1.70: three fixes at once shut out everybody else).
-    assert 0.3 < held < 0.5
+    assert 0.15 < held < 0.3
     gone.set()
     await asyncio.wait_for(request, 5)
     await asyncio.sleep(0.05)
@@ -236,7 +264,7 @@ async def test_a_phone_that_hangs_up_stops_the_fix_and_frees_its_money():
     editor.go_on.set()
     await asyncio.sleep(0.05)
     assert editor.calls == calls  # nothing more is bought
-    assert app.state.spend.spent_today == pytest.approx(calls * EST_COST_PER_EDIT_USD, abs=0.03)
+    assert app.state.spend.spent_today == pytest.approx(calls * EST_COST_PER_EDIT_USD, abs=0.01)
 
 
 async def test_a_quiet_fix_keeps_the_connection_alive(monkeypatch):
@@ -256,7 +284,7 @@ async def test_a_quiet_fix_keeps_the_connection_alive(monkeypatch):
 def test_the_day_can_hold_ten_fixes_at_once():
     c = TestClient(create_app(Settings(providers="fake", server_fix=True, fix_engine="edit", checks_per_client_per_hour=99)))
     guard = c.app.state.spend
-    held = [guard.reserve(0.02 + 6 * EST_COST_PER_EDIT_USD) for _ in range(20)]
+    held = [guard.reserve(2 * CHECK_USD + TYPICAL_EDITS * EST_COST_PER_EDIT_USD) for _ in range(40)]
     assert sum(h is not None for h in held) >= 10
     files = {"image": ("p.jpg", make_jpeg(RED, seed=4), "image/jpeg")}
     r = c.post("/v1/fix", files=files, data=FIX_FORM)

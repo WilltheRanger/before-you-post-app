@@ -19,7 +19,7 @@ from .test_edit_loop import FAR, LAT, LON, NEAR, SequenceAttacker, loop
 
 TREES = Box(0.05, 0.1, 0.6, 0.55)
 SIGN = Box(0.3, 0.3, 0.4, 0.34)
-SCENE, LETTERED, PLAIN = (250, 20, 20), (20, 20, 250), (20, 250, 20)
+SCENE, LETTERED, PLAIN, STROKES = (250, 20, 20), (20, 20, 250), (20, 250, 20), (250, 250, 250)
 
 
 def grey(seed=0, size=(1200, 900)) -> bytes:
@@ -31,7 +31,8 @@ def grey(seed=0, size=(1200, 900)) -> bytes:
 
 
 class Paint:
-    """Paints scene edits red, lettered signs blue and plain signs green, each to its box's edge."""
+    """Paints scene edits red, signs it letters blue with white strokes and signs it only wipes green,
+    each to its box's edge."""
 
     name = "paint"
 
@@ -54,7 +55,24 @@ class Paint:
                 fill(e.box, SCENE)
         for x in letters:
             fill(x.box, LETTERED)
+            x0, y0, x1, y1 = x.box.to_pixels(w, h)
+            for i in range(1, 6, 2):
+                left = x0 + (x1 - x0) * i // 7
+                out[y0 + (y1 - y0) // 4 : y1 - (y1 - y0) // 4, left : left + (x1 - x0) // 7] = STROKES
         return EditResult(Status.OK, out)
+
+
+class After:
+    """One planner for the first round and another for the rest."""
+
+    name = "after"
+
+    def __init__(self, first, then):
+        self.first, self.then, self.calls = first, then, 0
+
+    async def plan(self, *args, **kw):
+        self.calls += 1
+        return await (self.first if self.calls == 1 else self.then).plan(*args, **kw)
 
 
 class Spy(SequenceAttacker):
@@ -73,6 +91,10 @@ def pixels(jpeg: bytes) -> np.ndarray:
 
 def is_(img, colour):
     return np.abs(img - np.array(colour)).max(axis=2) < 60
+
+
+def on_sign(img):
+    return is_(img, LETTERED) | is_(img, STROKES)
 
 
 def inside(img, box, pad=0):
@@ -101,11 +123,11 @@ class NoDecoy(FakePlanner):
 async def test_a_sign_in_front_of_trees_and_the_trees_both_change(trees_first, timid):
     clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
     spy = Spy([found(*(clues if trees_first else clues[::-1])), FAR_OFF])
-    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid))
+    lp, _ = loop([], attacker=spy, planner=NoDecoy(), editor=Paint(timid), scenery_last=False)
     out = await lp.run(grey(), lat=LAT, lon=LON)
     assert {f.kind for f in out.fixes} == {"vegetation", "street_sign"}
     img = pixels(out.photo)
-    assert is_(img, LETTERED)[inside(img, SIGN)].mean() > 0.98
+    assert on_sign(img)[inside(img, SIGN)].mean() > 0.95
     # The whole tree box is repainted, up to a soft edge around the sign (once: 0% of it).
     around = inside(img, TREES) & ~inside(img, SIGN, pad=60)
     assert is_(img, SCENE)[around].mean() > 0.98
@@ -125,8 +147,9 @@ async def test_the_photo_and_its_twin_differ_only_inside_the_lettered_signs():
     photo, twin = pixels(out.photo), spy.saw[-1]
     assert out.rounds == 2 and photo.shape == twin.shape
     lettered = next(f.box for f in out.fixes if f.kind == "street_sign")
-    assert is_(photo, LETTERED)[inside(photo, lettered)].mean() > 0.95
-    assert is_(twin, PLAIN)[inside(twin, lettered)].mean() > 0.95  # never our own text
+    assert on_sign(photo)[inside(photo, lettered)].mean() > 0.95
+    assert is_(photo, STROKES)[inside(photo, lettered)].mean() > 0.1
+    assert is_(twin, LETTERED)[inside(twin, lettered)].mean() > 0.98  # the same board, and never our own text
     assert is_(twin, SCENE)[inside(twin, TREES) & ~inside(twin, lettered, 60)].mean() > 0.98
     # One more JPEG pass on the twin aside, they are the same picture around the sign.
     assert np.abs(photo - twin)[~inside(photo, lettered, 40)].mean() < 2.5
@@ -145,6 +168,42 @@ def test_a_signs_soft_edge_stays_out_of_the_sign_next_to_it():
         layers.lettered[box] = Patch.of((0, 0, 400, 200), [box], base, back, size)
     img = layers.photo()
     assert (img[60:80, 80:320] == 10).all() and (img[84:104, 80:320] == 240).all()
+
+
+POST = Box(0.28, 0.28, 0.42, 0.6)  # the sign and the pole it hangs on
+
+
+@pytest.mark.parametrize("action", ["remove", "blank", "swap"])
+@pytest.mark.parametrize("kind", ["street_sign", "community_sign", "other"])
+async def test_the_post_our_sign_hangs_on_is_left_standing(kind, action):
+    """A later look boxes the whole post, sees no writing on it (our signs are plain there) and Decisions
+    wants it gone. The photo came back with our sign in mid-air (Dec 22)."""
+
+    class Wants(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [EditStep(c.kind, c.box, action, 1.0) for c in candidates if c.source != "grid"])
+
+    ed = Paint()
+    looks = [found(("street_sign", "EXAMPLE ST", SIGN)), found((kind, None, POST))]
+    lp, _ = loop([], attacker=Spy(looks), planner=Wants(), editor=ed)
+    if action == "remove":  # the first look's own sign is still lettered
+        lp.planner = After(FakePlanner(), Wants())
+    out = await lp.run(grey(8), lat=LAT, lon=LON, level="max")
+    assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1)] and out.stopped == "nothing_to_edit"
+    img = pixels(out.photo)
+    assert np.abs(img[inside(img, POST) & ~inside(img, SIGN, pad=60)] - 128).mean() < 8
+
+
+async def test_another_sign_on_the_post_is_lettered_and_the_post_still_stands():
+    class Wants(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [EditStep(c.kind, c.box, "remove", 1.0) for c in candidates if c.source != "grid"])
+
+    ed = Paint()
+    looks = [found(("street_sign", "EXAMPLE ST", SIGN)), found(("street_sign", "HOLLOWAY RD", POST)), FAR_OFF]
+    lp, _ = loop([], attacker=Spy(looks), planner=After(FakePlanner(), Wants()), editor=ed)
+    out = await lp.run(grey(8), lat=LAT, lon=LON)
+    assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1), (0, 1)] and out.after.verdict.passed
 
 
 async def test_a_code_is_taken_off_not_reworded():
@@ -195,6 +254,43 @@ async def test_an_unreadable_number_is_read_on_the_original_before_its_stand_in_
     assert [f.action for f in out.fixes] == ["filled"] and out.made_plain == 1
 
 
+@pytest.mark.parametrize(("left_on_it", "shown"), [("", PLAIN), ("48", None), (None, None)])
+async def test_a_plain_sign_people_see_is_the_image_models_unless_it_can_still_be_read(left_on_it, shown):
+    """The check's copy never needs one: our own code paints that, for nothing."""
+
+    class Reads(FakeReader):
+        async def read(self, rgb, boxes, expected=()):
+            # Whatever we letter comes back as the real number, so it can't stay. Then the bare sign.
+            lettered = any(text for text, _ in expected)
+            return Status.OK, ["4821" if lettered else left_on_it] * len(boxes), 0.0
+
+    ed = Paint()
+    lp, _ = loop([found(("house_number", "4821", SIGN)), FAR_OFF], editor=ed, reader=Reads())
+    out = await lp.run(grey(6), lat=LAT, lon=LON)
+    assert out.made_plain == 1 and [f.action for f in out.fixes] == ["filled"]
+    # Two goes at lettering it, and one bare sign from the photo as it was.
+    assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1), (0, 1), (1, 0)]
+    sign = pixels(out.photo)[inside(pixels(out.photo), SIGN)]
+    if shown:
+        assert (np.abs(sign - shown).max(axis=1) < 60).mean() > 0.95
+    else:  # ours: one flat colour, so there is nothing to read
+        assert sign.std(axis=0).max() < 12
+
+
+def test_the_plain_sign_the_check_sees_is_the_colour_of_the_sign():
+    photo = np.asarray(Image.open(io.BytesIO(grey(7)))).copy()
+    x0, y0, x1, y1 = SIGN.to_pixels(1200, 900)
+    photo[y0:y1, x0:x1] = LETTERED
+    photo[y0 + 8 : y1 - 8, x0 + 10 : x1 - 10 : 6] = STROKES
+    # The box that gets lettered is mostly wall. Its own colour would be the wall's: no sign at all.
+    wide = Box(SIGN.x0 - 0.02, SIGN.y0 - 0.03, SIGN.x1 + 0.02, SIGN.y1 + 0.03)
+    layers = Layers(photo)
+    layers.lettered[wide] = layers.plain[wide] = Patch.flat(photo, wide, SIGN)
+    twin = layers.twin()
+    assert (twin[inside(twin, wide)] == LETTERED).all()
+    assert (twin[~inside(twin, Box(0.2, 0.2, 0.5, 0.5))] == photo[~inside(photo, Box(0.2, 0.2, 0.5, 0.5))]).all()
+
+
 def test_a_sign_is_not_swallowed_by_the_scene_around_it():
     clues = [
         ClueFinding("vegetation", None, TREES),
@@ -202,7 +298,7 @@ def test_a_sign_is_not_swallowed_by_the_scene_around_it():
         ClueFinding("street_sign", "EXAMPLE ST MAPLE AVE", Box(0.29, 0.29, 0.41, 0.38)),  # the whole post
         ClueFinding("house", None, Box(0.0, 0.0, 0.9, 0.9)),
     ]
-    got = candidates_from(clues, [], 3)
+    got = candidates_from(clues, 3)
     assert [c.kind for c in got if c.source != "grid"] == ["vegetation", "house", "street_sign"]
     assert next(c for c in got if c.kind == "street_sign").box == Box(0.29, 0.29, 0.41, 0.38)
 
@@ -210,7 +306,7 @@ def test_a_sign_is_not_swallowed_by_the_scene_around_it():
 def test_a_busy_street_still_shows_the_planner_its_scenery():
     # With the finer grid only 8 close-ups were left, and signs came first.
     signs = [ClueFinding("business_name", "SHOP", Box(i / 20, 0.1, i / 20 + 0.04, 0.14)) for i in range(18)]
-    got = candidates_from([*signs, ClueFinding("tower", None, Box(0.4, 0.4, 0.5, 0.9))], [], 4)
+    got = candidates_from([*signs, ClueFinding("tower", None, Box(0.4, 0.4, 0.5, 0.9))], 4)
     assert got[0].kind == "tower" and sum(c.source == "grid" for c in got) == 16
 
 

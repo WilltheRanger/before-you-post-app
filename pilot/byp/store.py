@@ -4,6 +4,8 @@
    ``take_photo_slot`` RPC. It holds across containers and restarts, which the
    in-memory limiter in ``limits.py`` can't.
 2. Daily counts per band, through the ``count_check`` RPC. No per-check rows.
+3. While the spot-the-edit test runs (``spot.py``), what people picked in it,
+   through the ``save_spot_picks`` RPC.
 
 Nothing else is sent: no photos, locations, guesses, distances, model text or
 OCR text. The service key comes from ``SUPABASE_SECRET_KEY`` and is never
@@ -11,15 +13,16 @@ logged.
 
 Without ``SUPABASE_URL`` and ``SUPABASE_SECRET_KEY`` the server falls back to
 the in-memory limiter and keeps no counts (local runs and tests). With them
-set, a Supabase outage fails the photo limit closed: the check is refused for
-now rather than run without its limit. Counts are best effort and never block
-a check.
+set, a Supabase outage fails the photo limit closed: no result is shown without
+it. ``/v1/check`` is refused for now, and ``/v1/fix`` hands the fixed photo back
+unscored. Counts are best effort and never block a check.
 """
 
 from __future__ import annotations
 
 import logging
 from typing import Protocol
+from uuid import UUID
 
 import httpx
 
@@ -96,6 +99,10 @@ class SupabaseStore:
         await self._call(
             "count_check", {"p_band": band, "p_passed": bool(passed and band == "far"), "p_after_fix": after_fix}
         )
+
+    async def save_picks(self, test: UUID, picks: list[dict]) -> bool:
+        """What one person picked in the spot-the-edit test. A pair they already picked in stays as it was."""
+        return await self._call("save_spot_picks", {"p_test": str(test), "p_picks": picks}) is not None
 
 
 class NoCounts:
