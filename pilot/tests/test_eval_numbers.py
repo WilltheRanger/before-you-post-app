@@ -92,13 +92,18 @@ def test_the_size_is_not_part_of_the_model_name():
     assert run_attack.make_attacker("fake@2048").name == run_attack.make_attacker("fake").name
 
 
-def test_opening_the_test_split_is_said_out_loud(tmp_path, capsys):
+def test_opening_the_test_split_requires_both_flags(tmp_path):
     files = _files(tmp_path, {"p0": BLUE}, split="test")
-    ask = lambda split: run_attack.load_versions(  # noqa: E731
-        argparse.Namespace(manifest=files[1], versions=files[3], only_versions=None, split=split)
-    )
-    assert len(ask(None)[0]) == 1 and "test split" in capsys.readouterr().err
-    assert len(ask("test")[0]) == 1 and not capsys.readouterr().err  # asked for by name: the lock run
+
+    def ask(split, lock_run=False):
+        return run_attack.load_versions(
+            argparse.Namespace(manifest=files[1], versions=files[3], only_versions=None, split=split, lock_run=lock_run)
+        )
+
+    for split, lock in ((None, False), (None, True), ("test", False)):
+        with pytest.raises(SystemExit, match="--lock-run"):
+            ask(split, lock)
+    assert len(ask("test", True)[0]) == 1
     assert ask("tune")[0] == []
 
 

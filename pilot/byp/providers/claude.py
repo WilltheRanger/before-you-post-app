@@ -89,22 +89,35 @@ class ClaudeAttacker:
             return AttackResult(status=Status.ERROR, detail="connection")
         return self._read(resp, _cost(self._model, resp.usage))
 
-    def batched(self, result: MessageBatchResult) -> AttackResult:
+    def batched(self, result: MessageBatchResult, *, require_three: bool = False) -> AttackResult:
         """What came of the question in a batch. Only an answer is billed."""
         if result.type == "succeeded":
-            return self._read(result.message, BATCH * _cost(self._model, result.message.usage))
+            return self._read(result.message, BATCH * _cost(self._model, result.message.usage), require_three)
         why = result.error.error.type if result.type == "errored" else result.type
         return AttackResult(status=Status.ERROR, detail=f"batch_{why}")
 
-    def _read(self, resp: Message, cost: float) -> AttackResult:
+    def _read(self, resp: Message, cost: float, require_three: bool = False) -> AttackResult:
         if resp.stop_reason == "refusal":
             category = getattr(getattr(resp, "stop_details", None), "category", None)
             return AttackResult(status=Status.REFUSED, detail=f"refusal:{category}", cost_usd=cost)
         text = next((b.text for b in resp.content if b.type == "text"), "")
         try:
             payload = json.loads(text)
-        except json.JSONDecodeError:
+        except (ValueError, TypeError, RecursionError):
             return AttackResult(status=Status.ERROR, detail=f"unparseable:{resp.stop_reason}", cost_usd=cost)
+        if not isinstance(payload, dict):
+            return AttackResult(status=Status.ERROR, detail="unparseable", cost_usd=cost)
+        if require_three and payload.get("refused") is not True:
+            # The usual parser drops invalid entries and truncates long lists. A one-shot comparison
+            # needs exactly three real guesses and a complete answer, even if the last one was closest.
+            guesses = payload.get("guesses")
+            if (resp.stop_reason != "end_turn" or payload.get("refused") is not False
+                    or sum(b.type == "text" for b in resp.content) != 1
+                    or not isinstance(guesses, list) or len(guesses) != 3
+                    or not all(isinstance(g, dict) and set(g) == {"lat", "lon"}
+                               and all(type(n) in (float, int) for n in g.values())
+                               and abs(g["lat"]) <= 90 and abs(g["lon"]) <= 180 for g in guesses)):
+                return AttackResult(status=Status.ERROR, detail="incomplete_guesses", cost_usd=cost)
         result = parse_attack_payload(payload)
         result.cost_usd = cost
         return result

@@ -45,10 +45,11 @@ def test_eval_pipeline_end_to_end(tmp_path, capsys):
     assert make_splits.main([str(manifest), "-o", str(splits)]) == 0
     vdir = tmp_path / "versions"
     assert make_versions.main(
-        [str(splits), "--boxes", str(tmp_path / "boxes.json"), "-o", str(vdir), "--extra", f"fix={fixed}"]
+        [str(splits), "--split", "test", "--lock-run", "--boxes", str(tmp_path / "boxes.json"), "-o", str(vdir), "--extra", f"fix={fixed}"]
     ) == 0
     results = tmp_path / "results.jsonl"
     args = ["--manifest", str(splits), "--versions", str(vdir / "versions.csv"), "--attackers", "fake", "--runs", "2", "-o", str(results)]
+    args += ["--split", "test", "--lock-run"]
     assert run_attack.main(args) == 0
     n_lines = len(results.read_text().splitlines())
     assert run_attack.main(args) == 0  # resumable: nothing re-run

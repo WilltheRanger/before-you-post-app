@@ -90,6 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--versions", required=True, help="versions.csv from make_versions; each photo needs its 'original'")
     ap.add_argument("--only-versions", help="comma-separated version names, 'original' among them")
     ap.add_argument("--split", help="only photos in this split (e.g. tune)")
+    ap.add_argument("--lock-run", action="store_true", help="open the test split during the authorized lock run")
     ap.add_argument("--second", help="folder of real second pictures, named <photo_id>*.jpg")
     ap.add_argument("-o", "--out", help="also write one line per photo and version to this csv")
     args = ap.parse_args(argv)

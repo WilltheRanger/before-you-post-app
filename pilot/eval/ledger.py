@@ -30,8 +30,9 @@ class Purse:
     """What a run may spend. An attempt's price is only known when it is back, so the usual one is set aside for
     each that is out, and what is left decides whether another can start. A limit of 0 is none."""
 
-    def __init__(self, limit_usd: float = 0.0) -> None:
+    def __init__(self, limit_usd: float = 0.0, *, first_estimate: float | None = None) -> None:
         self.limit = limit_usd or math.inf
+        self.first_estimate = first_estimate
         self.spent = 0.0
         self.out: Counter[str] = Counter()  # attempts, by attacker
         self._costs: dict[str, list[float]] = defaultdict(list)
@@ -52,14 +53,15 @@ class Purse:
 
     def _set_aside(self, attacker: str) -> float:
         usual = self.usual(attacker)
-        return GUESS_USD if usual is None else MARGIN * usual
+        return (self.first_estimate or GUESS_USD) if usual is None else MARGIN * usual
 
     def enough_for(self, attacker: str, wanted: int) -> int:
         """How many of the wanted attempts can start. With nothing out, the last of the money goes to one more."""
         left = self.limit - self.spent - sum(n * self._set_aside(a) for a, n in self.out.items())
         if left <= 0 or math.isinf(left):
             return wanted if left > 0 else 0
-        return min(wanted, max(int(left / self._set_aside(attacker)), 0 if self.out.total() else 1))
+        last_try = int(self.first_estimate is None and not self.out.total())
+        return min(wanted, max(int(left / self._set_aside(attacker)), last_try))
 
 
 @dataclass

@@ -118,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--versions", required=True, help="versions.csv from make_versions")
     ap.add_argument("--only-versions", help="comma-separated version names")
     ap.add_argument("--split", help="only photos in this split (e.g. tune)")
+    ap.add_argument("--lock-run", action="store_true", help="open the test split during the authorized lock run")
     ap.add_argument("--concurrency", type=int, default=0, help="checks at a time (default 16, or 2 with --full-price)")
     ap.add_argument("--full-price", action="store_true", help="answers in seconds, for twice the money")
     ap.add_argument(
@@ -126,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("-o", "--out", required=True)
     args = ap.parse_args(argv)
+    if args.split == "test" and not args.lock_run:
+        ap.error("test is sealed until --lock-run")
     if "BYP_PROVIDERS" not in os.environ:  # the server's default is made-up answers, and they would stay in the file
         ap.error("set BYP_PROVIDERS=live first (or fake, to try this without any AI)")
     return asyncio.run(run(args))

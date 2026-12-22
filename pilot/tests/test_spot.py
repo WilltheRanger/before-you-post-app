@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+from collections import Counter
 
 import httpx
 import numpy as np
@@ -34,7 +35,7 @@ def photos(folder, n=20, homes=(), unchanged=()):
             img.save(path, quality=95)
             same = pid in unchanged and name != "original"
             versions.append({"photo_id": pid, "version": name, "path": folder / f"{pid}-original.jpg" if same else path})
-        manifest.append({"photo_id": pid, "place_type": "home" if pid in homes else "public", "lat": 10.0, "lon": -140.0})
+        manifest.append({"photo_id": pid, "source": "ours", "place_type": "home" if pid in homes else "public", "lat": 10.0, "lon": -140.0})
         check.append({"photo_id": pid, "version": "fix", "fixes": ["house_number:swapped", "house_number:swapped", *(["vegetation:swapped"] if i % 2 else [])]})
     for name, rows in (("versions.csv", versions), ("splits.csv", manifest)):
         with open(folder / name, "w", newline="") as f:
@@ -284,3 +285,53 @@ def test_picks_of_one_person_or_one_pair_count_for_less_than_as_many_coins():
     assert shared(by_pair, tried).hi - shared(by_pair, tried).lo > 4 * (k.hi - k.lo)
     everybody = shared(np.ones((3, 5), int), np.ones((3, 5), int))
     assert everybody.hi == 1 and everybody.lo == wilson(15, 15).lo
+
+
+def test_24_reviewable_photos_and_no_duplicates_or_unverified_sources(tmp_path, capsys):
+    folder, out = tmp_path / "input", tmp_path / "review"
+    photos(folder, n=30)
+    with open(folder / "splits.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    rows[0]["source"] = ""
+    rows[1]["source"] = "doxbench"
+    rows[2]["place_type"] = "home"
+    with open(folder / "splits.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, rows[0])
+        w.writeheader()
+        w.writerows(rows)
+    # Neither a new filename nor a changed blur alone makes a viable pair.
+    for i, version in [(3, "fix"), (4, "blur")]:
+        (folder / f"garden{i}-{version}.jpg").write_bytes((folder / f"garden{i}-original.jpg").read_bytes())
+    check = folder / "check.jsonl"
+    verdicts = [json.loads(line) for line in check.read_text().splitlines()]
+    verdicts[5]["fixes"] = []
+    check.write_text("".join(json.dumps(v) + "\n" for v in verdicts))
+    args = ["--pairs", "20", "--blurred", "4", "--require-count"]
+    assert build(folder, out, *args) == 0
+    seen = {line.split()[1] for line in capsys.readouterr().out.splitlines() if line.startswith("  ")}
+    assert seen == {f"garden{n}" for n in range(6, 30)}
+    page = shown(out)
+    assert (page["each"], page["checks"]) == (10, 2)
+    assert Counter(p["blurred"] for p in page["pairs"]) == {False: 20, True: 4}
+    assert len(list(out.glob("*.jpg"))) == 48
+    assert build(folder, tmp_path / "short", *args, "--leave-out", page["pairs"][0]["id"]) == 1
+    assert not (tmp_path / "short").exists()
+
+
+def test_locked_spot_requires_explicit_access_and_duplicate_sources_rejected(tmp_path):
+    folder, out = tmp_path / "input", tmp_path / "page"
+    photos(folder)
+    manifest = folder / "splits.csv"
+    with manifest.open(newline="") as f:
+        rows = [r | {"split": "test"} for r in csv.DictReader(f)]
+    with manifest.open("w", newline="") as f:
+        w = csv.DictWriter(f, rows[0])
+        w.writeheader()
+        w.writerows(rows)
+    with pytest.raises(SystemExit, match="lock-run"):
+        build(folder, out)
+    assert build(folder, out, "--lock-run") == 0
+    with manifest.open("a", newline="") as f:
+        csv.DictWriter(f, rows[0]).writerow(rows[0] | {"source": "doxbench"})
+    with pytest.raises(SystemExit, match="unique"):
+        build(folder, out, "--lock-run")

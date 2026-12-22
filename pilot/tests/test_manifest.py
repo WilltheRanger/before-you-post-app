@@ -242,3 +242,12 @@ def test_a_side_is_kept_when_more_photos_come_in(tmp_path, capsys):
         assert ("The test set has changed" in said) == (later["test"] != first["test"])
         first = later
     assert sorted([*later["tune"], *later["test"]]) == ["a", "b", "c", "d", "e"]
+
+
+def test_doxbench_invalid_draws_leave_the_existing_manifest_alone(tmp_path, add):
+    with pytest.raises(SystemExit):
+        add(0, [], [])
+    names = ["one/mirror/IMG_1.jpg", "two/mirror/IMG_1.jpg"]
+    code, said = add(1, [f"{p},x,10.5,-140.5" for p in names], names)
+    assert code == 2 and "ambiguous" in said
+    assert not (tmp_path / "data/manifest.csv").exists()

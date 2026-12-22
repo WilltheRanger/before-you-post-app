@@ -94,7 +94,8 @@ def main(argv: list[str] | None = None) -> int:
         name = photo_id = re.sub(r"[^a-z0-9]+", "-", f"{who}-{file.stem}".lower()).strip("-")
         n = 1
         # Another photo with this name, unless its file is gone: then this is the one, in another folder now.
-        while photo_id in rows and rows[photo_id]["path"] != str(file) and Path(rows[photo_id]["path"]).exists():
+        while photo_id in rows and (rows[photo_id].get("source") == "doxbench" or
+                                    (rows[photo_id]["path"] != str(file) and Path(rows[photo_id]["path"]).exists())):
             n += 1
             photo_id = f"{name}-{n}"
         row = rows.setdefault(photo_id, dict.fromkeys(FIELDS, ""))

@@ -1,7 +1,7 @@
 """Add photos of DoxBench to our list, for Thursday's test.
 
-DoxBench is 500 phone photos from California, with the place where each was taken. The study that our README quotes
-(arXiv 2504.19373) let AIs guess at them, so our numbers can be held against published ones.
+DoxBench is 500 phone photos from California, with the place where each was taken. The study in the README
+(arXiv 2504.19373) used the full set. Results conditional on our screen are a separate comparison.
 
 Its licence is for academic research on AI safety and privacy. An adult reads it before anybody downloads the photos.
 Nobody ever shows one: not in the video, not in the repo. The spot-the-edit test only takes photos of our own.
@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pick", type=int, required=True, help="how many photos")
     ap.add_argument("-o", "--out", type=Path, required=True, help="the manifest, for make_splits")
     args = ap.parse_args(argv)
+    if args.pick <= 0:
+        ap.error("--pick must be positive")
     try:
         photos = with_places(args.folder)
     except FileNotFoundError:
@@ -79,8 +81,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     ids = {"dox-" + re.sub(r"[^a-z0-9]+", "-", f"{p.parent.name}-{p.stem}".lower()).strip("-"): p for p in photos}
+    if len(ids) != len(photos):
+        print("ambiguous DoxBench photo IDs. No changes made", file=sys.stderr)
+        return 2
     drawn = sorted(ids, key=lambda i: hashlib.sha256(f"{SEED}:{i}".encode()).digest())[: args.pick]
     rows = read_list(args.out)
+    if any(rows[p].get("source") != "doxbench" for p in set(drawn) & rows.keys()):
+        print("a drawn ID already belongs to another source. No changes made", file=sys.stderr)
+        return 2
     for photo_id in drawn:
         path = ids[photo_id]
         lat, lon = photos[path]
