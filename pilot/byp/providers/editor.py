@@ -72,23 +72,42 @@ KIND_WORDS = {
     "other": "something that hints at the place",
 }
 
-# What a swap turns each scene clue into: something clearly different that is common almost anywhere.
+# What becomes of each kind of scenery, spelled out (owner, Dec 22: so that the model doesn't have to think).
+# "Make it look typical of a town in Texas" left it to work out what grows there: it took its time, changed
+# little, and painted a hill golden, which made the photo easier to place. Trees in front of a ridge hid it
+# better than any new hill did.
 SCENE_SWAPS = {
     "vegetation": (
-        "replace these plants with a clearly different kind that grows almost anywhere: palms, cacti, "
-        "oaks and other regional trees become ordinary leafy broadleaf shade trees or plain shrubs of a "
-        "different shape and colour. The old trunks, fronds and outlines must be gone"
+        "every tree becomes one of these: {trees}. It stands in the same spot and is about as tall. Every other "
+        "plant becomes {shrubs}, and grass is plain green. Nothing of the old trunks, fronds, leaves or outlines "
+        "is left. Houses, roads, fences, vehicles, people and animals stay exactly as they are"
     ),
     "skyline": (
-        "repaint these hills or distant land so their look no longer matches the region: change the "
-        "ground cover (golden grass with scattered oaks becomes evenly green, densely forested slopes; "
-        "bare rock becomes wooded) and soften any distinctive peak or ridge shape. Keep the horizon height"
+        "hide it behind a line of {trees}, tall enough that no ridge, peak, coast, tower or distant building shows "
+        "above them. Poles and wires that stand on it go with it. The sky above stays as it is, and so do the "
+        "houses, the road and everything else in front"
     ),
     "house": (
-        "keep the house's size, position and the light on it, but give it a plain style common almost "
-        "anywhere: simple siding, an ordinary roof and windows, no regional tiles, arches or stucco"
+        "it gets {houses}. Its size and place, its doors, windows and lights stay, and so does everything in front "
+        "of it. No house number, sign or ornament is added to it"
     ),
 }
+OTHER_SWAPS = {
+    "landmark": (
+        "it becomes something ordinary of the same size in the same place, such as a plain building with plain "
+        "windows. No spire, dome, arch, statue, emblem, colour or outline is left that could be recognised"
+    ),
+    "reflection": (
+        "keep the glass, water or eye itself, and change what is reflected in it to soft sky and greenery, with no "
+        "building, sign, person or writing"
+    ),
+}
+ANY_SWAP = "it becomes something ordinary of the same size, with nothing readable on it and nothing unusual about it"
+ANYWHERE = Decoy("anywhere", "an ordinary town", 0.0, 0.0)  # when no look-alike place was chosen
+
+
+def _in(place: Decoy, words: str) -> str:
+    return words.format(trees=place.trees, shrubs=place.shrubs, houses=place.houses)
 
 
 @dataclass(frozen=True)
@@ -139,16 +158,13 @@ EDITOR_SYSTEM = (
 )
 
 
-def _part_of_the_scene(e: EditStep, decoy: Decoy | None) -> str:
-    """Nobody named what gives the place away here, so only the scenery changes and every object stays."""
-    look = f"as they look in {decoy.description}" if decoy else "in a look common almost anywhere"
-    much = "The last try barely changed this area: the change must be obvious at a glance" if e.firm else "Leave what fits already"
-    return (
-        "a part of the scene that hints at the place. Repaint only its scenery, where it gives the region away: "
-        f"plants, ground cover, hills, and the materials and trim of houses, {look}, with nothing readable. "
-        f"{much}. Take nothing out: every person, animal, vehicle, sign, post, pole, wire, path and building "
-        "keeps its place, shape and size."
-    )
+# Nobody named what gives the place away in this part of the photo. So only its scenery changes, and no object goes.
+PART_OF_THE_SCENE = (
+    "a part of the scene that hints at the place. Trees in it become {trees}, other plants become {shrubs}, grass is "
+    "plain green, hills and distant land disappear behind {trees}, and a house gets {houses}. What looks like that "
+    "already stays, and nothing can be read. Take nothing out: every person, animal, vehicle, sign, post, pole, "
+    "wire, path and building keeps its place, shape and size"
+)
 
 
 def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()) -> str:
@@ -213,11 +229,9 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
             "if the street type (St, Ave, Ln...) is smaller on the original, keep it smaller. Add no new "
             "marks, stains or scratches."
         )
+    place = decoy or ANYWHERE
     for e in edits:
         i += 1
-        if e.unnamed:
-            lines.append(f"{i}. {_box_1000(e)}: {_part_of_the_scene(e, decoy)}")
-            continue
         what = KIND_WORDS.get(e.kind, KIND_WORDS["other"])
         if e.kind in ("qr_code", "boarding_pass") and e.action != "remove":
             # A code has no letters to take off, and one that still scans gives away as much as a sign.
@@ -233,26 +247,14 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
                 todo = "take every one of these decorations out completely and continue the lawn, ground or plants behind them"
             elif e.kind == "tower":
                 todo = "take the tower and every wire attached to it out completely and continue the sky and land behind it"
-        elif e.kind in SCENE_SWAPS and decoy:
-            todo = (
-                f"make it look typical of {decoy.description}: where it doesn't already fit that place, "
-                "repaint it (plants, ground cover, house details) as they look there, with nothing readable"
-            )
-        elif e.kind in SCENE_SWAPS:
-            todo = SCENE_SWAPS[e.kind]
         else:
-            style = f", typical of {decoy.description}" if decoy else ""
-            todo = (
-                f"replace it with something clearly different but ordinary{style}, with nothing readable: "
-                "trees and plants become a different kind common there (palms become leafy shade trees, for "
-                "example), hillsides get that area's vegetation, towers and poles become plain ones, yard "
-                "decorations become lawn or shrubs, and a house keeps its size but takes that area's style"
-            )
+            todo = _in(place, SCENE_SWAPS.get(e.kind) or OTHER_SWAPS.get(e.kind, ANY_SWAP))
+        said = _in(place, PART_OF_THE_SCENE) if e.unnamed else f"{what}. {todo[0].upper()}{todo[1:]}"
         if e.firm:
-            todo += ". The last try barely changed this area: the change must be obvious at a glance"
-        lines.append(f"{i}. {_box_1000(e)}: {what}. {todo[0].upper()}{todo[1:]}.")
-    if decoy and any(e.action == "swap" for e in edits):
-        lines.append(f"Where something is replaced, lean the details towards {decoy.description}.")
+            said += ". The last try barely changed this area: the change must be obvious at a glance"
+        lines.append(f"{i}. {_box_1000(e)}: {said}.")
+    if any(e.action == "swap" for e in edits):
+        lines.append("New plants are in the same season as the rest of the photo.")
     lines.append(
         "Never add any other letters, numbers, names, logos or QR codes. Every change must match the photo's "
         "light, angle, focus, noise and JPEG softness, with no seams, smudges or darker patches."

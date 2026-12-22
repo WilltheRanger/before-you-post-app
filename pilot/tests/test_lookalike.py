@@ -2,6 +2,7 @@
 real street names absent near the user, plain sign styles, and scene clues that really change."""
 
 import random
+import re
 
 import numpy as np
 import pytest
@@ -12,7 +13,7 @@ from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status, normalize_kind
 from byp.providers.editor import EditResult, Write, edit_prompt
 from byp.providers.fake import FakeOsm
-from byp.providers.planner import US_PLATE, DecisionPlanner, EditStep, FakePlanner, Plan, pick_decoy
+from byp.providers.planner import US_PLATE, Decoy, DecisionPlanner, EditStep, FakePlanner, Plan, pick_decoy
 
 from .conftest import make_jpeg
 from .test_edit_loop import FAR, LAT, LON, NEAR, SIGN, CountingEditor, loop, standin_loop
@@ -74,10 +75,40 @@ def test_prompt_letters_signs_and_plates_in_the_decoy_style():
     assert SPAIN.signs in p and "green" not in p.split("CALLE MAYOR")[0].split("1.")[-1]
     assert SPAIN.plates_look in p and '"1234 BCD"' in p
     assert "in Spanish" in p
-    assert "typical of a town on Spain" in p
-    # No decoy: the plain US blade, and scene swaps to something common almost anywhere.
+    assert SPAIN.trees in p and SPAIN.shrubs in p
+    # No decoy: the plain US blade, and trees that grow almost anywhere.
     p = edit_prompt([EditStep("vegetation", Box(0, 0, 0.5, 0.3), "swap", 1.0)], None, [Write("street_sign", SIGN, "OAK ST", restyle=True)])
-    assert "flat green rectangle" in p and "broadleaf" in p
+    assert "flat green rectangle" in p and "leafy shade trees" in p
+
+
+def scenery(kind: str, place: Decoy | None = SPAIN, **kw) -> str:
+    """What the image model is told about one part of the scenery."""
+    line = edit_prompt([EditStep(kind, Box(0, 0, 0.5, 0.3), "swap", 1.0, **kw)], place)
+    return next(x for x in line.splitlines() if x.startswith("1. "))
+
+
+@pytest.mark.parametrize("kind", ["vegetation", "skyline", "house", "landmark", "reflection", "other"])
+def test_scenery_is_spelled_out_and_leaves_nothing_to_work_out(kind):
+    said = scenery(kind)
+    # "Typical of a town in Texas" made the model think for long, and paint a hill golden.
+    assert not re.search(r"typical of a town|appropriate|suitable|\bdry\b|golden|[{}]", said)
+    assert SPAIN.description not in edit_prompt([EditStep(kind, SIGN, "swap", 1.0)], SPAIN)
+    assert ("No house number" in said) is (kind == "house")  # it painted one on a wall it had made
+
+
+def test_a_hill_is_hidden_and_what_stands_in_front_of_it_stays():
+    said = scenery("skyline")
+    assert f"behind a line of {SPAIN.trees}" in said and "no ridge, peak, coast, tower" in said
+    assert "Poles and wires that stand on it go" in said and "houses, the road and everything else in front" in said
+
+
+@pytest.mark.parametrize("place", DECOYS, ids=lambda d: d.key)
+def test_every_look_alike_place_says_what_grows_there_and_never_bare_or_dry(place):
+    default = Decoy("", "", 0, 0)
+    words = f"{place.trees}, {place.shrubs}, {place.houses}"
+    assert place.trees != default.trees and place.shrubs != default.shrubs and place.houses != default.houses
+    assert not re.search(r"\b(dry|bare|golden|brown grass|rock|dead)\b", words)
+    assert words == words.strip(" .") and "\n" not in words
 
 
 @pytest.mark.parametrize("place", [None, "us_ne", "canada"])
@@ -191,6 +222,21 @@ async def test_yard_decorations_and_towers_come_out_and_a_timid_edit_gets_a_firm
     assert [e.action for e in first] == ["remove"] and not first[0].firm
     assert second[0].firm and second[0].kind == "yard_decor"
     assert ("yard_decor", "filled") in [(f.kind, f.action) for f in out.fixes]
+
+
+@pytest.mark.parametrize("chosen", ["blank", "swap", "remove"])
+async def test_a_hill_is_repainted_whatever_the_planner_would_do_with_a_sign(chosen):
+    class Says(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            hills = [EditStep(c.kind, c.box, chosen, 0.9) for c in candidates if c.kind == "skyline"]
+            return Plan(Status.OK, edits=hills, decoy=SPAIN)
+
+    hill = ClueFinding("skyline", None, Box(0.1, 0.1, 0.8, 0.4))
+    ed = Timid()
+    lp, _ = loop([AttackResult(Status.OK, NEAR, [hill]), AttackResult(Status.OK, FAR)], editor=ed, planner=Says())
+    await lp.run(make_jpeg(seed=307), lat=LAT, lon=LON, level="strong")
+    # "Take off every letter" would have left it as it was, and it isn't bought a second time either.
+    assert [[(e.kind, e.action) for e in edits] for edits, *_ in ed.seen] == [[("skyline", "swap")]]
 
 
 def test_changed_measures_inside_the_box_only():

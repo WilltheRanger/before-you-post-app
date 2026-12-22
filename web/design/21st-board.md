@@ -11,7 +11,7 @@ This file keeps the sweep plan so the next session with access can run it and co
 | Image compare | "before after slider", "image comparison", "compare slider keyboard" | Radix Slider handle + hand layout | blocked; needs keyboard and screen reader support, which Radix Slider gives |
 | Feature panels | "alternating feature section", "feature split rounded panel" | hand-built grid | blocked |
 | Accordion / FAQ | "faq accordion minimal" | Radix Accordion | blocked; Radix is what shadcn's accordion wraps |
-| Steps / progress | "step list loader", "progress steps vertical" | hand-built `StepList` | blocked |
+| Steps / progress | "step list loader", "progress steps vertical" | hand-built `StepList`; since Dec 22 `StepBar`, after sean0205's Segmented Progress Questionnaire | blocked, then open on Dec 22 |
 | Drawer / sheet | "bottom sheet mobile" | Vaul (phones) + Radix Dialog (desktop) | blocked; Vaul is shadcn's drawer |
 | Toast | "toast minimal" | Sonner | blocked; Sonner is shadcn's toast |
 | Footer | "dark footer columns" | hand-built | blocked |

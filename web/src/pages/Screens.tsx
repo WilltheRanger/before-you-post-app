@@ -13,6 +13,7 @@ import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import type { SavedPhoto } from '@/lib/account'
 import { UNSCORED } from '@/lib/api'
+import { played } from '@/lib/recording'
 import { getSample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 
@@ -27,6 +28,9 @@ const own: FlowCtx['own'] = {
   clues: porch.clues.filter((c) => c.rect).map((c) => ({ ...c, changed: c.n < 3 })),
   sent: { size: [1650, 2048], located: true, saved: ['location', 'time', 'camera'] },
 }
+
+// The porch as a sample: the app plays what our server answered about it.
+const recorded: FlowCtx['recorded'] = { on: porch.recording!.on, clues: own.clues }
 
 const BOARD = [
   { title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
@@ -45,11 +49,14 @@ const BOARD = [
   { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
   { title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown', own }) },
   { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', adult: true, level: 'max', own }) },
-  { title: 'A sample, checking', ctx: staticCtx({ sample: porch, step: 'scan' }) },
-  { title: 'A sample, what gives it away', ctx: staticCtx({ sample: porch, step: 'found' }) },
-  { title: 'A sample, fixing quietly', ctx: staticCtx({ sample: porch, step: 'fixing', progress: 1 }) },
-  { title: 'A sample, the AI missed', ctx: staticCtx({ sample: porch, step: 'result' }) },
-  { title: 'Boarding pass', ctx: staticCtx({ sample: pass, step: 'found' }) },
+  { title: 'A recorded sample', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, recorded }) },
+  {
+    title: 'A recorded sample, the AI missed',
+    ctx: staticCtx({ sample: played(porch, porch.recording!).sample, step: 'result', recorded }),
+  },
+  { title: 'A prepared sample, checking', ctx: staticCtx({ sample: pass, step: 'scan' }) },
+  { title: 'A prepared sample, what gives it away', ctx: staticCtx({ sample: pass, step: 'found' }) },
+  { title: 'A prepared sample, fixing quietly', ctx: staticCtx({ sample: pass, step: 'fixing', progress: 1 }) },
   { title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result' }) },
 ]
 
