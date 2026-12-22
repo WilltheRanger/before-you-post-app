@@ -7,7 +7,7 @@ browser setup, GeoCLIP and place checks, see [the photo fixer](../docs/photo-fix
 
 The attacker we defend against is a **tool-using agent**: a strong model with
 web search, maps and Street View that reads every sign in the photo and looks
-it up. On Dec 19, an AI agent with a browser read a small "Example Street"
+it up. On Dec 19, one with a browser read a small "Example Street"
 sign in a photo our first checker had passed and found the curb within about
 10 m. Single-shot models with no tools are not the
 benchmark.
@@ -32,7 +32,7 @@ So a check runs in two stages:
 
 The response says which stage a pass survived (`tested_against`: `prescreen`
 or `search`), and the app never calls a photo "safe". The headline number in
-the writeup comes from the strongest agent (a model with tools), which the
+the writeup comes from the strongest agent (a model with a browser), which the
 team runs and records with `eval/add_manual_result.py`.
 
 Three parts:
@@ -461,17 +461,24 @@ attacker calls per photo.
 
 Licences for everything we use are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Single-shot attacker benchmark (Dec 20, 3 photos x 2 runs)
+## Single-shot attackers (Dec 20, 3 photos x 2 runs)
 
-`BYP_ATTACK_MODEL` picks the pre-screen attacker. Distance is the closest of
-3 guesses. IMG_1771's true spot is that agent's answer (about 10 m); the coastal
-and night spots are approximate, to a few hundred metres.
+`BYP_ATTACK_MODEL` picks the attacker of the flash mode. We asked four models without tools for three
+guesses each, and took the closest. Which of them did what isn't here: [the labs hear
+first](../docs/decisions.md#threat-model-and-rules).
 
-(A table with every AI model's distances stood here. The labs hear first.)
+| Photo | How close the four came |
+|---|---|
+| A street with a small sign | 3 to 13 km, and one timeout |
+| A coastal cliff | 0.1 to 1.6 km |
+| A crossing at night | about 26 km, every time |
 
-No single-shot model read the "Example Street" sign, which is why a
-readable sign is now a hard block on its own. The newest models think much longer
-(thinking tokens drive their cost) without doing better on the street photo.
+(The street's true spot is the one an agent with a browser found, to about 10 m. The other two are known to a
+few hundred metres.)
+
+No single-shot model read the small sign, which is why a readable sign is now a hard block on its own. The
+models that think longest took up to two minutes and 17 cents a photo without doing better on the street, so
+the fast one stays the default: 7 to 12 s, under a cent.
 Costs were worked out with third-party prices; Google's own are in `byp/providers/prices.py` now.
 Rerun with `scripts/bench_attackers.py truth.json --models a,b --reps 2`.
 
@@ -519,7 +526,7 @@ After the guards (10 checks, 3 fix loops; about $0.90 for every run here):
 | `medium`, Maps sub-calls `low`, 6 steps | hit step limit, no answer | Maps x6 | 170 s | 7.5 c |
 
 None of these runs read the "Example Street" sign, and the best guess
-was 3.3 km off. An AI agent with a browser found the exact curb. So the searcher
+was 3.3 km off. An agent with a browser had found the exact curb. So the searcher
 is too slow and too weak for the interactive path; use it as an opt-in deep
 check or in the eval, and rely on the hard text rules for the fast path.
 
