@@ -9,7 +9,8 @@ the model really changed is taken (``seams.py``), so the rest stays the photo's 
 One stack gives two pictures. ``photo()`` is what the user gets back, its signs lettered with
 stand-ins we made up. ``twin()`` is what the check sees: the same picture with those signs plain.
 The two can only differ inside the lettered boxes. Nobody ever looks at the twin, so its plain signs are
-painted here, in the sign's own colour, instead of bought from the image model.
+not bought from the image model: our own code takes our text off again (``bare.py``), or, where it can't,
+covers the sign in its own colour.
 """
 
 from __future__ import annotations
@@ -124,6 +125,10 @@ class Patch:
         kept = tuple(b for b in self.boxes if b in boxes)
         return replace(self, boxes=kept)
 
+    def spot(self, box: Box, size: tuple[int, int]) -> Box:
+        """``box`` in the patch's own 0..1 coordinates. ``size``: the photo's height and width."""
+        return within(box, _crop_box(self.at, size))
+
     def weigh(self, box: Box, size: tuple[int, int]) -> tuple[tuple[int, int, int, int], np.ndarray]:
         """Where the patch goes for ``box`` (in its own pixels), and how much of each pixel is taken there."""
         h, w = self.pixels.shape[:2]
@@ -134,7 +139,7 @@ class Patch:
                 return (0, 0, 0, 0), weight[:0, :0]
             at = int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1
             return at, weight[at[1] : at[3], at[0] : at[2]]
-        x0, y0, x1, y1 = within(box, _crop_box(self.at, size)).to_pixels(w, h)
+        x0, y0, x1, y1 = self.spot(box, size).to_pixels(w, h)
         at = _window((x0, y0, x1, y1), h, w)
         moved = (x0 - at[0], y0 - at[1], x1 - at[0], y1 - at[1])
         return at, _soft_box(at[3] - at[1], at[2] - at[0], moved, PAD, _feather(max(x1 - x0, y1 - y0)))

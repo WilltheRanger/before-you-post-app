@@ -26,10 +26,11 @@ Signs are re-lettered in that same edit with names and numbers we made up
 then checks what each one says: garbled is fine, anything of the real sign or of
 a street near the user is not, and gets one more try before the sign is made
 plain. The rules fail any readable sign, including ours, so the verdict comes
-from a twin of the photo in which those signs are plain (our own code paints them:
-nobody but the check looks at the twin). So the check never sees our text, and the
-photo handed back differs from the checked twin only by made-up text that points
-nowhere, or a plain sign on which the reader found nothing to read.
+from a twin of the photo in which those signs are plain (our own code takes our
+text off them, ``bare.py``: nobody but the check looks at the twin). So the check
+never sees our text, and the photo handed back differs from the checked twin only
+by made-up text that points nowhere, or a plain sign on which the reader found
+nothing to read.
 
 A photo can come without a location (``lat`` and ``lon`` both None). It gets the
 same edits and the same rounds, only with nothing to look up and no far-away
@@ -72,6 +73,7 @@ from ..providers.reader import FakeReader, Reader, matches
 from ..providers.sheet import MAX_CELLS
 from ..providers.spotter import Spotter
 from ..rules import NO_ANSWER, OWN_READER_FAILED
+from .bare import bare
 from .cast import Cast
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
@@ -465,13 +467,14 @@ class EditLoop:
         letters: list[Write],
         sign_of: dict[Box, EditStep],
         came_back: dict[Box, Patch],
+        flat: dict[Box, Patch],
         layers: Layers,
         cast: Cast,
         lat: float | None,
         lon: float | None,
     ) -> tuple[set[Box], float]:
         """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
-        make the rest plain. Returns the signs that keep our text. ``was``: the photo before this round."""
+        make the rest plain (``flat``). Returns the signs that keep our text. ``was``: the photo before this round."""
         good, cost = await self._proofread(photo, [w for w in letters if w.box in came_back], cast, layers.base, lat, lon)
         retry = [w for w in letters if w.box not in good]
         if not retry:
@@ -485,20 +488,20 @@ class EditLoop:
         cost += redo.cost_usd + read_cost
         layers.lettered.update({b: redo.patches[b] for b in kept})
         good |= kept
-        bare = [w for w in letters if w.box not in good]
-        for w in bare:
+        failed = [w for w in letters if w.box not in good]
+        for w in failed:
             # Still the real text, close to it, or unreadable to judge: last resort, a plain sign.
             # Counted so the owner hears about it.
-            layers.lettered[w.box] = layers.plain[w.box]
-        if bare and redo.answered:
-            cost += await self._plain_signs(was, bare, layers)
+            layers.lettered[w.box] = flat[w.box]
+        if failed and redo.answered:
+            cost += await self._plain_signs(was, failed, layers)
         return good, cost
 
-    async def _plain_signs(self, was: np.ndarray, bare: list[Write], layers: Layers) -> float:
+    async def _plain_signs(self, was: np.ndarray, failed: list[Write], layers: Layers) -> float:
         """The plain sign our own code painted will do for the check, but these are for somebody to look at:
         the image model takes the writing off the real sign. If anything can still be read on it, it may be
         the real name, and ours stays."""
-        blank = await self._edit_crops(was, [EditStep(w.kind, w.box, "blank", 1.0) for w in bare], [], None)
+        blank = await self._edit_crops(was, [EditStep(w.kind, w.box, "blank", 1.0) for w in failed], [], None)
         if not blank.patches:
             return blank.cost_usd
         boxes = list(blank.patches)
@@ -515,6 +518,25 @@ class EditLoop:
             ]
             layers.lettered.update({b: blank.patches[b] for b in empty})
         return blank.cost_usd + read_cost
+
+    async def _without_our_text(self, signs: dict[Write, Patch], size: tuple[int, int]) -> dict[Box, Patch]:
+        """The signs we lettered with our text taken off again, for the check. The ones that our own reader can't
+        clear, or all of them if this server has none, are left out: they stay covered by one colour."""
+        lines = next((f.lines for f in self.finders if hasattr(f, "lines")), None)
+        out: dict[Box, Patch] = {}
+        if lines is None:
+            return out
+        for pixels in {id(p.pixels): p.pixels for p in signs.values()}.values():
+            on_it = {p.spot(w.box, size): (w, p) for w, p in signs.items() if p.pixels is pixels}
+            try:
+                clear, done = await asyncio.to_thread(
+                    bare, pixels, {spot: (w.text, w.also) for spot, (w, _) in on_it.items()}, lines
+                )
+            except Exception as exc:  # noqa: BLE001 - it runs other people's code, and the colour will do
+                log.warning("own reader failed=%s", type(exc).__name__)
+                continue
+            out |= {w.box: replace(p, pixels=clear) for spot, (w, p) in on_it.items() if spot in done}
+        return out
 
     async def _as_it_came(
         self,
@@ -833,32 +855,35 @@ class EditLoop:
                 await emit({"type": "fixed", "kind": e.kind, "box": e.box.as_list()})
             layers.lettered.update({w.box: main.patches[w.box] for w in letters if w.box in main.patches})
             was, photo = photo, await asyncio.to_thread(layers.photo)
-            for w in letters:
-                layers.plain[w.box] = Patch.flat(photo, w.box, sign_of[w.box].box)
-                layers.lettered.setdefault(w.box, layers.plain[w.box])
+            flat = {w.box: Patch.flat(photo, w.box, sign_of[w.box].box) for w in letters}
+            layers.plain.update(flat)
+            for box, patch in flat.items():
+                layers.lettered.setdefault(box, patch)
 
-            async def check_twin() -> CheckOutcome:
+            async def check_twin(ours: dict[Write, Patch]) -> CheckOutcome:
                 nonlocal twin
                 await emit({"type": "checking"})
+                layers.plain.update(await self._without_our_text(ours, twin.shape[:2]))
                 twin = await asyncio.to_thread(layers.twin)
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
                 return await self._recheck(data, lat, lon, mode, lv.deep, probes, score, reading)
 
             t = time.perf_counter()
-            settle = self._settle(photo, was, letters, sign_of, main.patches, layers, cast, lat, lon)
+            settle = self._settle(photo, was, letters, sign_of, main.patches, flat, layers, cast, lat, lon)
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
-                (good, letter_cost), after = await asyncio.gather(settle, check_twin())
+                ours = {w: main.patches[w.box] for w in letters if w.box in main.patches}
+                (good, letter_cost), after = await asyncio.gather(settle, check_twin(ours))
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
                 good, letter_cost = await settle
-                if all(layers.lettered[w.box] is layers.plain[w.box] for w in letters):
+                if all(layers.lettered[w.box] is flat[w.box] for w in letters):
                     for w in letters:
                         del layers.lettered[w.box], layers.plain[w.box]
                     cost += letter_cost
                     photo, stopped = was, nothing_came
                     break
-                after = await check_twin()
+                after = await check_twin({w: layers.lettered[w.box] for w in letters if w.box in good})
             cost += letter_cost + after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
             made_plain += len(letters) - len(good)

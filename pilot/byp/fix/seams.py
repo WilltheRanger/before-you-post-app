@@ -25,7 +25,7 @@ def _spread(x: np.ndarray, sigma: float) -> np.ndarray:
     return cv2.resize(cv2.GaussianBlur(small, (0, 0), sigma / k), (w, h), interpolation=cv2.INTER_LINEAR)
 
 
-def _carried(values: np.ndarray, known: np.ndarray) -> np.ndarray:
+def carried(values: np.ndarray, known: np.ndarray) -> np.ndarray:
     """``values`` where they are known, and carried on smoothly from there to everywhere else."""
     size = float(np.sqrt(known.size))
     out, have = np.zeros_like(values), np.zeros(known.shape, np.float32)
@@ -70,7 +70,7 @@ class Compared:
         tint = np.median(diff[close], axis=0) if close.mean() > 0.05 else np.zeros(3, np.float32)
         for _ in range(2):
             off = cv2.GaussianBlur(np.abs(diff - tint).max(axis=2), (0, 0), 1.0)
-            tint = _carried(diff, (off < usual).astype(np.float32))
+            tint = carried(diff, (off < usual).astype(np.float32))
         self._tint = tint
         off = cv2.GaussianBlur(np.abs(diff - tint).max(axis=2), (0, 0), 0.8) / usual
         # What surely changed, and with it the fainter pixels it runs on in: a thin wire, the edge of a shadow.

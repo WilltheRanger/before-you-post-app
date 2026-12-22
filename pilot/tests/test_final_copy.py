@@ -4,6 +4,7 @@ The edit loop's own decoy lettering (proofread, never blank) is covered in test_
 
 import base64
 import io
+import json
 
 import httpx
 import numpy as np
@@ -176,6 +177,10 @@ async def test_partial_decision_cannot_count_as_no_location_evidence(case):
             del answers["chk_street_sign"]
         elif case == "bad_yes":
             answers["chk_street_sign"]["noul"] = -1
+        for qid in answers.keys() & {"town_a", "town_b"}:
+            sent = {label: key for key, label in json.loads(request.content)["questions"][qid]["criteria"].items()}
+            probs = answers[qid]["probabilities"]
+            answers[qid]["probabilities"] = {sent.get(place, place): p for place, p in probs.items()}
         return httpx.Response(200, json={"answers": answers})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:

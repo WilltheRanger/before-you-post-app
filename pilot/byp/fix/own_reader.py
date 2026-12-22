@@ -76,8 +76,11 @@ def own_finders(names: str) -> tuple[Finder, ...]:
     checked without them: better than a server on which nothing ever passes."""
     try:
         finders = tuple(make_finders(names))
+        white = np.full((64, 64, 3), 255, np.uint8)
         for f in finders:
-            f.find(np.full((64, 64, 3), 255, np.uint8))
+            f.find(white)
+            if hasattr(f, "lines"):
+                f.lines(white)
         return finders
     except ValueError:
         raise  # a name we don't know: say so when the server starts
