@@ -47,8 +47,7 @@ from byp.fix.edit_loop import LEVELS, SIGN_KINDS  # noqa: E402
 from byp.fix.own_reader import read_jpeg  # noqa: E402
 from byp.fix.standins import lettering_leaks  # noqa: E402
 from byp.images import Box, encode_jpeg  # noqa: E402
-from byp.providers.base import Option, Status  # noqa: E402
-from byp.providers.fake import FakeOsm  # noqa: E402
+from byp.providers.base import Status  # noqa: E402
 from byp.providers.planner import Candidate  # noqa: E402
 from scripts.cost_of_a_fix import DRAWINGS, PLATE, SIGN, Drawing, FakeGemini, draw  # noqa: E402
 from scripts.replay import PLACE, Tape, porch  # noqa: E402
@@ -57,13 +56,6 @@ PHOTOS = Path(__file__).resolve().parents[2] / "web/src/assets/photos"
 OUT = Path(__file__).resolve().parents[1] / "out/live-test"
 Phone = httpx.AsyncClient  # talks to our server; the clients made later talk to Google
 NO_MONEY = 402
-# Names that dozens of states have.
-TOWNS = (
-    "Franklin,Clinton,Greenville,Fairview,Madison,Georgetown,Salem,Ashland,Oxford,Milton,Newport,Clayton,Dayton,"
-    "Lexington,Milford,Riverside,Cleveland,Dover,Hudson,Kingston,Marion,Winchester,Jackson,Burlington,Manchester,"
-    "Centerville,Lebanon,Auburn,Bristol,Springfield"
-).split(",")
-STREETS = "Main,Park,Oak,Pine,Maple,Cedar,Elm,Walnut,Lake,Hill,Church,Spring,River,Mill,School,Center,North,South".split(",")
 
 
 @dataclass(frozen=True)
@@ -88,20 +80,6 @@ STEPS = (
 )
 WORDS = "words"  # the last step: is a number on a door or on a shirt?
 DOOR, DOOR_BOX = "row/house-number.webp", Box(0.375, 0.29, 0.445, 0.415)
-
-
-class QuietMap(FakeOsm):
-    """Names that sound right for the towns and streets around a photo, and none of its signs among them. (Asked to
-    choose between Town 0 and Town 49, a model may well like one for its name.)"""
-
-    def __init__(self) -> None:
-        super().__init__(set())
-
-    async def nearby_towns(self, lat, lon, n, radius_m):
-        return [Option(f"t{i:02d}", name, 0.0, 0.0) for i, name in enumerate(TOWNS[:n])], "t07"
-
-    async def nearby_streets(self, lat, lon, n, radius_m):
-        return [Option(f"s{i:02d}", f"{name} St", 0.0, 0.0) for i, name in enumerate(STREETS[:n])], "s07"
 
 
 class Line:
@@ -279,7 +257,7 @@ async def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory() as nothing_kept:
         tape = Tape(args.budget_usd, None if args.replay and not args.rehearse else Path(nothing_kept))
         with line.listening():
-            check, fixer = tape.build(settings, osm=QuietMap())
+            check, fixer = tape.build(settings)
         app = create_app(settings, check, fixer)
         if not check.finders and not args.rehearse:
             print('Our own reader is not installed here, so it is left out: pip install -e ".[fix]"')
