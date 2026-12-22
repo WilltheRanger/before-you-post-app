@@ -576,9 +576,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
   // The buttons at a step's end: the main one, and at most one beside it. On a phone they share a row, the
   // main one on the right, so the bar stays short and the words above it stay in view (a narrow screen or
-  // big text puts the main one on top instead). A desktop stacks them, unless the window is short.
+  // big text puts the main one on top instead). A desktop stacks them, unless the window is short. There the
+  // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text).
   const main = (label: string, onClick: () => void, disabled = false) => (
-    <Button size="tall" className={compact ? 'grow-[99] px-4' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:flex-1'} disabled={disabled} onClick={onClick}>
+    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow'} disabled={disabled} onClick={onClick}>
       {label}
     </Button>
   )
