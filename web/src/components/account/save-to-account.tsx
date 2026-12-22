@@ -89,7 +89,7 @@ function SaveSheet({ onClose, onDone }: { onClose: () => void; onDone: () => voi
 
 export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; email?: string; code?: string; mode?: AuthMode }) {
   const [mode, setMode] = React.useState<AuthMode>(initial?.mode ?? 'login')
-  const lead = 'Saved photos stay in your account until you delete them. We never keep the original.'
+  const lead = 'Saved photos stay in this browser until you delete them. We never keep the original.'
   const flow = useAuthFlow({
     mode,
     onDone: (_email, created) => {

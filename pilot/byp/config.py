@@ -197,6 +197,14 @@ class Settings:
     # the in-memory limiter, no counts. The key is the project's secret (service_role) key.
     supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
     supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
+    # Logging in with an emailed code (accounts.py). It also needs the two above, the login_limits migration,
+    # and an email sender set up in Supabase Auth, or no code arrives.
+    accounts: bool = field(default_factory=lambda: _bool("BYP_ACCOUNTS", False))
+    login_codes_per_email_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_CODES_PER_EMAIL_PER_HOUR", 5))
+    login_codes_per_device_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_CODES_PER_DEVICE_PER_HOUR", 10))
+    login_codes_per_day: int = field(default_factory=lambda: _int("BYP_LOGIN_CODES_PER_DAY", 200))  # everyone's
+    login_tries_per_email_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_TRIES_PER_EMAIL_PER_HOUR", 10))
+    login_tries_per_device_per_hour: int = field(default_factory=lambda: _int("BYP_LOGIN_TRIES_PER_DEVICE_PER_HOUR", 30))
     # Separate original-upload path. On-device edits can be checked through
     # /v1/check without ever enabling this route.
     # The fix step on the server (/v1/fix). The owner chose (Dec 20) to fix on
