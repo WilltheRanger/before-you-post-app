@@ -22,6 +22,7 @@ import ipaddress
 import json
 import logging
 import os
+import random
 import uuid
 from typing import Annotated
 
@@ -114,8 +115,14 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
 
 
 def build_pipeline(
-    settings: Settings, calls: CallBudget | None = None, spend: SpendGuard | None = None, *, trap=None
+    settings: Settings,
+    calls: CallBudget | None = None,
+    spend: SpendGuard | None = None,
+    *,
+    trap=None,
+    rng: random.Random | None = None,
 ) -> CheckPipeline:
+    """``rng``: only from a script that wants the same photo to be asked about in the same words twice."""
     calls = calls or CallBudget(settings.gemini_daily_max)
     local = (
         trap if trap is not None and settings.local_attacker == "geoclip" else build_local_attacker(settings)
@@ -138,6 +145,7 @@ def build_pipeline(
             model=settings.decision_model,
             base_url=settings.gemini_base_url,
             send_store_false=settings.decisions_send_store_false,
+            rng=rng,
         )
         osm = OsmClient(
             overpass_url=settings.overpass_url,
@@ -188,7 +196,10 @@ def build_pipeline(
     raise ValueError(f"unknown BYP_PROVIDERS={settings.providers!r}")
 
 
-def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None) -> FixPipeline | EditLoop:
+def build_fixer(
+    settings: Settings, pipeline: CheckPipeline, calls: CallBudget | None = None, *, rng: random.Random | None = None
+) -> FixPipeline | EditLoop:
+    """``rng``: as above. Without one, nobody can tell which made-up names come next."""
     fake = settings.providers == "fake"
     if settings.fix_engine == "edit":
         calls = calls or CallBudget(settings.gemini_daily_max)
@@ -223,6 +234,7 @@ def build_fixer(settings: Settings, pipeline: CheckPipeline, calls: CallBudget |
             reader=BudgetedReader(reader, calls),
             spotter=spotter,
             finders=make_finders(settings.finders) if settings.finders else [],
+            rng=rng,
         )
     if settings.fix_engine != "fill":
         raise ValueError(f"unknown BYP_FIX_ENGINE={settings.fix_engine!r}")
