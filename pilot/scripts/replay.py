@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from byp.app import build_fixer, build_pipeline  # noqa: E402
 from byp.config import Settings  # noqa: E402
 from byp.limits import CallBudget  # noqa: E402
+from byp.providers.base import Option  # noqa: E402
 from byp.providers.editor import EST_COST_PER_SHEET_USD  # noqa: E402
 from byp.providers.fake import FakeOsm  # noqa: E402
 from byp.providers.gemini_flash import EST_COST_PER_CALL_USD  # noqa: E402
@@ -47,6 +48,27 @@ from byp.providers.prices import decision_cost, lost_cost, price_of, reply_cost 
 HERE = Path(__file__).resolve().parents[1]
 PAID = (":generateContent", "/decisions")
 PLACE = {"lat": 10.0, "lon": -140.3}  # in the open sea
+# Names that dozens of states have. Every script asks about the same ones, so that they share each other's replies.
+TOWNS = (
+    "Franklin,Clinton,Greenville,Fairview,Madison,Georgetown,Salem,Ashland,Oxford,Milton,Newport,Clayton,Dayton,"
+    "Lexington,Milford,Riverside,Cleveland,Dover,Hudson,Kingston,Marion,Winchester,Jackson,Burlington,Manchester,"
+    "Centerville,Lebanon,Auburn,Bristol,Springfield"
+).split(",")
+STREETS = "Main,Park,Oak,Pine,Maple,Cedar,Elm,Walnut,Lake,Hill,Church,Spring,River,Mill,School,Center,North,South".split(",")
+
+
+class QuietMap(FakeOsm):
+    """Ordinary names for the towns and streets around a photo, and none of its signs among them. (Asked to choose
+    between Town 0 and Town 49, a model may well like one for its name, and the photo then fails for nothing.)"""
+
+    def __init__(self) -> None:
+        super().__init__(set())
+
+    async def nearby_towns(self, lat, lon, n, radius_m):
+        return [Option(f"t{i:02d}", name, 0.0, 0.0) for i, name in enumerate(TOWNS[:n])], "t07"
+
+    async def nearby_streets(self, lat, lon, n, radius_m):
+        return [Option(f"s{i:02d}", f"{name} St", 0.0, 0.0) for i, name in enumerate(STREETS[:n])], "s07"
 
 
 def porch() -> bytes:
@@ -71,13 +93,13 @@ class Tape:
         self._names, self._order = random.Random(0), random.Random(0)
 
     def build(self, settings: Settings, calls: CallBudget | None = None, osm=None):
-        """The server's own check and fix, on a map where nothing in the photo is nearby, or on ``osm``. Every fix
-        starts the tape over. Before a check on its own, call ``start_over``."""
+        """The server's own check and fix, on a map of made-up places (``QuietMap``) or on ``osm``. Every fix starts
+        the tape over. Before a check on its own, call ``start_over``."""
         calls = calls or CallBudget(sys.maxsize)  # the budget is the limit here, not the server's calls a day
         with self.listening():
             check = build_pipeline(settings, calls, rng=self._order)
             fixer = build_fixer(settings, check, calls, rng=self._names)
-        check.osm = osm or FakeOsm(set())
+        check.osm = osm or QuietMap()
         run = fixer.run
 
         async def from_the_start(*args, **kwargs):

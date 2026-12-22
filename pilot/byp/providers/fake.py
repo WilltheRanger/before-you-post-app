@@ -142,7 +142,7 @@ class FakeOsm:
     """Offline stand-in for the OpenStreetMap client."""
 
     def __init__(self, confirmed_names: set[str] | None = None) -> None:
-        self.confirmed = {n.lower() for n in (confirmed_names or {"test street", "1234"})}
+        self.confirmed = {n.lower() for n in ({"test street", "1234"} if confirmed_names is None else confirmed_names)}
 
     async def nearby_towns(self, lat: float, lon: float, n: int, radius_m: float):
         opts = [
