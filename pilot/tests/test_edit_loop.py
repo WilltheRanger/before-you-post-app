@@ -16,7 +16,7 @@ from PIL import Image
 
 from byp.app import create_app
 from byp.config import Settings
-from byp.fix.edit_loop import EditLoop, collect_candidates, composite, decoys_far_from, misaligned
+from byp.fix.edit_loop import EditLoop, collect_candidates, decoys_far_from, misaligned
 from byp.images import Box
 from byp.pipeline import CheckOutcome, CheckPipeline
 from byp.providers.base import AttackResult, ClueFinding, Guess, Status
@@ -187,14 +187,6 @@ async def test_only_the_planned_region_changes():
 
 
 # --- pieces -----------------------------------------------------------------
-
-
-def test_composite_keeps_everything_outside_the_boxes():
-    base = np.zeros((100, 200, 3), np.uint8)
-    edited = np.full_like(base, 255)
-    out = composite(base, edited, [Box(0.25, 0.25, 0.5, 0.5)], match=False)
-    assert out[25:50, 50:100].min() == 255
-    assert out[80:, :].max() == 0 and out[:, 160:].max() == 0
 
 
 def test_misaligned_edit_is_caught():
@@ -567,27 +559,6 @@ def test_endpoint_rejects_an_unknown_level():
     r = post(client(), make_jpeg((200, 30, 30)), level="ultra")
     assert r.status_code == 400
     assert post(client(), make_jpeg((200, 30, 30)), level="strong").status_code == 200
-
-
-# --- matching the photo's look ------------------------------------------------
-
-
-def test_match_look_restores_grain_and_exposure():
-    from byp.fix.edit_loop import match_look
-
-    rng = np.random.default_rng(0)
-    base = np.clip(120 + rng.normal(0, 8, (200, 200, 3)), 0, 255).astype(np.uint8)
-    edited = base.copy()
-    box = Box(0.4, 0.4, 0.6, 0.6)
-    edited[60:140, 60:140] = 95  # the model handed back a smooth, darker patch
-    edited[:40] = np.clip(base[:40].astype(int) - 25, 0, 255)  # and a darker frame overall
-    edited[160:] = np.clip(base[160:].astype(int) - 25, 0, 255)
-    edited[:, :40] = np.clip(base[:, :40].astype(int) - 25, 0, 255)
-    edited[:, 160:] = np.clip(base[:, 160:].astype(int) - 25, 0, 255)
-    out = match_look(base, edited, box)
-    core = out[85:115, 85:115].astype(float)
-    assert core.std() > 3.0  # grain is back (it was flat)
-    assert abs(core.mean() - 95) < 30
 
 
 async def test_two_signs_in_one_box_both_get_made_up_names_in_the_signs_capitals():

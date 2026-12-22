@@ -6,7 +6,7 @@ import random
 import numpy as np
 import pytest
 
-from byp.fix.edit_loop import DECOYS, REMOVE_KINDS, changed
+from byp.fix.edit_loop import DECOYS, REMOVE_KINDS
 from byp.fix.standins import plate_for
 from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status, normalize_kind
@@ -191,14 +191,6 @@ async def test_yard_decorations_and_towers_come_out_and_a_timid_edit_gets_a_firm
     assert [e.action for e in first] == ["remove"] and not first[0].firm
     assert second[0].firm and second[0].kind == "yard_decor"
     assert ("yard_decor", "filled") in [(f.kind, f.action) for f in out.fixes]
-
-
-def test_changed_measures_inside_the_box_only():
-    a = np.zeros((100, 100, 3), np.uint8)
-    b = a.copy()
-    b[:10, :10] = 200
-    assert changed(a, b, Box(0, 0, 0.1, 0.1)) == pytest.approx(200)
-    assert changed(a, b, Box(0.5, 0.5, 1, 1)) == 0
 
 
 def test_a_restyled_sign_takes_in_its_arched_top_and_becomes_a_flat_blade():

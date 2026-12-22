@@ -75,7 +75,7 @@ from ..rules import NO_ANSWER, OWN_READER_FAILED
 from .cast import Cast
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
-from .layers import Layers, Patch, changed, composite, match_look, misaligned, within  # noqa: F401
+from .layers import Layers, Patch, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
 from .regions import area, overlap
 from .shape import Frame
@@ -942,6 +942,7 @@ class EditLoop:
         if len(sheet) < 2:
             sheet, jobs = [], jobs + crop_jobs(w, h, signs)
         out = CropEdits()
+        scenery = [e.box for e in edits if e.kind not in SIGN_KINDS | NO_SWAP]
 
         def inside(steps: list, boxes: list[Box], frame: Frame) -> list:
             return [replace(x, box=within(x.box, frame.box)) for x in steps if x.box in boxes]
@@ -958,11 +959,11 @@ class EditLoop:
                 log.warning("edit lost=misaligned")
                 return
             patch = await asyncio.to_thread(
-                Patch.of, frame.inside, boxes, frame.trim(sub), frame.trim(res.rgb), (h, w)
+                Patch.of, frame.inside, boxes, frame.trim(sub), frame.trim(res.rgb), (h, w), scenery
             )
             for b in boxes:
                 out.patches[b] = patch.only(b)
-                out.change[b] = changed(sub, res.rgb, at[b])
+                out.change[b] = patch.reach[b]
 
         async def one(crop: Box, boxes: list[Box]) -> None:
             frame = Frame.around(crop.to_pixels(w, h), w, h)
