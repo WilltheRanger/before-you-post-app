@@ -33,11 +33,11 @@ async def test_a_photo_is_paid_for_once(tmp_path):
 
 async def test_a_change_costs_only_what_it_changes(tmp_path):
     out, _, _ = await fix(tmp_path)
-    other, tape, bills = await fix(tmp_path, edit_sheet=True)
+    other, tape, bills = await fix(tmp_path, edit_long_edge=1536)
     assert other.after.verdict.passed and other.photo != out.photo
-    # The looks, the first check and the plan were all paid for before; one sheet of signs is new.
-    assert [what for what, _ in bills].count("image edit") <= 2 and tape.replayed >= 8
-    assert tape.paid_usd < 0.6 * out.cost_usd
+    # The looks, the first check and the plan were all paid for before; the pictures sent in another size are new.
+    assert 1 <= [what for what, _ in bills].count("image edit") <= 3 and tape.replayed >= 8
+    assert tape.paid_usd < 0.9 * out.cost_usd
 
 
 async def test_it_stops_at_its_budget(tmp_path):

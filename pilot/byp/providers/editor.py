@@ -42,10 +42,10 @@ from .sheet import LARGE, SHEET_NOTE, cut_out, lay_out, on_sheet
 # model reframes the picture and lettering on a small sign lands off its box (Dec 21, corner photo).
 MIN_EDIT_PX = 1024
 
-# Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default);
-# the photo and prompt we send and the model's thinking add about a cent.
+# Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default); the
+# photo and prompt we send and "minimal" thinking made that 3.8 to 4.2 in twenty live edits (Dec 22).
 EST_COST_PER_EDIT_USD = 0.045
-EST_COST_PER_SHEET_USD = 0.065  # the same for a sheet of signs, which may be a 2K picture (5.04 cents)
+EST_COST_PER_SHEET_USD = 0.065  # the same for a sheet of signs, which may be a 2K picture (5.04 cents, 6.2 in all)
 MAX_REPLY_BYTES = 24 * 1024 * 1024
 
 KIND_WORDS = {

@@ -945,9 +945,12 @@ class EditLoop:
         small = [e.box for e in edits if e.box not in scene]
         signs = [x.box for x in letters]
         jobs = crop_jobs(w, h, scene, max_calls=1) + crop_jobs(w, h, small, max_calls=2)
-        sheet = crop_jobs(w, h, signs, max_calls=MAX_CELLS, apart=True) if self.settings.edit_sheet and not one_by_one else []
-        if len(sheet) < 2:
-            sheet, jobs = [], jobs + crop_jobs(w, h, signs)
+        sheet, alone = [], crop_jobs(w, h, signs)
+        if self.settings.edit_sheet and not one_by_one and len(alone) > 1:
+            # Signs that fit on one picture anyway stay together: a sheet of them can cost half as much again.
+            sheet = crop_jobs(w, h, signs, max_calls=MAX_CELLS, apart=True)
+        else:
+            jobs += alone
         out = CropEdits()
 
         def inside(steps: list, boxes: list[Box], frame: Frame) -> list:

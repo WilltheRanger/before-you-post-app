@@ -201,45 +201,42 @@ is in memory in one Modal container.
 
 ### What a photo costs
 
-| Photo, at Normal | Image edits | Cost | From Jan 1, 2027 |
-|---|---|---|---|
-| nothing to hide | 0 | 1.1 c (was 2.4) | 2.3 c |
-| one house number | 1 (was 2) | 6.7 c (was 10.8) | 9.1 c |
-| a house number, a street sign and trees | 1 (was 3) | 6.9 c (was 15.1) | 9.3 c |
-| the same, if the trees give the town away | 2 (was 3) | 12.3 c (was 15.1) | 15.9 c |
-| a porch with four signs, an ornament and trees | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
-| the same, if the trees give the town away | 5 (was 6) | 24.8 c (was 27.6) | 28.6 c |
-| one that never passes, whatever is changed | 3 (was 7) | 17.8 c (was 34.3) | 22.5 c |
-| `/v1/check` alone | 0 | 1.2 c | 2.4 c |
+| Photo, at Normal | Image edits | Cost | Until Dec 21 | From Jan 1, 2027 |
+|---|---|---|---|---|
+| nothing to hide | 0 | 0.8 c | 0.8 c | 1.5 c |
+| one house number | 1 | 5.7 c | 7.4 c | 7.3 c |
+| a house number, a street sign and trees | 1 | 5.9 c | 7.6 c | 7.6 c |
+| the same, if the trees give the town away | 2 | 10.7 c | 14.2 c | 13.2 c |
+| a porch with four signs, an ornament and trees | 2 (was 4) | 11.8 c | 24.8 c | 13.7 c |
+| the same, if the trees give the town away | 3 (was 5) | 16.7 c | 31.3 c | 19.3 c |
+| one that never passes, whatever is changed | 3 | 15.7 c | 20.8 c | 18.8 c |
+| `/v1/check` alone | 0 | 0.8 c | 0.8 c | 1.6 c |
 
-An image edit is 4.1 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
-the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, and a question to
-Decisions 0.03 to 0.2. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.45.
+An image edit is 4 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
+the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, a plan 0.3, a question
+to Decisions 0.03. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.4.
 
 Normal leaves trees, hills and houses alone in a photo that passes with them, and changes them in the second
 round if it doesn't (owner, Dec 21). When they can stay, that saves a picture, 4 cents. When they can't, it
-costs one more check and plan than changing everything at once, 1.3 cents and about half a minute, and also a
+costs one more check and plan than changing everything at once, 1 cent and about half a minute, and also a
 picture if an ornament or a tower had to go in the first round. `BYP_SCENERY_LAST=0` changes them every time.
 
-These are worked out, not measured (Dec 21; "was" is `main` at a10955e, before these savings).
-`scripts/cost_of_a_fix.py` runs the real check and fix on made-up drawings against a made-up Gemini, spends
-nothing, and prices every request at Google's prices. The number of calls is exact for those drawings; how
-long the models think is a guess. For a live photo the server's log has the real figure (`usd=`).
+The table is worked out, not measured: `scripts/cost_of_a_fix.py` runs the real check and fix on made-up
+drawings against a made-up Gemini, spends nothing, and prices every request at Google's prices. The number of
+calls is exact for those drawings, and how long the models think is an average of 200 live answers. For a live
+photo the server's log has the real figure (`usd=`).
 
-These are built and off, because each may change how a photo looks or what is found. What each does to the
-house number and to the porch above (the one that passes with its trees), in cents:
+**Compared live on Dec 22**, on two made-up photos (a porch, and the same with two more signs) and 75 small
+signs. The porch went from 19 to 11 cents, the other from 31 to 19, and both still passed.
 
-| Setting | What it does | House number | Porch | What to look at first |
-|---|---|---|---|---|
-| `BYP_EDIT_SHEET=1` | letters up to four signs on one picture | 0 | -6.5 | sharpness of the new lettering |
-| `BYP_EDIT_THINKING=minimal` | the image model thinks less | -0.5 | -2.0 | edits that miss or look pasted |
-| `BYP_LOOKS_TOGETHER=1` | the photo and its close-ups in one request | -1.0 | -1.0 | small signs it no longer finds |
-| `BYP_SPOT_THINKING=minimal` | the clue finder thinks less | -0.9 | -0.9 | the same |
-| `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | -1.0 | -1.1 | the same |
+| Setting | What it does | What came out | Now |
+|---|---|---|---|
+| `BYP_EDIT_THINKING=minimal` | the image model thinks less before it paints | a picture costs 3.8 to 4.2 c instead of 4.0 to 12, and looks as good | on |
+| `BYP_EDIT_SHEET=1` | signs that would take two pictures or more share one | four small signs for 4 c instead of 16, all lettered right; 6 c if they are large | on |
+| `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | read the same 75 signs for 60% of the price; nobody has compared what else it finds | off |
+| all five looks in one request | half the price of five requests | read only 35 of the 75 signs | taken out |
 
-The three about the clue finder save twice as much from Jan 1, the cheaper model three times.
-
-`python scripts/ab_savings.py --budget-usd 2` buys what there is to compare: two made-up photos fixed with each
+`python scripts/ab_savings.py --budget-usd 2` buys such a comparison: two made-up photos fixed with each
 setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only
 shows that the script works. It never asks for the same thing twice (`scripts/replay.py`).
 
