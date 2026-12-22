@@ -20,10 +20,10 @@ def sky(seed=0, noise=1.5) -> np.ndarray:
     return np.clip(np.full((H, W, 3), SKY, np.float32) + grain, 0, 255).astype(np.uint8)
 
 
-def with_tree(rgb: np.ndarray, at: Box = TREE) -> np.ndarray:
+def with_tree(rgb: np.ndarray, at: Box = TREE, soft: float = 1.5) -> np.ndarray:
     x0, y0, x1, y1 = at.to_pixels(W, H)
     light = np.clip(np.random.default_rng(7).normal(128, 90, (y1 - y0, x1 - x0)), 0, 255).astype(np.uint8)
-    leaves = np.asarray(Image.fromarray(light).filter(ImageFilter.GaussianBlur(1.5)), np.float32)[..., None] - 128
+    leaves = np.asarray(Image.fromarray(light).filter(ImageFilter.GaussianBlur(soft)), np.float32)[..., None] - 128
     out = rgb.copy()
     out[y0:y1, x0:x1] = np.clip(leaves + np.array(LEAVES), 0, 255).astype(np.uint8)
     return out
@@ -53,6 +53,38 @@ def test_a_tree_that_reaches_past_its_box_goes_as_a_whole():
     # Cut at the edge of the box, the top of the tree was left floating in the sky.
     assert np.percentile(off(out, sky()), 99.9) < 12
     assert off(out, sky()).max() < 40
+
+
+def with_cable(rgb: np.ndarray) -> np.ndarray:
+    out = Image.fromarray(rgb)
+    ImageDraw.Draw(out).line((0, 230, W, 170), fill=(25, 25, 28), width=14)
+    return np.asarray(out)
+
+
+def test_a_tree_behind_a_cable_goes_on_both_sides_of_it():
+    out, crown = pasted(with_cable(with_tree(sky())), redrawn(with_cable(sky())), SHORT), Box(0.4, 0.2, 0.6, 0.3)
+    assert off(part(out, crown), part(sky(), crown)).max() < 12  # it was left in the air, above the cable
+    assert np.percentile(off(out, with_cable(sky())), 99) < 12
+
+
+def test_the_tip_of_a_palm_above_a_cable_goes_with_the_palm():
+    below, tip = Box(0.4, 0.34, 0.6, 0.9), (slice(178, 188), slice(396, 406))
+    tall = with_tree(sky(), below)
+    tall[tip] = with_tree(sky(), soft=0.8)[300:310, 396:406]
+    out = pasted(with_cable(tall), redrawn(with_cable(sky())), Box(0.35, 0.2, 0.65, 0.95))
+    assert off(out[tip], sky()[tip]).max() < 12  # too small to count on its own
+
+
+def test_a_few_new_leaves_in_an_old_tree_are_no_change_and_a_bird_that_is_gone_is():
+    before, after = with_tree(sky(), soft=0.8), with_tree(sky(), soft=0.8)
+    for x, y in ((350, 300), (400, 420), (450, 220), (380, 480)):
+        after[y : y + 7, x : x + 7] = 250
+    before[150:158, 700:710] = 20  # the bird
+    box = Box(0.3, 0.1, 0.95, 0.95)
+    assert Compared(before, redrawn(after)).share(TREE) > 0.1  # the leaves are different
+    out = pasted(before, redrawn(after), box)
+    assert (part(out, TREE, -16) == part(before, TREE, -16)).all()  # inside its outline
+    assert off(out[140:170, 690:720], sky()[140:170, 690:720]).max() < 12
 
 
 def test_what_did_not_change_stays_the_photos_own_inside_the_box_too():
@@ -95,6 +127,7 @@ def test_a_wire_that_is_gone_is_a_change_and_a_tint_is_not():
     before, box = np.asarray(wires), Box(0.1, 0.15, 0.9, 0.4)
     gone, still = Compared(before, redrawn(sky())), Compared(before, redrawn(before, (12, 12, 12)))
     assert gone.reach(box) > 60 and still.reach(box) < 5
+    assert gone.share(box) < 5  # behind it, everything is as it was
     # Its mean change is a few levels, less than the tint: that is how it used to be measured.
     assert np.abs(part(before, box).astype(int) - part(sky(), box)).mean() < 3
 

@@ -19,6 +19,9 @@ and once for the photo:
   an attacker is pointed somewhere wrong by clues that agree with each other.
 - ``side`` (choice): the side of the road people drive on, if the photo shows
   it. Only decoys that drive on the same side are considered.
+- ``scene`` (choice) and ``grows_<place>`` (yes/no): where the trees, plants and
+  houses would come from if they have to change. That place has to suit what
+  stays, the road and the cars, and other trees have to grow there.
 
 Decisions only ever returns probabilities, so no model text reaches us. The
 region list and the decoy list are ours; no OCR or clue text is sent.
@@ -135,7 +138,8 @@ class EditStep:
 class Plan:
     status: Status
     edits: list[EditStep] = field(default_factory=list)
-    decoy: Decoy | None = None
+    decoy: Decoy | None = None  # what the scene looks like already: its signs and plates fit what stays
+    scene: Decoy | None = None  # what trees, hills and houses turn into, if they have to change
     detail: str = ""  # error code only, never model text
     cost_usd: float = 0.0
 
@@ -226,14 +230,33 @@ def choose_edits(
     return out
 
 
-def pick_decoy(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
-    """The place the scene looks most like, never one where people drive on the other side of the road:
-    a British sign over cars on the right tells an attacker which of the two is fake."""
-    probs = _probabilities(answers.get("decoy"))
+def _same_side(answers: dict[str, Any], decoys: list[Decoy]) -> list[Decoy]:
+    """Never a place where people drive on the other side of the road: a British sign over cars on the right
+    tells an attacker which of the two is fake."""
     side = _probabilities(answers.get("side"))
     shown = next((s for s in ("right", "left") if side.get(s, 0.0) >= 0.5), None)
-    fits = [d for d in decoys if d.key in probs and shown in (None, d.drives)]
-    return max(fits, key=lambda d: probs[d.key], default=None)
+    return [d for d in decoys if shown in (None, d.drives)]
+
+
+def pick_decoy(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
+    """The place the scene looks most like."""
+    probs = _probabilities(answers.get("decoy"))
+    return max((d for d in _same_side(answers, decoys) if d.key in probs), key=lambda d: probs[d.key], default=None)
+
+
+def pick_scene(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
+    """What the trees, the hills and the houses turn into, when they have to change: a place that suits all that
+    stays and has other trees. A dry street in California looks like Texas, so it got the live oaks of Texas. Those
+    are what grows there anyway, and attackers still put the photo a few miles from where it was taken (Dec 22)."""
+    suits = _probabilities(answers.get("scene"))
+
+    def chance(d: Decoy) -> float:
+        grows = answers.get(f"grows_{d.key}")
+        grows = grows.get(YESNO_TYPE) if isinstance(grows, dict) else None
+        return suits.get(d.key, 0.0) * (1.0 - float(grows)) if isinstance(grows, (int, float)) else 0.0
+
+    best = max(_same_side(answers, decoys), key=chance, default=None)
+    return best if best is not None and chance(best) > 0 else None
 
 
 class DecisionPlanner:
@@ -323,6 +346,23 @@ class DecisionPlanner:
                     "unclear": "Nothing in the photo shows it.",
                 },
             }
+            questions["scene"] = {
+                "type": "choice",
+                "instructions": (
+                    "The trees, plants, hills and house walls in this photo may be repainted, so that it could have "
+                    "been taken in one of these places. The road, the cars, the lamp posts, the weather and the "
+                    "shape of the houses stay as they are. Which of these places do they suit best?"
+                ),
+                "criteria": {d.key: d.description for d in decoys[:255]},
+            }
+            for d in decoys:
+                questions[f"grows_{d.key}"] = {
+                    "type": YESNO_TYPE,
+                    "instructions": (
+                        f"Think of {d.trees}, and of {d.shrubs}. Are there any like that in this photo, or are they "
+                        "a usual sight in the region where it was taken?"
+                    ),
+                }
         req: dict[str, Any] = {"model": self._model, "input": blocks, "questions": questions}
         if self._send_store_false:
             req["store"] = False
@@ -359,6 +399,7 @@ class DecisionPlanner:
                 grid_cutoff=self._grid_cutoff if grid_cutoff is None else grid_cutoff,
             ),
             decoy=pick_decoy(answers, decoys),
+            scene=pick_scene(answers, decoys),
             cost_usd=cost,
         )
 

@@ -83,6 +83,7 @@ class Patch:
     pixels: np.ndarray
     masks: Mapping[Box, np.ndarray] = field(default_factory=dict)  # what to take, if not the box (see seams.py)
     reach: Mapping[Box, float] = field(default_factory=dict)  # how far across each box a change goes, in percent
+    share: Mapping[Box, float] = field(default_factory=dict)  # how much of each box is different, in percent
 
     @classmethod
     def of(
@@ -103,13 +104,14 @@ class Patch:
         here = {b: within(b, crop) for b in boxes}
         whole = set(taken_off)
         follow = [b for b in boxes if b in whole or b in set(scenery)]
-        found = both.masks([here[b] for b in follow])
+        found = both.masks(list(here.values()))  # all of them: what changed on a lettered sign is that sign's
         masks = {b: found[here[b]] for b in follow}
         for b in whole & masks.keys():
             x0, y0, x1, y1 = here[b].to_pixels(both.w, both.h)
             box = _soft_box(both.h, both.w, (x0, y0, x1, y1), PAD, _feather(max(x1 - x0, y1 - y0)))
             masks[b] = np.maximum(masks[b], np.rint(255 * box).astype(np.uint8))
-        return cls(at, tuple(boxes), both.picture(), masks, {b: both.reach(x) for b, x in here.items()})
+        reach, share = ({b: how(x) for b, x in here.items()} for how in (both.reach, both.share))
+        return cls(at, tuple(boxes), both.picture(), masks, reach, share)
 
     @classmethod
     def flat(cls, photo: np.ndarray, box: Box, sign: Box | None = None) -> Patch:

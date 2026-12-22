@@ -15,6 +15,8 @@ from ..images import Box
 
 LONG = 640  # the two pictures are compared at this size: the model draws finer detail anew every time
 FOLLOW = 0.10  # one change is followed past its box, unless that part is larger than this share of the crop
+SPECK = 0.06  # of the box: in a tree, changes smaller than this are no change
+GAP = 15  # pixels: a cable or a lamp post in front of a tree doesn't end what happens to the tree
 
 
 def _spread(x: np.ndarray, sigma: float) -> np.ndarray:
@@ -35,6 +37,11 @@ def carried(values: np.ndarray, known: np.ndarray) -> np.ndarray:
         out += _spread(values * known[..., None], sigma) / np.maximum(n, 1e-6)[..., None] * w[..., None]
         have += w
     return out / np.maximum(have, 1e-3)[..., None]
+
+
+def _around(part: np.ndarray) -> np.ndarray:
+    """``part``, and everything within ``GAP`` of it."""
+    return cv2.dilate(part.astype(np.uint8), np.ones((2 * GAP + 1, 2 * GAP + 1), np.uint8)) > 0
 
 
 def _busy(x: np.ndarray) -> np.ndarray:
@@ -64,7 +71,8 @@ class Compared:
         diff = a - b
         # The model draws a tree less exactly than a clear sky, so a difference means less there. On nine paid
         # pictures, 99 of 100 pixels that nobody had asked it to change stayed below this, most below half of it.
-        usual = 5 + 1.2 * np.minimum(np.minimum(_busy(a), _busy(b)), 12)
+        self._busy = np.minimum(_busy(a), _busy(b))
+        usual = 5 + 1.2 * np.minimum(self._busy, 12)
         # Its colours are off by a little everywhere. Where both show the same thing we can see by how much.
         close = np.abs(diff).max(axis=2) < 40
         tint = np.median(diff[close], axis=0) if close.mean() > 0.05 else np.zeros(3, np.float32)
@@ -124,7 +132,12 @@ class Compared:
             rim = piece[max(0, y0 - 2) : y1 + 2, max(0, x0 - 2) : x1 + 2]
             joined = np.bincount(rim.ravel(), minlength=n) >= 2
             joined[0] = False
+            for _ in range(3):  # and on, behind whatever thin thing hangs or stands in front
+                near = _around((mine > 0) | (joined & ~large)[piece])
+                joined |= (np.bincount(piece[near], minlength=n) >= GAP) & ~large
+                joined[0] = False
             mine |= (joined & ~large)[piece]
+            mine = self._without_specks(mine, max(x1 - x0, y1 - y0))
             # A little more, so that nothing of the old outline stays, and no holes.
             mine = cv2.morphologyEx(cv2.dilate(mine, np.ones((5, 5), np.uint8)), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
             mine *= 255
@@ -137,6 +150,24 @@ class Compared:
                 mine = np.maximum(mine, soft * cv2.dilate(cut[piece].astype(np.uint8), np.ones((3, 3), np.uint8)))
             out[b] = mine
         return out
+
+    def _without_specks(self, mine: np.ndarray, across: int) -> np.ndarray:
+        """Without the bits of a tree that merely came back drawn a little differently. In among the old leaves
+        a few new ones show. One beside a real change is part of it: the tip of a palm above the cable."""
+        n, piece, stats, _ = cv2.connectedComponentsWithStats(mine, connectivity=8)
+        busy = np.bincount(piece.ravel(), self._busy.ravel(), minlength=n) / np.maximum(stats[:, cv2.CC_STAT_AREA], 1)
+        large = np.maximum(stats[:, cv2.CC_STAT_WIDTH], stats[:, cv2.CC_STAT_HEIGHT]) >= SPECK * across
+        large[0] = False
+        beside = np.bincount(piece[_around(large[piece])], minlength=n) > 0
+        keep = large | beside | (busy < 8)
+        keep[0] = False
+        return keep[piece].astype(np.uint8)
+
+    def share(self, box: Box) -> float:
+        """How much of the box is different, in percent."""
+        x0, y0, x1, y1 = box.to_pixels(self.w, self.h)
+        part = self._changed[y0:y1, x0:x1]
+        return 100.0 * float(part.mean()) if part.size else 0.0
 
     def reach(self, box: Box) -> float:
         """How far across the box the longest changed piece goes, in percent. A mean over the box missed a wire

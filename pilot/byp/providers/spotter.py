@@ -41,15 +41,17 @@ show where it was taken, so it can be fixed before they post it.
 
 List every visible thing that could help someone locate this photo: street signs, house numbers, \
 yard, campaign, neighborhood, school, park or church signs, no-parking and other notices, business \
-names, licence plates, names on bins or trucks, school, team or workplace names on clothes and badges, \
+names, the licence plate of every car, names on bins or trucks, school, team or workplace names on clothes and badges, \
 tags on poles or meters, landmarks, skylines, reflections, and any map or address text. Also QR codes and barcodes (kind "qr_code"), tickets and \
 boarding passes (kind "boarding_pass"), and parcels, letters or screens that show an address (kind \
-"map_or_address_text"). Include small or distant ones, but leave out a sign seen only from behind, where \
+"map_or_address_text"). Include small or distant ones, and a plate even if nothing on it can be read, because \
+its colours alone name a state or country. But leave out a sign seen only from behind, where \
 there is nothing but its bare back. Also list scene clues that narrow down the region: trees and plants typical of a region (palms, oaks, cacti), hills, mountains or coastline, \
 power-line towers, distinctive houses or yard decorations. Box words or symbols painted on the road \
 with kind "road_marking". Box each scene clue separately (each tree group, each \
 hillside, each tower, each group of yard decorations) with kind "vegetation" (regional trees and \
-plants), "skyline" (hills, mountains, coastline), "tower" (power-line or radio towers), "yard_decor" \
+plants), "skyline" (hills, mountains, coastline), "tower" (power-line or radio towers; one box holds the tower and all \
+the high-voltage wires strung from it, as far as they can be seen, even if only the wires show), "yard_decor" \
 (lawn ornaments, statues, flags), "house" (a distinctive house style) or "landmark". For each give its kind, \
 the exact text you can read on it, even partly (an empty string if none is legible, never a \
 description), and a tight box_2d [ymin, xmin, ymax, xmax] scaled 0-1000. Do not guess the location. \
@@ -63,8 +65,8 @@ photo.
 
 List every piece of writing and every code in it, however small, distant, faint, tilted or cut off: \
 street signs, house numbers, yard, campaign, neighborhood, school, park and church signs, no-parking and \
-other notices, business names, licence plates, names on bins or trucks, school, team or workplace names \
-on clothes and badges, tags on poles or meters, stickers and posters, and any map or address text. Also QR \
+other notices, business names, the licence plate of every car (its colours alone name a state or country), \
+names on bins or trucks, school, team or workplace names on clothes and badges, tags on poles or meters, stickers and posters, and any map or address text. Also QR \
 codes and barcodes (kind "qr_code"), tickets and boarding passes (kind "boarding_pass"), and parcels, \
 letters or screens that show an address (kind "map_or_address_text"). If glass, water or an eye reflects \
 something that could be recognised, list that too (kind "reflection"). Leave out trees, hills, buildings, \

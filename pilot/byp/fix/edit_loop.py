@@ -856,7 +856,9 @@ class EditLoop:
                 stopped = "planner_" + plan.status.value
                 if plan.status is not Status.ERROR:
                     break  # a safety block ends the fix; a hiccup still leaves the signs to change
-            cast.settle(plan.decoy)
+            # Where the scene changes whatever the check says, signs and plates come from its new place. Where it may
+            # stay, they come from the place it looks like.
+            cast.settle((plan.scene if lv.every_clue else None) or plan.decoy, plan.scene)
             # Signs from this look, and any from an earlier one that no edit has reached yet.
             reached = [*layers.plain, *(b for b, f in done.items() if f.kind not in SCENE_KINDS)]
             missed = [c for c in seen if c not in clues and not any(share(c.box, b) > 0.5 for b in reached)]
@@ -905,21 +907,17 @@ class EditLoop:
 
             # Every region at once, each on its own small crop.
             t = time.perf_counter()
-            main = await self._edit_crops(photo, edits, letters, cast.decoy)
+            main = await self._edit_crops(photo, edits, letters, cast.scene)
             cost += main.cost_usd
             edits = [e for e in edits if e.box in main.patches]
             # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get
-            # one firmer try of their own.
+            # one firmer try of their own. For an unnamed part, the next check says whether it takes more.
             timid = [
                 e
                 for e in edits
-                if _is_scene(e)
-                and not e.unnamed  # the next check says whether it takes more
-                # With a look-alike decoy, trees and hills that already fit it may rightly stay.
-                and (e.action == "remove" or cast.decoy is None or e.kind not in SCENE_SWAPS)
-                and main.change[e.box] < s.edit_min_scene_change
+                if _is_scene(e) and not e.unnamed and main.change[e.box] < s.edit_min_scene_change
             ]
-            firmer = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], cast.decoy)
+            firmer = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], cast.scene)
             cost += firmer.cost_usd
             timings["edit"] = timings.get("edit", 0) + _ms(t)
             nothing_came = "editor_" + (main.status.value if main.status is not Status.OK else "misaligned")
@@ -1059,6 +1057,7 @@ class EditLoop:
         out = CropEdits()
         writing = [e.box for e in edits if e.kind in SIGN_KINDS | NO_SWAP]
         scenery = [e.box for e in edits if e.box not in writing]
+        hills = {e.box for e in edits if e.kind == "skyline"}
 
         def inside(steps: list, boxes: list[Box], frame: Frame) -> list:
             return [replace(x, box=within(x.box, frame.box)) for x in steps if x.box in boxes]
@@ -1079,7 +1078,8 @@ class EditLoop:
             )
             for b in boxes:
                 out.patches[b] = patch.only(b)
-                out.change[b] = patch.reach[b]
+                # A wire that is gone goes right across a hill, and the hill can still be the one it was.
+                out.change[b] = (patch.share if b in hills else patch.reach)[b]
 
         async def one(crop: Box, boxes: list[Box]) -> None:
             frame = Frame.around(crop.to_pixels(w, h), w, h)

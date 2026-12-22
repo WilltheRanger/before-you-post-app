@@ -224,9 +224,9 @@ class Settings:
     # Mean per-pixel change (0-255) outside the boxes above which an edit is
     # thrown away as moved or recoloured.
     edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))
-    # How far across its box the longest changed piece of a scene edit (trees, hills, ornaments, towers)
-    # has to go, in percent. One that goes less far counts as left alone and gets one firmer try. 0 turns
-    # the retry off.
+    # How far across its box the longest changed piece of a scene edit (trees, ornaments, towers) has to go,
+    # in percent; for a hill, how much of its box has to be different. One below that counts as left alone and
+    # gets one firmer try. 0 turns the retry off.
     edit_min_scene_change: float = field(default_factory=lambda: _float("BYP_EDIT_MIN_SCENE_CHANGE", 25.0))
     # Once the blanked photo passes, letter blank house numbers and street signs with made-up
     # stand-ins (the owner wants decoys, not blanks, Dec 20). Street names must be absent within

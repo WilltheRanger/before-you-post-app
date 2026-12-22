@@ -44,7 +44,8 @@ SHORT_NAME = 10
 class Cast:
     def __init__(self, osm, lat: float | None, lon: float | None, rng: random.Random) -> None:
         self._osm, self._lat, self._lon, self._rng = osm, lat, lon, rng
-        self.decoy: Decoy | None = None
+        self.decoy: Decoy | None = None  # signs, plates and their language
+        self.scene: Decoy | None = None  # trees, hills and houses
         self._signs: list[tuple[str, Box, str | None]] = []  # kind, box, what it really says
         self._names: list[str] | None = None  # shuffled, free to use near the user
         self._streets: list[tuple[Any, str]] = []  # the real street (or a sign's box), and its stand-in
@@ -87,9 +88,14 @@ class Cast:
 
     # --- stand-ins ------------------------------------------------------------------
 
-    def settle(self, decoy: Decoy | None) -> None:
-        """The first look-alike place picked stays: half a photo from Spain and half from Chile fools nobody."""
+    def settle(self, decoy: Decoy | None, scene: Decoy | None = None) -> None:
+        """The first look-alike place picked stays: half a photo from Spain and half from Chile fools nobody.
+        The scenery may come from another place, ``scene``, if signs and plates look the same there."""
         self.decoy = self.decoy or decoy
+        if self.scene is None:
+            both = (scene, self.decoy) if scene and self.decoy else ()
+            agree = len({(d.signs, d.plate, d.plates_look, d.language) for d in both}) == 1
+            self.scene = scene if agree else self.decoy
 
     async def write(self, kind: str, box: Box, again: bool = False) -> tuple[str, str] | None:
         """What to letter on this sign: the text, and a second one for a cross street in the same box.
