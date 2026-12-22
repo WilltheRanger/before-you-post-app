@@ -77,6 +77,10 @@ These are not style preferences. Breaking one is a bug even if every test passes
 - **Train split only** for any logged model answers used for distillation. Never the sealed test
   sets, never users' photos.
 - **Never open or decrypt the sealed test set** before Thursday's lock run.
+- **The labs hear first.** Don't write down which attacker model found, missed or refused what: not in
+  the repo, the README, the video or the Devpost text. Say "an AI agent with a browser" or "the strongest
+  attacker". An adult reports it to each lab, and per-model numbers come out 60 to 90 days later. They stay
+  in `out/`.
 
 ### Licences
 

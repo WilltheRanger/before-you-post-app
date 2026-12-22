@@ -2,7 +2,8 @@
 
 What real API runs have shown so far. Facts, with dates. **Distances and bands only: no street
 names, addresses, coordinates or photo contents that identify a place.** Photos are referred to by
-their camera file number only.
+their camera file number only. Which attacker model did what isn't here: [the labs hear
+first](decisions.md#threat-model-and-rules).
 
 ## The finding that set the threat model (Dec 19 to 20)
 
@@ -69,5 +70,5 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
 The full benchmark is running in build week (eval owner): set B's four versions (original,
 blur baseline, quiet fix, fix + invisible layer) through both cheap models, then Opus 5.5 and
 Gemini 3.1 Pro batches, with Gemini 4 Carbon as a top rung. Runs of the strongest agent (a model
-with a browser) are done by hand and recorded with `eval/add_manual_result.py`. Results will land
-here and in the writeup with Wilson intervals and McNemar tests.
+with a browser) are done by hand and recorded with `eval/add_manual_result.py`. Totals will land
+here and in the writeup with Wilson intervals and McNemar tests, without the models' names.
