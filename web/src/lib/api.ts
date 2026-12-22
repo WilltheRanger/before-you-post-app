@@ -225,20 +225,29 @@ export function uploadSample(original: string, size: [number, number], located =
   }
 }
 
-/*
-  What the server said, in the shape the screens already draw. A band is only there when the server
-  gave one: a photo sent without a location has none, and a first check that didn't finish leaves
-  ``before`` out rather than guessing.
-*/
-export function resultSample(
-  original: Sample,
-  r: FixResponse,
-  fake: boolean,
-): { sample: Sample; outcome: 'result' | 'miss' | 'unscored' | 'unknown'; why?: string } {
+/* What the server said about the person's own photo, in the shape the screens already draw. */
+export function resultSample(original: Sample, r: FixResponse, fake: boolean) {
   if (
     typeof r?.photo !== 'string' ||
     !r.photo.startsWith('data:image/jpeg;base64,/9j/') ||
-    r.photo.length > 24 * 1024 * 1024 ||
+    r.photo.length > 24 * 1024 * 1024
+  )
+    throw new ApiError('We couldn’t read the edited copy.', 0)
+  return drawAnswer(original, r, r.photo, fake)
+}
+
+/*
+  The same for any answer, with the fixed photo wherever it is. A band is only there when the server
+  gave one: a photo sent without a location has none, and a first check that didn't finish leaves
+  ``before`` out rather than guessing.
+*/
+export function drawAnswer(
+  original: Sample,
+  r: Pick<FixResponse, 'fixes' | 'not_fixed' | 'before' | 'after'>,
+  fixed: string,
+  fake: boolean,
+): { sample: Sample; outcome: 'result' | 'miss' | 'unscored' | 'unknown'; why?: string } {
+  if (
     !Array.isArray(r.fixes) ||
     !Array.isArray(r.not_fixed) ||
     !r.fixes.every((f) => f && Object.hasOwn(FIXED, f.action)) ||
@@ -275,7 +284,7 @@ export function resultSample(
   return {
     sample: {
       ...original,
-      photo: { original: original.photo!.original, fixed: r.photo },
+      photo: { original: original.photo!.original, fixed },
       clues,
       before: checked ? band(r.before?.band) : undefined,
       after: checked ? band(checked.band) : undefined,

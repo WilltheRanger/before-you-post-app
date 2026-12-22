@@ -108,6 +108,30 @@ async def test_a_live_run_says_what_it_cost_and_keeps_the_pictures(online, drawi
     assert {p.name for p in tmp_path.iterdir()} == {"porch.jpg", "again.jpg"}
 
 
+async def test_the_app_plays_an_answer_that_passed(online, drawings, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(live_test, "RECORDINGS", tmp_path / "recordings")
+    online(FakeGemini(drawings["porch.webp"]))
+    assert await main(["--only", "porch,again", "--record"]) == 0
+    assert capsys.readouterr().out.count("The app plays this answer now") == 1  # only the porch is a sample
+    kept = json.loads((tmp_path / "recordings/porch.json").read_text())
+    kinds = [line["type"] for line in kept["lines"]]
+    assert kinds[0] == "found" and kinds[-1] == "result" and {"fixed", "checking"} <= set(kinds)
+    result = kept["lines"][-1]
+    assert result["after"]["passed"] and result["fixes"] and "timings_ms" not in result["after"]
+    assert set(result) == {"type", *live_test.READ["result"]}  # the photo is a file of its own
+    sizes = [Image.open(folder / "porch.webp").size for folder in (live_test.PHOTOS, tmp_path / "recordings")]
+    assert sizes[0] == sizes[1]
+
+
+async def test_an_answer_that_did_not_pass_is_not_for_the_app(online, drawings, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(live_test, "RECORDINGS", tmp_path / "recordings")
+    online(FakeGemini(drawings["porch.webp"]))
+    assert await main(["--only", "porch", "--record", "--budget-usd", "0.06"]) == 1
+    assert "Not recorded" in capsys.readouterr().out and not (tmp_path / "recordings").exists()
+    with pytest.raises(SystemExit):
+        await main(["--rehearse", "--record"])
+
+
 async def test_it_stops_when_the_credits_are_used_up(online, drawings, capsys):
     asked = []
 

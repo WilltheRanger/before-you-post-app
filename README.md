@@ -5,9 +5,10 @@
 Before You Post finds what gives a photo's location away, swaps it for something believable, and then
 attacks the fixed photo again to see whether the fix held.
 
-![The app after a fix. Left of the line the original photo of a porch, right of it the fixed one: the street signs and the house number now show other names and another number. A list beside it says what was swapped and what was kept.](docs/images/result.jpg)
+![The app after a fix. Left of the line the original photo of a porch, right of it the fixed one: the house number is another one. A list beside it shows each change up close: other street names, another house number, and trees where the skyline was.](docs/images/result.jpg)
 
-*The app's Front porch sample. The house, the streets and the city are made up, and its answers were prepared.*
+*The app's Front porch sample. The house, the streets and the city are made up. The fix is our server's own,
+recorded on December 22.*
 
 **[Open the app](https://before-you-post.pages.dev)** · [Try it in 60 seconds](#try-it-in-60-seconds) ·
 [How it works](#how-it-works) · [What we measured](#what-we-measured) · [What it can't do](#what-it-cant-do) ·
@@ -36,12 +37,14 @@ one. We swap it instead, and the photo stays a photo.
 
 1. Open the app and choose **Fix a photo**.
 2. Pick the **Front porch** sample. It needs no account, no location and no upload.
-3. Choose **Fix quietly**, then drag the line across the photo.
+3. Watch the clues being found and swapped, then drag the line across the photo.
 
-The sample shows the steps, with answers we prepared. **Fix your own photo** is the real thing: once you
-agree, a copy goes to our server, and in about a minute you see what was swapped and what an AI could still
-find. Only a photo taken where you are now gets a score, so use the app's camera, or a photo you just took
-with its location saved. Any other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
+What you see is a [recording](web/src/assets/recordings/porch.json): what our server answered about that
+photo, line by line, in ten seconds instead of a minute. (The boarding pass and the ride screenshot show the
+idea with answers we prepared, and say so.) **Fix your own photo** runs it live: once you agree, a copy goes to
+our server, and in about a minute you see what was swapped and what an AI could still find. Only a photo taken
+where you are now gets a score, so use the app's camera, or a photo you just took with its location saved. Any
+other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ## How it works
 

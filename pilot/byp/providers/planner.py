@@ -114,6 +114,11 @@ class Decoy:
     plates_look: str = US_PLATE  # how a plate looks there
     language: str = "English"  # wording on other signs
     drives: str = "right"  # the side of the road people drive on
+    # What its scenery becomes, ready to paint. Green all year and never bare: dry, golden slopes say where a photo
+    # is from more than anything else does (seen live, Dec 22).
+    trees: str = "ordinary leafy shade trees"
+    shrubs: str = "plain green bushes"
+    houses: str = "plain pale siding, white trim and a grey shingle roof"
 
 
 @dataclass(frozen=True)

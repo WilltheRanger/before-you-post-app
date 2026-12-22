@@ -19,10 +19,11 @@ import { FIX_STEPS, LIVE_STEPS, SCAN_STEPS, getSample, type Clue, type Sample } 
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { isLevel, type Level } from '@/components/product/privacy-level'
-import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample } from '@/lib/api'
+import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
 import { afterError, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
+import { play, played } from '@/lib/recording'
 import { capabilities, type Capabilities } from '@/lib/server'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
@@ -49,20 +50,26 @@ function softly(update: () => void) {
 const STEPS: StepId[] = ['start', 'scan', 'found', 'fixing', 'result', 'miss', 'unknown']
 const TICK = 900
 
+// Where a link opens. A sample alone plays from the start, and so does one with a recording that is asked for a
+// step the server never stops at.
+function opening(sample: string | null, step: string | null): { sample: Sample; step: StepId } {
+  const s = getSample(sample ?? 'porch')
+  const asked = STEPS.find((known) => known === step) ?? 'start'
+  if (s.recording && isEnding(asked)) return { sample: played(s, s.recording).sample, step: asked }
+  const plays = asked === 'start' ? !!sample : !!s.recording && (asked === 'found' || asked === 'fixing')
+  return { sample: s, step: plays ? 'scan' : asked }
+}
+
 /*
   The app itself: photo stage on the left, one panel of words and actions on the right; stacked on
   phones. A desktop starts on one centred column instead, since there is no photo yet.
 */
 export default function Check() {
   const params = new URLSearchParams(useSearch())
-  const initialSample = getSample(params.get('sample') ?? 'porch')
-  const initialStep = (STEPS as string[]).includes(params.get('step') ?? '')
-    ? (params.get('step') as StepId)
-    : 'start'
+  const [opened] = React.useState(() => opening(params.get('sample'), params.get('step')))
 
-  const [sample, setSample] = React.useState<Sample>(initialSample)
-  // a link to a sample plays it right away
-  const [step, setStep] = React.useState<StepId>(params.get('sample') && initialStep === 'start' ? 'scan' : initialStep)
+  const [sample, setSample] = React.useState<Sample>(opened.sample)
+  const [step, setStep] = React.useState<StepId>(opened.step)
   const [progress, setProgress] = React.useState(0)
   const [adult, setAdult] = React.useState(false)
   // a level on the link wins; otherwise the one picked in Settings for new photos
@@ -76,8 +83,8 @@ export default function Check() {
   const onBand = step === 'start' && desktop && !capturing
   // on a phone the start's heading sits on the grain band too, so the header goes over it the same way
   const headerOnBand = step === 'start' && !capturing
-  // the endings (result, can't hide, couldn't check) run the photo full bleed down the left side
-  const bleed = isEnding(step) && desktop
+  // from the moment there is a photo it runs edge to edge down the left side, and stays there
+  const bleed = step !== 'start' && desktop
 
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
@@ -107,15 +114,15 @@ export default function Check() {
     setAdult(false)
     setUpload(null)
     setCopy(null)
-    setSample(initialSample)
+    setSample(opened.sample)
     setCapturing(false)
     setStep('start')
     window.scrollTo({ top: 0 })
   }
 
-  // a sample's steps advance one at a time, then the flow moves on
+  // the steps of a sample with prepared answers advance one at a time, then the flow moves on
   React.useEffect(() => {
-    if (upload || (step !== 'scan' && step !== 'fixing')) return
+    if (upload || sample.recording || (step !== 'scan' && step !== 'fixing')) return
     const total = step === 'scan' ? SCAN_STEPS.length : FIX_STEPS.length
     const t = window.setTimeout(
       () => {
@@ -125,15 +132,50 @@ export default function Check() {
       progress === total ? 500 : TICK,
     )
     return () => window.clearTimeout(t)
-  }, [step, progress, upload])
+  }, [step, progress, upload, sample])
+
+  // every step of an answer is something the server has said
+  const follow = (p: FixProgress) => {
+    const show = () => {
+      setClues((seen) => track(seen, p))
+      setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
+    }
+    if (p.type === 'found') softly(show) // the list of clues moves the words
+    else show()
+  }
+  const lastTick = async () => {
+    setProgress(LIVE_STEPS.length)
+    await new Promise((done) => setTimeout(done, 500))
+  }
+
+  // A sample with a recording: what the server answered about it, at a pace that can be followed.
+  React.useEffect(() => {
+    const { recording } = sample
+    if (step !== 'scan' || upload || !recording) return
+    const ctrl = new AbortController()
+    async function show(answer: NonNullable<Sample['recording']>) {
+      if (!(await play(answer, follow, ctrl.signal))) return
+      await lastTick()
+      if (ctrl.signal.aborted) return
+      const end = played(sample, answer)
+      softly(() => {
+        setSample(end.sample)
+        setStep(end.outcome)
+        window.scrollTo({ top: 0 })
+      })
+    }
+    void show(recording)
+    return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, upload, sample])
 
   const go = (s: StepId, at?: Level) =>
     softly(() => {
       if (s === 'start') return reset()
       if (at) setLevel(at)
       if (s === 'scan' || s === 'fixing') setProgress(0)
+      if (s === 'scan') setClues([])
       if (s === 'scan' && upload) {
-        setClues([])
         setWhy('')
         setSample(upload.sample)
       }
@@ -142,7 +184,7 @@ export default function Check() {
     })
 
   // The person's own photo leaves here, once they have agreed. Their location is read now, only once
-  // and only if the photo can get a score; every step they see is something the server has said.
+  // and only if the photo can get a score.
   React.useEffect(() => {
     if (step !== 'scan' || !upload || !adult) return
     const ctrl = new AbortController()
@@ -161,18 +203,10 @@ export default function Check() {
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
       const copied = await copyToSend(sample.photo!.original)
       if (!copied) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
-      const response = await fixPhoto(copied.photo, where, signal, proof, level, (p) => {
-        const show = () => {
-          setClues((seen) => track(seen, p))
-          setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
-        }
-        if (p.type === 'found') softly(show) // the list of clues moves the words
-        else show()
-      })
+      const response = await fixPhoto(copied.photo, where, signal, proof, level, follow)
       const result = resultSample(sample, response, can.fake)
       const fixed = await (await fetch(response.photo)).blob()
-      setProgress(LIVE_STEPS.length)
-      await new Promise((done) => setTimeout(done, 500)) // the last step gets its tick
+      await lastTick()
       if (signal.aborted) return
       setSample(result.sample)
       setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
@@ -263,6 +297,7 @@ export default function Check() {
         setUpload(null)
         setCopy(null)
         setSample(getSample(id))
+        setClues([])
         setProgress(0)
         setStep('scan')
         window.scrollTo({ top: 0 })
@@ -271,6 +306,7 @@ export default function Check() {
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
     own: upload ? { scored: upload.scored, clues, shares, demo, why, sent } : undefined,
+    recorded: !upload && sample.recording ? { on: sample.recording.on, clues } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
   }
@@ -295,7 +331,7 @@ export default function Check() {
           <div className="flex items-center gap-2">
             {/* logged in, the account menu; logged out the header stays quiet, and saving asks */}
             <AccountMenu loggedOut="none" />
-            <Button asChild variant="ghost" size="sm" className={cn('px-3', headerOnBand && 'text-ink-1')}>
+            <Button asChild variant="ghost" size="sm" className={cn('-mr-3 px-3', headerOnBand && 'text-ink-1')}>
               <Link href="/">
                 <X strokeWidth={1.5} /> Close
               </Link>
@@ -319,19 +355,16 @@ export default function Check() {
               <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
                 <Stage ctx={ctx} className="vt-stage" />
                 <div className="vt-panel flex px-8 xl:px-12">
-                  <div className="mx-auto flex w-full max-w-[460px] flex-col justify-center py-10">
+                  <div className="mx-auto flex w-full max-w-[clamp(460px,41vw,600px)] flex-col justify-center py-6">
                     <Panel ctx={ctx} />
+                    {step === 'scan' && upload && <div ref={bot} />}
                   </div>
                 </div>
               </main>
             ) : (
-              <main className="mx-auto flex w-full max-w-[1344px] flex-1 flex-col px-4 pb-0 [--gutter:16px] md:px-12 md:[--gutter:48px] lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-16 lg:py-8">
-                {/* the photo is the biggest thing on screen: no frame around it, as tall as the window allows */}
-                <div className="lg:flex lg:min-h-[calc(100dvh-128px)] lg:items-center lg:justify-center">
-                  {/* on a phone the photo keeps a little air under the header's line */}
-                  {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage mx-auto mt-4 w-full lg:mt-0" />}
-                </div>
-                <div className="vt-panel flex flex-1 flex-col pt-6 lg:justify-center lg:pt-0">
+              <main className="flex w-full flex-1 flex-col px-[var(--gutter)] [--gutter:16px] md:[--gutter:48px]">
+                {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage w-full" />}
+                <div className="vt-panel flex flex-1 flex-col pt-6">
                   <Panel ctx={ctx} />
                   {step === 'scan' && upload && <div ref={bot} />}
                 </div>

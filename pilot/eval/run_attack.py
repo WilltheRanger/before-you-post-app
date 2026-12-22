@@ -63,7 +63,7 @@ from byp.providers.fake import FakeAttacker, fake_location
 from byp.providers.prices import price_of
 from byp.rules import closest_guess_m
 
-from .ledger import Attempt, Book, Lane, Purse, run_lanes, sum_up
+from .ledger import HOPELESS, Attempt, Book, Lane, Purse, run_lanes, sum_up
 
 if TYPE_CHECKING:  # needs the anthropic package, which only the Claude attackers do
     from .batches import Batches
@@ -252,6 +252,7 @@ async def run(args: argparse.Namespace) -> int:
     results = Results(out, truth, purse)
     paths = {(v["photo_id"], v["version"]): v["path"] for v in versions}
     jpeg_cache: dict[tuple[str, int], bytes] = {}
+    given_up: dict[str, str] = {}  # attackers that stopped answering, and what came back instead
 
     async def photo(attempt: Attempt) -> bytes:
         photo_id, version, spec, _ = attempt
@@ -261,7 +262,10 @@ async def run(args: argparse.Namespace) -> int:
         return jpeg_cache[key]
 
     def one_by_one(attacker: Attacker) -> Callable[[list[Attempt]], Awaitable[bool]]:
+        lost = 0
+
         async def make(attempts: list[Attempt]) -> bool:
+            nonlocal lost
             (attempt,) = attempts
             jpeg = await photo(attempt)
             t = truth[attempt[0]]
@@ -269,7 +273,12 @@ async def run(args: argparse.Namespace) -> int:
             t0 = time.perf_counter()
             res = await attacker.attack(jpeg, ocr_texts=[])
             results.add(attempt, res, int((time.perf_counter() - t0) * 1000))
-            return True
+            lost = lost + 1 if res.status is Status.ERROR else 0
+            if lost == HOPELESS:
+                spec = attempt[2]
+                given_up[spec] = res.detail
+                print(f"{spec}: no answer {lost} times in a row ({res.detail}), so nothing more is sent", flush=True)
+            return lost < HOPELESS
 
         return make
 
@@ -278,10 +287,15 @@ async def run(args: argparse.Namespace) -> int:
 
         return Batches(attacker, book, photo, results.add)
 
+    attackers = list(dict.fromkeys(args.attackers.split(",")))
     # What an earlier run has sent is paid for: it comes first, and is not sent again.
     for batch, sent in book.batches().items():
-        print(f"fetching {len(sent)} attempts that were sent earlier", flush=True)
-        await in_batches(make_attacker(sent[0][2])).fetch(batch)
+        spec = sent[0][2]
+        if spec in attackers:
+            print(f"fetching {len(sent)} attempts that were sent earlier", flush=True)
+            await in_batches(make_attacker(spec)).fetch(batch)
+        else:  # maybe a run beside this one is waiting for them
+            print(f"{len(sent)} attempts of {spec} are still at Anthropic, for a run with --attackers {spec}", flush=True)
     still_out = {attempt for sent in book.batches().values() for attempt in sent}
     pictures = Pictures(versions)
     results.share(pictures)
@@ -289,7 +303,7 @@ async def run(args: argparse.Namespace) -> int:
 
     lanes, wanted = [], []
     at_once = args.concurrency or (4 if args.full_price else 32)
-    for spec in dict.fromkeys(args.attackers.split(",")):
+    for spec in attackers:
         attacker = make_attacker(spec, half_price=not args.full_price)
         attempts = [(p, v, spec, run_i) for p, v, run_i in in_order(pictures.different, args.runs)]
         wanted += attempts
@@ -311,10 +325,25 @@ async def run(args: argparse.Namespace) -> int:
         await run_lanes(lanes, purse)
     finally:
         results.share(pictures)
-    sum_up(purse, Counter(a[2] for a in wanted if a not in results.done), "attempts")
+    left = Counter(a[2] for a in wanted if a not in results.done)
+    sum_up(purse, left, "attempts")
+    for spec, n in left.items():
+        print(f"  {n} of {spec}{how_to_go_on(spec, given_up.get(spec), args.full_price)}")
     if args.leak:
         await run_leak(args, versions, truth, purse.spent)
     return 0
+
+
+def how_to_go_on(spec: str, lost: str | None, full_price: bool) -> str:
+    """What to do about the attempts an attacker has left. ``lost``: what came back when it stopped answering."""
+    if lost is None:
+        return ""
+    if full_price or lost not in {"http_429", "http_503"}:
+        return f": no answers any more ({lost})"
+    return (
+        ": Google has no room for it at half the price. Try again later, or get its answers now, for twice the "
+        f"money, with this at the end of the same command: --attackers {spec} --full-price"
+    )
 
 
 async def run_leak(args: argparse.Namespace, versions: list[dict], truth: dict, spent: float = 0.0) -> None:

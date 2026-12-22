@@ -303,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--versions", help="versions.csv for pixel-change columns")
     ap.add_argument("--check", help="what our own check said, from run_check")
     ap.add_argument("--fix", default="fix", help="version name of our fix")
-    ap.add_argument("--strong", default="opus-agent,opus,search,gemini:gemini-3.1-pro-preview")
+    ap.add_argument("--strong", default="opus-agent,opus,search,gemini:gemini-4-carbon,gemini:gemini-3.1-pro-preview")
     ap.add_argument("-o", "--out")
     args = ap.parse_args(argv)
     text = build_report(

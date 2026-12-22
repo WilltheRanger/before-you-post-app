@@ -24,10 +24,10 @@ MAX_WAIT_S = 4.0
 EDIT_WAITS_S = (2.0, 5.0, 12.0)
 MAX_EDIT_WAIT_S = 20.0  # three of these outlast any limit that counts per minute
 TODAY_S = 90.0  # a service that asks for more than this has a limit per day, which no wait outlasts
-# Google's half-price tier answers in 1 to 15 minutes, and turns requests away when it is full:
-# https://ai.google.dev/gemini-api/docs/generate-content/flex-inference
+# Google's half-price tier answers in 1 to 15 minutes, and turns requests away while it is full, for the big
+# models a quarter of an hour and more: https://ai.google.dev/gemini-api/docs/generate-content/flex-inference
 FLEX_TIMEOUT_S = 900.0
-FLEX_WAITS_S = (15.0, 60.0, 120.0)
+FLEX_WAITS_S = (15.0, 60.0, 120.0, 300.0, 600.0, 900.0)
 
 
 async def ask(
