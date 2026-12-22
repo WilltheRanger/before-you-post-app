@@ -3,30 +3,31 @@ import { DropdownMenu } from 'radix-ui'
 import { Images, LogOut, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from 'wouter'
+import { Button } from '@/components/ui/button'
 import { navigate } from '@/lib/hash-location'
 import { logOut, useSession } from '@/lib/account'
 import { cn } from '@/lib/utils'
 
 /*
-  The account control in a header. Logged out it is a plain "Log in" link (or nothing, where the
-  header should stay quiet); logged in it is the address's first letter in a circle, opening a menu
-  (Radix DropdownMenu, so arrows, typeahead and Escape work): Saved photos, Settings, Log out.
+  The account control in a header. Logged out it is a quiet "Log in" button, the pair of the header's
+  main one (or nothing, where the header should stay quiet); logged in it is the address's first letter
+  in a circle, opening a menu (Radix DropdownMenu, so arrows, typeahead and Escape work): Saved photos,
+  Settings, Log out.
 */
 export function AccountMenu({
-  loggedOut = 'link',
+  loggedOut = 'button',
   className,
-  linkClassName,
 }: {
-  loggedOut?: 'link' | 'none'
+  loggedOut?: 'button' | 'none'
   className?: string
-  linkClassName?: string
 }) {
   const session = useSession()
   if (!session)
-    return loggedOut === 'link' ? (
-      <Link href="/login" className={cn('nav-link text-body text-ink-1 hover:text-brand-ink', linkClassName)}>
-        Log in
-      </Link>
+    return loggedOut === 'button' ? (
+      // see-through, so it sits as well on the nav's glass as on paper
+      <Button asChild variant="secondary" size="sm" className={cn('bg-transparent px-3 md:px-4', className)}>
+        <Link href="/login">Log in</Link>
+      </Button>
     ) : null
   return (
     <DropdownMenu.Root modal={false}>

@@ -235,10 +235,15 @@ def test_plan_choice_code_decides():
         "plan_1": {"probabilities": {"leave": 0.6, "swap": 0.3, "blank": 0.1}},
         "leak_2": {"noul": 0.6},  # under the grid cutoff
         "leak_3": {"noul": 0.9},
+        # Nobody named a thing there, so there is none to take out.
         "plan_3": {"probabilities": {"remove": 0.9}},
     }
     edits = choose_edits(answers, cands, cutoff=0.5, grid_cutoff=0.7)
-    assert [(e.kind, e.action) for e in edits] == [("street_sign", "blank"), ("landmark", "swap"), ("other", "remove")]
+    assert [(e.kind, e.action, e.unnamed) for e in edits] == [
+        ("street_sign", "blank", False),
+        ("landmark", "swap", False),
+        ("other", "swap", True),
+    ]
 
 
 def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
@@ -270,17 +275,22 @@ def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
     assert "Example" not in json.dumps(body["questions"])
 
 
-def test_the_grid_is_judged_without_the_signs_that_change_anyway():
-    # A ninth of the photo is not repainted, and paid for, because of the sign in it.
+@pytest.mark.parametrize("too_big", [False, True])
+def test_the_grid_is_judged_without_the_clues_that_change_anyway(too_big):
+    # A ninth of the photo is not repainted, and paid for, because of the sign or the trees in it.
     photo = np.full((300, 300, 3), 120, np.uint8)
     number, trees = Box(0.1, 0.1, 0.2, 0.16), Box(0.02, 0.2, 0.3, 0.32)
-    for box, colour in ((number, (30, 30, 200)), (trees, (20, 120, 20))):
+
+    def draw(box, colour, shape, every=5):
         x0, y0, x1, y1 = box.to_pixels(300, 300)
         photo[y0:y1, x0:x1] = colour
-    x0, y0, x1, y1 = number.to_pixels(300, 300)
-    photo[y0 + 4 : y1 - 4, x0 + 4 : x1 - 4 : 5] = 255  # what it says
+        photo[y0 + 4 : y1 - 4, x0 + 4 : x1 - 4 : every] = shape
+
+    draw(number, (30, 30, 200), (255, 255, 255))  # what it says
+    draw(trees, (20, 120, 20), (250, 160, 20))  # what grows there
+    as_it_was = photo.copy()
     candidates = [
-        Candidate("vegetation", trees, "attack"),
+        Candidate("vegetation", trees, "attack", too_big),
         Candidate("house_number", number, "attack"),
         Candidate("other", Box(0, 0, 1 / 3, 1 / 3), "grid"),
     ]
@@ -289,13 +299,25 @@ def test_the_grid_is_judged_without_the_signs_that_change_anyway():
         np.asarray(Image.open(io.BytesIO(base64.b64decode(b["data"])))).astype(int) for b in req["input"] if b["type"] == "image"
     )
 
-    def words(img) -> int:
-        return int((img.min(axis=2) > 200).sum())
+    def seen(img, colour) -> bool:
+        return bool((np.abs(img - colour).max(axis=2) < 90).sum() > 20)
 
-    assert words(sign) > 20 and words(whole) > 20 and words(tile) == 0  # its own close-up still shows it
-    green = np.abs(tile - (20, 120, 20)).max(axis=2) < 40
-    assert green.mean() > 0.15  # and the scenery is left for the grid to judge
-    assert (photo[y0 + 4 : y1 - 4, x0 + 4] == 255).all()  # the photo itself is untouched
+    words, leaves = (255, 255, 255), (250, 160, 20)
+    assert seen(whole, words) and seen(whole, leaves) and seen(sign, words) and seen(scenery, leaves)
+    # What can't be changed as a whole stays in the picture: a part of it still may be.
+    assert not seen(tile, words) and seen(tile, leaves) is too_big
+    assert (photo == as_it_was).all()
+    # And nothing is asked that a part without a name has no answer to.
+    assert set(req["questions"]) == {"leak_0", "plan_0", "leak_1", "plan_1", "leak_2"}
+
+
+@pytest.mark.parametrize("firm", [False, True])
+@pytest.mark.parametrize("decoy", [None, Decoy("uk", "a town in Britain", 0, 0)])
+def test_nothing_is_taken_out_of_a_part_of_the_photo_that_nobody_named(decoy, firm):
+    text = edit_prompt([EditStep("other", Box(0, 0, 1 / 3, 1 / 3), "swap", 0.9, firm=firm, unnamed=True)], decoy)
+    assert "Take nothing out" in text and "Take the object out" not in text and "replace it with" not in text
+    assert ("in a town in Britain" in text) is (decoy is not None)
+    assert ("obvious at a glance" in text) is firm and ("Leave what fits" in text) is not firm
 
 
 def test_planner_safety_block_is_blocked():
