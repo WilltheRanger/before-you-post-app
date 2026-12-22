@@ -176,7 +176,7 @@ class DecisionScorer:
         send_store_false: bool = True,
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 30.0,
-        seed: int | None = None,
+        rng: random.Random | None = None,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
@@ -186,7 +186,7 @@ class DecisionScorer:
         self._url = f"{base_url.rstrip('/')}/decisions"
         self._send_store_false = send_store_false
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
-        self._rng = random.Random(seed)
+        self._rng = rng or random.Random()
 
     def build_request(
         self,

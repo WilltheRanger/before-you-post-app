@@ -195,6 +195,22 @@ test('a clue that was changed and still shows is one clue, and says so', async (
   assert.throws(() => run({ kind: 'added_later' }))
 })
 
+test('each change says what was done: swapped, cleared, or taken out', async () => {
+  const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+  const box = [0.2, 0.4, 0.6, 0.8]
+  const said = (kind, action) =>
+    resultSample(uploadSample('blob:test', [120, 80]), { ...passing, fixes: [{ kind, box, action }] }, false).sample.clues[0].fix
+  assert.equal(said('business_name', 'filled'), 'Cleared, so nothing on it can be read')
+  // a garden ornament or a tower is gone: there is no "it" left to read
+  for (const kind of ['yard_decor', 'tower', 'road_marking', 'instruction_text'])
+    assert.equal(said(kind, 'filled'), 'Taken out of the picture')
+  assert.equal(said('yard_decor', 'swapped'), 'Swapped for an ordinary look-alike')
+  assert.equal(said('house_number', 'swapped'), 'Swapped for a made-up number')
+  assert.equal(said('boarding_pass', 'swapped'), 'Swapped for made-up details')
+  assert.equal(said('qr_code', 'swapped'), 'Redrawn with fake data')
+  assert.equal(said('qr_code', 'filled'), 'Cleared, so nothing on it can be read')
+})
+
 test('an absent first result cannot become a fake before and after comparison', async () => {
   const { resultSample, uploadSample } = await import('../src/lib/api.ts')
   const original = uploadSample('blob:test', [120, 80])

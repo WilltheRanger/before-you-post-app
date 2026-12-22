@@ -36,12 +36,17 @@ record; this is the short list. Newest first within each section.
 
 - **No image edit for nothing** (review, Dec 21). One costs ten times what any other call does. So the plain
   signs in the copy only the check sees are painted by our own code, a part of the scene is repainted once
-  more at most, and at Normal a photo that already passes and has no sign, plate or code to change goes back
-  as it came.
+  more at most, and at Normal a photo that already passes and has nothing in it that must go (a sign, a plate,
+  a code, an ornament, a tower) goes back as it came.
+- **Normal leaves trees, hills and houses alone in a photo that passes with them** (owner, Dec 21). That is
+  cheaper, and more of the photo stays real; the price is that an AI better than our check may still guess the
+  region. If the photo doesn't pass, they change in the second round. Without a location, without a result
+  left this week or without an answer from the check there is no pass, so they change then too. Yard
+  ornaments, towers and landmarks go whatever the check says, and Strong and Max change everything at once.
 - **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
   Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
 - **A saving that could show stays off until the photos have been compared** (review, Dec 21): several signs
-  on one picture, less thinking, all looks in one request, scenery last. See
+  on one picture, less thinking, all looks in one request. See
   [what a photo costs](../pilot/README.md#what-a-photo-costs).
 
 ### Threat model and rules
@@ -76,7 +81,8 @@ record; this is the short list. Newest first within each section.
   people drive on the other side of the road than in the photo is never picked.
 - **Scene clues change, not just get flagged** (red-team review, Dec 21): yard decorations, towers
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
-  place; an edit that barely changed anything gets one firmer try.
+  place (at Normal only if the photo doesn't pass with them, see [Cost](#cost)); an edit that barely changed
+  anything gets one firmer try.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.

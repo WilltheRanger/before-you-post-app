@@ -156,10 +156,14 @@ const FIXED: Record<FixResponse['fixes'][number]['action'], string> = {
   filled: 'Cleared, so nothing on it can be read',
   swapped: 'Swapped for an ordinary look-alike',
 }
-// house numbers and street signs get stand-ins the server made up, never the real place
+// the server takes these out whole (REMOVE_KINDS in edit_loop.py), so there is nothing left to read or not
+const TAKEN_OUT = ['road_marking', 'yard_decor', 'tower', 'instruction_text']
+// these get stand-ins the server made up: never the real place, and a code that says it isn't a real one
 const MADE_UP: Record<string, string> = {
   house_number: 'Swapped for a made-up number',
   street_sign: 'Swapped for a street that isn’t near you',
+  boarding_pass: 'Swapped for made-up details',
+  qr_code: 'Redrawn with fake data',
 }
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
@@ -251,10 +255,13 @@ export function resultSample(
   const why = checked?.state === 'unscored' ? UNSCORED[r.after.reasons[0]] : undefined
   // sent without a location, nothing was looked up near the person
   const placed = r.after?.reasons?.[0] !== 'no_location'
-  const standIn = (kind: string) => (kind === 'street_sign' && !placed ? 'Swapped for another street name' : MADE_UP[kind])
-  r.fixes.forEach((f) =>
-    clues.push({ n: ++n, ...checkedClue(f.kind, f.box), fix: (f.action === 'swapped' && standIn(f.kind)) || FIXED[f.action] }),
-  )
+  const did = ({ kind, action }: FixResponse['fixes'][number]) => {
+    if (action === 'filled' && TAKEN_OUT.includes(kind)) return 'Taken out of the picture'
+    if (action === 'filled') return FIXED.filled
+    if (kind === 'street_sign' && !placed) return 'Swapped for another street name'
+    return MADE_UP[kind] ?? FIXED.swapped
+  }
+  r.fixes.forEach((f) => clues.push({ n: ++n, ...checkedClue(f.kind, f.box), fix: did(f) }))
   const changed = [...clues]
   r.not_fixed.forEach((f) => {
     const left = checkedClue(f.kind, f.box)
