@@ -231,9 +231,8 @@ def telling_words(text: str) -> list[str]:
 
 # Road orders, doors, warnings and greetings read the same in any English-speaking town. They don't
 # narrow a place down, and changing them is what makes a fix look fake (a red octagon that says OPEN).
-# The phone skips the same ones: keep this list in step with web/src/worker/common.ts. Left out on
-# purpose: names, trades, kinds of place, anything a map or a listing could be searched for (dead end,
-# for sale), and other languages, which point to a country.
+# Left out on purpose: names, trades, kinds of place, anything a map or a listing could be searched for
+# (dead end, for sale), and other languages, which point to a country.
 _ORDINARY = """
   stop, yield, give way, slow, slow down, one way, all way, wrong way, do not enter, no entry, keep left, keep right,
   no left turn, no right turn, no u turn, no turn on red, no parking, no stopping, no standing, parking, speed limit,

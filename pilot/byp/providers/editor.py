@@ -19,7 +19,7 @@ from __future__ import annotations
 import base64
 import io
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 import httpx
@@ -28,19 +28,25 @@ from PIL import Image
 
 from ..fix.fill import PlainFiller, box_mask
 from ..fix.regions import Region
+from ..fix.shape import shape_of
 from ..fix.standins import draw_text
 from ..images import Box, decode_safely
+from .ask import EDIT_WAITS_S, MAX_EDIT_WAIT_S, keep_asking
 from .base import Status
 from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety
 from .planner import Decoy, EditStep
+from .prices import lost_cost, reply_cost
+from .sheet import LARGE, SHEET_NOTE, cut_out, lay_out, on_sheet
 
 # Small crops are enlarged to at least this long edge before editing: at a few hundred pixels the
 # model reframes the picture and lettering on a small sign lands off its box (Dec 21, corner photo).
 MIN_EDIT_PX = 1024
 
-# Third-party price for one ~1-2K Nano Banana 3 edit (Dec 2026), rounded up.
-# Check Google's pricing page.
-EST_COST_PER_EDIT_USD = 0.06
+# Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default);
+# the photo and prompt we send and the model's thinking add about a cent.
+EST_COST_PER_EDIT_USD = 0.045
+EST_COST_PER_SHEET_USD = 0.065  # the same for a sheet of signs, which may be a 2K picture (5.04 cents)
+MAX_REPLY_BYTES = 24 * 1024 * 1024
 
 KIND_WORDS = {
     "house_number": "a house number",
@@ -266,6 +272,10 @@ def parse_image(body: dict[str, Any]) -> tuple[Status, bytes | None, str]:
     return Status.REFUSED, None, f"no_image:{finish or 'no_finish'}"
 
 
+class _TooLarge(Exception):
+    """No picture we asked for has this many bytes."""
+
+
 class NanoBananaEditor:
     def __init__(
         self,
@@ -276,13 +286,16 @@ class NanoBananaEditor:
         long_edge: int = 2048,
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 120.0,
+        thinking: str = "",
     ) -> None:
+        """``thinking``: how long the model thinks before it paints. Empty: Google's own choice, "medium"."""
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
         self.name = model
         self._api_key = api_key
         self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
         self._long_edge = long_edge
+        self._thinking = thinking
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
 
     def build_request(
@@ -290,7 +303,16 @@ class NanoBananaEditor:
     ) -> dict[str, Any]:
         return self._request(jpeg, edit_prompt(edits, decoy, letters))
 
-    def _request(self, jpeg: bytes, prompt: str) -> dict[str, Any]:
+    def _request(self, jpeg: bytes, prompt: str, shape: str = "", size: str = "") -> dict[str, Any]:
+        """``size``: "2K" costs half as much again as "1K", which is what comes back when we don't say."""
+        # The picture back has to have the shape of the crop, or its edits land beside the boxes. Left out,
+        # the model picks a shape itself, "based on any reference images provided".
+        picture = {name: value for name, value in (("aspectRatio", shape), ("imageSize", size)) if value}
+        config: dict[str, Any] = {"responseModalities": ["IMAGE"]}
+        if picture:
+            config["imageConfig"] = picture
+        if self._thinking:
+            config["thinkingConfig"] = {"thinkingLevel": self._thinking}
         return {
             "systemInstruction": {"parts": [{"text": EDITOR_SYSTEM}]},
             "contents": [
@@ -303,7 +325,7 @@ class NanoBananaEditor:
                 }
             ],
             "store": False,
-            "generationConfig": {"responseModalities": ["IMAGE"]},
+            "generationConfig": config,
         }
 
     async def edit(
@@ -313,47 +335,81 @@ class NanoBananaEditor:
             return EditResult(status=Status.OK, rgb=rgb)
         return await self._call(rgb, edit_prompt(edits, decoy, letters))
 
-    async def _call(self, rgb: np.ndarray, prompt: str) -> EditResult:
+    async def edit_sheet(self, parts: list[tuple[np.ndarray, list[Write]]], decoy: Decoy | None) -> list[EditResult]:
+        """Letter the signs in up to four parts of a photo on one picture. A result for each part, which
+        pays its share of the bill."""
+        sheet, places = lay_out([rgb for rgb, _ in parts])
+        side = sheet.shape[0]
+        letters = [replace(x, box=on_sheet(x.box, at, side)) for (_, ls), at in zip(parts, places) for x in ls]
+        res = await self._call(
+            sheet,
+            SHEET_NOTE.format(n=len(parts)) + "\n\n" + edit_prompt([], decoy, letters),
+            "2K" if side == LARGE else "1K",
+        )
+        share = replace(res, rgb=None, cost_usd=res.cost_usd / len(parts))
+        if res.status is not Status.OK or res.rgb is None:
+            return [share] * len(parts)
+        return [replace(share, rgb=cut_out(res.rgb, at, rgb)) for (rgb, _), at in zip(parts, places)]
+
+    async def _call(self, rgb: np.ndarray, prompt: str, size: str = "") -> EditResult:
         src = rgb
         if max(rgb.shape[:2]) < MIN_EDIT_PX:
             k = MIN_EDIT_PX / max(rgb.shape[:2])
             img = Image.fromarray(rgb).resize((round(rgb.shape[1] * k), round(rgb.shape[0] * k)), Image.LANCZOS)
             src = np.asarray(img)
-        jpeg, _ = _encode(src, self._long_edge)
+        jpeg, (w, h) = _encode(src, self._long_edge)
+        request = self._request(jpeg, prompt, shape_of(w, h), size)
+        cost = 0.0
+
+        async def send() -> httpx.Response:
+            nonlocal cost
+            try:
+                return await self._send(request)
+            except httpx.TransportError as exc:
+                cost += lost_cost(exc, EST_COST_PER_EDIT_USD)  # also when the next try gets through
+                raise
+
         try:
-            async with self._client.stream(
-                "POST", self._url, json=self._request(jpeg, prompt), headers={"x-goog-api-key": self._api_key}
-            ) as resp:
-                raw = bytearray()
-                async for chunk in resp.aiter_bytes():
-                    raw.extend(chunk)
-                    if len(raw) > 24 * 1024 * 1024:
-                        return EditResult(
-                            status=Status.ERROR, detail="oversize", cost_usd=EST_COST_PER_EDIT_USD
-                        )
+            resp = await keep_asking(send, EDIT_WAITS_S, MAX_EDIT_WAIT_S, spread=0.5)
+        except _TooLarge:
+            return EditResult(status=Status.ERROR, detail="oversize", cost_usd=cost + EST_COST_PER_EDIT_USD)
         except httpx.HTTPError as exc:
-            return EditResult(status=Status.ERROR, detail=type(exc).__name__, cost_usd=EST_COST_PER_EDIT_USD)
-        if resp.status_code == 400 and _looks_like_safety(httpx.Response(400, content=bytes(raw))):
-            return EditResult(status=Status.BLOCKED, detail="http_400_safety", cost_usd=EST_COST_PER_EDIT_USD)
+            return EditResult(status=Status.ERROR, detail=type(exc).__name__, cost_usd=cost)
+        # Google bills nothing for a request that ends in an HTTP error.
+        if resp.status_code == 400 and _looks_like_safety(resp):
+            return EditResult(status=Status.BLOCKED, detail="http_400_safety", cost_usd=cost)
         if resp.status_code != 200:
-            return EditResult(
-                status=Status.ERROR, detail=f"http_{resp.status_code}", cost_usd=EST_COST_PER_EDIT_USD
-            )
+            return EditResult(status=Status.ERROR, detail=f"http_{resp.status_code}", cost_usd=cost)
         try:
-            status, data, detail = parse_image(json.loads(raw))
+            body = json.loads(resp.content)
+            status, data, detail = parse_image(body)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
-            return EditResult(status=Status.ERROR, detail="bad_reply", cost_usd=EST_COST_PER_EDIT_USD)
+            return EditResult(status=Status.ERROR, detail="bad_reply", cost_usd=cost + EST_COST_PER_EDIT_USD)
+        cost += reply_cost(self.name, body.get("usageMetadata"), unknown=EST_COST_PER_EDIT_USD)
         if status is not Status.OK or data is None:
-            return EditResult(status=status, detail=detail, cost_usd=EST_COST_PER_EDIT_USD)
+            return EditResult(status=status, detail=detail, cost_usd=cost)
         try:
             im = decode_safely(data, max_bytes=16 * 1024 * 1024, max_pixels=4096**2)
             h, w = rgb.shape[:2]
             if abs(im.width * h / (im.height * w) - 1) > 0.04:
-                return EditResult(status=Status.ERROR, detail="wrong_aspect", cost_usd=EST_COST_PER_EDIT_USD)
+                return EditResult(status=Status.ERROR, detail="wrong_aspect", cost_usd=cost)
             out = im.resize((w, h), Image.LANCZOS)
         except Exception:  # noqa: BLE001 - any undecodable output is an error, never a pass
-            return EditResult(status=Status.ERROR, detail="bad_image", cost_usd=EST_COST_PER_EDIT_USD)
-        return EditResult(status=Status.OK, rgb=np.asarray(out), cost_usd=EST_COST_PER_EDIT_USD)
+            return EditResult(status=Status.ERROR, detail="bad_image", cost_usd=cost)
+        return EditResult(status=Status.OK, rgb=np.asarray(out), cost_usd=cost)
+
+    async def _send(self, request: dict[str, Any]) -> httpx.Response:
+        """One try, its reply read up to a size that no edit should reach."""
+        async with self._client.stream(
+            "POST", self._url, json=request, headers={"x-goog-api-key": self._api_key}
+        ) as resp:
+            raw = bytearray()
+            async for chunk in resp.aiter_bytes():
+                raw.extend(chunk)
+                if len(raw) > MAX_REPLY_BYTES:
+                    raise _TooLarge
+        wait = resp.headers.get("retry-after")
+        return httpx.Response(resp.status_code, headers={"retry-after": wait} if wait else None, content=bytes(raw))
 
 
 class FakeEditor:
@@ -377,6 +433,9 @@ class FakeEditor:
                 img = self._fill_and_draw(img, wr)
             out = np.asarray(img)
         return EditResult(status=Status.OK, rgb=out)
+
+    async def edit_sheet(self, parts: list[tuple[np.ndarray, list[Write]]], decoy: Decoy | None) -> list[EditResult]:
+        return [await self.edit(rgb, [], decoy, letters) for rgb, letters in parts]
 
     def _fill_and_draw(self, img: Image.Image, wr: Write) -> Image.Image:
         rgb = np.asarray(img)

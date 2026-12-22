@@ -1,14 +1,11 @@
 """Words found on signs in every town: no clue, never looked up, and left alone by the fix."""
 
-import re
-from pathlib import Path
-
 import pytest
 
 from byp.config import Settings
 from byp.fix.edit_loop import DECOYS, EditLoop
 from byp.images import Box
-from byp.names import ORDINARY, _bare, ordinary
+from byp.names import ordinary
 from byp.pipeline import CheckPipeline, classify_ocr
 from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, kind_of_writing
 from byp.providers.fake import FakeOsm, FakeScorer, ScriptedAttacker
@@ -23,8 +20,6 @@ from .test_spotter import reply
 LAT, LON = 10.0001, -140.3102
 STOP = Box(0.1, 0.1, 0.25, 0.3)
 CORNER = Box(0.6, 0.1, 0.9, 0.2)
-
-PHONE = Path(__file__).parents[2] / "web/src/worker/common.ts"
 
 
 @pytest.mark.parametrize(
@@ -43,12 +38,6 @@ def test_words_found_in_every_town_are_ordinary(text):
 )  # fmt: skip
 def test_names_trades_listings_other_languages_and_bare_numbers_are_not(text):
     assert not ordinary(text)
-
-
-@pytest.mark.skipif(not PHONE.exists(), reason="the phone's list is not in this checkout")
-def test_the_phone_and_the_server_skip_the_same_words():
-    listed = re.search(r"phrases = `(.*?)`", PHONE.read_text(), re.DOTALL)
-    assert listed and {_bare(p) for p in listed[1].split(",")} == ORDINARY
 
 
 @pytest.mark.parametrize(

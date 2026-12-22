@@ -242,10 +242,10 @@ async def test_a_blocked_first_look_makes_the_before_band_unknown():
 
 async def test_a_failed_before_check_does_not_lose_the_fix():
     class Breaks(CheckPipeline):
-        async def run(self, *a, need_clues=False, **kw):
-            if not need_clues:
+        async def run(self, *a, looked=None, **kw):
+            if looked is not None:
                 raise RuntimeError("before")
-            return await super().run(*a, need_clues=need_clues, **kw)
+            return await super().run(*a, **kw)
 
     s = Settings(providers="fake")
     check = Breaks(settings=s, attacker=ScriptedAttacker(NOTHING), scorer=FakeScorer(0.0), osm=FakeOsm(set()))
@@ -272,7 +272,7 @@ async def test_a_check_that_got_no_answer_is_asked_once_more_instead_of_editing_
     lp = fixing(check, FakeSpotter([clue]))
     out = await lp.run(make_jpeg(seed=5), lat=LAT, lon=LON)
     assert out.after.verdict.band is Band.UNKNOWN and check.attacker.calls == 2
-    assert out.rounds == 1 and out.stopped == "check_unanswered" and lp.editor.calls == 2
+    assert out.rounds == 1 and out.stopped == "check_unanswered" and lp.editor.calls == 1
 
 
 async def test_what_could_be_read_of_a_bad_first_look_is_still_fixed():

@@ -1,0 +1,204 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>How it works</title>
+<!--
+  The README's drawing, how-it-works.jpg. To change it, edit this page, open it 1,480 px wide (after npm ci
+  in web/, which brings the font) and take a picture of the whole page at twice the size.
+  The photo is the app's made-up porch sample.
+-->
+<style>
+  @font-face {
+    font-family: Inter;
+    src: url(../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2);
+    font-weight: 100 900;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+  body {
+    width: 1480px;
+    padding: 36px 40px 40px;
+    background: #f6f9fc;
+    color: #0a2540;
+    font: 400 23px/31px Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  b {
+    font-weight: 600;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    column-gap: 24px;
+  }
+  h2 {
+    font: 600 34px/42px Inter, sans-serif;
+    letter-spacing: -0.02em;
+    margin-bottom: 14px;
+  }
+  .photo {
+    position: relative;
+    height: 166px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: url(../../web/src/assets/photos/porch.webp) 0 -60px / 317px auto;
+  }
+  .fixed {
+    background-image: url(../../web/src/assets/photos/porch-fixed.webp);
+  }
+  /* boxes in percent of the whole photo (web/src/lib/samples.ts), moved into the crop */
+  .box {
+    position: absolute;
+    left: calc(var(--x) * 3.17px);
+    top: calc(var(--y) * 3.935px - 60px);
+    width: calc(var(--w) * 3.17px);
+    height: calc(var(--h) * 3.935px);
+    border: 2.5px solid #fff;
+    border-radius: 5px;
+    box-shadow: 0 0 0 1.5px rgb(10 37 64 / 0.75);
+  }
+  .swap {
+    border-color: #ff6a55;
+  }
+  .word {
+    position: absolute;
+    padding: 1px 8px 2px;
+    border-radius: 6px;
+    background: #fff;
+    font: 600 17px/23px Inter, sans-serif;
+  }
+  .word.red {
+    background: #b3261e;
+    color: #fff;
+  }
+  .ask {
+    position: absolute;
+    inset: 58px 10px auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 46px;
+    border-radius: 11px;
+    background: #fff;
+    box-shadow: 0 12px 32px -8px rgb(10 37 64 / 0.6);
+    font: 500 17px/22px Inter, sans-serif;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .label {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    padding: 6px 15px 7px;
+    border-top-left-radius: 14px;
+    background: #3d50aa;
+    color: #fff;
+    font: 600 21px/27px Inter, sans-serif;
+  }
+  .lane {
+    margin: 0 -20px;
+    padding: 18px 20px 22px;
+    border-radius: 18px;
+  }
+  .lane h3 {
+    grid-column: 1 / -1;
+    margin-bottom: 8px;
+    font: 600 23px/31px Inter, sans-serif;
+  }
+  .lane p {
+    text-wrap: balance;
+  }
+  .ai {
+    margin-top: 24px;
+    background: #dce4ff;
+  }
+  .ai h3 {
+    color: #2a47e0;
+  }
+  .code {
+    margin-top: 12px;
+    background: #0a2540;
+    color: #f6f9fc;
+  }
+  .code h3 {
+    color: #adbdcc;
+  }
+  svg.back {
+    display: block;
+    width: 1400px;
+    height: 82px;
+  }
+  .ends {
+    margin-top: 12px;
+    color: #425466;
+  }
+  .ends b {
+    color: #0a2540;
+  }
+</style>
+<div class="row">
+  <h2>Find</h2>
+  <h2>Choose</h2>
+  <h2>Swap</h2>
+  <h2>Attack</h2>
+  <h2>Decide</h2>
+  <div class="photo">
+    <i class="box" style="--x: 2; --y: 20.2; --w: 36.2; --h: 7.9"></i>
+    <i class="box" style="--x: 16.9; --y: 28.6; --w: 6.2; --h: 5.8"></i>
+    <i class="box" style="--x: 26; --y: 44.8; --w: 16.6; --h: 6.9"></i>
+    <i class="box" style="--x: 69.8; --y: 46.8; --w: 10.4; --h: 5.4"></i>
+  </div>
+  <div class="photo">
+    <i class="box swap" style="--x: 2; --y: 20.2; --w: 36.2; --h: 7.9"></i>
+    <i class="box swap" style="--x: 16.9; --y: 28.6; --w: 6.2; --h: 5.8"></i>
+    <i class="box" style="--x: 26; --y: 44.8; --w: 16.6; --h: 6.9"></i>
+    <i class="box swap" style="--x: 69.8; --y: 46.8; --w: 10.4; --h: 5.4"></i>
+    <span class="word red" style="left: 127px; top: 22px">Swap</span>
+    <span class="word red" style="left: 196px; top: 92px">Swap</span>
+    <span class="word" style="left: 82px; top: 84px">Keep</span>
+  </div>
+  <div class="photo fixed"></div>
+  <div class="photo fixed">
+    <span class="ask">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#5a6b7e" stroke-width="2.4" stroke-linecap="round" style="flex: none">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m16.2 16.2 4.3 4.3" />
+      </svg>
+      Can this place be found?
+    </span>
+  </div>
+  <div class="photo fixed"><span class="label">Far off</span></div>
+</div>
+
+<div class="lane row ai">
+  <h3>What the AI does</h3>
+  <p>Gemini Flash boxes the clues and reads them</p>
+  <p>Decision 2 picks those that give the place away</p>
+  <p>Nano Banana paints a believable stand-in for each</p>
+  <p>Decision 2 asks if a search could find the place</p>
+  <p>Nothing</p>
+</div>
+<div class="lane row code">
+  <h3>What our code does</h3>
+  <p>Our own text and barcode readers look too</p>
+  <p>Picks street names that don’t exist nearby</p>
+  <p>Pastes back only those parts and proofreads them</p>
+  <p>Looks up every name in the photo on the map</p>
+  <p>Fixed rules: one sign that can still be read, and it fails</p>
+</div>
+
+<svg class="back" viewBox="0 0 1400 82" fill="none">
+  <!-- from under Decide back to under Choose: the middles of those two columns -->
+  <path d="M1270 8 v26 a14 14 0 0 1 -14 14 H428 a14 14 0 0 1 -14 -14 V14" stroke="#3a5bff" stroke-width="3.5" stroke-linecap="round" />
+  <path d="m403 24 11 -12 11 12" stroke="#3a5bff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="652" y="28" width="380" height="42" fill="#f6f9fc" />
+  <text x="842" y="56" text-anchor="middle" fill="#0a2540" font-family="Inter" font-size="23" font-weight="500">Still leaks? Again, twice at most</text>
+</svg>
+<div class="row ends">
+  <p style="grid-column: 1 / 4; padding-right: 40px">
+    <b>In:</b> a new copy of your photo, once you agree. The GPS, time and camera saved in the file stay on your device.
+  </p>
+  <p style="grid-column: 4 / 6"><b>Out:</b> the fixed photo and an answer in words. Never a guess, a distance or a map.</p>
+</div>

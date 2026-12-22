@@ -1,8 +1,8 @@
 import * as React from 'react'
 import { ImagePlus } from 'lucide-react'
+import { MAX_MB } from '@/lib/photo'
 import { cn } from '@/lib/utils'
 
-const MAX_MB = 40
 const isPhoto = (f: File) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)
 const PROBLEM = {
   type: 'That isn’t a photo. Try a JPEG, HEIC or PNG.',
@@ -18,7 +18,7 @@ const PROBLEM = {
   the whole card. A modest white card with the page's hairline, never a grey slab; while a file is
   dragged over the page it lights up in the brand blue. Anything that isn't a photo, or is too big,
   gets one line saying so. Modelled on 21st.dev's File Dropzone (joyco), without an animation
-  library. A file selection by itself never sends the photo.
+  library. Choosing a file sends nothing: the next step says what will be sent and asks.
 */
 export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => void; className?: string }) {
   const [over, setOver] = React.useState(false)

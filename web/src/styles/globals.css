@@ -320,6 +320,13 @@
       --text-lead--line-height: 26px;
     }
   }
+  /* Messages stay clear of a phone's button bar: one row under an answer, two on the first steps. */
+  :root:has([data-bar]) {
+    --toast-bottom: 104px;
+  }
+  :root:has([data-bar] > :nth-child(2)) {
+    --toast-bottom: 164px;
+  }
   h1,
   h2,
   h3 {

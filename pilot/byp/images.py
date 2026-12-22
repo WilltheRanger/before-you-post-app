@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import io
+import math
 from dataclasses import dataclass
 
 from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
@@ -70,10 +71,12 @@ def box_from_gemini(box_2d: list[float]) -> Box | None:
     return Box(xmin, ymin, xmax, ymax).clamp()
 
 
-def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Image:
+def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: int = 0) -> Image.Image:
     """Decode an untrusted upload with size and pixel limits.
 
-    Returns an RGB image with orientation applied and no metadata attached.
+    Returns an RGB image with orientation applied and no metadata attached. Say with ``long_edge`` how much
+    of it you need (0: all of it): the photo then comes back no larger than that, like ``shrink``, and a
+    phone's biggest ones open in a fraction of the memory and time.
     """
     if not data:
         raise ImageRejected("empty upload")
@@ -91,9 +94,12 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Imag
                 raise ImageRejected("image dimensions out of range")
             probe.verify()
         with Image.open(io.BytesIO(data)) as img:
+            if (room := SPARE * long_edge / max(w, h)) and room < 1:
+                img.draft(None, (math.ceil(w * room), math.ceil(h * room)))  # JPEG only; others ignore it
             img.load()
-            img = ImageOps.exif_transpose(img)
-            rgb = _to_srgb(img)
+            if img.mode == "RGB":  # turning and recolouring each take a copy, so do them on a small one
+                img = shrink(img, long_edge)
+            rgb = shrink(_to_srgb(ImageOps.exif_transpose(img)), long_edge)
     except ImageRejected:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
@@ -101,6 +107,11 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int) -> Image.Imag
     # Re-create from raw pixels so no info dict (EXIF, XMP, ICC, thumbnails,
     # gain maps, depth maps) survives.
     return Image.frombytes("RGB", rgb.size, rgb.tobytes())
+
+
+# A JPEG can be opened at a half, a quarter or an eighth of its size. It has to stay this much larger than
+# what is needed, so that the last step down is a good one.
+SPARE = 1.5
 
 
 def _to_srgb(img: Image.Image) -> Image.Image:

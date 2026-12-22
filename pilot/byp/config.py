@@ -76,6 +76,8 @@ class Settings:
     spot_model: str = field(
         default_factory=lambda: _env("BYP_SPOT_MODEL", os.environ.get("BYP_ATTACK_MODEL", "gemini-3.8-flash"))
     )
+    # How long it thinks per look: half of what a look costs. "minimal" is untried on live photos.
+    spot_thinking: str = field(default_factory=lambda: _env("BYP_SPOT_THINKING", "low"))
     # Decisions' yes-probability at or above which "searchable from the clues" fails the check:
     # to the town (band "town") and to the exact street or building (band "block").
     searchable_cutoff: float = field(default_factory=lambda: _float("BYP_SEARCHABLE_CUTOFF", 0.5))
@@ -153,7 +155,8 @@ class Settings:
     max_upload_bytes: int = field(
         default_factory=lambda: _int("BYP_MAX_UPLOAD_BYTES", 15 * 1024 * 1024)
     )
-    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 48_000_000))
+    # A phone's "48 MP" is 8064 x 6048 and "50 MP" up to 8192 x 6144, both more than they say.
+    max_pixels: int = field(default_factory=lambda: _int("BYP_MAX_PIXELS", 51_000_000))
     # Social-app style re-encode before any attack.
     social_long_edge: int = field(default_factory=lambda: _int("BYP_SOCIAL_LONG_EDGE", 1080))
     social_jpeg_quality: int = field(default_factory=lambda: _int("BYP_SOCIAL_JPEG_Q", 75))
@@ -162,8 +165,11 @@ class Settings:
     finder_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FINDER_JPEG_Q", 90))
     # Besides the whole photo, the clue finder looks at this many close-ups per side (2: four of them),
     # because a model gives any picture the same small budget of attention. 0 or 1: one look only.
-    # Every look is a paid call of about a third of a cent.
+    # Every look is a paid call of about a quarter of a cent, and half a cent from Jan 1, 2027.
     zoom: int = field(default_factory=lambda: _int("BYP_ZOOM", 2))
+    # The photo and its close-ups in one request: about half the price. Off until live photos have shown that
+    # small signs are still found.
+    looks_together: bool = field(default_factory=lambda: _bool("BYP_LOOKS_TOGETHER", False))
     # A look for clues, or a question to Decisions, that hasn't been answered after this many seconds is
     # asked a second time beside the first (they normally take 1 to 5 s). 0: never ask twice.
     ask_again_s: float = field(default_factory=lambda: _float("BYP_ASK_AGAIN_S", 10.0))
@@ -215,6 +221,11 @@ class Settings:
     edit_max_area: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_AREA", 0.35))
     # Long edge of the copy the image model edits.
     edit_long_edge: int = field(default_factory=lambda: _int("BYP_EDIT_LONG_EDGE", 2048))
+    # Two ways to pay less for edits. Off until live photos have shown that the edits look as good. The first:
+    # up to four signs on one picture instead of a picture each (providers/sheet.py).
+    edit_sheet: bool = field(default_factory=lambda: _bool("BYP_EDIT_SHEET", False))
+    # The second: "minimal" thinking before the image model paints. Empty: its own choice, "medium".
+    edit_thinking: str = field(default_factory=lambda: _env("BYP_EDIT_THINKING", ""))
     # Mean per-pixel change (0-255) outside the boxes above which an edit is
     # thrown away as moved or recoloured.
     edit_max_outside_diff: float = field(default_factory=lambda: _float("BYP_EDIT_MAX_OUTSIDE_DIFF", 18.0))
@@ -238,6 +249,12 @@ class Settings:
     # A bigger fill than this share of the photo would show.
     fix_max_area: float = field(default_factory=lambda: _float("BYP_FIX_MAX_AREA", 0.15))
     fix_extra_rounds: int = field(default_factory=lambda: _int("BYP_FIX_EXTRA_ROUNDS", 2))
+    # What one photo may cost. Past this no further round starts, and the photo goes back with its last
+    # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
+    fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
+    # Normal leaves trees, hills and houses alone in a photo that passes the check with them, and changes them
+    # in the second round if it doesn't (owner, Dec 21). Off: they change at once, along with the signs.
+    scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", True))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 
@@ -269,7 +286,7 @@ class Settings:
     @property
     def looks(self) -> int:
         """Paid calls in one look for clues: the whole photo, and its close-ups."""
-        return 1 + self.zoom**2 if self.zoom > 1 else 1
+        return 1 + self.zoom**2 if self.zoom > 1 and not self.looks_together else 1
 
 
 def get_settings() -> Settings:

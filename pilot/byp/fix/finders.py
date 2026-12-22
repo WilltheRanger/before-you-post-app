@@ -19,9 +19,13 @@ from ..providers.fake import _dominant
 from .regions import Region, classify_text, merge
 
 # The text detector shrinks anything larger than this, which loses small
-# distant signs, so big photos are also read in overlapping tiles.
-TILE_PX = 1600
+# distant signs, so bigger photos are also read in overlapping tiles. The
+# photo we hand back (BYP_EXPORT_LONG_EDGE) fits in one.
+TILE_PX = 2048
 TILE_OVERLAP = 200
+# One core of the server. Left alone, the reader starts a thread for each
+# core of the machine it runs on, and they wait for each other.
+THREADS = 2
 
 
 class Finder(Protocol):
@@ -54,7 +58,14 @@ class TextFinder:
 
             # It logs at INFO; nothing it reads may end up in our logs.
             logging.getLogger("RapidOCR").setLevel(logging.ERROR)
-            engine = RapidOCR(params={"Global.log_level": "error"})
+            engine = RapidOCR(
+                params={
+                    "Global.log_level": "error",
+                    "Global.max_side_len": TILE_PX,
+                    "EngineConfig.onnxruntime.intra_op_num_threads": THREADS,
+                    "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                }
+            )
         self._engine = engine
         self._min_score = min_score
 

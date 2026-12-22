@@ -19,6 +19,10 @@ the fixed photo and the phone's (rounded) live location, then:
 6. if that fast pre-screen passed, runs the searching attacker (search, maps
    and OSM tools) as the final check, and decides again.
 
+A photo can also be checked with no location (``lat`` and ``lon`` both None; default mode only). Then
+nothing is looked up on a map, Decisions only judges what the photo itself shows, and the verdict is
+"no_location": never a band, never a pass.
+
 Nothing here logs or stores the image, the location, the guesses or any model
 text.
 """
@@ -28,12 +32,14 @@ from __future__ import annotations
 import asyncio
 import time
 import unicodedata
-from collections.abc import Awaitable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Sequence
+from dataclasses import dataclass, field, replace
 
 from .business import BusinessChecks, Match, OfflineBusinesses, name_key
 from .config import Settings
-from .fix.regions import classify_text, names_a_street
+from .fix.finders import Finder
+from .fix.own_reader import Read, read_jpeg
+from .fix.regions import classify_text, names_a_street, overlap
 from .geo import haversine_m, round_location
 from .images import decode_safely, social_compress
 from .injection import looks_like_instructions
@@ -54,7 +60,7 @@ from .providers.base import (
     is_everyday,
 )
 from .providers.fake import fake_location
-from .rules import CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide, decide_searchable
+from .rules import NO_LOCATION, CheckedClue, Verdict, closest_guess_m, clue_is_warning, decide, decide_searchable
 
 # Names one photo may look up on the map. They go in one request, so this only bounds its size; the
 # app sends at most 60 texts. A name past it stays "couldn't look up", never "not found".
@@ -131,6 +137,8 @@ class CheckOutcome:
     tested_against: str = "prescreen"
     # Kinds of hidden data found in the upload. Never the values.
     hidden_data: list[HiddenData] = field(default_factory=list)
+    # The clues the reader on our own server found. None: it failed. Internal only, like the rest above.
+    read: list[Read] | None = field(default_factory=list)
 
 
 class CheckPipeline:
@@ -144,8 +152,10 @@ class CheckPipeline:
         searcher: Attacker | None = None,
         local: Attacker | None = None,
         business: BusinessChecks | OfflineBusinesses | None = None,
+        finders: Sequence[Finder] = (),
     ) -> None:
         self.settings = settings
+        self.finders = finders  # our own reader; empty if this server has none
         self.local = local
         self.business = business
         self.attacker = attacker
@@ -155,8 +165,9 @@ class CheckPipeline:
 
     def prepare(self, image_bytes: bytes, long_edge: int | None = None) -> bytes:
         s = self.settings
-        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
-        return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
+        edge = long_edge or s.social_long_edge
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels, long_edge=edge)
+        return social_compress(img, long_edge=edge, quality=s.social_jpeg_quality)
 
     def _copies(self, image_bytes: bytes) -> tuple[bytes, bytes]:
         """What the models look at: a social-app copy for the scorer, and one for the clue finder.
@@ -165,7 +176,8 @@ class CheckPipeline:
         user posts, and some apps keep 2,000 px and more.
         """
         s = self.settings
-        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels)
+        edge = max(s.social_long_edge, s.finder_long_edge) if self.searchable else s.social_long_edge
+        img = decode_safely(image_bytes, max_bytes=s.max_upload_bytes, max_pixels=s.max_pixels, long_edge=edge)
         jpeg = social_compress(img, long_edge=s.social_long_edge, quality=s.social_jpeg_quality)
         if not self.searchable:
             return jpeg, jpeg
@@ -189,12 +201,16 @@ class CheckPipeline:
         )
         return towns, true_town, streets, true_street
 
-    async def _score(self, jpeg: bytes, lat: float, lon: float, mode: str, ocr: list[str]) -> ScoreResult | None:
+    async def _score(
+        self, jpeg: bytes, lat: float | None, lon: float | None, mode: str, ocr: list[str]
+    ) -> ScoreResult | None:
         if self.scorer is None:
             return None
-        towns, true_town, streets, true_street = await self._options(lat, lon)
-        if not towns:
-            return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
+        towns, true_town, streets, true_street = [], None, [], None
+        if lat is not None:
+            towns, true_town, streets, true_street = await self._options(lat, lon)
+            if not towns:
+                return ScoreResult(status=Status.ERROR, detail="no_osm_towns")
         score = await self.scorer.score(
             jpeg,
             towns=towns,
@@ -220,9 +236,11 @@ class CheckPipeline:
         return q
 
     async def ask_map(
-        self, wanted: list[tuple[str, str | None]], lat: float, lon: float, probes: Probes
+        self, wanted: list[tuple[str, str | None]], lat: float | None, lon: float | None, probes: Probes
     ) -> None:
         """Look up every new (kind, text) at once and remember what the map said."""
+        if lat is None:
+            return
         s = self.settings
         new: dict[tuple[str, str], tuple[str, str]] = {}
         for kind, text in wanted:
@@ -239,14 +257,14 @@ class CheckPipeline:
                 probes.names[key] = found[clue]
 
     async def lookup(
-        self, kind: str, text: str | None, lat: float, lon: float, probes: Probes
+        self, kind: str, text: str | None, lat: float | None, lon: float | None, probes: Probes
     ) -> tuple[bool | None, Match | None]:
         """Share a bounded cache for one photograph, including every editor round.
 
         Call ``ask_map`` first: this only reads what the map said (None: it couldn't say) and asks
         about businesses.
         """
-        if not text or not text.strip():
+        if lat is None or not text or not text.strip():
             return None, None
         confirmed = probes.names.get(_name_key(kind, text))
         match = None
@@ -260,11 +278,17 @@ class CheckPipeline:
         return confirmed, match
 
     async def _check_clues(
-        self, attack: AttackResult, ocr_texts: list[str], lat: float, lon: float, probes: Probes
+        self,
+        attack: AttackResult,
+        ocr_texts: list[str],
+        lat: float | None,
+        lon: float | None,
+        probes: Probes,
+        own: Sequence[Read] = (),
     ) -> list[CheckedClue]:
-        """Check the attacker's clues and the phone's OCR text against the map.
+        """Check the attacker's clues, the phone's OCR text and what our own reader found against the map.
 
-        OCR text counts too: whatever the phone could read, a tool-using
+        Read text counts too: whatever a small free reader can read, a tool-using
         attacker can read and search.
         """
         out: list[CheckedClue] = []
@@ -273,8 +297,12 @@ class CheckPipeline:
         # sign is no clue at all, whatever it was called.
         listed = [(c, _kind_by_text(c)) for c in attack.clues if not is_everyday(c)]
         read = [(classify_ocr(text), text) for text in ocr_texts if not ordinary(text)]
+        mine = [(r.kind, r.text) for r in own if r.text]
         await self.ask_map(
-            [*((c.kind, c.text) for c, _ in listed), *((kind, c.text) for c, kind in listed), *read], lat, lon, probes
+            [*((c.kind, c.text) for c, _ in listed), *((kind, c.text) for c, kind in listed), *read, *mine],
+            lat,
+            lon,
+            probes,
         )
         for clue, kind in listed:
             confirmed, match = await self.lookup(clue.kind, clue.text, lat, lon, probes)
@@ -301,7 +329,7 @@ class CheckPipeline:
                 confirmed, match = None, None
             else:
                 confirmed, match = await self.lookup(kind, text, lat, lon, probes)
-            if kind == "business_name" and confirmed is False and match in (Match.MISS, None):
+            if kind == "business_name" and (lat is None or (confirmed is False and match in (Match.MISS, None))):
                 continue  # free text only counts when it names something nearby
             out.append(
                 CheckedClue(
@@ -312,6 +340,28 @@ class CheckPipeline:
                     warning_only=False,
                     business=match,
                     instructions=kind == "instruction_text",
+                    only_nearby=kind == "business_name",
+                )
+            )
+        for r in own:
+            key = _name_key(r.kind, r.text or "")
+            if r.text and key in seen:
+                continue
+            if any(k == r.kind and c.box and overlap(c.box, r.box) > 0.3 and (c.text or not r.text) for c, k in listed):
+                continue  # the same sign, read a little differently
+            seen.add(key)
+            confirmed = probes.names.get(key)
+            if not r.sure and not confirmed:
+                continue  # 23 can be a shirt: it only counts if there is such a house on the user's block
+            out.append(
+                CheckedClue(
+                    kind=r.kind,
+                    box=r.box,
+                    has_text=bool(r.text),
+                    confirmed=confirmed,
+                    warning_only=False,
+                    instructions=r.kind == "instruction_text",
+                    only_nearby=not r.sure,
                 )
             )
         return out
@@ -320,8 +370,8 @@ class CheckPipeline:
         self,
         image_bytes: bytes,
         *,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
         mode: str = "photo",
         ocr_texts: list[str] | None = None,
         deep: bool = False,
@@ -329,16 +379,21 @@ class CheckPipeline:
         verify_geo: Attacker | None = None,
         probes: Probes | None = None,
         looked: Awaitable[AttackResult] | None = None,
+        read: Awaitable[list[Read] | None] | None = None,
     ) -> CheckOutcome:
         """``need_clues`` skips the free local model, which can't say what gave the place away.
 
         ``looked``: somebody is already listing the clues in this very photo, so don't pay twice.
         Only for the default mode, where the first step lists clues and guesses nothing.
+        ``read``: the same for our own reader.
         """
         s = self.settings
         ocr = ocr_texts or []
         probes = probes or Probes()
-        lat, lon = round_location(lat, lon, s.round_location_m)
+        if lat is not None:
+            lat, lon = round_location(lat, lon, s.round_location_m)
+        elif not self.searchable:
+            raise ValueError("a guessed location says nothing without the real one")
         timings: dict[str, int] = {}
 
         t0 = time.perf_counter()
@@ -371,23 +426,25 @@ class CheckPipeline:
                     hidden_data=hidden,
                 )
 
-        token = fake_location.set((lat, lon))
+        token = fake_location.set(None if lat is None else (lat, lon))
         try:
             t1 = time.perf_counter()
-            attack, score = await asyncio.gather(
+            attack, score, own = await asyncio.gather(
                 looked if looked is not None and self.searchable else self.attacker.attack(sharp, ocr_texts=ocr),
                 self._score(jpeg, lat, lon, mode, ocr),
+                read if read is not None else read_jpeg(self.finders, sharp),
             )
             timings["attack_and_score"] = _ms(t1)
 
             t2 = time.perf_counter()
-            clues = await self._check_clues(attack, ocr, lat, lon, probes)
+            clues = await self._check_clues(attack, ocr, lat, lon, probes, own or [])
             timings["osm_checks"] = _ms(t2)
         finally:
             fake_location.reset(token)
 
         gps = any(h.kind == "gps" for h in hidden)
-        verdict = self._decide(attack, score, clues, lat, lon, gps, require_street=mode == "photo")
+        blind = own is None
+        verdict = self._decide(attack, score, clues, lat, lon, gps, require_street=mode == "photo", blind=blind)
         cost = attack.cost_usd + (score.cost_usd if score else 0.0)
 
         # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
@@ -411,7 +468,7 @@ class CheckPipeline:
                 detail=search.detail,
             )
             clues = clues + await self._check_clues(merged, [], lat, lon, probes)
-            verdict = self._decide(merged, score, clues, lat, lon, gps, require_street=mode == "photo")
+            verdict = self._decide(merged, score, clues, lat, lon, gps, require_street=mode == "photo", blind=blind)
 
         timings["total"] = _ms(t0)
         return CheckOutcome(
@@ -425,19 +482,57 @@ class CheckPipeline:
             search=search,
             tested_against=tested,
             hidden_data=hidden,
+            read=None if own is None else [r for r in own if r.sure or any(c.box is r.box for c in clues)],
         )
+
+    def judge(
+        self, checked: CheckOutcome, lat: float | None, lon: float | None, mode: str, hidden: list[HiddenData]
+    ) -> CheckOutcome:
+        """The same answers, for a copy of the same picture whose file holds ``hidden``: a file with GPS in it
+        fails whatever the picture shows. Nothing is asked again."""
+        gps = any(h.kind == "gps" for h in hidden)
+        verdict = self._decide(
+            checked.attack,
+            checked.score,
+            checked.verdict.clues,
+            lat,
+            lon,
+            gps,
+            require_street=mode == "photo",
+            blind=checked.read is None,
+        )
+        return replace(checked, verdict=verdict, hidden_data=hidden)
+
+    def unscored(self, checked: CheckOutcome, why: str) -> CheckOutcome:
+        """The same check as if the photo had come without a location: no band, and nothing in the answer
+        that says whether it fits the place it was compared with. ``why`` is one of ``rules.UNSCORED``."""
+        gps = any(h.kind == "gps" for h in checked.hidden_data)
+        verdict = self._decide(
+            checked.attack,
+            checked.score,
+            checked.verdict.clues,
+            None,
+            None,
+            gps,
+            unscored=why,
+            blind=checked.read is None,
+        )
+        return replace(checked, verdict=verdict)
 
     def _decide(
         self,
         attack: AttackResult,
         score: ScoreResult | None,
         clues,
-        lat: float,
-        lon: float,
+        lat: float | None,
+        lon: float | None,
         gps_in_file: bool = False,
         require_score: bool = True,
         require_street: bool = False,
+        unscored: str = NO_LOCATION,
+        blind: bool = False,
     ) -> Verdict:
+        """``blind``: our own reader was asked and gave no answer."""
         s = self.settings
         if self.searchable:
             return decide_searchable(
@@ -451,6 +546,8 @@ class CheckPipeline:
                 searchable_spot_cutoff=s.searchable_spot_cutoff,
                 gps_in_file=gps_in_file,
                 require_street=require_street,
+                unscored=unscored if lat is None else "",
+                own_reader_failed=blind,
             )
         return decide(
             attack=attack,
@@ -467,6 +564,7 @@ class CheckPipeline:
             require_score=require_score,
             require_street=require_street,
             gps_in_file=gps_in_file,
+            own_reader_failed=blind,
         )
 
     async def score_only(
