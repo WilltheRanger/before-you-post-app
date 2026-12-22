@@ -80,6 +80,7 @@ misses included.
 **How to read these honestly**
 
 - The first row is one photo and one agent, run by hand. It changed our design. It isn't a rate.
+- We don't say which AI that was. Its maker hears it from us first, and results for each model come out later.
 - The porch was made with an image model. Real photos are harder.
 - The costs are worked out at Google's prices from the requests our code really makes, against made-up
   answers.
