@@ -168,7 +168,7 @@ the app says that the answers were examples. Running it live and deploying it ar
 | What a photo costs, and the 18 requests | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
 | 73% of the matching points | `cd pilot && python -m eval.match_views --manifest eval/samples/splits.csv --versions eval/samples/versions.csv` (offline) |
 | Signs that give orders | `cd pilot && python scripts/make_injection_photos.py`, then `python scripts/injection_probe.py` (live, about $1) |
-| The main test | [the eval workflow](pilot/README.md#eval-workflow) (live, with a budget) |
+| Planned independent comparison | [Screen originals, then compare three fresh attempts on the selected subset](pilot/README.md#eval-workflow). Paid runs need approval. |
 | What was built when | `python docs/built_when.py` |
 
 ## What was built when

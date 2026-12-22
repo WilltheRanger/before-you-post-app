@@ -25,10 +25,14 @@ takes minutes from Google and up to an hour from Anthropic (batches.py). Stop wh
 command goes on from there, and fetches what was sent. --full-price asks for everything now.
 
 A photo without clues has no blur and no fix of its own: versions.csv names the photo itself for them. It is
-attacked once, and the answer counts for every version that is the same picture ("same_as" says whose it is).
+usually attacked once and the answer shared ("same_as"). A fresh comparison always asks separately.
 
 --budget-usd is for all attackers together. Every photo gets its first try, in every version, before any
 photo gets its second, so a run that ends early still compares like with like.
+
+--screen asks one attacker about each original once. --placed-by SCREEN.jsonl starts a separate
+run of one fresh attempt per original, blur and fix on the originals placed within three miles.
+Use a different output for each stage and split. Only the lock run may open test.
 
 With --leak, Decision 2 also scores each version once with the town/street
 choice questions (needs OpenStreetMap access and GEMINI_API_KEY).
@@ -48,6 +52,7 @@ import asyncio
 import csv
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -57,12 +62,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M, get_settings
+from byp.geo import valid_lat_lon
 from byp.images import decode_safely, social_compress
 from byp.providers.base import Attacker, AttackResult, Status
 from byp.providers.fake import FakeAttacker, fake_location
 from byp.providers.prices import price_of
 from byp.rules import closest_guess_m
 
+from . import screen
 from .ledger import HOPELESS, Attempt, Book, Lane, Purse, run_lanes, sum_up
 
 if TYPE_CHECKING:  # needs the anthropic package, which only the Claude attackers do
@@ -132,8 +139,7 @@ def split_size(spec: str) -> tuple[str, int]:
 
 def load_versions(args: argparse.Namespace) -> tuple[list[dict], dict[str, dict]]:
     """The photo versions to run on, and where each photo was really taken."""
-    with open(args.manifest, newline="") as f:
-        truth = {r["photo_id"]: r for r in csv.DictReader(f)}
+    truth = screen.manifest(args.manifest)
     with open(args.versions, newline="") as f:
         versions = list(csv.DictReader(f))
     if args.only_versions:
@@ -145,9 +151,7 @@ def load_versions(args: argparse.Namespace) -> tuple[list[dict], dict[str, dict]
     if missing:
         print(f"{len(missing)} photos have no ground truth in the manifest; skipping them", file=sys.stderr)
         versions = [v for v in versions if v["photo_id"] in truth]
-    sealed = {v["photo_id"] for v in versions if truth[v["photo_id"]].get("split") == "test"}
-    if sealed and args.split != "test":
-        print(f"note: {len(sealed)} of these photos are in the test split; --split tune leaves it closed", file=sys.stderr)
+    screen.require_open([truth[v["photo_id"]] for v in versions], args.split, args.lock_run)
     return versions, truth
 
 
@@ -161,8 +165,12 @@ def in_order(versions: list[dict], runs: int) -> list[tuple[str, str, int]]:
 class Pictures:
     """Which versions of a photo are the very same file. One answer is enough for all of those."""
 
-    def __init__(self, versions: list[dict]) -> None:
+    def __init__(self, versions: list[dict], *, independent: bool = False) -> None:
         self._versions: dict[tuple[str, str], list[dict]] = {}
+        if independent:
+            self.different = versions
+            self._path = {}
+            return
         for v in versions:
             self._versions.setdefault((v["photo_id"], v["path"]), []).append(v)
         self.different = [same[0] for same in self._versions.values()]
@@ -177,8 +185,9 @@ class Pictures:
 class Results:
     """The results file: which attempts have an answer, and a line for each one that comes back."""
 
-    def __init__(self, path: Path, truth: dict[str, dict], purse: Purse) -> None:
+    def __init__(self, path: Path, truth: dict[str, dict], purse: Purse, tags: dict | None = None) -> None:
         self.path, self.truth, self.purse = path, truth, purse
+        self.tags = tags
         self.done: dict[Attempt, dict] = {}
         path.parent.mkdir(parents=True, exist_ok=True)
         for line in path.read_text().splitlines() if path.exists() else ():
@@ -186,17 +195,26 @@ class Results:
                 r = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            purse.learn(r["attacker"], r.get("cost_usd") or 0.0)
-            if r.get("status") in {"ok", "refused", "blocked"}:  # retry errors
+            if tags:
+                purse.pay(r["attacker"], r.get("cost_usd") or 0.0)  # staged budgets include past attempts
+            else:
+                screen.require("stage" not in r, "use a separate results file for an ordinary run")
+                purse.learn(r["attacker"], r.get("cost_usd") or 0.0)
+            if tags or r.get("status") in {"ok", "refused", "blocked"}:  # one draw even if it failed
                 self.done[r["photo_id"], r["version"], r["attacker"], r["run"]] = r
 
     def add(self, attempt: Attempt, res: AttackResult, ms: int | None = None) -> None:
         photo_id, version, spec, run_i = attempt
+        if self.tags and attempt in self.done:
+            return  # resuming a partially recorded batch
         self.purse.pay(spec, res.cost_usd)
         t = self.truth.get(photo_id)
         if t is None:
             return  # taken out of the manifest after it was sent
         dist = closest_guess_m(res, float(t["lat"]), float(t["lon"]))
+        if self.tags and res.status is Status.OK and (len(res.guesses) != 3 or dist is None):
+            res = AttackResult(status=Status.ERROR, detail="incomplete_guesses", cost_usd=res.cost_usd)
+            dist = None
         row = {
             "photo_id": photo_id,
             "version": version,
@@ -214,8 +232,10 @@ class Results:
             "place_type": t.get("place_type", ""),
             "condition": t.get("condition", ""),
         }
+        if self.tags:
+            row |= self.tags | {"n_guesses": len(res.guesses)}
         self._write(row)
-        if res.status is not Status.ERROR:
+        if self.tags or res.status is not Status.ERROR:
             self.done[attempt] = row
 
     def _write(self, row: dict) -> None:
@@ -245,11 +265,78 @@ def prepare(path: str, long_edge: int | None = None) -> bytes:
     return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
 
 
+def staged(args: argparse.Namespace, versions: list[dict], truth: dict[str, dict], book: Book) -> tuple[list[dict], dict]:
+    """Validate the whole selection, including any outstanding batch, before sending a photo."""
+    ids = {p for p, r in truth.items() if r.get("split") == args.split}
+    screen.require(ids, "empty split")
+    out = Path(args.out)
+    inputs = [out, book.file, book.file.with_suffix(".half"), book.file.with_suffix(".sending"),
+              Path(args.manifest), Path(args.versions)]
+    if args.placed_by:
+        src = Path(args.placed_by)
+        other = Book.beside(src).file
+        inputs += [src, other, other.with_suffix(".half"), other.with_suffix(".sending"), other.with_suffix(".plan")]
+    screen.distinct(*inputs)
+    if args.placed_by:
+        source = screen.read(src, ids, args.split)
+        screen.require(source.attacker == args.attackers, "use the same attacker and image size as the screen")
+        tags, ids, conditions = source.tags, source.selected, screen.TRIO
+        print(f"{len(ids)} of {len(source.rows)} originals placed within 3 miles. Only those get fresh attempts.")
+    else:
+        tags, conditions = {"stage": "screen", "split": args.split}, ("original",)
+    eligible = [r for r in versions if r["photo_id"] in ids and r["version"] in conditions]
+    keys = {(r["photo_id"], r["version"]) for r in eligible}
+    screen.require(len(keys) == len(eligible), "duplicate photo version")
+    if args.screen:
+        screen.require(len(keys) == len(ids), "the screen needs an original for every photo in this split")
+    else:
+        complete = {p for p in ids if all((p, v) in keys for v in conditions)}
+        if len(complete) < len(ids):
+            print(f"{len(ids) - len(complete)} selected photos still lack a complete trio. They remain unscored.")
+        eligible = [v for v in eligible if v["photo_id"] in complete]
+    try:
+        valid = all(valid_lat_lon(float(truth[p]["lat"]), float(truth[p]["lon"])) for p in ids)
+    except (TypeError, ValueError, KeyError):
+        valid = False
+    screen.require(valid and all(Path(v["path"]).is_file() for v in eligible), "missing version or invalid ground truth")
+    if out.exists():
+        screen.validate(screen.attempts(out), ids, args.attackers, tags)
+    allowed = {(v["photo_id"], v["version"], args.attackers, 0) for v in eligible}
+    for sent in book.batches().values():
+        screen.require(sent and set(sent) <= allowed, "the pending batch belongs to a different run")
+    return eligible, tags
+
+
 async def run(args: argparse.Namespace) -> int:
     versions, truth = load_versions(args)
     out = Path(args.out)
-    purse, book = Purse(args.budget_usd), Book.beside(out)
-    results = Results(out, truth, purse)
+    book = Book.beside(out)
+    screen.require(not book.file.with_suffix(".sending").exists(),
+                   "a batch upload may have arrived. Reconcile it in the provider console before resuming")
+    tags = None
+    if args.screen or args.placed_by:
+        versions, tags = staged(args, versions, truth, book)
+    # Even a pending batch with no replies yet must belong to this exact stage and file.
+    plan = book.file.with_suffix(".plan")
+    if tags:
+        screen.distinct(plan, out, Path(args.manifest), Path(args.versions))
+        expected = tags | {"attacker": args.attackers, "output": out.name}
+        if plan.exists():
+            screen.require(out.is_file(), "missing results ledger. Restore it before resuming")
+            screen.require(plan.read_text() == json.dumps(expected, sort_keys=True), "use a separate output for each stage")
+        else:
+            screen.require(not book.batches(), "existing batch has no screening record")
+            plan.parent.mkdir(parents=True, exist_ok=True)
+            out.touch(exist_ok=True)
+            with plan.open("x") as f:
+                f.write(json.dumps(expected, sort_keys=True))
+    else:
+        screen.require(not plan.exists(), "use a separate output for an ordinary run")
+    if tags and not versions:
+        print("No eligible trios. No attempts sent.")
+        return 0
+    purse = Purse(args.budget_usd, first_estimate=0.10 if tags else None)
+    results = Results(out, truth, purse, tags)
     paths = {(v["photo_id"], v["version"]): v["path"] for v in versions}
     jpeg_cache: dict[tuple[str, int], bytes] = {}
     given_up: dict[str, str] = {}  # attackers that stopped answering, and what came back instead
@@ -285,7 +372,7 @@ async def run(args: argparse.Namespace) -> int:
     def in_batches(attacker: Attacker) -> Batches:
         from .batches import Batches
 
-        return Batches(attacker, book, photo, results.add)
+        return Batches(attacker, book, photo, results.add, one_try=bool(tags))
 
     attackers = list(dict.fromkeys(args.attackers.split(",")))
     # What an earlier run has sent is paid for: it comes first, and is not sent again.
@@ -297,7 +384,10 @@ async def run(args: argparse.Namespace) -> int:
         else:  # maybe a run beside this one is waiting for them
             print(f"{len(sent)} attempts of {spec} are still at Anthropic, for a run with --attackers {spec}", flush=True)
     still_out = {attempt for sent in book.batches().values() for attempt in sent}
-    pictures = Pictures(versions)
+    if tags and still_out:
+        print("Outstanding batch costs are unknown. No further attempts sent.")
+        return 1
+    pictures = Pictures(versions, independent=bool(tags))
     results.share(pictures)
     still_out |= {(p, other, spec, i) for p, v, spec, i in still_out for other in pictures.twins(p, v)}
 
@@ -331,7 +421,7 @@ async def run(args: argparse.Namespace) -> int:
         print(f"  {n} of {spec}{how_to_go_on(spec, given_up.get(spec), args.full_price)}")
     if args.leak:
         await run_leak(args, versions, truth, purse.spent)
-    return 0
+    return 1 if tags and left else 0
 
 
 def how_to_go_on(spec: str, lost: str | None, full_price: bool) -> str:
@@ -403,8 +493,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--manifest", required=True, help="splits.csv with photo_id, lat, lon")
     ap.add_argument("--versions", required=True, help="versions.csv from make_versions")
-    ap.add_argument("--attackers", default="flash")
-    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--attackers", help="defaults to opus for screened comparisons, flash otherwise")
+    ap.add_argument("--runs", type=int, help="one in each screened stage, otherwise three by default")
+    stage = ap.add_mutually_exclusive_group()
+    stage.add_argument("--screen", action="store_true", help="one attempt on each original, for selection only")
+    stage.add_argument("--placed-by", metavar="SCREEN.jsonl", help="fresh original, blur and fix for hits within 3 miles")
+    ap.add_argument("--lock-run", action="store_true", help="open the test split only for the authorized lock run")
     ap.add_argument(
         "--concurrency", type=int, default=int(os.environ.get("BYP_EVAL_CONCURRENCY") or 0),
         help="attempts at a time per attacker (default 32, or 4 with --full-price)",
@@ -420,6 +514,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--leak-out")
     ap.add_argument("-o", "--out", required=True)
     args = ap.parse_args(argv)
+    screening = args.screen or args.placed_by is not None
+    args.attackers = args.attackers or ("opus" if screening else "flash")
+    if args.runs is None:
+        args.runs = 1 if screening else 3
+    if args.split == "test" and not args.lock_run:
+        ap.error("the test split is sealed until the lock run. If this is it, add --lock-run")
+    if args.concurrency < 0:
+        ap.error("--concurrency must be non-negative")
+    if screening:
+        if not args.split or args.placed_by == "":
+            ap.error("each stage needs --split and its own results file")
+        if args.runs != 1 or args.leak or args.full_price or args.attackers not in ("opus", "fake"):
+            ap.error("use one batched opus attempt (fake offline), without --full-price or --leak")
+        if args.only_versions and set(args.only_versions.split(",")) != ({"original"} if args.screen else set(screen.TRIO)):
+            ap.error("--screen uses original only. --placed-by uses original,blur,fix")
+        if args.attackers != "fake" and not (0 < args.budget_usd < math.inf):
+            ap.error("a positive finite --budget-usd is required for each paid stage")
     try:
         return asyncio.run(run(args))
     except KeyboardInterrupt:

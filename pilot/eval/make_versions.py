@@ -35,6 +35,7 @@ from PIL import Image, ImageFilter
 from byp.images import decode_safely
 
 from .metrics import pixels_changed, psnr, ssim
+from .screen import manifest, require_open
 
 COMPARED_AT = 2048  # what the app sends, and gets back
 
@@ -97,14 +98,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--extra", action="append", default=[], help="name=DIR of ready-made versions")
     ap.add_argument("--split", help="only photos in this split")
+    ap.add_argument("--lock-run", action="store_true", help="open the test split during the authorized lock run")
     ap.add_argument("--erase", action="store_true", help="a version with the clues painted over by OpenCV as well")
     args = ap.parse_args(argv)
+    if args.split == "test" and not args.lock_run:
+        ap.error("test is sealed until the lock run. If this is it, add --lock-run")
 
     out = Path(args.out)
     boxes_by_id = json.loads(Path(args.boxes).read_text()) if args.boxes else {}
     extras = dict(e.split("=", 1) for e in args.extra)
-    with open(args.manifest, newline="") as f:
-        rows = [r for r in csv.DictReader(f) if not args.split or r.get("split") == args.split]
+    rows = [r for r in manifest(args.manifest).values() if not args.split or r.get("split") == args.split]
+    require_open(rows, args.split, args.lock_run)
 
     records = []
     for n, row in enumerate(rows, 1):

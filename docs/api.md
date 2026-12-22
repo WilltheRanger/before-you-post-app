@@ -248,14 +248,16 @@ Supabase Auth keeps the email address and that the person said they are 18 or ol
 is kept there even if the person never finishes. Saved photos are not sent. A session is signed, not stored: logging
 out forgets it on that device only, and changing `SUPABASE_SECRET_KEY` ends them all.
 
-To switch it on, the adult who owns the Supabase account:
+The owner [confirmed the live migrations](status.md) including `20261222060000_login_limits`.
+Do not rerun them. A new project needs the login limits schema before enabling accounts.
 
-1. Runs `pilot/supabase/migrations/20261222060000_login_limits.sql` in the SQL editor.
-2. Sets up an email sender under Authentication > Emails > SMTP settings. Supabase's own sender only writes to
-   members of the team, a few times an hour.
-3. Puts `{{ .Token }}` in the "Magic link" and "Confirm signup" templates, and takes the link out. Sets the code's
-   length to 6 under Authentication > Providers > Email, and its life to 10 minutes.
-4. Adds `BYP_ACCOUNTS=1` to the Modal secret `byp-pilot` and deploys the server.
+Leave login off until the adult account owners complete the email setup.
+
+1. The Supabase owner sets up an email sender under Authentication > Emails > SMTP settings. Supabase's
+   own sender only writes to members of the team a few times an hour.
+2. The same owner puts `{{ .Token }}` in the "Magic link" and "Confirm signup" templates, removes the links
+   and sets the code length to 6 and lifetime to 10 minutes under Authentication > Providers > Email.
+3. When ready to enable login, the Modal owner adds `BYP_ACCOUNTS=1` to `byp-pilot` and deploys the server.
 
 ## Showing the result
 

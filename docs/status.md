@@ -1,7 +1,7 @@
 # Status
 
 What's in progress right now. Update it when a workstream starts, finishes or gets blocked.
-Last updated Dec 21.
+Last updated Dec 22.
 
 | Workstream | State | Owner | Notes |
 |---|---|---|---|
@@ -10,15 +10,27 @@ Last updated Dec 21.
 | [Photo fixer](photo-fixer.md) | online only since Dec 21 | on-device ML / attack and rules | Every fix goes through `/v1/fix`; the phone's own fixer is gone. The app shows the server's progress and fixes photos taken elsewhere without a score. Checked in a browser against made-up answers. Real phones and live providers remain. |
 | [Town detail detector](../training/README.md) | trained, not in the app | on-device ML / eval | Found 87 of 98 and 162 of 175 eligible targets across two Open Images reviews. Flagged 0 of 48 and 15 of 480 comparison photos. Separate human labels show more false sign and meter alerts. It could check the clue finder's work on the server. |
 | GeoCLIP and business probes | tested locally | eval / attack and rules | Real model and Overture sample tested. Places, Maps and Nano Banana tested using simulated replies. |
-| Test photos (set B) and their sealed half | photos to be taken | eval owner | Folders and commands: step 1 of the [eval workflow](../pilot/README.md#eval-workflow). Hash of the sealed half: not there yet, goes here before any tuning |
-| Attacker benchmark | in progress | eval owner | set B versions, cheap models, then Opus 5.5 and Gemini 3.1 Pro batches; manual Opus browser runs |
-| Spot-the-edit test | built, waits for photos | product lead | `pilot/eval/spot_the_edit.py`: the page, the picks in Supabase (a migration to apply) and the count. It needs 34 fixed photos of public places and a deploy. |
+| Test photos (sets A and B) | 20 unedited public phone originals from each of two photographers by Wed evening. An adult checks the licence and handles DoxBench. | eval owner | See [collection and sealing](../pilot/README.md#eval-workflow). Sealed ID hash pending. Publish it here before tuning. |
+| Attacker benchmark | Awaiting photos and budget approval | eval owner | Screen once. For hits within three miles, make new original, blur and fix attempts. Report matched trios and exclusions separately for each split. |
+| Spot-the-edit test | Database ready. Awaiting photos and human review | product lead | Draw 24 eligible public team photos for 20 edits and four controls. Review both sides privately before any display. |
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
 | Accounts, saved photos, screen security | built, off until it is set up | product lead / on-device ML; server: attack and rules owner | `#/login`, `#/photos`, `#/settings`, `pilot/byp/accounts.py`. Email-code log in through Supabase Auth, with limits per device, address and day. [What to set up](api.md#accounts). Saved copies stay in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
 | Research: techniques that lower AI geolocation, plan improvements | starting | product lead | findings will feed `decisions.md` once the owner accepts them |
 | Repo layout | settled | all | `web/` (app), `pilot/` (server and eval), `training/` (town detector). See the README |
 | Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web, server and detector suites and the build |
 | Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |
-| Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. A live run waits for Gemini credits. |
+| Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. The separate real-export trial awaits a consented original, available Gemini credit and confirmation that request logging is off. |
+
+**Live Supabase project.** On Dec 22 the owner confirmed all three scripts were applied by
+hand in the SQL Editor. The project has no migration history table. **Do not rerun these scripts.**
+The owner verified row-level security on the tables and that the anonymous role cannot execute the functions.
+
+- `20261220120000_counts_and_fingerprints`
+- `20261222020000_spot_the_edit`
+- `20261222060000_login_limits` (from PR #61)
+
+**Dec 22 rollout.** Cloudflare Pages published the web updates from PRs #60 and #61. Login stays off
+until the email sender and templates are ready. The Modal owner handles the separate backend deploy
+for the photo fixes in PR #62.
 
 The day-by-day schedule is in the [team guide](team-guide.md#build-week-schedule); the full task list with owners is in the build plan.

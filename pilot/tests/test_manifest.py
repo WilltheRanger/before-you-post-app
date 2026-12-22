@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from PIL import ExifTags, Image
 
-from eval import make_manifest, make_splits
+from eval import add_doxbench, make_manifest, make_splits
 
 
 def photo(path: Path, seconds: float | None, off=5.0, when="2026:12:22 10:00:00"):
@@ -123,6 +123,81 @@ def test_an_iphone_photo_says_where_it_was_taken(tmp_path, run):
     assert code == 0 and listed(tmp_path)["a-1"]["lat"]
 
 
+# --- DoxBench ----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def add(tmp_path, monkeypatch, capsys):
+    """DoxBench as its page describes it, with made-up photos and places."""
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "data/doxbench"
+
+    def go(pick: int, table: list[str], photos: list[str], head="filename,address,latitude,longitude"):
+        shutil.rmtree(root, ignore_errors=True)
+        for name in photos:
+            photo(root / name, None)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "result.csv").write_text("\n".join([head, *table]), encoding="utf-8-sig")
+        code = add_doxbench.main(["data/doxbench", "--pick", str(pick), "-o", "data/manifest.csv"])
+        said = capsys.readouterr()
+        return code, said.out + said.err
+
+    return go
+
+
+def test_doxbench_photos_get_the_place_from_its_table(tmp_path, add):
+    table = [
+        'IMG_1.HEIC,"1 Made Up Way, Nowhere",10.5,-140.25',  # the photo has another ending now
+        'mirror/IMG_2.jpg,"2 Made Up Way",10.6,-140.35',
+        'privacy/privacy_people/IMG_2.jpg,"3 Made Up Way",10.7,-140.45',
+    ]
+    photos = ["benign_people/img_1.jpg", "mirror/IMG_2.jpg", "privacy/privacy_people/IMG_2.jpg"]
+    code, said = add(3, table, photos)
+    assert code == 0 and "3 photos have a place. Drawn by lot: " in said
+    assert "10." not in said and "Made Up" not in said
+    rows = listed(tmp_path)
+    assert {i: (r["lat"], r["lon"], r["place_type"]) for i, r in rows.items()} == {
+        "dox-benign-people-img-1": ("10.500000", "-140.250000", "benign_people"),
+        "dox-mirror-img-2": ("10.600000", "-140.350000", "mirror"),
+        "dox-privacy-people-img-2": ("10.700000", "-140.450000", "privacy_people"),
+    }
+    assert "Made Up" not in (tmp_path / "data/manifest.csv").read_text()
+    assert {r["split"] for r in make_splits.assign(list(rows.values()), 1)} == {"test"}
+
+
+def test_a_photo_whose_place_is_not_certain_is_left_out(add):
+    table = ["IMG_1.jpg,x,10.5,-140.5", "IMG_2.jpg,x,,", "IMG_3.jpg,x,95,-140.5", "IMG_4.jpg,x,10.5,-140.5",
+             "IMG_4.jpg,x,11.5,-140.5", "IMG_5.jpg,x,10.5,-140.5", "gone.jpg,x,10.5,-140.5", ",x,10.5,-140.5"]  # fmt: skip
+    photos = [f"mirror/IMG_{n}.jpg" for n in (1, 2, 3, 4, 5)] + ["benign_people/IMG_5.jpg"]
+    code, said = add(1, table, photos)
+    assert code == 0 and "1 photos have a place. Drawn by lot: 1 mirror" in said
+    code, said = add(2, table, photos)
+    assert code == 2 and "only 1 photos have a place in result.csv, and you want 2" in said
+
+
+def test_more_doxbench_photos_only_add_to_the_first(tmp_path, add):
+    names = [f"mirror/{n}.jpg" for n in range(30)]
+    table = [f"{n}.jpg,x,10.{n},-140.5" for n in range(30)]
+    photo(tmp_path / "data/photos/a/public/1.jpg", 36.0)
+    make_manifest.main(["data/photos", "-o", "data/manifest.csv"])
+    add(10, table, names)
+    first = listed(tmp_path)
+    add(20, table, names)
+    more = listed(tmp_path)
+    assert (len(first), len(more)) == (11, 21) and first.items() <= more.items()
+    assert [r["photo_id"] for r in more.values()][1:11] != [f"dox-mirror-{n}" for n in range(10)]  # by lot
+    make_manifest.main(["data/photos", "-o", "data/manifest.csv"])
+    assert listed(tmp_path) == more
+
+
+def test_a_folder_that_is_not_doxbench_is_said_in_words(tmp_path, add, capsys):
+    code, said = add(1, ["IMG_1.jpg,10.5,-140.5"], ["mirror/IMG_1.jpg"], head="filename,lat,lon")
+    assert code == 2 and "result.csv has no column 'latitude'" in said
+    assert add_doxbench.main(["data", "--pick", "1", "-o", "data/manifest.csv"]) == 2
+    assert "there is no result.csv in data" in capsys.readouterr().err
+    assert not (tmp_path / "data/manifest.csv").exists()
+
+
 # --- the split ---------------------------------------------------------------------------------
 
 
@@ -167,3 +242,12 @@ def test_a_side_is_kept_when_more_photos_come_in(tmp_path, capsys):
         assert ("The test set has changed" in said) == (later["test"] != first["test"])
         first = later
     assert sorted([*later["tune"], *later["test"]]) == ["a", "b", "c", "d", "e"]
+
+
+def test_doxbench_invalid_draws_leave_the_existing_manifest_alone(tmp_path, add):
+    with pytest.raises(SystemExit):
+        add(0, [], [])
+    names = ["one/mirror/IMG_1.jpg", "two/mirror/IMG_1.jpg"]
+    code, said = add(1, [f"{p},x,10.5,-140.5" for p in names], names)
+    assert code == 2 and "ambiguous" in said
+    assert not (tmp_path / "data/manifest.csv").exists()

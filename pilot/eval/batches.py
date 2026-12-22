@@ -32,8 +32,11 @@ class Batches:
         book: Book,
         photo: Callable[[Attempt], Awaitable[bytes]],
         record: Callable[[Attempt, AttackResult], None],
+        *,
+        one_try: bool = False,
     ) -> None:
         self._attacker, self._book, self._photo, self._record = attacker, book, photo, record
+        self._one_try = one_try
         # Not sent again when the connection breaks: the first may have arrived, and both would be paid for.
         self._sending = attacker.client.with_options(max_retries=0, timeout=UPLOAD_S).messages.batches
         self._asking = attacker.client.with_options(max_retries=10).messages.batches
@@ -54,6 +57,10 @@ class Batches:
         requests = [
             Request(custom_id=str(i), params=self._attacker.question(photo, [])) for i, photo in enumerate(photos)
         ]
+        marker = self._book.file.with_suffix(".sending")
+        if self._one_try:
+            # A lost receipt is not permission to buy a second attempt, even after a restart.
+            marker.touch(exist_ok=False)
         try:
             batch = await self._sending.create(requests=requests)
         except (anthropic.APIConnectionError, anthropic.InternalServerError) as exc:
@@ -62,8 +69,12 @@ class Batches:
                 "batch in the Anthropic Console before you run this again, or you may pay for them twice"
             )
         except anthropic.APIStatusError as exc:
-            return self._say(f"Anthropic didn't take the attempts: {exc.message}")
+            if self._one_try:
+                marker.unlink()
+            return self._say(f"Anthropic didn't take the attempts (HTTP {exc.status_code})")
         self._book.add(batch.id, attempts)
+        if self._one_try:
+            marker.unlink()
         self._say(f"{len(attempts)} attempts sent")
         return batch.id
 
@@ -81,9 +92,15 @@ class Batches:
             )
             return False
         except Exception as exc:  # whatever it was, the batch is still in the book
-            self._say(f"lost touch with Anthropic ({type(exc).__name__}: {exc}). Run this again to fetch the answers")
+            self._say(f"lost touch with Anthropic ({type(exc).__name__}). Run this again to fetch the answers")
             return False
-        answers = [self._attacker.batched(line.result) for line in lines]
+        if len(lines) != len(attempts) or {line.custom_id for line in lines} != {str(i) for i in range(len(attempts))}:
+            self._say("incomplete or ambiguous batch results. No attempt will be sent again")
+            return False
+        if self._one_try:
+            answers = [self._attacker.batched(line.result, require_three=True) for line in lines]
+        else:
+            answers = [self._attacker.batched(line.result) for line in lines]
         for line, answer in zip(lines, answers):
             self._record(attempts[int(line.custom_id)], answer)
         self._book.drop(batch)

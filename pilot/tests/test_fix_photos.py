@@ -309,3 +309,87 @@ def test_a_budget_and_places_for_the_results_are_needed(tmp_path, capsys):
     with pytest.raises(SystemExit):
         fix_photos.main(["--manifest", str(tmp_path / "splits.csv"), "--split", "tune", "-o", str(photos.fixed)])
     assert "--budget-usd" in capsys.readouterr().err
+
+
+def test_screen_and_public_draw_union_then_resume_without_duplicate_fixes(tmp_path, here, capsys):
+    from eval.screen import spot_draw
+    from .test_eval_numbers import _row
+
+    photos = Photos(tmp_path, {p: draw(HOUSE) for p in ("a", "b", "c", "private", "dox-test")}, split="test")
+
+    def run(*flags, **kwargs):
+        return photos.fix("--lock-run", *flags, split="test", **kwargs)
+
+    by_id = {r["photo_id"]: r for r in photos.rows}
+    for p, row in by_id.items():
+        row.update(source="doxbench" if p == "dox-test" else "ours", place_type="home" if p == "private" else "public")
+    with (tmp_path / "splits.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, photos.rows[0])
+        w.writeheader()
+        w.writerows(photos.rows)
+    draw_ids = spot_draw(by_id, 2)
+    selected = {"dox-test", min(draw_ids)}
+    src = tmp_path / "screen.jsonl"
+    src.write_text("".join(json.dumps(_row(p, "original", p in selected)) + "\n" for p in by_id))
+    gemini = FakeGemini(HOUSE)
+    args = ["--placed-by", str(src), "--spot-photos", "2"]
+    assert run(*args, "--dry-run", gemini=gemini) == 0 and not gemini.bills
+    text = capsys.readouterr().out
+    assert "2 screen hits, 2 in the spot draw, 1 in both. 3 distinct photos" in text
+    assert "fixes $0.36, fresh attempts $0.26. Total $0.62" in text
+    assert run("--placed-by", str(src), gemini=gemini) == 0
+    assert {p.stem for p in photos.fixed.glob("*.jpg")} == selected
+    assert run(*args, gemini=gemini) == 0
+    assert {p.stem for p in photos.fixed.glob("*.jpg")} == selected | draw_ids
+    assert len(photos.check.read_text().splitlines()) == 3
+    gemini.bills.clear()
+    assert run("--spot-photos", "2", gemini=gemini) == 0 and not gemini.bills
+    assert run(*args, gemini=gemini) == 0 and not gemini.bills
+    assert run("--spot-photos", "3", budget="0.01", gemini=gemini) == 1 and not gemini.bills
+    with pytest.raises(SystemExit):
+        run("--spot-photos", "4", gemini=gemini)
+    assert not gemini.bills
+
+
+def test_screen_fix_no_hits_and_a_lost_fix_are_not_bought_again(tmp_path, here):
+    from .test_eval_numbers import _row
+
+    photos = Photos(tmp_path, {"p": draw(HOUSE)})
+    src = tmp_path / "screen.jsonl"
+    src.write_text(json.dumps(_row("p", "original", False)) + "\n")
+    args = ["--placed-by", str(src)]
+    gemini = FakeGemini(HOUSE)
+    assert photos.fix(*args, gemini=gemini) == 0 and not gemini.bills
+    assert not photos.check.exists()
+    src.write_text(json.dumps(_row("p", "original", True)) + "\n")
+    assert photos.fix(*args, gemini=lambda r: httpx.Response(402, json={})) == 1
+    assert photos.fix(*args, gemini=gemini) == 1 and not gemini.bills
+    assert len(photos.check.read_text().splitlines()) == 1
+
+
+def test_lost_fix_receipts_block_repurchase(tmp_path, here):
+    from .test_eval_numbers import _row
+
+    photos = Photos(tmp_path, {"p": draw(HOUSE)})
+    src = tmp_path / "screen.jsonl"
+    src.write_text(json.dumps(_row("p", "original", True)) + "\n")
+    gemini = FakeGemini(HOUSE)
+    args = ["--placed-by", str(src)]
+    photos.fixed.mkdir()
+    marker = photos.fixed / "p.fixing"
+    marker.touch()
+    with pytest.raises(SystemExit, match="interrupted"):
+        photos.fix(*args, gemini=gemini)
+    assert not gemini.bills
+    marker.unlink()
+    assert photos.fix(*args, gemini=gemini) == 0
+    assert not marker.exists()
+    gemini.bills.clear()
+    record = json.loads(photos.check.read_text())
+    photos.check.unlink()
+    with pytest.raises(SystemExit, match="matching check ledger"):
+        photos.fix(*args, gemini=gemini)
+    photos.check.write_text(json.dumps(record | {"photo_id": "different-split"}) + "\n")
+    with pytest.raises(SystemExit, match="per split"):
+        photos.fix(*args, gemini=gemini)
+    assert not gemini.bills

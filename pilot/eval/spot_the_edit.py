@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
+import io
 import json
 import re
 import shutil
@@ -32,13 +32,15 @@ from pathlib import Path
 from statistics import median
 
 import numpy as np
+from PIL import Image
 
 from byp.config import Settings
 from byp.fix.edit_loop import SCENE_KINDS
 from byp.images import decode_safely, encode_jpeg, social_compress
 
-from .metrics import shared, wilson
+from .metrics import pixels_changed, shared, wilson
 from .report import load_checked
+from .screen import SEED, TRIO, lot, manifest, public_ours, require
 
 PAGE = Path(__file__).with_name("spot_page")
 EACH, CHECKS = 10, 2  # what one person sees: pairs with our fix, and blurred ones
@@ -57,11 +59,6 @@ SCENERY = SCENE_KINDS | {"other"}  # repainted by the image model. The rest is l
 SENT = re.compile(r"BYP-([0-9a-f]{32})((?:-[0-9a-f]{6}[rw]\d{1,4})+)")
 
 
-def lot(seed: int, *what: str) -> str:
-    """A photo's place in the draw, or its name on the page. It says nothing about the photo."""
-    return hashlib.sha256(":".join([str(seed), *what]).encode()).hexdigest()
-
-
 def as_posted(path: str, settings: Settings) -> bytes:
     """A photo as it looks in a post. The untouched one takes the whole way that the fixed one took, through our
     server's copy: otherwise it would be a little sharper, and that would give the other one away."""
@@ -72,16 +69,39 @@ def as_posted(path: str, settings: Settings) -> bytes:
 
 
 def build(args: argparse.Namespace) -> int:
+    people = manifest(args.manifest)
+    public = {p for p, row in people.items() if public_ours(row)}
     paths: dict[str, dict[str, str]] = defaultdict(dict)
+    unchanged = set()
+    owners: dict[Path, str] = {}
     for file in args.versions:
         with open(file, newline="") as f:
             for r in csv.DictReader(f):
-                paths[r["photo_id"]][r["version"]] = r["path"]
-    with open(args.manifest, newline="") as f:
-        public = {r["photo_id"] for r in csv.DictReader(f) if (r.get("place_type") or "").strip().lower() == "public"}
-
-    changed = [p for p, v in paths.items() if v.get("fix", v["original"]) != v["original"] and "blur" in v]
-    open_to_all = [p for p in changed if p in public]
+                p, name, path = r["photo_id"], r["version"], Path(r["path"])
+                if name not in TRIO:
+                    continue
+                require(args.lock_run or people.get(p, {}).get("split") != "test", "test is sealed until --lock-run")
+                require(name not in paths[p], "duplicate photo version")
+                require(owners.setdefault(path.resolve(), p) == p, "the same file belongs to two photo IDs")
+                paths[p][name] = str(path)
+                if name != "original" and "pixels_changed" in r and not 0 < float(r["pixels_changed"]) <= 1:
+                    unchanged.add(p)
+                if path.stem.lower().startswith("dox-") or "doxbench" in path.as_posix().lower().split("/"):
+                    public.discard(p)
+    changed = [p for p, v in paths.items() if p not in unchanged and len(set(v.values())) == 3]
+    said = {photo: r for file in args.check for photo, r in load_checked(file).items()}
+    settings = Settings()
+    posted = {}
+    for p in set(changed) & public:
+        record = said.get((p, "fix"), {})
+        if args.check and (not record.get("fixes") or record.get("band") == "unknown"):
+            continue
+        # Compare the final display copies. A different path or metadata alone is not an edit.
+        copies = {name: as_posted(paths[p][name], settings) for name in TRIO}
+        rgb = [np.asarray(Image.open(io.BytesIO(copies[name]))) for name in TRIO]
+        if all(rgb[0].shape == other.shape and pixels_changed(rgb[0], other) > 0 for other in rgb[1:]):
+            posted[p] = copies
+    open_to_all = list(posted)
     unwanted = {x for x in args.leave_out.split(",") if x}
     queue = sorted((p for p in open_to_all if lot(args.seed, p)[:6] not in unwanted), key=lambda p: lot(args.seed, p))
     pairs = queue[: min(args.pairs, len(queue) - args.blurred)] if len(queue) > args.blurred else []
@@ -90,12 +110,14 @@ def build(args: argparse.Namespace) -> int:
         f"{len(paths)} photos, {len(changed)} of them changed by the fix, {len(open_to_all)} of those taken in a public"
         f" place, {len(open_to_all) - len(queue)} left out by hand"
     )
+    if args.require_count and len(pairs) < args.pairs:
+        print(f"need {args.pairs + args.blurred} eligible photos, have {len(queue)}. No page built.", file=sys.stderr)
+        return 1
     if len(pairs) < EACH:
         print(f"that makes {len(pairs)} pairs, and one person sees {EACH}. Is place_type \"public\" in the manifest?", file=sys.stderr)
         return 1
 
-    settings = Settings()
-    said = {photo: r for file in args.check for photo, r in load_checked(file).items()}
+    require(len({lot(args.seed, p)[:6] for p in queue}) == len(queue), "duplicate pair IDs. Use another seed")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "pairs.json").exists():  # what an earlier draw showed, or it would stay online
@@ -108,7 +130,7 @@ def build(args: argparse.Namespace) -> int:
         files = {}
         for role, name in (("untouched", "original"), ("edited", version)):
             files[role] = f"{lot(args.seed, photo_id, name)[:12]}.jpg"
-            (out / files[role]).write_bytes(as_posted(paths[photo_id][name], settings))
+            (out / files[role]).write_bytes(posted[photo_id][name])
         kinds = [f.split(":")[0] for f in said.get((photo_id, "fix"), {}).get("fixes", [])]
         words = list(dict.fromkeys(WORDS.get(k, k.replace("_", " ")) for k in kinds))
         shown.append({"id": lot(args.seed, photo_id)[:6], **files, "blurred": version == "blur", "changed": words})
@@ -208,7 +230,9 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--pairs", type=int, default=30)
     b.add_argument("--blurred", type=int, default=4, help="photos to blur, besides the pairs")
     b.add_argument("--leave-out", default="", metavar="IDS", help="pairs that shouldn't be shown, with commas between them")
-    b.add_argument("--seed", type=int, default=20261224)
+    b.add_argument("--seed", type=int, default=SEED)
+    b.add_argument("--lock-run", action="store_true", help="allow versions from the authorized test run")
+    b.add_argument("--require-count", action="store_true", help="stop unless the full requested draw is eligible")
     b.add_argument("--app", default="/", help="where the app is, for the link on the last screen")
     b.add_argument("-o", "--out", required=True)
     b.set_defaults(run=build)
@@ -217,6 +241,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--test", required=True, help="pairs.json from build")
     r.set_defaults(run=report)
     args = ap.parse_args(argv)
+    if args.run == build and (args.pairs < EACH or args.blurred < 0):
+        ap.error(f"use at least {EACH} pairs and a non-negative number of controls")
     return args.run(args)
 
 
