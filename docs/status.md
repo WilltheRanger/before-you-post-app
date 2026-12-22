@@ -12,13 +12,21 @@ Last updated Dec 22.
 | GeoCLIP and business probes | tested locally | eval / attack and rules | Real model and Overture sample tested. Places, Maps and Nano Banana tested using simulated replies. |
 | Test photos (sets A and B) | 20 unedited public phone originals from each of two photographers by Wed evening. An adult checks the licence and handles DoxBench. | eval owner | See [collection and sealing](../pilot/README.md#eval-workflow). Sealed ID hash pending. Publish it here before tuning. |
 | Attacker benchmark | Awaiting photos and budget approval | eval owner | Screen once. For hits within three miles, make new original, blur and fix attempts. Report matched trios and exclusions separately for each split. |
-| Spot-the-edit test | Awaiting photos, human review and database verification | product lead | Draw 24 eligible public team photos for 20 edits and four controls. Check migration status and obtain approval before applying it. |
+| Spot-the-edit test | Database ready. Awaiting photos and human review | product lead | Draw 24 eligible public team photos for 20 edits and four controls. Review both sides privately before any display. |
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
 | Accounts, saved photos, screen security (web) | front-end preview | product lead / on-device ML | `#/login`, `#/photos`, `#/settings`. Email-code sign in, saving fixed copies only. No server yet: `ACCOUNT_PREVIEW` keeps everything in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
 | Research: techniques that lower AI geolocation, plan improvements | starting | product lead | findings will feed `decisions.md` once the owner accepts them |
 | Repo layout | settled | all | `web/` (app), `pilot/` (server and eval), `training/` (town detector). See the README |
 | Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web, server and detector suites and the build |
 | Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |
-| Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. A live run waits for Gemini credits. |
+| Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. The separate real-export trial awaits a consented original and confirmation that request logging is off. |
+
+**Live Supabase project.** On Dec 22 the owner confirmed all three scripts were applied by
+hand in the SQL Editor. The project has no migration history table. **Do not rerun these scripts.**
+The owner verified row-level security on the tables and that the anonymous role cannot execute the functions.
+
+- `20261220120000_counts_and_fingerprints`
+- `20261222020000_spot_the_edit`
+- `20261222060000_login_limits` (from PR #61)
 
 The day-by-day schedule is in the [team guide](team-guide.md#build-week-schedule); the full task list with owners is in the build plan.

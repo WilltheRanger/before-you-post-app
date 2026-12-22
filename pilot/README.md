@@ -403,9 +403,11 @@ Remove anything without display consent, with faces, plates or other identifying
 If fewer than 24 qualify, seek approval before increasing the draw. A nested draw of 34 costs
 up to ten more fixes (about $1.20 at the planning average) for 30 pairs plus four controls.
 
-The database owner checks migration history, `public.spot_picks` and
-`public.save_spot_picks(uuid,jsonb)` first. Ask for approval before applying only
-`supabase/migrations/20261222020000_spot_the_edit.sql` once if absent. Stop on a partial match.
+**The spot-the-edit migration is complete.** The owner [confirmed the manual SQL Editor
+migrations](../docs/status.md) on Dec 22, including `20261222020000_spot_the_edit`.
+There is no migration history table. Do not reapply the scripts. Keep access to
+`public.spot_picks` and `public.save_spot_picks(uuid,jsonb)` on the server.
+
 Only after review and approval may the operator stage the reviewed page in `out/spot` for Modal.
 An adult invites participants, announces the end time and exports picks locally. Count once with
 `python -m eval.spot_the_edit report spot_picks.csv --test out/spot/pairs.json`. Include any
