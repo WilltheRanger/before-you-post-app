@@ -18,7 +18,7 @@ import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { inView, kept, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
+import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
 
@@ -741,15 +741,17 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     case 'unscored': {
       // The labels on the photo say how it went, before and after, and the close-ups show what changed. What is
       // left for words: that nothing did, and where a sample's answer comes from.
-      const nothing = sample.clues.every(kept)
-      // Normal left the hills or the house in. The check missed with them, and another AI may not.
+      const nothing = !sample.clues.length
+      // Normal left the hills or the house in, or nothing could be swapped. The check missed with that in it, and
+      // another AI may not.
       const view = own && viewLeft(sample.clues)
-      const quiet = step === 'unscored' && !nothing && !view // no score is no headline
+      const left = own && leftIn(sample.clues)
+      const quiet = step === 'unscored' && !nothing && !left // no score is no headline
       const lead = own
-        ? view
+        ? left
           ? step === 'result'
-            ? `${view} stayed, and can still hint at the area`
-            : VIEW_LEAD
+            ? `${view ? `${view} stayed, and` : left} can still hint at the area`
+            : view && VIEW_LEAD
           : nothing && step === 'result' && 'We found nothing to swap'
         : [
             sample.mode === 'screenshot' && 'Every leak now points to one decoy town.',
@@ -776,8 +778,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? sample.mode === 'screenshot'
                 ? 'Swapped, not blurred'
                 : 'The AI missed'
-              : view
-                ? `${view} can still give the place away`
+              : left
+                ? `${left} can still give the place away`
                 : nothing
                   ? 'We found nothing to swap'
                   : 'Your fixed photo'

@@ -506,5 +506,6 @@ Normal keeps the view now (hills, trees, a house), and the list said so once for
 - They are one row, "View, Kept", with the largest part as its close-up. A view with parts of one kind has that kind's name ("Trees or plants").
 - The row is there during the wait as well. It has no empty frame, so nobody waits for it to change, and the bar counts only what will be swapped.
 - A sign in front of trees could end up with the trees' number and close-up in the answer, because the answer's clues were matched to the first ones by place alone. They are matched by kind first now, then by how well the boxes agree (`lib/listed.ts`).
+- Where every clue had to stay, the headline said "We found nothing to swap" above a row that said a sign still gives a clue. It is "What we left in can still give the place away" now; the old one is for a photo without a clue.
 
 Checked with a stand-in server: the wait and the four answers with a kept view at 1280 × 660, 1440 × 790, 390 × 844 and 360 × 640, light and dark, with the main button in view. Not tried on a real phone, or against the live server.
