@@ -17,6 +17,7 @@ logged, returned or sent to the image model.
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -39,6 +40,7 @@ from .standins import (
 
 # Second tries use short names: they letter more cleanly on a small sign.
 SHORT_NAME = 10
+NO_PARKING = "NO PARKING"
 
 
 class Cast:
@@ -82,6 +84,14 @@ class Cast:
         read = self.readings(box)
         return any(map(is_notice, read)) and not any(classify_text(text) == "street_sign" for text in read)
 
+    def no_parking(self, box: Box) -> bool:
+        """A parking ban keeps its wording, even when the rest of the scene changes language."""
+        read = self.readings(box)
+        parking = [t for t in read if re.search(r"\bno\s+parking\b", t, re.I)]
+        # Drop a local street printed on the notice. A separate street sign on the same
+        # post still needs the full street-sign edit, including its shape and lettering.
+        return bool(parking) and not any(classify_text(t) == "street_sign" for t in read if t not in parking)
+
     def _real(self, box: Box) -> str:
         """All of them, one per line."""
         return "\n".join(self.readings(box))
@@ -104,6 +114,9 @@ class Cast:
         is for a second try: a shorter name where the first was long, and fixed everyday words for
         those other signs.
         """
+        if self.no_parking(box):
+            # A fixed phrase only. Never copy the schedule, permit zone or other text from the photo.
+            return NO_PARKING, ""
         if self.notice(box):
             return everyday_words(NOTICE, self._language, self._rng), ""
         if kind == "house_number":

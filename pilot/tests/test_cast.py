@@ -134,13 +134,18 @@ SWEEPING = "NO PARKING THIS NEIGHBORHOOD THURSDAY 11AM TO 3PM STREET SWEEPING"
 
 
 @pytest.mark.parametrize("kind", ["street_sign", "community_sign", "yard_sign"])
-async def test_a_no_parking_notice_becomes_another_one_and_not_a_street(kind):
-    c = cast((kind, SWEEPING, A), ("street_sign", "OAK ST", C))
+@pytest.mark.parametrize("decoy", [None, SPAIN])
+@pytest.mark.parametrize("original", [SWEEPING, "No\nParking", "NO PARKING", "NO PARKING\nOAK ST"])
+async def test_no_parking_keeps_its_words_and_loses_the_local_details(kind, decoy, original):
+    c = cast((kind, original, A), ("street_sign", "OAK ST", C), decoy=decoy)
     for again in (False, True):
         text, also = await c.write(kind, A, again)
-        assert ordinary(text) and not also and not lettering_leaks(kind, text, SWEEPING)
-    assert (await cast((kind, SWEEPING, A), decoy=SPAIN).write(kind, A))[0] == "NO ESTACIONAR"
-    assert (await c.write("street_sign", C))[0].split()[-1].title() in {n.split()[-1] for n in US_STREETS}
+        assert (text, also) == ("NO PARKING", "")
+        # The edit loop treats a parking notice mislabelled as a street as a community sign.
+        written_kind = "community_sign" if kind == "street_sign" else kind
+        assert ordinary(text) and not lettering_leaks(written_kind, text, original)
+    if not decoy:
+        assert (await c.write("street_sign", C))[0].split()[-1].title() in {n.split()[-1] for n in US_STREETS}
 
 
 @pytest.mark.parametrize(

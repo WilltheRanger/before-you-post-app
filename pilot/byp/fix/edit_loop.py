@@ -74,7 +74,7 @@ from ..providers.sheet import MAX_CELLS
 from ..providers.spotter import Spotter
 from ..rules import NO_ANSWER, OWN_READER_FAILED
 from .bare import bare
-from .cast import Cast
+from .cast import NO_PARKING, Cast
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .layers import Layers, Patch, misaligned, within
@@ -93,6 +93,10 @@ DECOY_SIGN_KINDS = {"yard_sign", "community_sign", "business_name", "utility_tag
 SIGN_KINDS = STAND_IN_KINDS | DECOY_SIGN_KINDS
 
 T = TypeVar("T")
+
+
+class UnverifiedNotice(Exception):
+    """The editor could not preserve a parking restriction. Do not export a misleading sign."""
 
 
 @dataclass(frozen=True)
@@ -461,7 +465,7 @@ class EditLoop:
     async def _write(self, e: EditStep, cast: Cast, again: bool = False) -> Write:
         """The lettering for one sign: our text, or (first try on other signs) the model's own wording."""
         # NO PARKING THURSDAY is no street's name. It keeps its sign and doesn't become a green blade.
-        kind = "community_sign" if e.kind == "street_sign" and cast.notice(e.box) else e.kind
+        kind = "community_sign" if e.kind == "street_sign" and (cast.notice(e.box) or cast.no_parking(e.box)) else e.kind
         box = _blade_box(e.box) if kind == "street_sign" else e.box
         look = _look(kind, cast.decoy)
         text = await cast.write(kind, e.box, again)
@@ -501,12 +505,18 @@ class EditLoop:
         async def stays(w: Write, got: str | None) -> bool:
             ours = matches(got, w.text, w.also)
             real = cast.readings(w.box)
+            # We may only have learned what the original said while proofreading this edit.
+            if w in blind and cast.no_parking(w.box) and w.text != NO_PARKING:
+                return False
             # Our text was picked to be unlike the signs we could read. One that is only read now may
             # say the very same thing.
             if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):
                 return False
             here = [r for r in lines or [] if overlap(r.box, w.box) > 0.3]
             second = " ".join(r.text for r in in_order(here) if r.text)
+            # A blank, a translation or a different restriction is not a valid replacement.
+            if w.text == NO_PARKING and (not ours or (second and not matches(second, NO_PARKING))):
+                return False
             if any(not r.text for r in here) or (
                 real and lettering_leaks(w.kind, second, real, matches(second, w.text, w.also))
             ):
@@ -550,7 +560,9 @@ class EditLoop:
         retry = [w for w in letters if w.box not in good]
         if not retry:
             return good, cost
-        again = [await self._write(sign_of[w.box], cast, again=True) for w in retry]
+        # A late reading can turn a street sign into a notice. Replace its entire first patch,
+        # including the extra margin the editor used for the street sign's outline.
+        again = [replace(await self._write(sign_of[w.box], cast, again=True), box=w.box) for w in retry]
         redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True)
         trial = await asyncio.to_thread(layers.photo, redo.patches)
         kept, read_cost = await self._proofread(
@@ -560,6 +572,8 @@ class EditLoop:
         layers.lettered.update({b: redo.patches[b] for b in kept})
         good |= kept
         failed = [w for w in letters if w.box not in good]
+        if any(w.box not in good and (w.text == NO_PARKING or cast.no_parking(w.box)) for w in again):
+            raise UnverifiedNotice()
         for w in failed:
             # Still the real text, close to it, or unreadable to judge: last resort, a plain sign.
             # Counted so the owner hears about it.
@@ -882,7 +896,7 @@ class EditLoop:
                 elif area(e.box) > max_area:
                     if not any(overlap(e.box, b) > 0.6 for b in too_big):
                         too_big[e.box] = NotFixed(e.kind, e.box, "too_big")
-                elif is_sign and s.edit_standins and (hung or e.action != "remove"):  # ours would hang in mid-air
+                elif is_sign and s.edit_standins and (hung or e.action != "remove" or cast.no_parking(e.box)):
                     w = await self._write(e, cast)
                     if w.box not in sign_of:
                         letters.append(w)

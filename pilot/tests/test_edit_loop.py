@@ -467,15 +467,83 @@ async def test_stand_ins_are_made_up_and_lettered_in_the_same_edit():
     assert " " not in name and name[0].isupper() and name[1:].islower()  # one real word, nothing mashed
 
 
-async def test_a_no_parking_notice_keeps_its_sign_and_says_something_else():
+async def test_a_no_parking_notice_keeps_its_sign_and_its_restriction():
     # The clue finder calls it a street sign. On Dec 22 one on a lamp post was repainted as a green street name sign.
     clues = [ClueFinding("street_sign", "NO PARKING THURSDAY 11AM TO 3PM STREET SWEEPING", SIGN)]
     lp, writes = standin_loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], FakeOsm(set()))
     out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
     (notice,) = writes
     assert (notice.kind, notice.restyle) == ("community_sign", False)
-    assert ordinary(notice.text) and notice.text.startswith("NO ")
+    assert ordinary(notice.text) and notice.text == "NO PARKING"
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
+
+
+async def test_no_parking_overrides_removal_and_retries_incorrect_lettering():
+    class Remove(FakePlanner):
+        async def plan(self, *args, **kwargs):
+            return Plan(Status.OK, [EditStep("yard_sign", SIGN, "remove", 1.0)])
+
+    class Misprint:
+        attempts = 0
+
+        async def read(self, rgb, boxes, expected):
+            if not boxes:
+                return Status.OK, [], 0.0
+            self.attempts += 1
+            return Status.OK, ["NO STOPPING" if self.attempts == 1 else "NO PARKING"], 0.0
+
+    notice = ClueFinding("yard_sign", "NO PARKING THURSDAY", SIGN)
+    lp, ed = loop(
+        [AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)], planner=Remove(), reader=Misprint()
+    )
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    assert [w.text for w in ed.letters] == ["NO PARKING", "NO PARKING"]
+    assert out.after.verdict.passed and out.made_plain == 0
+
+
+async def test_parking_restriction_first_read_while_proofreading_replaces_the_entire_wrong_sign():
+    class LateReading:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, [text or "NO PARKING THURSDAY" for text, _ in expected], 0.0
+
+    post = ClueFinding("street_sign", None, SIGN)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [post]), AttackResult(Status.OK, FAR)], reader=LateReading())
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    first, retry = ed.letters
+    assert first.restyle and not retry.restyle and retry.text == "NO PARKING"
+    assert retry.box == first.box
+    assert out.made_plain == 0 and [f.action for f in out.fixes] == ["swapped"]
+
+
+@pytest.mark.parametrize("wrong", ["NO STOPPING", "NO ESTACIONAR", "NO PARKING THURSDAY", "", None])
+def test_unverified_parking_notice_never_exports_a_blank_or_incorrect_sign(wrong):
+    from byp.providers.reader import FakeReader
+
+    notice = ClueFinding("street_sign", "NO PARKING THURSDAY", SIGN)
+    lp, ed = loop(
+        [AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)], reader=FakeReader(ok=False, read=wrong)
+    )
+    with TestClient(create_app(lp.settings, pipeline=lp.check, fixer=lp)) as app:
+        response = post(app, make_jpeg())
+    assert [w.text for w in ed.letters] == ["NO PARKING", "NO PARKING"]
+    assert response.status_code == 503 and set(response.json()) == {"detail"}
+
+
+def test_a_disagreeing_second_reader_stops_the_stream_without_a_photo(monkeypatch):
+    from byp.fix.regions import Region
+
+    async def disagree(finders, rgb):
+        return [Region("community_sign", SIGN, "NO STOPPING")]
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", disagree)
+    notice = ClueFinding("community_sign", "NO PARKING THURSDAY", SIGN)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [notice]), AttackResult(Status.OK, FAR)])
+    with TestClient(create_app(lp.settings, pipeline=lp.check, fixer=lp)) as app:
+        response = post(app, make_jpeg(), stream="true")
+    events = [json.loads(line) for line in response.text.splitlines() if line.strip()]
+    assert len(ed.letters) == 2 and events[-1]["type"] == "error"
+    assert all("photo" not in event and event["type"] != "result" for event in events)
+    assert "NO STOPPING" not in response.text and "THURSDAY" not in response.text
 
 
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
