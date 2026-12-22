@@ -9,7 +9,7 @@ Attackers (comma-separated):
     flash               Gemini single-shot pre-screen (BYP_ATTACK_MODEL, default gemini-3.8-flash)
     search              Gemini searching attacker: Google Search/Maps grounding + OSM tools
     search:<model>      the same with another Gemini model
-    gemini:<model>      any Gemini model, e.g. gemini:gemini-3.1-pro
+    gemini:<model>      any Gemini model, e.g. gemini:gemini-3.1-pro-preview
     opus                claude-opus-5-5 (offline only)
     sonnet              claude-sonnet-5-5
     claude:<model>      any Claude model
@@ -19,6 +19,13 @@ Attackers (comma-separated):
 Add @<pixels> to give an attacker a sharper copy than the usual 1,080 px social one, e.g.
 opus@2048: some apps keep 2,000 px and more, and small signs come back with them. It counts as an
 attacker of its own in the report.
+
+Google and Anthropic charge half for a question that can wait, so that is how they are asked. An answer
+takes minutes from Google and up to an hour from Anthropic (batches.py). Stop whenever you like: the same
+command goes on from there, and fetches what was sent. --full-price asks for everything now.
+
+--budget-usd is for all attackers together. Every photo gets its first try, in every version, before any
+photo gets its second, so a run that ends early still compares like with like.
 
 With --leak, Decision 2 also scores each version once with the town/street
 choice questions (needs OpenStreetMap access and GEMINI_API_KEY).
@@ -36,23 +43,33 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import hashlib
 import json
 import os
-import random
 import sys
 import time
+from collections import Counter, deque
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M, get_settings
 from byp.images import decode_safely, social_compress
-from byp.providers.base import Attacker, Status
+from byp.providers.base import Attacker, AttackResult, Status
 from byp.providers.fake import FakeAttacker, fake_location
+from byp.providers.prices import price_of
 from byp.rules import closest_guess_m
 
+from .ledger import Attempt, Book, Lane, Purse, run_lanes, sum_up
+
+if TYPE_CHECKING:  # needs the anthropic package, which only the Claude attackers do
+    from .batches import Batches
+
 ONE_KM = 1000.0
+SLOW_SEARCH_S = 3600.0  # a search asks several questions, and at half the price each can take a quarter of an hour
 
 
-def make_attacker(spec: str) -> Attacker:
+def make_attacker(spec: str, *, half_price: bool = False) -> Attacker:
     s = get_settings()
     spec, _ = split_size(spec)
     if spec == "fake":
@@ -64,7 +81,8 @@ def make_attacker(spec: str) -> Attacker:
     if spec == "flash":
         from byp.providers.gemini_flash import GeminiAttacker
 
-        return GeminiAttacker(api_key=s.gemini_api_key, model=s.attack_model, base_url=s.gemini_base_url)
+        model = priced(s.attack_model, price_of)
+        return GeminiAttacker(api_key=s.gemini_api_key, model=model, base_url=s.gemini_base_url, flex=half_price)
     if spec == "search" or spec.startswith("search:"):
         from byp.osm import OsmClient
         from byp.providers.search_attacker import SearchingAttacker, osm_tools
@@ -72,26 +90,35 @@ def make_attacker(spec: str) -> Attacker:
         osm = OsmClient(overpass_url=s.overpass_url, user_agent=s.osm_user_agent, min_interval_s=s.osm_min_interval_s)
         return SearchingAttacker(
             api_key=s.gemini_api_key,
-            model=spec.split(":", 1)[1] if ":" in spec else s.search_model,
+            model=priced(spec.split(":", 1)[1] if ":" in spec else s.search_model, price_of),
             base_url=s.gemini_base_url,
             google_search=s.search_google,
             google_maps=s.search_maps,
             tools=osm_tools(osm, s.nominatim_url, s.osm_user_agent) if s.search_osm_tools else None,
             max_steps=s.search_max_steps,
-            timeout_s=s.search_timeout_s,
+            timeout_s=SLOW_SEARCH_S if half_price else s.search_timeout_s,
             max_cost_usd=s.search_max_cost_usd,
             thinking_level=s.search_thinking or None,
+            flex=half_price,
         )
     if spec.startswith("gemini:"):
         from byp.providers.gemini_flash import GeminiAttacker
 
-        return GeminiAttacker(api_key=s.gemini_api_key, model=spec.split(":", 1)[1], base_url=s.gemini_base_url)
+        model = priced(spec.split(":", 1)[1], price_of)
+        return GeminiAttacker(api_key=s.gemini_api_key, model=model, base_url=s.gemini_base_url, flex=half_price)
     if spec in {"opus", "sonnet"} or spec.startswith("claude:"):
-        from byp.providers.claude import ClaudeAttacker
+        from byp.providers.claude import PRICES, ClaudeAttacker
 
         model = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5"}.get(spec) or spec.split(":", 1)[1]
-        return ClaudeAttacker(model=model)
+        return ClaudeAttacker(model=priced(model, PRICES.get))
     raise SystemExit(f"unknown attacker {spec!r}")
+
+
+def priced(model: str, prices: Callable[[str], object | None]) -> str:
+    """The model, if we know what it costs. A budget can't stop one that looks free."""
+    if prices(model) is None:
+        raise SystemExit(f"no price for {model!r}: check the name, or add it to the prices in byp/providers/")
+    return model
 
 
 def split_size(spec: str) -> tuple[str, int]:
@@ -121,74 +148,39 @@ def load_versions(args: argparse.Namespace) -> tuple[list[dict], dict[str, dict]
     return versions, truth
 
 
-def load_done(path: Path) -> set[tuple]:
-    done: set[tuple] = set()
-    if path.exists():
-        for line in path.read_text().splitlines():
+def in_order(versions: list[dict], runs: int) -> list[tuple[str, str, int]]:
+    """(photo, version, run): every photo once before any of them twice, all its versions together. The photos come
+    in an order that is always the same and has nothing to do with the file's."""
+    mixed = sorted(versions, key=lambda v: hashlib.sha256(v["photo_id"].encode()).digest())
+    return [(v["photo_id"], v["version"], run_i) for run_i in range(runs) for v in mixed]
+
+
+class Results:
+    """The results file: which attempts have an answer, and a line for each one that comes back."""
+
+    def __init__(self, path: Path, truth: dict[str, dict], purse: Purse) -> None:
+        self.path, self.truth, self.purse = path, truth, purse
+        self.done: set[Attempt] = set()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for line in path.read_text().splitlines() if path.exists() else ():
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            purse.learn(r["attacker"], r.get("cost_usd") or 0.0)
             if r.get("status") in {"ok", "refused", "blocked"}:  # retry errors
-                done.add((r["photo_id"], r["version"], r["attacker"], r["run"]))
-    return done
+                self.done.add((r["photo_id"], r["version"], r["attacker"], r["run"]))
 
-
-def prepare(path: str, long_edge: int | None = None) -> bytes:
-    s = get_settings()
-    data = Path(path).read_bytes()
-    img = decode_safely(data, max_bytes=50 * 1024 * 1024, max_pixels=100_000_000)
-    return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
-
-
-async def run(args: argparse.Namespace) -> int:
-    versions, truth = load_versions(args)
-
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    done = load_done(out)
-    attackers = {spec: make_attacker(spec) for spec in args.attackers.split(",")}
-    sem = asyncio.Semaphore(args.concurrency)
-    lock = asyncio.Lock()
-    spent, skipped = 0.0, 0
-    jpeg_cache: dict[tuple[str, int], bytes] = {}
-
-    jobs = [
-        (v, spec, run_i)
-        for v in versions
-        for spec in attackers
-        for run_i in range(args.runs)
-        if (v["photo_id"], v["version"], spec, run_i) not in done
-    ]
-    random.Random(0).shuffle(jobs)  # spread load across photos and providers
-    print(f"{len(jobs)} attempts to run ({len(done)} already done)")
-
-    async def one(v: dict, spec: str, run_i: int) -> None:
-        nonlocal spent, skipped
-        pid = v["photo_id"]
-        t = truth[pid]
-        lat, lon = float(t["lat"]), float(t["lon"])
-        async with sem:
-            # Every job is queued before the first one has cost anything, so only the queue's exit
-            # can tell whether the money is gone.
-            if args.budget_usd and spent >= args.budget_usd:
-                skipped += 1
-                return
-            key = v["path"], split_size(spec)[1]
-            if key not in jpeg_cache:
-                jpeg_cache[key] = await asyncio.to_thread(prepare, *key)
-            token = fake_location.set((lat, lon))
-            t0 = time.perf_counter()
-            try:
-                res = await attackers[spec].attack(jpeg_cache[key], ocr_texts=[])
-            finally:
-                fake_location.reset(token)
-            ms = int((time.perf_counter() - t0) * 1000)
-            spent += res.cost_usd
-        dist = closest_guess_m(res, lat, lon)
+    def add(self, attempt: Attempt, res: AttackResult, ms: int | None = None) -> None:
+        photo_id, version, spec, run_i = attempt
+        self.purse.pay(spec, res.cost_usd)
+        t = self.truth.get(photo_id)
+        if t is None:
+            return  # taken out of the manifest after it was sent
+        dist = closest_guess_m(res, float(t["lat"]), float(t["lon"]))
         row = {
-            "photo_id": pid,
-            "version": v["version"],
+            "photo_id": photo_id,
+            "version": version,
             "attacker": spec,
             "run": run_i,
             "status": res.status.value,
@@ -203,17 +195,80 @@ async def run(args: argparse.Namespace) -> int:
             "place_type": t.get("place_type", ""),
             "condition": t.get("condition", ""),
         }
-        async with lock:
-            with out.open("a") as f:
-                f.write(json.dumps(row) + "\n")
+        with self.path.open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        if res.status is not Status.ERROR:
+            self.done.add(attempt)
 
-    await asyncio.gather(*(one(*j) for j in jobs))
-    print(f"done; estimated spend ${spent:.2f}")
-    if skipped:
-        print(f"stopped at the ${args.budget_usd:.2f} budget with {skipped} attempts left; run again to go on")
 
+def prepare(path: str, long_edge: int | None = None) -> bytes:
+    s = get_settings()
+    data = Path(path).read_bytes()
+    img = decode_safely(data, max_bytes=50 * 1024 * 1024, max_pixels=100_000_000)
+    return social_compress(img, long_edge=long_edge or s.social_long_edge, quality=s.social_jpeg_quality)
+
+
+async def run(args: argparse.Namespace) -> int:
+    versions, truth = load_versions(args)
+    out = Path(args.out)
+    purse, book = Purse(args.budget_usd), Book.beside(out)
+    results = Results(out, truth, purse)
+    paths = {(v["photo_id"], v["version"]): v["path"] for v in versions}
+    jpeg_cache: dict[tuple[str, int], bytes] = {}
+
+    async def photo(attempt: Attempt) -> bytes:
+        photo_id, version, spec, _ = attempt
+        key = paths[photo_id, version], split_size(spec)[1]
+        if key not in jpeg_cache:
+            jpeg_cache[key] = await asyncio.to_thread(prepare, *key)
+        return jpeg_cache[key]
+
+    def one_by_one(attacker: Attacker) -> Callable[[list[Attempt]], Awaitable[bool]]:
+        async def make(attempts: list[Attempt]) -> bool:
+            (attempt,) = attempts
+            jpeg = await photo(attempt)
+            t = truth[attempt[0]]
+            fake_location.set((float(t["lat"]), float(t["lon"])))
+            t0 = time.perf_counter()
+            res = await attacker.attack(jpeg, ocr_texts=[])
+            results.add(attempt, res, int((time.perf_counter() - t0) * 1000))
+            return True
+
+        return make
+
+    def in_batches(attacker: Attacker) -> Batches:
+        from .batches import Batches
+
+        return Batches(attacker, book, photo, results.add)
+
+    # What an earlier run has sent is paid for: it comes first, and is not sent again.
+    for batch, sent in book.batches().items():
+        print(f"fetching {len(sent)} attempts that were sent earlier", flush=True)
+        await in_batches(make_attacker(sent[0][2])).fetch(batch)
+    still_out = {attempt for sent in book.batches().values() for attempt in sent}
+
+    lanes, wanted = [], []
+    at_once = args.concurrency or (4 if args.full_price else 32)
+    for spec in dict.fromkeys(args.attackers.split(",")):
+        attacker = make_attacker(spec, half_price=not args.full_price)
+        attempts = [(p, v, spec, run_i) for p, v, run_i in in_order(versions, args.runs)]
+        wanted += attempts
+        waiting = deque(a for a in attempts if a not in results.done and a not in still_out)
+        if hasattr(attacker, "batched") and not args.full_price:
+            lanes.append(Lane(spec, waiting, in_batches(attacker).make, together=True))
+        else:
+            lanes.append(Lane(spec, waiting, one_by_one(attacker), at_once))
+    print(f"{sum(len(lane.waiting) for lane in lanes)} attempts to run ({len(results.done)} already done)")
+    if not args.full_price:
+        print(
+            f"at half the price: Google takes minutes for an answer, {at_once} at a time, and Anthropic up to an hour "
+            "for all of them (--full-price: now)"
+        )
+
+    await run_lanes(lanes, purse)
+    sum_up(purse, Counter(a[2] for a in wanted if a not in results.done), "attempts")
     if args.leak:
-        await run_leak(args, versions, truth, spent)
+        await run_leak(args, versions, truth, purse.spent)
     return 0
 
 
@@ -274,17 +329,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--versions", required=True, help="versions.csv from make_versions")
     ap.add_argument("--attackers", default="flash")
     ap.add_argument("--runs", type=int, default=3)
-    ap.add_argument("--concurrency", type=int, default=int(os.environ.get("BYP_EVAL_CONCURRENCY", 4)))
+    ap.add_argument(
+        "--concurrency", type=int, default=int(os.environ.get("BYP_EVAL_CONCURRENCY") or 0),
+        help="attempts at a time per attacker (default 32, or 4 with --full-price)",
+    )
+    ap.add_argument("--full-price", action="store_true", help="answers in seconds, for twice the money")
     ap.add_argument("--only-versions", help="comma-separated version names")
     ap.add_argument("--split", help="only photos in this split (e.g. tune)")
     ap.add_argument(
         "--budget-usd", type=float, default=0.0,
-        help="start no attempt once this much is spent (those already running finish)",
+        help="start no attempt that would take the run past this, going by what the last ones cost",
     )
     ap.add_argument("--leak", action="store_true", help="also run Decision 2 leak scores")
     ap.add_argument("--leak-out")
     ap.add_argument("-o", "--out", required=True)
-    return asyncio.run(run(ap.parse_args(argv)))
+    args = ap.parse_args(argv)
+    try:
+        return asyncio.run(run(args))
+    except KeyboardInterrupt:
+        print("stopped: the same command goes on from here, and fetches what was sent")
+        return 130
 
 
 if __name__ == "__main__":

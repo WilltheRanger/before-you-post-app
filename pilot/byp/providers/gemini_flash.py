@@ -118,11 +118,13 @@ class GeminiAttacker:
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         client: httpx.AsyncClient | None = None,
         timeout_s: float = 60.0,
+        flex: bool = False,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
         self.name = model
         self.last_usage: dict[str, Any] = {}
+        self._flex = flex
         self._api_key = api_key
         self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
@@ -150,7 +152,7 @@ class GeminiAttacker:
     async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
         req = self.build_request(image_jpeg, ocr_texts)
         try:
-            resp = await ask(self._client, self._url, req, self._api_key)
+            resp = await ask(self._client, self._url, req, self._api_key, flex=self._flex)
         except httpx.HTTPError as exc:
             return AttackResult(
                 status=Status.ERROR, detail=type(exc).__name__, cost_usd=lost_cost(exc, EST_COST_PER_CALL_USD)

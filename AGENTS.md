@@ -184,7 +184,8 @@ npm run build       # type check and build; must succeed before a PR
 
 See the README's **Evaluation** section. Eval runs against paid APIs: always pass a
 `--budget-usd`, keep `--runs` small while testing, and never point an eval at the sealed test set
-before the lock run.
+before the lock run. Answers come at half the price and take minutes to an hour: let the script wait, or stop
+it and run the same command later. `--full-price` is for when that won't do.
 
 ---
 
