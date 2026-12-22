@@ -73,10 +73,9 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
   demand", free) for a quarter of an hour, then answered in 20 seconds, and 4 Carbon was full most of the time. The
   same question cost 3.1 Pro 2 cents on two photos and 9 on a third.
 
-## Attacker benchmark (in progress)
+## Attacker benchmark (Thursday Dec 24)
 
-The full benchmark is running in build week (eval owner): set B's four versions (original,
-blur baseline, quiet fix, fix + invisible layer) through both cheap models, then Opus 5.5 and
-Gemini 3.1 Pro batches, with Gemini 4 Carbon as a top rung. Runs of the strongest agent (a model
-with a browser) are done by hand and recorded with `eval/add_manual_result.py`. Totals will land
+120 photos (80 from DoxBench, 40 of our own) as the original, blurred and fixed, against a cheap model and the
+strongest ones: [the commands, in order, and what they cost](../pilot/README.md#eval-workflow). Runs of the strongest
+agent (a model with a browser) are done by hand and recorded with `eval/add_manual_result.py`. Totals will land
 here and in the writeup with Wilson intervals and McNemar tests, without the models' names.

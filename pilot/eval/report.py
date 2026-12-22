@@ -15,9 +15,12 @@ tries: a timeout is not a photo we hid.
 the fixed photos): how many photos it let through that an attacker placed, and how
 many it failed that nobody could place.
 
+--photos dox- counts only the photos from DoxBench, a- only those of photographer a.
+
 Usage:
     python -m eval.report out/results.jsonl --versions out/versions/versions.csv \
-        [--check out/check.jsonl] [--fix fix] [--strong opus,gemini:gemini-3.1-pro-preview] [-o out/report.md]
+        [--check out/check.jsonl] [--fix fix] [--strong opus,gemini:gemini-3.1-pro-preview] [--photos dox-] \
+        [-o out/report.md]
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import argparse
 import csv
 import json
 import statistics
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -157,8 +161,11 @@ def build_report(
     ssims: dict[str, list[float]] = defaultdict(list)
     psnrs: dict[str, list[float]] = defaultdict(list)
     if versions_csv:
+        photos = {r["photo_id"] for r in rows}
         with open(versions_csv, newline="") as f:
             for v in csv.DictReader(f):
+                if v["photo_id"] not in photos:
+                    continue
                 pix[v["version"]].append(float(v["pixels_changed"]))
                 ssims[v["version"]].append(float(v["ssim"]))
                 if v.get("psnr"):
@@ -303,11 +310,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--versions", help="versions.csv for pixel-change columns")
     ap.add_argument("--check", help="what our own check said, from run_check")
     ap.add_argument("--fix", default="fix", help="version name of our fix")
+    ap.add_argument("--photos", default="", metavar="START", help="only the photos whose name starts like this")
     ap.add_argument("--strong", default="opus-agent,opus,search,gemini:gemini-4-carbon,gemini:gemini-3.1-pro-preview")
     ap.add_argument("-o", "--out")
     args = ap.parse_args(argv)
+    rows = [r for r in load_results(args.results) if r["photo_id"].startswith(args.photos)]
+    if args.photos and not rows:
+        print(f"no results for photos that start with {args.photos!r}", file=sys.stderr)
+        return 1
     text = build_report(
-        load_results(args.results),
+        rows,
         args.versions,
         args.fix,
         [s for s in args.strong.split(",") if s],

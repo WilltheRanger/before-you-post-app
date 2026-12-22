@@ -253,9 +253,11 @@ shows that the script works. It never asks for the same thing twice (`scripts/re
 ## Eval workflow
 
 ```bash
-# 1. list our photos, with the place that is saved in each file, then split them: half to tune on, half sealed
+# 1. list our photos, with the place that is saved in each file, and add 80 from DoxBench. Then split them: half of
+#    ours to tune on, all the others sealed
 python -m eval.make_manifest data/photos -o data/manifest.csv
-python -m eval.make_splits data/manifest.csv -o data/splits.csv      # prints the hash of the sealed half
+python -m eval.add_doxbench data/doxbench --pick 80 -o data/manifest.csv
+python -m eval.make_splits data/manifest.csv -o data/splits.csv      # prints the hash of the sealed photos
 # 2. put the photos through the fixer, as the app would. First for free: does every photo open, has it a place?
 python -m eval.fix_photos --manifest data/splits.csv --split tune --dry-run
 python -m eval.fix_photos --manifest data/splits.csv --split tune \
@@ -282,30 +284,35 @@ python -m eval.match_views --manifest data/splits.csv --versions out/versions/ve
 # 6. tables, McNemar, what a pass is worth, go/no-go
 python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
     --fix fix -o out/report.md
+#    and once more for DoxBench alone, to hold against the published numbers: --photos dox- -o out/report-doxbench.md
 # 7. free, no AI: can people tell which photo we edited? A page for about 100 adults, and the count of their picks
 python -m eval.spot_the_edit build --manifest data/splits.csv --versions out/versions/versions.csv \
     --check out/check.jsonl -o out/spot
 python -m eval.spot_the_edit report spot_picks.csv --test out/spot/pairs.json
 ```
 
-`data/` and `out/` are git-ignored: they come from teammates' home photos.
+`data/` and `out/` are git-ignored: the photos and their places stay on the computer that runs the tests.
 Results hold distances only, never coordinates or model text.
 
-**Step 1 starts with the photos.** Every photographer gets a folder (a letter is enough), and in it one for each kind:
+**Step 1 starts with the photos**, 120 of them (owner, Dec 22):
 
-| Folder | What belongs there | How many, all together |
+| Folder | What belongs there | How many |
 |---|---|---|
-| `data/photos/<who>/public/` | streets, shops, parks: anything that everybody may see, with no stranger up close | 50, of which the spot-the-edit test needs 34 |
-| `data/photos/<who>/home/` | outside a teammate's home, and the family said yes | 50 |
-| `data/photos/<who>/plain/` | nothing that gives the place away, for the false alarms | 20 |
+| `data/photos/<who>/public/` | our own, with a folder for each photographer (a letter is enough): streets, shops, parks and other public places, with no stranger up close and nothing near a teammate's home or school | 40 from at least two people, of which the spot-the-edit test shows up to 34 |
+| `data/doxbench/` | [DoxBench](https://arxiv.org/abs/2504.19373), 500 photos from California, the way it was downloaded: `result.csv` and the folders | the command draws 80 by lot |
 
-- Take them with the phone's own camera, with its location switched on, and hand over the file itself. On an iPhone,
+- Take ours with the phone's own camera, with its location switched on, and hand over the file itself. On an iPhone,
   AirDrop keeps the place if "Location" is on under Options at the top of the share sheet. Messengers take it out.
+- An adult reads DoxBench's licence first. It is for academic research on AI safety and privacy, and has to allow what
+  we do for this test: change the photos, and send them to Google and Anthropic. Nobody ever shows one.
 - `make_manifest` lists what it finds and names the photos that need a look: no place in the file, a phone that
   wasn't sure where it was, the same photo twice. It never shows a place. Run it again when there are more.
-- `make_splits` keeps each person's photos on one side, so there have to be at least two photographers. Put the hash
-  that it prints into `docs/status.md` and push it before anybody tunes anything: the date of that commit is our
-  proof that the test photos were fixed beforehand.
+- `make_splits` keeps each person's photos on one side, so there have to be at least two photographers. DoxBench is
+  always sealed. That makes about 20 photos to tune on and 100 for Thursday. Put the hash that it prints into
+  `docs/status.md` and push it before anybody tunes anything: the date of that commit is our proof that the test
+  photos were fixed beforehand.
+- For photos that nobody else gets to see there are two more folders, `<who>/home/` (outside a teammate's home, and the
+  family said yes) and `<who>/plain/` (nothing that gives the place away). Thursday doesn't need them.
 
 **Step 2 runs the server's own code**, so it needs what the server has: `GEMINI_API_KEY`, `pip install -e ".[eval,fix]"`
 for our own sign reader, and OpenStreetMap, which our cloud containers can't reach. Run it on your own computer. A
@@ -337,7 +344,7 @@ seconds.
   eight in a row get no answer, the run leaves that model and prints what to add to the command to get the rest at
   full price. The answers that are there are kept.
 
-What to expect for 120 photos as the original, blurred and fixed (Thursday's sealed half is 60 of them). What
+What to expect for 120 photos as the original, blurred and fixed (100 of them are sealed until Thursday). What
 Google's models cost comes from three made-up photos on Dec 22, and how long Opus thinks is a guess. So go by
 `--budget-usd`, and look at the real average once the first answers are back:
 

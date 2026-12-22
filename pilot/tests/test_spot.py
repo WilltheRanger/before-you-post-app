@@ -79,6 +79,19 @@ def test_the_draw_takes_only_public_photos_that_the_fix_changed(data, tmp_path, 
     assert (test["each"], test["checks"]) == (10, 2)
 
 
+def test_a_photo_that_is_not_ours_is_never_shown(data, tmp_path, capsys):
+    with open(data / "splits.csv", newline="") as f:
+        rows = [r | {"source": "doxbench" if r["photo_id"] in {"garden0", "garden1"} else "ours"} for r in csv.DictReader(f)]
+    with open(tmp_path / "splits.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, rows[0])
+        w.writeheader()
+        w.writerows(rows)
+    files = ["--manifest", str(tmp_path / "splits.csv"), "--versions", f"{data}/versions.csv"]
+    assert spot_the_edit.main(["build", *files, "-o", str(tmp_path / "page")]) == 0
+    names = {line.split()[1] for line in capsys.readouterr().out.splitlines() if line.startswith("  ")}
+    assert len(names) == 15 and not {"garden0", "garden1"} & names
+
+
 def test_the_page_says_nothing_about_a_photo_and_treats_both_copies_alike(data, tmp_path):
     out = tmp_path / "page"
     assert build(data, out) == 0

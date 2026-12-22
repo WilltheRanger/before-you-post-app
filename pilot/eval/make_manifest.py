@@ -50,6 +50,23 @@ def about(data: bytes) -> tuple[tuple[float, float] | None, float, str]:
     return place, float(off), str(exif.get_ifd(ExifTags.IFD.Exif).get(ExifTags.Base.DateTimeOriginal, ""))
 
 
+def read_list(file: Path) -> dict[str, dict]:
+    """The photos that are listed already, by photo_id."""
+    if not file.exists():
+        return {}
+    with file.open(newline="") as f:
+        return {r["photo_id"]: r for r in csv.DictReader(f)}
+
+
+def write_list(file: Path, rows: dict[str, dict]) -> None:
+    file.parent.mkdir(parents=True, exist_ok=True)
+    fields = list(dict.fromkeys([*FIELDS, *(k for r in rows.values() for k in r)]))
+    with file.open("w", newline="") as f:
+        w = csv.DictWriter(f, fields, restval="")
+        w.writeheader()
+        w.writerows(rows.values())
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("photos", help="the folder with a folder for each photographer")
@@ -70,10 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     out = Path(args.out)
-    rows: dict[str, dict] = {}
-    if out.exists():
-        with out.open(newline="") as f:
-            rows = {r["photo_id"]: r for r in csv.DictReader(f)}
+    rows = read_list(out)
     look, taken, mine = [], {}, []
     for file in files:
         who = file.parent.parent.name
@@ -100,12 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             look.append(f"{photo_id}: looks like {twin} once more")
     look += [f"{r['photo_id']}: listed, but its file is gone" for r in rows.values() if not Path(r["path"]).exists()]
 
-    out.parent.mkdir(parents=True, exist_ok=True)
-    fields = list(dict.fromkeys([*FIELDS, *(k for r in rows.values() for k in r)]))
-    with out.open("w", newline="") as f:
-        w = csv.DictWriter(f, fields)
-        w.writeheader()
-        w.writerows(rows.values())
+    write_list(out, rows)
     for who in dict.fromkeys(r["photographer"] for r in mine):
         kinds = Counter(r["place_type"] for r in mine if r["photographer"] == who)
         print(f"{who}: " + ", ".join(f"{kinds[k]} {k}" for k in KINDS))

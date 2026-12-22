@@ -57,6 +57,9 @@ record; this is the short list. Newest first within each section.
 
 ### Threat model and rules
 
+- **Thursday's test runs on 80 photos from DoxBench and 40 of our own** (owner, Dec 22), instead of 120 of our own.
+  Nobody has to photograph a home, and judges can hold the result against a published one. An adult reads the
+  licence first, and none of those photos is ever shown.
 - **The benchmark attacker is a tool-using agent** (web search, maps, Street View), not a
   single-shot model. See [live-testing.md](live-testing.md) for why.
 - **Sign rules are hard blocks.** A readable street sign, house number or address text fails the

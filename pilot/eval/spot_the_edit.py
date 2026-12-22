@@ -37,6 +37,7 @@ from byp.config import Settings
 from byp.fix.edit_loop import SCENE_KINDS
 from byp.images import decode_safely, encode_jpeg, social_compress
 
+from .make_splits import OURS
 from .metrics import shared, wilson
 from .report import load_checked
 
@@ -78,7 +79,8 @@ def build(args: argparse.Namespace) -> int:
             for r in csv.DictReader(f):
                 paths[r["photo_id"]][r["version"]] = r["path"]
     with open(args.manifest, newline="") as f:
-        public = {r["photo_id"] for r in csv.DictReader(f) if (r.get("place_type") or "").strip().lower() == "public"}
+        ours = [r for r in csv.DictReader(f) if (r.get("source") or OURS) == OURS]  # DoxBench is never shown
+        public = {r["photo_id"] for r in ours if (r.get("place_type") or "").strip().lower() == "public"}
 
     changed = [p for p, v in paths.items() if v.get("fix", v["original"]) != v["original"] and "blur" in v]
     open_to_all = [p for p in changed if p in public]

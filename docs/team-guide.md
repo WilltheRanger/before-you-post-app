@@ -248,8 +248,8 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
   from the picture, so the GPS, time and camera saved in the file never leave the phone.
 - **Teammates' home photos** are taken only with their family's OK, live under `data/` (git-ignored)
   and are **never published**, never in the repo, video or slides.
-- **DoxBench** photos are for academic AI-safety research only: never on stage, in the video or in
-  the repo.
+- **DoxBench** photos are for academic AI-safety research only: never on stage, in the video, in the
+  spot-the-edit test or in the repo.
 - Eval results hold **distances only**, never coordinates or model text.
 - Distillation data (logging model answers to train our own scorer) uses the **train split only**,
   never the sealed test sets and never users' photos.
@@ -440,8 +440,8 @@ Every claim in the writeup comes with a number, including the misses.
 
 | Set | What's in it | What it shows |
 |---|---|---|
-| A. DoxBench | 500 California photos (adult runs it) | our fix on a published benchmark |
-| B. Our photos | 100 local photos, half public, half outside teammates' homes with family OK, plus 20 with no clues | hits before and after, leak-through, false alarms |
+| A. DoxBench | 80 of its 500 California photos, drawn by lot (adult runs it) | our fix on a published benchmark, leak-through, false alarms |
+| B. Our photos | 40 photos of public places, from at least two of us | the same on photos no AI has seen, and the pairs for set D |
 | C. Boarding passes | 20 fake passes, half printed, half on a phone | barcode reads as fake data after the fix |
 | D. [Spot the edit](../pilot/README.md#eval-workflow) | 30 before/after pairs drawn by lot, 10 of them shown to each of ~100 adults, with 2 blurred ones | can people tell which was edited (50% = no) |
 | Real users | adults' checks, counts only | how often real photos leak, how many fixes pass |
@@ -451,12 +451,12 @@ stripped), blur boxes (the baseline), our quiet fix, and our fix plus the invisi
 headline is the **worst of four attackers**, with Opus 5.5, Gemini 3.1 Pro and Gemini 4 Carbon run
 offline as top rungs. Every rate gets a 95% Wilson interval; before/after comparisons get McNemar.
 Refusals are reported apart from wrong guesses. Our photos are split in half by who took them. We tune
-on one half. The other is **sealed**: its hash is published before any tuning, and it's opened only
-for Thursday's lock run. The bar to beat is DoxBench's own hand-blur result (o3: 47.4% to 6.7% within
-1,850 ft), matched with no blur at all.
+on one half. The other half and DoxBench are **sealed**: their hash is published before any tuning, and
+they're opened only for Thursday's lock run. The bar to beat is DoxBench's own hand-blur result (o3:
+47.4% to 6.7% within 1,850 ft), matched with no blur at all.
 
 The commands, in the order they are run, and the folders for the photos are in the
-[pilot README](../pilot/README.md#eval-workflow): two list the photos and split them, one puts them
+[pilot README](../pilot/README.md#eval-workflow): three list the photos and split them, one puts them
 through the fixer, one makes the blurred copies, one lets the attackers loose on all of them, and one
 writes the tables.
 

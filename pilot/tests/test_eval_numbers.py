@@ -156,6 +156,23 @@ def test_even_tries_get_no_warning_and_count_in_full():
     assert "| opus | fix | 9 | 9 | 0 | 9 | 0 | 0.00391 |" in text
 
 
+def test_one_set_of_photos_can_be_counted_on_its_own(tmp_path, capsys):
+    rows = [_row(f"dox-{i}", v, v == "original") for i in range(8) for v in ("original", "fix")]
+    rows += [_row(f"a-{i}", v, True) for i in range(4) for v in ("original", "fix")]
+    results, versions = tmp_path / "r.jsonl", tmp_path / "v.csv"
+    results.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    changed = [("dox-0", 0.02), ("dox-1", 0.02), ("a-0", 0.4), ("a-1", 0.4), ("a-2", 0.4)]
+    versions.write_text("photo_id,version,path,pixels_changed,ssim,psnr\n" + "".join(f"{p},fix,x,{c},0.99,40\n" for p, c in changed))
+    files = [str(results), "--versions", str(versions), "--strong", "opus"]
+    assert report.main([*files, "--photos", "dox-"]) == 0
+    said = capsys.readouterr().out
+    assert "| opus | fix | 8 | 8 | 0 | 8 | 0 | 0.00781 |" in said and "| 2.00% |" in said and "**GO**" in said
+    assert report.main(files) == 0
+    assert "| opus | fix | 12 | 12 | 4 | 8 | 0 | 0.00781 |" in capsys.readouterr().out
+    assert report.main([*files, "--photos", "c-"]) == 1
+    assert "no results for photos that start with 'c-'" in capsys.readouterr().err
+
+
 def _p3_profile() -> bytes:
     """sRGB's profile with the wide Display P3 primaries, as iPhones save."""
     b = bytearray(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
