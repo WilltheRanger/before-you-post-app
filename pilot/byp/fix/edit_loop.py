@@ -634,28 +634,6 @@ class EditLoop:
         first: asyncio.Task | None = None  # the check of the photo with nothing changed yet
         after: CheckOutcome | None = None
         may_stay = s.scenery_last and not lv.every_clue  # trees, hills and houses, in a photo that passes with them
-
-        def check_first() -> asyncio.Task:
-            if self.check.searchable:
-                looked = asyncio.create_task(_as_first_step(look))
-                beside.append(looked)
-                work = self._as_it_came(layers.base, lat, lon, mode, probes, looked)
-            else:
-                work = self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
-            task = asyncio.create_task(_or_none(work))
-            beside.append(task)
-            return task
-
-        async def pass_as_it_came() -> CheckOutcome | None:
-            """The check of the photo with nothing changed, if it passed."""
-            nonlocal first
-            if self.spotter is None or not self.check.searchable:
-                return None
-            first = first or check_first()
-            if (fine := await first) is not None:
-                fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
-            return fine if fine is not None and fine.verdict.passed else None
-
         t = time.perf_counter()
         if self.spotter is None:
             before = await self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=True, probes=probes)
@@ -667,6 +645,18 @@ class EditLoop:
         else:
             look = asyncio.create_task(self.spotter.spot(photo))
             beside.append(look)
+
+            def check_first() -> asyncio.Task:
+                if self.check.searchable:
+                    looked = asyncio.create_task(_as_first_step(look))
+                    beside.append(looked)
+                    work = self._as_it_came(layers.base, lat, lon, mode, probes, looked)
+                else:
+                    work = self.check.run(image_bytes, lat=lat, lon=lon, mode=mode, need_clues=False, probes=probes)
+                task = asyncio.create_task(_or_none(work))
+                beside.append(task)
+                return task
+
             if compare:
                 first = check_first()  # the app also shows how the photo did before the fix
             spotted = await look
@@ -677,6 +667,17 @@ class EditLoop:
                 stopped = "spotter_" + spotted.status.value  # the grid and the final check still run
         seen: list[ClueFinding] = []  # every look so far, not only the latest
         await emit({"type": "found", "clues": [{"kind": c.kind, "box": c.box.as_list()} for c in clues if c.box]})
+
+        async def pass_as_it_came() -> CheckOutcome | None:
+            """The check of the photo with nothing changed, if it passed."""
+            nonlocal first
+            if self.spotter is None or not self.check.searchable:
+                return None
+            first = first or check_first()
+            if (fine := await first) is not None:
+                fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
+            return fine if fine is not None and fine.verdict.passed else None
+
         if may_stay and after is None and all(map(_harmless, clues)):
             after = await pass_as_it_came()  # nothing in it has to change whatever the check says
 
