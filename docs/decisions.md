@@ -114,7 +114,8 @@ record; this is the short list. Newest first within each section.
   no trace of a real letter can stay.
 - **NO PARKING keeps those two words** even when the other signs change language. When the sign needs
   editing, the server supplies the fixed phrase and leaves out local details like schedules and permit zones.
-  If the readers can't verify the wording after one retry, the app gets an error and no edited photo.
+  If the readers can't verify the wording after one retry, the real sign stays and the answer says so. (Until
+  Dec 22 the whole fix ended in an error, after a minute's wait and with the money spent.)
 - **Look for distant plates and follow power lines.** Plate colours alone can identify a region. Wires need
   to go with their tower, even when the tower itself is outside the frame. A thin wire can run the width
   of a crop. For a hill we measure the area changed, so removing one wire across it won't count as

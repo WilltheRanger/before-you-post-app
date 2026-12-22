@@ -125,9 +125,10 @@ const result = await res.json() // on an error: { detail }
   `x = x0`, `y = y0`, `w = x1 - x0`, `h = y1 - y0`.
 - `hidden_data` describes the photo that was sent. All of it is gone from `photo`.
 - `action` is `filled` (blanked or removed) or `swapped` (a look-alike). `reason` is `too_big`,
-  `still_found` (the last attack still pointed there) or `part_of_the_scene`: Normal left it in because it is the
-  view. That one is listed whatever the check says, also beside a pass, because another AI may get further with it.
-  Strong changes it.
+  `still_found` (the last attack still pointed there, or it is a NO PARKING sign that
+  [had to stay as it was](#how-stand-ins-are-made-edit-engine)) or `part_of_the_scene`: Normal left it in because it
+  is the view. A view or a NO PARKING sign that stayed is listed whatever the check says, also beside a pass, because
+  another AI may get further with it. Strong changes the view.
 - `before` is `null` unless `compare` was `true` and `after` has a score.
 
 With `stream=true` the answer is one JSON object a line. Send `Accept: text/event-stream`, as the app
@@ -161,7 +162,7 @@ comes without `lat` and `lon`. It gets the same edits, rounds and progress lines
 - `before` is `null`, also with `compare`.
 - `after` has `band: "unknown"` and `passed: false`, and `reasons` starts with `no_location`.
 - **`no_location` as the only reason means the photo is fixed and the check found nothing in it.** Say
-  "not scored", and name what `not_fixed` lists as `part_of_the_scene`. Any other reason beside it means the fix isn't complete: something can still be
+  "not scored", and name what `not_fixed` lists. Any other reason beside it means the fix isn't complete: something can still be
   read (`readable_location_text`, `readable_code`, `name_lookup_unknown`) or searched for
   (`searchable_town`, `searchable_spot`, `checklist_*`), or a part of the check gave no answer
   (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`). `not_fixed` then lists what was
@@ -311,8 +312,9 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 ### How stand-ins are made (edit engine)
 
 An edited NO PARKING notice must still read exactly NO PARKING. It loses the local schedule and
-other identifying details. If the editor cannot do that in two tries, the server returns a generic
-503 error (an `error` event when streaming) without an export or verdict.
+other identifying details. If the editor can't do that in two tries, the real sign goes back as it was: a blank
+or another restriction could mislead somebody. It is listed as `still_found`, with no `fixed` line, and the check
+that counts looks at the photo with the real sign in it. The rest of the photo is fixed as usual.
 
 Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
 signs, get made-up wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
