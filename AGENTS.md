@@ -157,6 +157,9 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 - **Live calls cost real money on an adult's account.** Only run them when the task needs it, and
   keep runs small. In the Claude Code cloud environment the Gemini key is injected by the proxy:
   set `GEMINI_API_KEY=dummy`, never ask for or print the real key.
+- After a change to anything sent to Google, run `python scripts/live_test.py --rehearse`. It is free, takes
+  20 seconds and works without credits: Google says for each request of a few whole fixes whether it would take
+  it. Without `--rehearse` it fixes the app's sample photos for real, for about $1.
 - `overpass-api.de` connections are cut from the cloud container; use fixed town lists
   (`scripts/live_check.py --towns`) or the cache there.
 

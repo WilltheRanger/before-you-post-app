@@ -72,6 +72,19 @@ Live: copy `.env.example` to `.env`, set `BYP_PROVIDERS=live` and
 `GEMINI_API_KEY` (paid tier; also turn logging off at aistudio.google.com/logs, Settings), then run the
 same command. Deploy with `modal deploy modal_app.py` (see its docstring).
 
+Before a demo, and after a change to anything that is sent to Google:
+
+```bash
+python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
+python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
+```
+
+The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
+taken it? That works even while the credits are used up. The real thing sends the app's own sample photos
+through the server the way the app does. For each it says whether the photo passed, whether every sign was
+changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
+what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
+
 ## API
 
 `POST /v1/check` (multipart form)
@@ -451,15 +464,9 @@ Street View isn't wired in yet: it needs a Maps Platform key.
 
 ## Unverified, check on first live run
 
-- **Decisions API request shape.** Built from public write-ups:
-  `POST /v1beta/decisions` with `model`, `input` blocks and a `questions` map;
-  yes/no questions use type `noul`. The parser is tolerant, but confirm against
-  Google's reference.
-- **`store: false`** is sent on every Gemini call. The generateContent reference
-  documents it as overriding project logging. For Decisions it's unconfirmed, so if
-  the API rejects the field, the scorer retries once without it and stops sending it.
-- **Model IDs** `gemini-3.8-flash`, `gemini-decision-2` and the Gemini Pro name are
-  pinned in env vars. Check them against the models list.
+- **What the models answer.** Google takes every request we send (`scripts/live_test.py --rehearse`, Dec 22),
+  but nothing written since the evening of Dec 20 has had a real answer yet: the picture shapes, the close-ups,
+  fixes without a location, and the question what a number is written on. `scripts/live_test.py` tries them all.
 - **What we count as spent** comes from the token counts in each reply. Google's prices
   were read on Dec 21; compare a day's `usd=` figures in the log with the bill once.
 - **OSM:** the true town is the admin_level 8 boundary containing the point,
