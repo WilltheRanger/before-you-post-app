@@ -97,8 +97,18 @@ record; this is the short list. Newest first within each section.
   line and left the post of a yard sign standing in the lawn. Now the change is measured and followed past the edge
   of the box, and new parts get the photo's own sharpness and grain. Lettered signs are still pasted whole, so that
   no trace of a real letter can stay.
-- **A no-parking notice stays one** (review, Dec 22). It gets the words that are on such signs in any town. It used to
-  become a street name sign on a lamp post.
+- **NO PARKING keeps those two words** even when the other signs change language. When the sign needs
+  editing, the server supplies the fixed phrase and leaves out local details like schedules and permit zones.
+  If the readers can't verify the wording after one retry, the app gets an error and no edited photo.
+- **Look for distant plates and follow power lines.** Plate colours alone can identify a region. Wires need
+  to go with their tower, even when the tower itself is outside the frame. A thin wire can run the width
+  of a crop. For a hill we measure the area changed, so removing one wire across it won't count as
+  replacing the hill. Trees close to the camera should cover the ridge. The new trees and houses can
+  come from a different region if its signs and plates agree with the rest of the edit.
+- **Test the JPEG a person can actually share.** For the one-photo trial, require the normal check to pass
+  and give a separate AI the exported JPEG bytes, with no hints. Compare its closest guess with the
+  original location locally. A guess within three miles defeats the fix. An error, refusal or missing
+  answer is inconclusive. The new scenery and distant-plate edits still await this trial.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
 - **The check sees our signs empty, not covered** (review, Dec 22). It must not read our made-up names, so they used

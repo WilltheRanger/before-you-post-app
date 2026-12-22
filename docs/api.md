@@ -268,9 +268,12 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 
 ### How stand-ins are made (edit engine)
 
-No blanks (owner, Dec 21): every sign and plate the clue finder sees gets a decoy. Street signs,
-house numbers and plates get made-up text; other signs (no-parking, yard, business) get made-up
-wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
+An edited NO PARKING notice must still read exactly NO PARKING. It loses the local schedule and
+other identifying details. If the editor cannot do that in two tries, the server returns a generic
+503 error (an `error` event when streaming) without an export or verdict.
+
+Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
+signs, get made-up wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
 only rejected when either of our two readers sees the real text, any one name of it or something close to

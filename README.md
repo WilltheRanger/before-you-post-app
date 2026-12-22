@@ -64,6 +64,14 @@ A porch with six clues takes 18 requests to three models, and none of them has t
 
 The app then [checks the server's answer once more](web/src/lib/verdict.ts). It never calls a photo safe.
 
+The editor follows a tree or wire past the edge of its box so a treetop or half a cable doesn't get
+left behind. It looks for distant plates even when only the colours are visible. A **NO PARKING**
+sign keeps those two words, while local details like the street-sweeping schedule come off.
+
+The new plate, power line, hill and tree edits still need a real-photo test. To count a success,
+our check must pass and a separate AI must miss the location by more than three miles when it sees
+the exact JPEG the app exports. An error or refusal leaves the result unknown.
+
 ## What we measured
 
 | What | Result | Date |

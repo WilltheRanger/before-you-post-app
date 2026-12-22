@@ -162,9 +162,9 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
   keep runs small. On made-up photos, go through `scripts/replay.py`: it never pays for the same request
   twice. In the Claude Code cloud environment the Gemini key is injected by the proxy:
   set `GEMINI_API_KEY=dummy`, never ask for or print the real key.
-- After a change to anything sent to Google, run `python scripts/live_test.py --rehearse`. It is free, takes
-  20 seconds and works without credits: Google says for each request of a few whole fixes whether it would take
-  it. Without `--rehearse` it fixes the app's sample photos for real, for about $1.
+- After a change to anything sent to Google, get spending approval before running
+  `python scripts/live_test.py --rehearse`. It sends real Decisions requests that can be billed.
+  Without `--rehearse` it fixes the app's sample photos for real, for about $1.
 - `overpass-api.de` connections are cut from the cloud container; use fixed town lists
   (`scripts/live_check.py --towns`) or the cache there.
 
