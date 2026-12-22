@@ -1,6 +1,7 @@
 """Edits made side by side must not undo each other, and the photo and its checked twin may only
 differ inside the signs we lettered."""
 
+import asyncio
 import io
 
 import numpy as np
@@ -131,6 +132,67 @@ async def test_a_sign_in_front_of_trees_and_the_trees_both_change(trees_first, t
     # The whole tree box is repainted, up to a soft edge around the sign (once: 0% of it).
     around = inside(img, TREES) & ~inside(img, SIGN, pad=60)
     assert is_(img, SCENE)[around].mean() > 0.98
+
+
+def steps(events: list[dict]) -> list[str]:
+    return [e.get("kind", e["type"]) for e in events]
+
+
+@pytest.mark.parametrize("timid", [True, False])
+async def test_a_swap_is_told_as_soon_as_it_is_painted(timid):
+    """The app shows what is happening now. Once, every swap was told at the end, together with the last check."""
+    events, wait = [], asyncio.Event()
+
+    class SlowTrees(Paint):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            if edits:
+                await wait.wait()
+            return await super().edit(rgb, edits, decoy, letters)
+
+    async def told(event):
+        events.append(event)
+        if event.get("kind") == "street_sign":
+            wait.set()  # the trees are still being painted, and stay so until the sign has been told
+
+    clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
+    editor = SlowTrees(timid)
+    lp, _ = loop([found(*clues), FAR_OFF], planner=NoDecoy(), editor=editor, scenery_last=False)
+    await asyncio.wait_for(lp.run(grey(), lat=LAT, lon=LON, on_event=told), 20)
+    assert steps(events) == ["found", "street_sign", "vegetation", "checking"]  # and each of them once
+    assert sum(any(e.kind == "vegetation" for e in edits) for edits, _ in editor.jobs) == 1 + timid
+
+
+async def test_another_round_is_told_before_it_starts():
+    looks = [found(("street_sign", "EXAMPLE ST", SIGN)), found(("vegetation", None, TREES)), FAR_OFF]
+    events = []
+
+    async def told(event):
+        events.append(event)
+
+    lp, _ = loop(looks, editor=Paint())
+    out = await lp.run(grey(1), lat=LAT, lon=LON, on_event=told)
+    assert out.rounds == 2
+    assert steps(events) == ["found", "street_sign", "checking", "again", "vegetation", "checking"]
+    assert [e for e in events if e["type"] in ("again", "checking")] == [{"type": "checking"}, {"type": "again"}, {"type": "checking"}]
+
+
+async def test_a_picture_that_cannot_be_used_is_not_told_as_a_swap():
+    class Shifted(Paint):
+        """What comes back for the trees is another picture."""
+
+        async def edit(self, rgb, edits, decoy, letters=()):
+            res = await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.OK, np.zeros_like(rgb)) if edits else res
+
+    events = []
+
+    async def told(event):
+        events.append(event)
+
+    clues = [("vegetation", None, TREES), ("street_sign", "EXAMPLE ST", SIGN)]
+    lp, _ = loop([found(*clues), FAR_OFF], planner=NoDecoy(), editor=Shifted(), scenery_last=False)
+    out = await lp.run(grey(), lat=LAT, lon=LON, on_event=told)
+    assert steps(events) == ["found", "street_sign", "checking"] and [f.kind for f in out.fixes] == ["street_sign"]
 
 
 async def test_the_photo_and_its_twin_differ_only_inside_the_lettered_signs():

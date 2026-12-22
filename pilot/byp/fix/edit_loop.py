@@ -827,12 +827,19 @@ class EditLoop:
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
 
+        told: set[Box] = set()  # the parts of this round that the app knows have changed
+
+        async def fixed(kind: str, box: Box) -> None:
+            if box not in told:
+                told.add(box)
+                await emit({"type": "fixed", "kind": kind, "box": box.as_list()})
+
         async def signs_done(letters: list[Write], sign_of: dict[Box, EditStep], good: set[Box]) -> None:
             """The signs are ticked off, and only then is the photo attacked again: people watch this happen."""
             for w in letters:
                 kind = sign_of[w.box].kind  # as the clue was called, not as it is lettered
                 self._record(done, kind, w.box, "swapped" if w.box in good else "filled")
-                await emit({"type": "fixed", "kind": kind, "box": w.box.as_list()})
+                await fixed(kind, w.box)
             await emit({"type": "checking"})
 
         ours: list[EditStep] = []  # the signs we lettered, each boxed as the look that found it did
@@ -858,6 +865,9 @@ class EditLoop:
                 stopped = "photo_budget"  # it goes back as it is, with the last check's verdict
                 break
             rounds += 1
+            told.clear()
+            if rounds > 1:
+                await emit({"type": "again"})  # something still showed, so it is back to swapping
             t = time.perf_counter()
             cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in read or [])])
             # A STOP sign is no clue. It only changes when the photo moves to a place with another language.
@@ -921,16 +931,22 @@ class EditLoop:
 
             # Every region at once, each on its own small crop.
             t = time.perf_counter()
-            main = await self._edit_crops(photo, edits, letters, cast.scene)
+            scenery = {e.box: e for e in edits}
+
+            def barely(e: EditStep, crops: CropEdits) -> bool:
+                return _is_scene(e) and not e.unnamed and crops.change[e.box] < s.edit_min_scene_change
+
+            async def painted(crops: CropEdits, boxes: list[Box]) -> None:
+                for b in boxes:
+                    if b in sign_of or not barely(scenery[b], crops):  # those get another try first
+                        await fixed((sign_of.get(b) or scenery[b]).kind, b)
+
+            main = await self._edit_crops(photo, edits, letters, cast.scene, on_back=painted)
             cost += main.cost_usd
             edits = [e for e in edits if e.box in main.patches]
             # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get
             # one firmer try of their own. For an unnamed part, the next check says whether it takes more.
-            timid = [
-                e
-                for e in edits
-                if _is_scene(e) and not e.unnamed and main.change[e.box] < s.edit_min_scene_change
-            ]
+            timid = [e for e in edits if barely(e, main)]
             firmer = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], cast.scene)
             cost += firmer.cost_usd
             timings["edit"] = timings.get("edit", 0) + _ms(t)
@@ -950,7 +966,7 @@ class EditLoop:
                 x.times += 2 if e in timid else 1
                 x.barely = max(change, main.change[e.box]) < s.edit_min_scene_change
                 self._record(done, e.kind, e.box, "swapped" if e.action == "swap" else "filled")
-                await emit({"type": "fixed", "kind": e.kind, "box": e.box.as_list()})
+                await fixed(e.kind, e.box)
             layers.lettered.update({w.box: main.patches[w.box] for w in letters if w.box in main.patches})
             was, photo = photo, await asyncio.to_thread(layers.photo)
             flat = {w.box: Patch.flat(photo, w.box, sign_of[w.box].box) for w in letters}
@@ -1048,10 +1064,12 @@ class EditLoop:
         letters: list[Write],
         decoy: Decoy | None,
         one_by_one: bool = False,
+        on_back: Callable[[CropEdits, list[Box]], Awaitable[None]] | None = None,
     ) -> CropEdits:
         """Edit regions in parallel, each on a small crop around it. Regions whose crops overlap
         share a call; at most ``MAX_EDIT_CALLS`` calls. Nothing is pasted here: see ``Layers``.
-        ``one_by_one``: no sheet of signs, whatever the setting says."""
+        ``one_by_one``: no sheet of signs, whatever the setting says. ``on_back`` hears of each crop that came
+        back fine, while the others are still being painted."""
         # Lettering gets its own tight crops (enlarged by the editor), never one shared with a big scene
         # edit, where a small sign would be a few pixels high.
         h, w = rgb.shape[:2]
@@ -1094,6 +1112,8 @@ class EditLoop:
                 out.patches[b] = patch.only(b)
                 # A wire that is gone goes right across a hill, and the hill can still be the one it was.
                 out.change[b] = (patch.share if b in hills else patch.reach)[b]
+            if on_back is not None:
+                await on_back(out, boxes)
 
         async def one(crop: Box, boxes: list[Box]) -> None:
             frame = Frame.around(crop.to_pixels(w, h), w, h)

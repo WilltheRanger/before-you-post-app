@@ -91,7 +91,7 @@ Multipart form:
 | `compare` | `true` also checks the original, for the "before" result. Before and after count as [one weekly result](#two-results-a-week) |
 | `mode` | `photo` (default) or `screenshot` |
 | `level` | `normal` (default), `strong` or `max`: how hard the fix works. Normal changes every sign, plate and code and whatever else Decisions says gives the place away, but trees, hills and houses only if the photo doesn't pass with them. Strong always changes the scene too: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
-| `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
+| `stream` | `true` streams the answer: progress lines, then one `result` line (below) |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
 ```js
@@ -128,8 +128,11 @@ const result = await res.json() // on an error: { detail }
   `part_of_the_scene`.
 - `before` is `null` unless `compare` was `true` and `after` has a score.
 
-With `stream=true` the answer is one JSON object a line (`application/x-ndjson`). Progress lines
-carry clue kinds and boxes only, never text:
+With `stream=true` the answer is one JSON object a line. Send `Accept: text/event-stream`, as the app
+does, and each comes as an event (`data: {...}`). Without it they are plain lines (`application/x-ndjson`),
+and Modal may hold those back until the answer is complete:
+[it only promises to pass events on as they come](https://modal.com/docs/guide/streaming-endpoints).
+Progress lines carry clue kinds and boxes only, never text:
 
 ```json
 {"type": "found", "clues": [{"kind": "street_sign", "box": [0.02, 0.21, 0.38, 0.28]}]}
@@ -137,6 +140,11 @@ carry clue kinds and boxes only, never text:
 {"type": "checking"}
 {"type": "result", "request_id": "...", "photo": "...", "...": "the fields above"}
 ```
+
+`fixed` comes as soon as a part is painted, while the others are still being worked on. `checking` starts
+the attack on the fixed photo. If something still shows, `{"type": "again"}` starts another round, with its
+own `fixed` and `checking` lines. Several lines can come together, so the app gives each its moment on the
+screen (`web/src/lib/pace.ts`). Skip a type you don't know.
 
 An error after streaming started ends with `{"type": "error", "detail": "..."}`. The image model can
 be quiet for a minute, so the server sends an empty line every 10 seconds to keep the connection
@@ -288,8 +296,8 @@ server doesn't send either.
 `web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
 when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
 It uses two routes: `/healthz`, asked when somebody picks a photo, and `/v1/fix` with `stream=true` once
-they agree. It sends `compare=true` with a location, and neither without one. The 18+ box and the consent
-step cover `consent_original`, and the image is a copy drawn again without the file's own data.
+they agree. It sends `compare=true` with a location, and neither without one. The consent step covers
+`consent_original` and `age_18_plus`, and the image is a copy drawn again without the file's own data.
 See [how a photo gets fixed](photo-fixer.md).
 
 ```bash
