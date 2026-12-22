@@ -312,12 +312,11 @@ def test_the_grid_is_judged_without_the_clues_that_change_anyway(too_big):
 
 
 @pytest.mark.parametrize("firm", [False, True])
-@pytest.mark.parametrize("decoy", [None, Decoy("uk", "a town in Britain", 0, 0)])
+@pytest.mark.parametrize("decoy", [None, Decoy("uk", "a town in Britain", 0, 0, trees="oaks and beeches")])
 def test_nothing_is_taken_out_of_a_part_of_the_photo_that_nobody_named(decoy, firm):
     text = edit_prompt([EditStep("other", Box(0, 0, 1 / 3, 1 / 3), "swap", 0.9, firm=firm, unnamed=True)], decoy)
-    assert "Take nothing out" in text and "Take the object out" not in text and "replace it with" not in text
-    assert ("in a town in Britain" in text) is (decoy is not None)
-    assert ("obvious at a glance" in text) is firm and ("Leave what fits" in text) is not firm
+    assert "Take nothing out" in text and "Take the object out" not in text and "It becomes something" not in text
+    assert ("become oaks and beeches" in text) is (decoy is not None) and ("obvious at a glance" in text) is firm
 
 
 def test_planner_safety_block_is_blocked():
@@ -337,7 +336,7 @@ def test_editor_prompt_forbids_new_text_and_names_only_boxes():
         Decoy("uk", "a town in Britain", 0, 0),
     )
     assert "Never add any other letters, numbers" in text
-    assert "[100, 100, 200, 400]" in text and "typical of a town in Britain" in text
+    assert "[100, 100, 200, 400]" in text and "No spire, dome, arch" in text and "Britain" not in text
 
 
 def test_editor_parses_image_and_refusals():
