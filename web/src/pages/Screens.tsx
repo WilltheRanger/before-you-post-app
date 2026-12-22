@@ -9,6 +9,7 @@ import { AuthLayout, useAuthFlow, type AuthMode, type AuthStep } from '@/compone
 import { useSaveAuth } from '@/components/account/save-to-account'
 import { SavedScreen, ViewerBody } from '@/components/account/saved'
 import { SettingsScreen } from '@/components/account/settings'
+import { AccountSplit } from '@/components/account/split'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import type { SavedPhoto } from '@/lib/account'
@@ -112,7 +113,7 @@ export default function Screens() {
         </Board>
         <Board n={20} title="Saved photos">
           <AccountPhone label="Saved photos">
-            <SavedScreen items={SAVED} loggedIn onOpen={() => {}} />
+            <SavedScreen items={SAVED} onOpen={() => {}} />
           </AccountPhone>
         </Board>
         <Board n={21} title="A saved photo">
@@ -195,7 +196,7 @@ function SharePromptPhone() {
 
 /* ---------- accounts and screen security ---------- */
 
-/* The log in screens: plain paper under the status bar, the words over the fields. */
+/* The log in screens: the words and the form, and the photo in what is left under them. */
 function AuthPhone({
   label,
   mode,
@@ -213,22 +214,24 @@ function AuthPhone({
         <StatusBar />
         <AppBar />
         <div className="flex flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
-          <AuthLayout
-            flow={flow}
-            switcher={
-              flow.step === 'email' ? (
-                mode === 'login' ? (
-                  <>
-                    New here? <span className="text-brand-ink underline underline-offset-4">Create an account</span>
-                  </>
-                ) : (
-                  <>
-                    Have an account? <span className="text-brand-ink underline underline-offset-4">Log in</span>
-                  </>
-                )
-              ) : null
-            }
-          />
+          <AccountSplit>
+            <AuthLayout
+              flow={flow}
+              switcher={
+                flow.step === 'email' ? (
+                  mode === 'login' ? (
+                    <>
+                      New here? <span className="text-brand-ink underline underline-offset-4">Create an account</span>
+                    </>
+                  ) : (
+                    <>
+                      Have an account? <span className="text-brand-ink underline underline-offset-4">Log in</span>
+                    </>
+                  )
+                ) : null
+              }
+            />
+          </AccountSplit>
         </div>
       </CompactContext.Provider>
     </PhoneFrame>
@@ -289,24 +292,16 @@ function SavePromptPhone() {
   )
 }
 
-/* One saved photo, opened over the grid (the live one is a drawer on phones). */
+/* One saved photo, opened over the whole screen. */
 function ViewerPhone() {
   const scale = useBoardScale()
-  const item = SAVED[0]
   return (
     <PhoneFrame scale={scale} label="A saved photo">
       <CompactContext.Provider value={true}>
         <StatusBar />
-        <PhoneHeader />
-        <div className="flex flex-1 flex-col overflow-hidden px-4 pt-6">
-          <SavedScreen items={SAVED} loggedIn onOpen={() => {}} />
-        </div>
-        <div className="absolute inset-0 z-30 bg-[var(--overlay)]" />
-        <div className="absolute inset-x-0 bottom-0 z-40 rounded-t-2xl bg-surface px-5 pb-8 pt-3">
-          <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
-          <p className="text-lead font-semibold text-ink-1">Front porch</p>
-          <p className="mb-6 mt-2 text-body text-ink-2">Fixed copy, saved Dec 21, 2026, 10:00 AM</p>
-          <ViewerBody item={item} />
+        <AppBar />
+        <div className="flex flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
+          <ViewerBody item={SAVED[0]} items={SAVED} />
         </div>
       </CompactContext.Provider>
     </PhoneFrame>
