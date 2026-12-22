@@ -182,7 +182,7 @@ a result before they start, and answer 429 when there is none left.
 
 ## `POST /v1/check`: check an already-fixed photo
 
-Fields and response are in the [root README](../README.md#the-check-api). Send `ocr_texts` as
+Fields and response are in the [team guide](team-guide.md#the-check-api). Send `ocr_texts` as
 a JSON array of up to 60 strings of at most 120 characters. Include remaining readable evidence only.
 `deep=true` asks for a searching attack after a passing pre-screen. `geo=true` checks GeoCLIP's
 top three guesses on the exact upload and [three social re-encodes](photo-fixer.md#geoclip). A nearby guess can fail early
