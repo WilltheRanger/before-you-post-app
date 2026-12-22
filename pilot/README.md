@@ -255,9 +255,13 @@ shows that the script works. It never asks for the same thing twice (`scripts/re
 ```bash
 # 1. manifest.csv: photo_id,path,lat,lon,source,photographer,place_type,condition
 python -m eval.make_splits data/manifest.csv -o data/splits.csv      # prints the sealed test hash
-# 2. clue boxes (data/boxes.json) and hand-made pilot fixes in data/fixed/
-python -m eval.make_versions data/splits.csv --boxes data/boxes.json \
-    -o out/versions --extra fix=data/fixed
+# 2. put the photos through the fixer, as the app would. First for free: does every photo open, has it a place?
+python -m eval.fix_photos --manifest data/splits.csv --split tune --dry-run
+python -m eval.fix_photos --manifest data/splits.csv --split tune \
+    --budget-usd 5 --check out/check.jsonl -o data/fixed
+#    then the versions to attack: original, blur (the same parts, blurred instead) and fix
+python -m eval.make_versions data/splits.csv --split tune --boxes data/fixed/boxes.json \
+    --extra fix=data/fixed -o out/versions
 # 3. attack (resumable; re-run to retry errors)
 python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
     --attackers flash,gemini:gemini-3.1-pro-preview,opus --runs 3 --budget-usd 10 -o out/results.jsonl [--leak]
@@ -267,8 +271,9 @@ python -m eval.run_attack --manifest data/splits.csv --versions out/versions/ver
 # 3b. record runs of the strongest agent (a model with a browser), done by hand
 python -m eval.add_manual_result -o out/results.jsonl --manifest data/splits.csv \
     --photo p07 --version fix --attacker opus-agent --lat 10.01 --lon -140.30
-# 4. our own check on the same versions: how many did it let through, how many were false alarms?
-python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
+# 4. our own check on the other versions (step 2 has its word on the fixed ones): how many did it let through,
+#    how many were false alarms?
+BYP_PROVIDERS=live python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
     --budget-usd 5 -o out/check.jsonl
 # 5. free, no AI: does each version still match another picture of the same place?
 python -m eval.match_views --manifest data/splits.csv --versions out/versions/versions.csv \
@@ -280,6 +285,18 @@ python -m eval.report out/results.jsonl --versions out/versions/versions.csv --c
 
 `data/` and `out/` are git-ignored: they come from teammates' home photos.
 Results hold distances only, never coordinates or model text.
+
+**Step 2 runs the server's own code**, so it needs what the server has: `GEMINI_API_KEY`, `pip install -e ".[eval,fix]"`
+for our own sign reader, and OpenStreetMap, which our cloud containers can't reach. Run it on your own computer. A
+photo costs about 12 cents and at most about 40, so 100 photos are about $12, and that needs a yes from the adult who
+pays. Three at a time, they take about half an hour.
+
+- Stop it whenever you like, and run the same command again. It also tries the photos again that got no answer.
+- A photo without an answer, or one that the money didn't reach, has no `fix` version. The tables leave it out. They
+  never count it as a photo that nobody could place.
+- iPhone photos (HEIC) open with `pip install -e ".[heic]"`.
+- On Thursday every step gets `--split test`, and this one also wants `--lock-run`, or it won't open the sealed photos.
+  It prints their hash, to compare with the one we published.
 
 **Steps 3 and 4 ask at half the price**, which Google and Anthropic give to questions that can wait. An
 answer takes minutes from Google, and up to an hour from Anthropic (a day at most). `--full-price` gets them in

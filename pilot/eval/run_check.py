@@ -8,11 +8,15 @@ One JSON line per photo version: the band, passed or not, our reason codes and t
 place name, a guess or any text from the photo. Uses the live providers when BYP_PROVIDERS=live
 (needs OpenStreetMap and GEMINI_API_KEY, about a cent a photo).
 
+The photos that fix_photos.py fixed are left out: give it the same file, and what the app would say about them is
+there already. This check can't tell. It reads the made-up name on a sign and takes it for a real one, while the
+fixer checks a copy on which our signs are plain.
+
 Like the attacks, the looks at a photo are asked at half the price, where an answer takes minutes.
 --full-price asks for them now. Versions that are the same picture are checked once.
 
 Usage:
-    python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
+    BYP_PROVIDERS=live python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
         --budget-usd 5 -o out/check.jsonl
     python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl
 """
@@ -22,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from collections import Counter, deque
 from dataclasses import replace
@@ -61,6 +66,12 @@ async def run(args: argparse.Namespace) -> int:
     share()
     waiting = deque(unanswered())
     print(f"{len(waiting)} checks to run ({len(versions) - len(waiting)} already done)")
+    if any(v["version"] == "fix" for v in waiting):
+        print(
+            f"note: {out} has no answer from fix_photos about some of the fixed photos. If it made them, stop: "
+            "this check takes the made-up names on their signs for real ones.",
+            file=sys.stderr,
+        )
 
     settings = get_settings()
     if not args.full_price:
@@ -114,7 +125,10 @@ def main(argv: list[str] | None = None) -> int:
         help="start no check that would take the run past this, going by what the last ones cost",
     )
     ap.add_argument("-o", "--out", required=True)
-    return asyncio.run(run(ap.parse_args(argv)))
+    args = ap.parse_args(argv)
+    if "BYP_PROVIDERS" not in os.environ:  # the server's default is made-up answers, and they would stay in the file
+        ap.error("set BYP_PROVIDERS=live first (or fake, to try this without any AI)")
+    return asyncio.run(run(args))
 
 
 if __name__ == "__main__":

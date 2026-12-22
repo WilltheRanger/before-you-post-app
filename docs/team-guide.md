@@ -454,21 +454,9 @@ Refusals are reported apart from wrong guesses. The test set is **sealed**: its 
 before the build, and it's opened only for Thursday's lock run. The bar to beat is DoxBench's own
 hand-blur result (o3: 47.4% to 6.7% within 1,850 ft), matched with no blur at all.
 
-Pilot commands (see the pilot README for the full flow):
-
-```bash
-python -m eval.make_splits data/manifest.csv -o data/splits.csv
-python -m eval.make_versions data/splits.csv --boxes data/boxes.json -o out/versions --extra fix=data/fixed
-python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
-    --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl
-python -m eval.add_manual_result ...     # record Opus 5.5 browser-agent runs by hand
-python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
-    --budget-usd 5 -o out/check.jsonl    # what our own check says, for leak-through and false alarms
-python -m eval.match_views --manifest data/splits.csv --versions out/versions/versions.csv \
-    --split tune -o out/match.csv        # free, no AI: can the place still be matched to another picture of it?
-python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
-    --fix fix -o out/report.md
-```
+The commands, in the order they are run, are in the [pilot README](../pilot/README.md#eval-workflow): one puts the
+photos through the fixer, one makes the blurred copies, one lets the attackers loose on all of them, and one writes
+the tables.
 
 ---
 
