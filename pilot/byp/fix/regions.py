@@ -100,6 +100,40 @@ def overlap(a: Box, b: Box) -> float:
     return w * h / small if w > 0 and h > 0 and small > 0 else 0.0
 
 
+def corners(r: Region) -> list[tuple[float, float]]:
+    b = r.box
+    return list(r.quad or ((b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)))
+
+
+def _surface(shape: list[tuple[float, float]]) -> float:
+    """The area inside some corners; below zero if they run the other way round."""
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(shape, shape[1:] + shape[:1])) / 2
+
+
+def _common(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The corners of what two four-sided shapes share: ``a``, cut along every side of ``b``."""
+    way = 1 if _surface(b) >= 0 else -1
+    for (x0, y0), (x1, y1) in zip(b, b[1:] + b[:1]):
+        side = [way * ((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)) for x, y in a]  # 0 or more: inside
+        left = []
+        for p, q, s, t in zip(a, a[1:] + a[:1], side, side[1:] + side[:1]):
+            if s >= 0:
+                left.append(p)
+            if s * t < 0:
+                k = s / (s - t)
+                left.append((p[0] + k * (q[0] - p[0]), p[1] + k * (q[1] - p[1])))
+        a = left
+    return a
+
+
+def shared(a: Region, b: Region) -> float:
+    """``overlap`` by the real corners. The boxes around two lines on a tilted ticket overlap although the
+    lines don't."""
+    one, two = corners(a), corners(b)
+    small = min(abs(_surface(one)), abs(_surface(two)))
+    return abs(_surface(_common(one, two))) / small if small > 0 else 0.0
+
+
 def _rank(r: Region) -> tuple[bool, bool, bool, bool]:
     return r.kind not in HARD_TEXT_CLUES, r.kind in NOT_EDITED, r.kind == "business_name", r.text is None
 
@@ -116,7 +150,7 @@ def merge(regions: list[Region], same: float = 0.6) -> list[Region]:
         if area(r.box) <= 0:
             continue
         # A small clue inside a big scene clue (a sign on a landmark) is its own clue.
-        if any(overlap(r.box, k.box) >= same and (r.kind in NOT_EDITED) == (k.kind in NOT_EDITED) for k in kept):
+        if any(shared(r, k) >= same and (r.kind in NOT_EDITED) == (k.kind in NOT_EDITED) for k in kept):
             continue
         kept.append(r)
     return kept

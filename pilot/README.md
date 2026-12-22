@@ -454,6 +454,9 @@ They cost nothing, need no internet and can't be talked into anything by a sign.
   each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
   knows such a house or place nearby.
 - On a sign we lettered, the real name has to get past both readers, and no code may be left that scans.
+- Hardly anything in a photo lies straight. Lines on a tilted sign or ticket are put in order by their real corners,
+  and `byp/fix/codes.py` turns whatever looks like a code level before ZXing reads it: by itself, ZXing finds the long
+  code on a boarding pass only within about 3 degrees. That takes a tenth of a second a photo.
 - If they break on a photo, its check is `unknown` (`own_reader_unanswered`), never a pass. If they don't
   work on this server at all, they are off, the log says so and `own_reader` in `/healthz` is false.
 
