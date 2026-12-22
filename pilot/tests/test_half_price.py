@@ -17,7 +17,7 @@ from byp.providers.claude import ClaudeAttacker
 from byp.providers.gemini_flash import GeminiAttacker
 from byp.providers.search_attacker import SearchingAttacker
 from byp.providers.spotter import GeminiSpotter
-from eval import batches, ledger, run_attack, run_check
+from eval import batches, ledger, report, run_attack, run_check
 from eval.ledger import Book, Lane, Purse, run_lanes
 
 from .conftest import make_jpeg
@@ -292,6 +292,62 @@ def test_what_was_sent_is_never_sent_again(attack, monkeypatch):
 
     attack(server, runs=2)  # the other version is all that is left
     assert server.sizes == [50, 10, 50, 10]
+
+
+@pytest.fixture
+def plain(tmp_path, monkeypatch):
+    """Two photos in three versions. There was nothing to blur and nothing to fix in "plain", so versions.csv names
+    the photo itself for all of its versions."""
+    monkeypatch.setattr(batches, "POLL_S", 0)
+    files = _files(tmp_path, {"plain": BLUE, "signs": BLUE}, versions=("original", "blur", "fix"))
+    v = tmp_path / "v.csv"
+    for name in ("blur", "fix"):
+        v.write_text(v.read_text().replace(f"plain-{name}.jpg", "plain-original.jpg"))
+    return files
+
+
+def test_versions_that_are_the_same_picture_are_attacked_once(plain, tmp_path, monkeypatch, capsys):
+    server, out = Anthropic(), tmp_path / "r.jsonl"
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **kw: server.attacker())
+
+    def go(*flags):
+        run_attack.main(plain + ["--attackers", "opus", "--runs", "2", "-o", str(out), *flags])
+        return capsys.readouterr().out, [json.loads(line) for line in out.read_text().splitlines()]
+
+    go("--only-versions", "fix")  # it needn't be the original that is asked about
+    said, rows = go()
+    assert server.sizes == [4, 4] and "4 attempts to run" in said and "2 versions are the same picture" in said
+    assert len(rows) == 12 and len({(r["photo_id"], r["version"], r["run"]) for r in rows}) == 12
+    shared = [r for r in rows if "same_as" in r]
+    assert Counter((r["photo_id"], r["version"], r["same_as"], r["cost_usd"]) for r in shared) == {
+        ("plain", "original", "fix", 0.0): 2, ("plain", "blur", "fix", 0.0): 2
+    }  # fmt: skip
+    said, again = go()
+    assert "0 attempts to run (12 already done)" in said and again == rows
+
+
+def test_a_picture_that_was_sent_is_not_sent_under_another_name(plain, tmp_path, monkeypatch):
+    server, out = Anthropic(), tmp_path / "r.jsonl"
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **kw: server.attacker())
+    Book.beside(out).file.write_text(json.dumps({"msgbatch_x": [["plain", "fix", "opus", 0]]}))
+    run_attack.main(plain + ["--attackers", "opus", "--runs", "1", "--only-versions", "original,fix", "-o", str(out)])
+    assert {json.loads(line)["photo_id"] for line in out.read_text().splitlines()} == {"signs"} and server.sizes == [2]
+
+
+def test_our_own_check_looks_once_at_the_same_picture(plain, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BYP_PROVIDERS", "fake")
+    out = tmp_path / "check.jsonl"
+    # What the fixer said about a photo it left as it was counts for the original too.
+    out.write_text(json.dumps({"photo_id": "plain", "version": "fix", "band": "far", "passed": True}) + "\n")
+    args = plain + ["-o", str(out)]
+    run_check.main(args)
+    assert "3 checks to run (1 already done)" in capsys.readouterr().out
+    rows = report.load_checked(out)
+    assert len(rows) == 6 and {v: rows["plain", v].get("same_as") for v in ("original", "blur", "fix")} == {
+        "original": "fix", "blur": "fix", "fix": None
+    }  # fmt: skip
+    run_check.main(args)
+    assert "0 checks to run (4 already done)" in capsys.readouterr().out and report.load_checked(out) == rows
 
 
 def test_an_attempt_without_an_answer_is_free_and_made_again(attack):

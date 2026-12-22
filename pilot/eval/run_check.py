@@ -9,7 +9,7 @@ place name, a guess or any text from the photo. Uses the live providers when BYP
 (needs OpenStreetMap and GEMINI_API_KEY, about a cent a photo).
 
 Like the attacks, the looks at a photo are asked at half the price, where an answer takes minutes.
---full-price asks for them now.
+--full-price asks for them now. Versions that are the same picture are checked once.
 
 Usage:
     python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
@@ -34,18 +34,31 @@ from byp.limits import CallBudget
 
 from .ledger import Lane, Purse, run_lanes, sum_up
 from .report import load_checked
-from .run_attack import load_versions
+from .run_attack import Pictures, load_versions, shared
 
 
 async def run(args: argparse.Namespace) -> int:
     versions, truth = load_versions(args)
+    pictures = Pictures(versions)
+    versions = pictures.different
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    def unanswered() -> list[dict]:
-        answered = {k for k, r in load_checked(out).items() if r["band"] != "unknown"}
-        return [v for v in versions if (v["photo_id"], v["version"]) not in answered]
+    def answered() -> dict[tuple[str, str], dict]:
+        return {k: r for k, r in load_checked(out).items() if r["band"] != "unknown"}
 
+    def unanswered() -> list[dict]:
+        done = answered()
+        return [v for v in versions if (v["photo_id"], v["version"]) not in done]
+
+    def share() -> None:
+        """A line for every version that is the same picture as one with an answer."""
+        done = answered()
+        new = [shared(r, v) for (p, version), r in done.items() for v in pictures.twins(p, version) if (p, v) not in done]
+        with out.open("a") as f:
+            f.writelines(json.dumps(r) + "\n" for r in new)
+
+    share()
     waiting = deque(unanswered())
     print(f"{len(waiting)} checks to run ({len(versions) - len(waiting)} already done)")
 
@@ -80,7 +93,10 @@ async def run(args: argparse.Namespace) -> int:
             f.write(json.dumps(row) + "\n")
         return True
 
-    await run_lanes([Lane("check", waiting, make, args.concurrency or (2 if args.full_price else 16))], purse)
+    try:
+        await run_lanes([Lane("check", waiting, make, args.concurrency or (2 if args.full_price else 16))], purse)
+    finally:
+        share()
     sum_up(purse, Counter(check=len(unanswered())), "checks")
     return 0
 

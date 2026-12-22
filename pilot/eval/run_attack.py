@@ -24,6 +24,9 @@ Google and Anthropic charge half for a question that can wait, so that is how th
 takes minutes from Google and up to an hour from Anthropic (batches.py). Stop whenever you like: the same
 command goes on from there, and fetches what was sent. --full-price asks for everything now.
 
+A photo without clues has no blur and no fix of its own: versions.csv names the photo itself for them. It is
+attacked once, and the answer counts for every version that is the same picture ("same_as" says whose it is).
+
 --budget-usd is for all attackers together. Every photo gets its first try, in every version, before any
 photo gets its second, so a run that ends early still compares like with like.
 
@@ -155,12 +158,28 @@ def in_order(versions: list[dict], runs: int) -> list[tuple[str, str, int]]:
     return [(v["photo_id"], v["version"], run_i) for run_i in range(runs) for v in mixed]
 
 
+class Pictures:
+    """Which versions of a photo are the very same file. One answer is enough for all of those."""
+
+    def __init__(self, versions: list[dict]) -> None:
+        self._versions: dict[tuple[str, str], list[dict]] = {}
+        for v in versions:
+            self._versions.setdefault((v["photo_id"], v["path"]), []).append(v)
+        self.different = [same[0] for same in self._versions.values()]
+        self._path = {(v["photo_id"], v["version"]): v["path"] for v in versions}
+
+    def twins(self, photo_id: str, version: str) -> list[str]:
+        """The other versions that are the same picture as this one."""
+        same = self._versions.get((photo_id, self._path.get((photo_id, version), "")), [])
+        return [v["version"] for v in same if v["version"] != version]
+
+
 class Results:
     """The results file: which attempts have an answer, and a line for each one that comes back."""
 
     def __init__(self, path: Path, truth: dict[str, dict], purse: Purse) -> None:
         self.path, self.truth, self.purse = path, truth, purse
-        self.done: set[Attempt] = set()
+        self.done: dict[Attempt, dict] = {}
         path.parent.mkdir(parents=True, exist_ok=True)
         for line in path.read_text().splitlines() if path.exists() else ():
             try:
@@ -169,7 +188,7 @@ class Results:
                 continue
             purse.learn(r["attacker"], r.get("cost_usd") or 0.0)
             if r.get("status") in {"ok", "refused", "blocked"}:  # retry errors
-                self.done.add((r["photo_id"], r["version"], r["attacker"], r["run"]))
+                self.done[r["photo_id"], r["version"], r["attacker"], r["run"]] = r
 
     def add(self, attempt: Attempt, res: AttackResult, ms: int | None = None) -> None:
         photo_id, version, spec, run_i = attempt
@@ -195,10 +214,28 @@ class Results:
             "place_type": t.get("place_type", ""),
             "condition": t.get("condition", ""),
         }
+        self._write(row)
+        if res.status is not Status.ERROR:
+            self.done[attempt] = row
+
+    def _write(self, row: dict) -> None:
         with self.path.open("a") as f:
             f.write(json.dumps(row) + "\n")
-        if res.status is not Status.ERROR:
-            self.done.add(attempt)
+
+    def share(self, pictures: Pictures) -> None:
+        """A line for every version that is the same picture as one with an answer. Asked again, the attacker
+        might guess something else, and a fix that changed nothing would look like a better or a worse photo."""
+        for (photo_id, version, spec, run_i), row in list(self.done.items()):
+            for other in pictures.twins(photo_id, version):
+                twin = photo_id, other, spec, run_i
+                if twin not in self.done:
+                    self.done[twin] = shared(row, other)
+                    self._write(self.done[twin])
+
+
+def shared(row: dict, version: str) -> dict:
+    """The answer about one version, for another that is the same picture. It was paid for once."""
+    return row | {"version": version, "same_as": row.get("same_as", row["version"]), "cost_usd": 0.0, "ms": None}
 
 
 def prepare(path: str, long_edge: int | None = None) -> bytes:
@@ -246,12 +283,15 @@ async def run(args: argparse.Namespace) -> int:
         print(f"fetching {len(sent)} attempts that were sent earlier", flush=True)
         await in_batches(make_attacker(sent[0][2])).fetch(batch)
     still_out = {attempt for sent in book.batches().values() for attempt in sent}
+    pictures = Pictures(versions)
+    results.share(pictures)
+    still_out |= {(p, other, spec, i) for p, v, spec, i in still_out for other in pictures.twins(p, v)}
 
     lanes, wanted = [], []
     at_once = args.concurrency or (4 if args.full_price else 32)
     for spec in dict.fromkeys(args.attackers.split(",")):
         attacker = make_attacker(spec, half_price=not args.full_price)
-        attempts = [(p, v, spec, run_i) for p, v, run_i in in_order(versions, args.runs)]
+        attempts = [(p, v, spec, run_i) for p, v, run_i in in_order(pictures.different, args.runs)]
         wanted += attempts
         waiting = deque(a for a in attempts if a not in results.done and a not in still_out)
         if hasattr(attacker, "batched") and not args.full_price:
@@ -259,13 +299,18 @@ async def run(args: argparse.Namespace) -> int:
         else:
             lanes.append(Lane(spec, waiting, one_by_one(attacker), at_once))
     print(f"{sum(len(lane.waiting) for lane in lanes)} attempts to run ({len(results.done)} already done)")
+    if again := len(versions) - len(pictures.different):
+        print(f"{again} versions are the same picture as another of that photo: they get its answers for nothing")
     if not args.full_price:
         print(
             f"at half the price: Google takes minutes for an answer, {at_once} at a time, and Anthropic up to an hour "
             "for all of them (--full-price: now)"
         )
 
-    await run_lanes(lanes, purse)
+    try:
+        await run_lanes(lanes, purse)
+    finally:
+        results.share(pictures)
     sum_up(purse, Counter(a[2] for a in wanted if a not in results.done), "attempts")
     if args.leak:
         await run_leak(args, versions, truth, purse.spent)

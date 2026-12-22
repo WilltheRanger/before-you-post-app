@@ -282,16 +282,28 @@ seconds.
   go to Anthropic, and the rest an hour later.
 - Every photo gets its first try, in every version, before any photo gets its second. So a run that ends
   early still compares like with like, only with fewer tries.
+- Versions that are the same picture are asked about once, and share the answer (`same_as` in the results). That
+  is every photo without clues: there is nothing to blur in it and nothing to fix.
 
-What to expect for 120 photos in 4 versions with 3 runs, which is 1,440 attempts for each attacker. The prices
-are real. That an attempt takes 2,000 to 4,000 tokens to think and answer is a guess, until a first run is back:
+What to expect for 120 photos as the original, blurred and fixed, with 3 runs, which is 1,080 attempts for each
+attacker. The prices are real. That an attempt takes 2,000 to 4,000 tokens to think and answer is a guess, until a
+first run is back:
 
-| Attacker | An attempt | All 1,440 |
+| Attacker | An attempt | All 1,080 |
 |---|---|---|
-| `flash` | 0.5 cents | $6 (twice that from Jan 1) |
-| `gemini:gemini-3.1-pro-preview` | 2 cents | $29 |
-| `gemini:gemini-4-carbon` | 3.3 cents | $48 |
-| `opus` | 4.4 cents | $63 |
+| `flash` | 0.5 cents | $5 (twice that from Jan 1) |
+| `gemini:gemini-3.1-pro-preview` | 2 cents | $22 |
+| `gemini:gemini-4-carbon` | 3.3 cents | $36 |
+| `opus` | 4.4 cents | $48 |
+
+That is $110, and the accounts have $40 (Google) and $60 (Anthropic) set aside. This takes $18 of the one and $48
+of the other, and the strongest attacker still gets three tries at everything:
+
+```bash
+python -m eval.run_attack ... --only-versions original,blur,fix --attackers flash,opus --runs 3 --budget-usd 55
+python -m eval.run_attack ... --only-versions original,fix --runs 1 --budget-usd 15 \
+    --attackers gemini:gemini-3.1-pro-preview,gemini:gemini-4-carbon
+```
 
 Anthropic keeps a batch for 29 days, photos included. We have it deleted as soon as it is graded.
 
