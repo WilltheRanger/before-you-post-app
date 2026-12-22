@@ -42,8 +42,8 @@ def shared(hit: np.ndarray, tried: np.ndarray) -> Rate:
 
     Some people are better at it and some things are easier, so 1,000 such tries say less than 1,000 tosses of a
     coin. This allows for both (Cameron, Gelbach and Miller 2011, "Robust Inference With Multiway Clustering").
-    Made-up tests with 100 people, 10 tries each and 30 things: the true share is inside 95 to 97% of the time. A
-    Wilson interval held it 73 to 92% of the time.
+    Made-up tests with 100 people, 10 tries each and 30 things: the true share is inside 95 to 97% of the time. An
+    interval that took every try for a coin held it 73 to 92% of the time.
     """
     from scipy.stats import t as student  # comes with the eval extra
 
