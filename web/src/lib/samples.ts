@@ -54,10 +54,10 @@ export const SAMPLES: Example[] = [
     before: 'block',
     after: 'far',
     clues: [
-      { n: 1, type: 'House number', group: 'Text', rect: { x: 70.6, y: 47.4, w: 8.9, h: 4.2 }, fix: 'Swapped for another number' },
-      { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'Swapped for a street that isn’t near you' },
+      { n: 1, type: 'House number', group: 'Text', rect: { x: 70.6, y: 47.4, w: 8.9, h: 4.2 }, fix: 'Another number' },
+      { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'A street not near you' },
       // the small blade under the main sign: with it, the two names give away the corner
-      { n: 3, type: 'Cross street', group: 'Text', rect: { x: 16.9, y: 27.3, w: 5.7, h: 6.7, b: 'r' }, fix: 'Swapped too, so the signs don’t name your corner' },
+      { n: 3, type: 'Cross street', group: 'Text', rect: { x: 16.9, y: 27.3, w: 5.7, h: 6.7, b: 'r' }, fix: 'Another street name' },
       { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
@@ -75,12 +75,12 @@ export const SAMPLES: Example[] = [
     after: 'far',
     clues: [
       { n: 1, type: 'Barcode', group: 'Codes', rect: { x: 11.5, y: 65, w: 31.8, h: 10.2, r: 25.2, b: 'l' }, fix: 'Redrawn with fake data' },
-      { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34, y: 44, w: 15.7, h: 2.7, r: 16.5, b: 'out' }, fix: 'Swapped for a stand-in name' },
-      { n: 3, type: 'Flight route', group: 'Text', rect: { x: 32.8, y: 48.7, w: 22.4, h: 5.3, r: 16.5, b: 'out' }, fix: 'Swapped for a route far from you' },
+      { n: 2, type: 'Passenger name', group: 'Text', rect: { x: 34, y: 44, w: 15.7, h: 2.7, r: 16.5, b: 'out' }, fix: 'A stand-in name' },
+      { n: 3, type: 'Flight route', group: 'Text', rect: { x: 32.8, y: 48.7, w: 22.4, h: 5.3, r: 16.5, b: 'out' }, fix: 'A route far from you' },
       // the flight number and date together look up the real route, so they change with it; the
       // two sit on a line flatter than the page's print (13.5°), which keeps the box off FLIGHT:
-      { n: 4, type: 'Flight and date', group: 'Text', rect: { x: 25.9, y: 54.3, w: 29.1, h: 2.9, r: 13.5, b: 'out' }, fix: 'Swapped too, so they can’t look up the route' },
-      { n: 5, type: 'Booking code', group: 'Text', rect: { x: 32.7, y: 63.4, w: 11.1, h: 3, r: 17.5, b: 'out' }, fix: 'Swapped for a stand-in code' },
+      { n: 4, type: 'Flight and date', group: 'Text', rect: { x: 25.9, y: 54.3, w: 29.1, h: 2.9, r: 13.5, b: 'out' }, fix: 'A made-up flight' },
+      { n: 5, type: 'Booking code', group: 'Text', rect: { x: 32.7, y: 63.4, w: 11.1, h: 3, r: 17.5, b: 'out' }, fix: 'A stand-in code' },
       { n: 6, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
   },
@@ -97,10 +97,10 @@ export const SAMPLES: Example[] = [
     clues: [
       // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844); the address box also fits
       // the fixed version's longer address, and the badges sit past the ends of the card's lines
-      { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 47 }, fix: 'Replaced with a map of a decoy town' },
-      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 42, h: 3.4, b: 'out' }, fix: 'Swapped for an address in the decoy town' },
-      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'Swapped for a stand-in name' },
-      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1, b: 'out' }, fix: 'Swapped for a stand-in plate' },
+      { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 47 }, fix: 'A map of a decoy town' },
+      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 42, h: 3.4, b: 'out' }, fix: 'An address in the decoy town' },
+      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'A stand-in name' },
+      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1, b: 'out' }, fix: 'A stand-in plate' },
       { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 79.6, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
     ],
   },
@@ -117,5 +117,9 @@ export const SCAN_STEPS = [
 
 // the person's own photo: what the server says it is doing, as it says it (api.ts, FixProgress)
 export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Attacking the fixed photo again']
+// the last step's name while the server swaps what that attack still found
+export const AGAIN = 'Swapping what still showed'
+// how many seconds each step usually takes, which is the pace its bar moves at until the server says it is done
+export const LIVE_USUAL = [12, 28, 8]
 
 export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Attacking the fixed photo again']

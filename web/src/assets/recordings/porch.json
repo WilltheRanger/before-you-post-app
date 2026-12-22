@@ -2,7 +2,6 @@
   "on": "Dec 22",
   "lines": [
     {"type": "found", "clues": [{"kind": "street_sign", "box": [0.022, 0.203, 0.381, 0.276]}, {"kind": "street_sign", "box": [0.1495, 0.2484, 0.2368, 0.3634]}, {"kind": "house_number", "box": [0.711, 0.4829, 0.7871, 0.5084]}, {"kind": "skyline", "box": [0.252, 0.454, 0.427, 0.519]}]},
-    {"type": "checking"},
     {"type": "fixed", "kind": "street_sign", "box": [0.0, 0.1592, 0.4097, 0.287]},
     {"type": "fixed", "kind": "street_sign", "box": [0.1425, 0.1794, 0.2437, 0.3807]},
     {"type": "fixed", "kind": "house_number", "box": [0.711, 0.4829, 0.7871, 0.5084]},

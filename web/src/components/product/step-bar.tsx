@@ -1,26 +1,34 @@
+import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /*
   Named steps as one bar in parts, with the name of the one that is running under it. The list it
   replaces had the same round marks and the same weight as the clues under it, so the two read as one
-  long list. `part` is how much of the running step is done, when that is known.
+  long list.
+
+  The running part has two fills, and the longer one shows. One goes by the clock: two thirds of the way
+  when the step has taken as long as it `usual`ly does, then slower and slower, so a long step never
+  stands still and never looks done. The other goes by what is known: `part` of the step, or all of it
+  once the next one has started.
 */
 export function StepBar({
   steps,
   active,
-  part,
-  quick = false,
+  usual,
+  part = 0,
   className,
 }: {
   steps: string[]
   active: number
+  /** how many seconds each step usually takes */
+  usual: number[]
+  /** how much of the running step is known to be done */
   part?: number
-  /** a sample's steps are done in under a second each */
-  quick?: boolean
   className?: string
 }) {
   const at = Math.min(active, steps.length - 1)
   const over = active >= steps.length
+  const fill = 'absolute inset-0 rounded-full bg-ink-1'
   return (
     <div
       role="progressbar"
@@ -32,26 +40,22 @@ export function StepBar({
       className={className}
     >
       <div className="flex gap-1.5">
-        {steps.map((s, i) => (
-          <span key={s} className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--hairline-strong)]">
+        {steps.map((_, i) => (
+          <span key={i} className="relative h-1 flex-1 overflow-hidden rounded-full bg-[var(--hairline-strong)]">
             {i <= active ? (
-              <span
-                key={i < active ? 'done' : 'now'}
-                className="block h-full rounded-full bg-ink-1 transition-transform duration-300 ease-[var(--ease)]"
-                style={
-                  i < active
-                    ? undefined
-                    : part !== undefined
-                      ? { transform: `translateX(${Math.max(0.1, part) * 100 - 100}%)` }
-                      : { animation: quick ? 'step-run 900ms linear both' : 'step-run 26s cubic-bezier(0.1, 0.6, 0.3, 1) both' }
-                }
-              />
+              <>
+                <span className={cn(fill, 'step-run')} style={{ '--usual': `${usual[i]}s` } as React.CSSProperties} />
+                <span
+                  className={cn(fill, 'transition-transform duration-500 ease-[var(--ease)]')}
+                  style={{ transform: `translateX(${(i < active ? 0 : part - 1) * 100}%)` }}
+                />
+              </>
             ) : null}
           </span>
         ))}
       </div>
       <p className="mt-3 flex items-baseline justify-between gap-4 text-body">
-        <span key={at} className="animate-[fade-rise_420ms_var(--ease)_both] font-medium text-ink-1">
+        <span key={steps[at]} className="animate-[fade-rise_420ms_var(--ease)_both] font-medium text-ink-1">
           {steps[at]}
         </span>
         <span className={cn('tabular shrink-0 text-small text-ink-3', over && 'invisible')}>

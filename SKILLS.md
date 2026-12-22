@@ -153,7 +153,7 @@ project, these are the brief. **If a skill suggests something below, the project
 - **Never say "safe"** ("Safe to post"). Say what it passed: "Passed our check".
 - **No numeric privacy score as the headline.** A plain verdict.
 - **Show OpenStreetMap credit** wherever map data appears.
-- Consent screen, AI notice and 18+ confirmation come before any photo leaves the phone. Don't
+- Consent screen, AI notice and "For ages 18 and over" come before any photo leaves the phone. Don't
   design them away to shorten the flow.
 
 ### Design direction
@@ -181,7 +181,7 @@ The full pass/fail list used to review the wireframe is in the project files at
 |---|---|---|---|
 | Landing / upload | the drop zone with 3 sample photos (porch, boarding pass, screenshot) | Signal, Proton, Mullvad tone; Remove.bg drop zone | shadcn button, card |
 | Mode picker | two large cards: Photo, Screenshot (pre-select by image size) | | shadcn card / toggle group |
-| Consent + 18+ | one sentence on what leaves the phone and that an AI checks it | Apple privacy prompts | shadcn dialog or sheet, checkbox |
+| Consent + 18+ | one sentence on what leaves the phone and that an AI checks it | Apple privacy prompts | shadcn dialog or sheet |
 | Scanning | the photo with dots appearing on found clues | Google Lens; named steps instead of a spinner | a stepper, not a spinner |
 | Findings | the photo with numbered dots tied to a list | Google Lens pins; 1Password Watchtower grouping (Text, Landmarks, Codes, Hidden data), one fix per row; Apple Safety Check honesty | shadcn list/accordion, sheet |
 | Before / after (demo screen) | the compare slider | Dice UI compare slider or Motion Primitives image comparison (21st.dev); "show changes" outline toggle | 21st.dev compare slider |

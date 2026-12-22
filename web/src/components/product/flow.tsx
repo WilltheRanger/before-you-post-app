@@ -1,10 +1,8 @@
 import * as React from 'react'
 import { Brush, Camera, Download, Locate, Server, Share, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { BAND_LABEL } from '@/components/brand/band'
 import { cn } from '@/lib/utils'
-import { FIX_STEPS, LIVE_STEPS, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
+import { AGAIN, FIX_STEPS, LIVE_STEPS, LIVE_USUAL, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
 import { VerdictChip, type ChipState } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
@@ -29,8 +27,6 @@ export type FlowCtx = {
   sample: Sample
   step: StepId
   progress: number // index of the active named step while scanning or fixing
-  adult: boolean
-  setAdult: (v: boolean) => void
   level: Level // how hard the fix works: Normal, Strong or Max
   setLevel: (l: Level) => void
   hovered: number | null
@@ -47,6 +43,7 @@ export type FlowCtx = {
   own?: {
     scored: boolean // taken where they may be standing now, so the fixed copy can get a score
     clues: Clue[] // what the server has found and changed so far
+    again?: boolean // it is swapping what its last attack still found
     shares: boolean // this device opens its share sheet; others download the copy
     demo?: boolean // the server gives example answers
     why?: string // why the check didn't finish, or why there is no score
@@ -56,6 +53,7 @@ export type FlowCtx = {
   recorded?: {
     on: string // the day of the recording
     clues: Clue[] // what the server has found and changed so far
+    again?: boolean
   }
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
@@ -211,8 +209,9 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
 }
 
 /* The answer lists the clues in an order of its own, each with a box around what was edited. They keep the
-   number and the box they had while the photo was being fixed, so a number means the same clue from the first
-   look to the last, and its close-up shows the same thing. */
+   order and the box they had while the photo was being fixed, so the list reads the same from the first look to
+   the last, and a close-up shows the same thing. A clue the server left alone isn't in the answer, and the ones
+   after it move up: a list that goes from 1 to 3 looks like something is missing. */
 function numbered(ctx: FlowCtx): Sample {
   const { sample, step } = ctx
   const live = fromServer(ctx)
@@ -227,20 +226,21 @@ function numbered(ctx: FlowCtx): Sample {
     const i = rect ? left.findIndex((s) => over(rect, s.rect!) || over(s.rect!, rect)) : -1
     return i < 0 ? undefined : left.splice(i, 1)[0]
   })
-  return {
-    ...sample,
-    clues: sample.clues.map((c, i) => {
-      const s = seen[i]
-      if (!s) return { ...c, n: ++last }
-      // one edit can cover several clues: then its own box shows them all
-      return { ...c, n: s.n, rect: left.some((other) => over(other.rect!, c.rect!)) ? c.rect : s.rect }
-    }),
-  }
+  const clues = sample.clues.map((c, i) => {
+    const s = seen[i]
+    if (!s) return { ...c, n: ++last }
+    // one edit can cover several clues: then its own box shows them all
+    return { ...c, n: s.n, rect: left.some((other) => over(other.rect!, c.rect!)) ? c.rect : s.rect }
+  })
+  return { ...sample, clues: clues.map((c) => ({ ...c, n: 1 + clues.filter((o) => o.n < c.n).length })) }
 }
 const byNumber = (clues: Clue[]) => [...clues].sort((a, b) => a.n - b.n)
 
 /* A sample with prepared answers has a step for fixing; for the others it is a part of the wait. */
-const working = (ctx: FlowCtx) => ctx.step === 'fixing' || (ctx.step === 'scan' && !!fromServer(ctx) && ctx.progress === 1)
+const working = (ctx: FlowCtx) => {
+  const live = fromServer(ctx)
+  return ctx.step === 'fixing' || (ctx.step === 'scan' && !!live && (ctx.progress === 1 || !!live.again))
+}
 
 /* The label in the photo's corner. An edge-to-edge photo has no radius to follow; a screenshot has. */
 function Label({ state, corner, boxed, live, big }: { state: ChipState; corner: 'bl' | 'br' | 'b'; boxed: boolean; live?: boolean; big: boolean }) {
@@ -584,6 +584,11 @@ function ScreenshotPair({ sample, first, label, className }: { sample: Sample; f
 
 /* ---------- panel: words, lists and actions ---------- */
 
+// A sample is quicker: a recording has two or three seconds for a step (recording.ts, PAUSE), and prepared answers
+// have under one (Check.tsx, TICK).
+const RECORDED = [1.2, 2, 1.2]
+const PREPARED = Array(4).fill(0.3)
+
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
   const sample = numbered(ctx)
@@ -643,25 +648,38 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         </PanelShell>
       )
     // only the person's own photo gets here
-    case 'consent':
+    case 'consent': {
+      /* Names only, like a model's effort picker. Max warns before it runs, as the plan asks. A sample has no
+         picker: it has one fixed picture, which no level would change. */
+      const level = (
+        <div className="flex flex-col gap-2">
+          {/* on a phone the two share a line, and the control starts where the main button under it does */}
+          <div className={cn('flex gap-2', compact ? 'items-center max-[349px]:flex-col max-[349px]:items-stretch' : 'flex-col')}>
+            <p className={cn('shrink-0 text-small text-ink-3', compact && 'w-[89px]')}>Privacy level</p>
+            <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} className={compact ? 'min-w-0 flex-1' : undefined} />
+          </div>
+          {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
+        </div>
+      )
       return (
         <PanelShell
           title="Your photo will be sent to our server"
           pinned={false} // every line above the button is there to be read first
           actions={
             <>
-              <label className="mb-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-raised px-4 py-3">
-                <Checkbox checked={ctx.adult} onCheckedChange={(v) => ctx.setAdult(v === true)} />
-                <span className="text-body text-ink-1">I’m 18 or older</span>
-              </label>
+              {/* on a phone it sits in the bar, so it shows however short the window is */}
+              {compact ? <div className="mb-2">{level}</div> : null}
               {row(
-                main('Agree and fix', () => ctx.go('scan'), !ctx.adult),
+                main('Agree and fix', () => ctx.go('scan')),
                 other('Not now', () => ctx.go('start')),
               )}
+              {/* agreeing covers this too: the server only takes a photo from an adult (age_18_plus in api.ts) */}
+              <p className={cn('text-center text-small text-ink-3', compact && '-mb-2')}>For ages 18 and over</p>
             </>
           }
         >
-          <ul className="flex flex-col gap-4">
+          {/* a little closer together on a phone with its browser bars showing, so all four lines fit above the bar */}
+          <ul className={cn('flex flex-col gap-4', compact && '[@media(max-height:700px)]:gap-3')}>
             <Fact icon={Server}>
               {sample.clues.some((c) => c.group === 'Hidden data')
                 ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
@@ -675,17 +693,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </Fact>
             <Fact icon={Trash2}>We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
           </ul>
-          {/* Names only, like a model's effort picker. Max warns before it runs, as the plan asks. A sample has
-              no picker: it has one fixed picture, which no level would change. */}
-          <div>
-            <p className="mb-2 text-small text-ink-3">Privacy level</p>
-            <div className="flex flex-col gap-2">
-              <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} />
-              {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
-            </div>
-          </div>
+          {compact ? null : level}
         </PanelShell>
       )
+    }
     case 'scan': {
       const live = fromServer(ctx)
       return live ? (
@@ -699,16 +710,17 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           steady
         >
           <StepBar
-            steps={LIVE_STEPS}
+            steps={live.again ? [...LIVE_STEPS.slice(0, -1), AGAIN] : LIVE_STEPS}
+            usual={recorded ? RECORDED : LIVE_USUAL}
             active={ctx.progress}
             // of the clues it found, how many are swapped so far
-            part={ctx.progress === 1 ? live.clues.filter((c) => c.changed).length / Math.max(1, live.clues.length) : undefined}
+            part={ctx.progress === 1 ? live.clues.filter((c) => c.changed).length / Math.max(1, live.clues.length) : 0}
           />
           <Clues sample={sample} clues={live.clues} waiting={ctx.progress === 0} onHover={ctx.setHovered} />
         </PanelShell>
       ) : (
         <PanelShell title={`Checking a sample ${word}`} lead={`The ${word} is made up and its answers are prepared, so nothing is sent`} steady>
-          <StepBar steps={SCAN_STEPS} active={ctx.progress} quick />
+          <StepBar steps={SCAN_STEPS} active={ctx.progress} usual={PREPARED} />
           <Clues sample={sample} clues={sample.clues.slice(0, ctx.progress)} waiting />
         </PanelShell>
       )
@@ -734,7 +746,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     case 'fixing':
       return (
         <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change" steady>
-          <StepBar steps={FIX_STEPS} active={ctx.progress} quick />
+          <StepBar steps={FIX_STEPS} active={ctx.progress} usual={PREPARED} />
           <Clues
             sample={sample}
             // the data in the file goes first, then the clues in the photo
@@ -745,15 +757,20 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       )
     case 'result':
     case 'unscored': {
-      const proof = [
-        sample.before && `First try: ${BAND_LABEL[sample.before].toLowerCase()}.`,
-        sample.clues.every(kept) ? 'We found nothing to swap.' : sample.after && `After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`,
-        recorded
-          ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
-          : !own && 'These answers were prepared, not checked live.',
-      ]
-        .filter(Boolean)
-        .join(' ')
+      // The labels on the photo say how it went, before and after, and the close-ups show what changed. What is
+      // left for words: that nothing did, and where a sample's answer comes from.
+      const nothing = sample.clues.every(kept)
+      const quiet = step === 'unscored' && !nothing // no score is no headline
+      const lead = own
+        ? nothing && step === 'result' && 'We found nothing to swap'
+        : [
+            sample.mode === 'screenshot' && 'Every leak now points to one decoy town.',
+            recorded
+              ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
+              : 'These answers were prepared, not checked live.',
+          ]
+            .filter(Boolean)
+            .join(' ')
       const next = SAMPLES[(SAMPLES.findIndex((s) => s.id === sample.id) + 1) % SAMPLES.length]
       const account = own ? (
         <SaveToAccount
@@ -766,14 +783,11 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       ) : null
       return (
         <PanelShell
-          title={step === 'unscored' ? 'Fixed, but not scored' : sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed'}
-          lead={
-            step === 'unscored'
-              ? own?.why
-              : sample.mode === 'screenshot'
-                ? `Every leak now points to one decoy town. ${proof}`
-                : proof
+          title={
+            step === 'result' ? (sample.mode === 'screenshot' ? 'Swapped, not blurred' : 'The AI missed') : nothing ? 'We found nothing to swap' : 'Your fixed photo'
           }
+          quiet={quiet}
+          lead={lead || undefined}
           actions={
             own
               ? row(main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share), another())
@@ -783,11 +797,11 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                   other(compact ? 'Another sample' : 'Try another sample', () => ctx.pick(next.id)),
                 )
           }
-          foot={own ? <Foot sent={own.sent} /> : null}
-          steady
+          foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} /> : null}
+          steady={!quiet} // the pictures and the buttons alone sit in the middle, beside the photo
         >
           {sample.clues.length ? (
-            <Clues final sample={sample} clues={byNumber(sample.clues)} action={account} />
+            <Clues final sample={sample} clues={byNumber(sample.clues)} action={account} taken={quiet ? 350 : own ? 430 : undefined} />
           ) : (
             account
           )}
@@ -817,7 +831,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
               : main('Choose another photo', () => ctx.go('start'))
           }
-          foot={own ? <Foot sent={own.sent} /> : null}
+          foot={own?.sent ? <Receipt sent={own.sent} /> : null}
           steady
         >
           {sample.clues.length ? (
@@ -852,34 +866,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   }
 }
 
-/* Under an ending for their own photo: what left this device, and whose map it was checked on. */
-function Foot({ sent }: { sent?: Sent }) {
-  return (
-    <>
-      {sent ? <Receipt sent={sent} /> : null}
-      <MapCredits />
-    </>
-  )
-}
-
-function MapCredits() {
-  return (
-    // the last line of an ending: on a phone it keeps clear of the button bar under it
-    <p className="text-small text-ink-3 max-lg:pb-3">
-      Map data from{' '}
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">
-        © OpenStreetMap contributors
-      </a>{' '}
-      and{' '}
-      <a href="https://overturemaps.org/attribution/" target="_blank" rel="noreferrer" className="underline">
-        Overture Maps
-      </a>
-    </p>
-  )
-}
-
 export function PanelShell({
   title,
+  quiet = false,
   lead,
   band = false,
   children,
@@ -889,6 +878,7 @@ export function PanelShell({
   foot,
 }: {
   title: string
+  quiet?: boolean // the title is for screen readers only: what the panel shows needs no headline
   lead?: string
   band?: boolean // the phone start: the heading sits at the foot of the grain band
   children?: React.ReactNode
@@ -907,7 +897,7 @@ export function PanelShell({
     <div className={cn('@container flex flex-col', compact && 'flex-1', steady && !compact && 'lg:min-h-[min(880px,calc(100dvh-112px))]')}>
       <div
         className={cn(
-          'flex flex-col gap-2',
+          quiet ? 'sr-only' : 'flex flex-col gap-2',
           // The phone start, like the desktop one, puts its heading on the grain band (the audit found
           // the old start mostly empty). The band takes the room the samples and buttons leave, so
           // nothing floats in a gap, and its edge rises 6 degrees across the screen like the landing's.
@@ -936,7 +926,7 @@ export function PanelShell({
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
       {children ? (
-        <div className={cn('mt-6 flex flex-col gap-6', !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
+        <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
           {children}
           {compact ? foot : null}
         </div>
@@ -945,21 +935,24 @@ export function PanelShell({
         <div
           data-bar={(compact && onPage) || undefined}
           className={cn(
-            'flex flex-col gap-2 pt-8 [@media(max-height:720px)]:pt-6',
+            'flex flex-col gap-2',
             // on phones the actions sit in a bar at the bottom; on desktop they follow the content, and in
             // a short window the content fades out under them
             compact
               ? 'sticky bottom-0 z-10 -mx-4 mt-auto gap-1 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
-              : onPage &&
-                  pinned &&
-                  // a little wider than the column, so the numbers on the close-ups go under it too
-                  'sticky bottom-0 z-10 -mx-2 -mb-6 bg-[linear-gradient(to_top,var(--page)_calc(100%-16px),transparent)] px-2 pb-6',
+              : 'pt-8 [@media(max-height:720px)]:pt-6',
+            !compact &&
+              onPage &&
+              pinned &&
+              // a little wider than the column, so the numbers on the close-ups go under it too
+              'sticky bottom-0 z-10 -mx-2 -mb-6 bg-[linear-gradient(to_top,var(--page)_calc(100%-16px),transparent)] px-2 pb-6',
           )}
         >
           {actions}
         </div>
       ) : null}
-      {foot && !compact ? <div className="flex flex-col gap-6 pt-12">{foot}</div> : null}
+      {/* clear of the actions, whose own ground reaches 24 px further down */}
+      {foot && !compact ? <div className="flex justify-center pt-6">{foot}</div> : null}
     </div>
   )
 }

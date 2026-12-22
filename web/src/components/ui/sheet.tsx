@@ -23,12 +23,25 @@ export function ResponsiveSheet({
   children: React.ReactNode
 }) {
   const desktop = useMedia('(min-width: 768px)', true)
+  // Radix gives the focus back to its own trigger, and there is none here: so to what had it when this opened
+  const opener = React.useRef<HTMLElement | null>(null)
+  const focus = {
+    onOpenAutoFocus: () => {
+      opener.current = document.activeElement as HTMLElement | null
+    },
+    onCloseAutoFocus: (e: Event) => {
+      e.preventDefault()
+      opener.current?.focus({ preventScroll: true })
+    },
+  }
   if (desktop) {
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
           <Dialog.Content
+            {...focus}
+            {...(description ? {} : { 'aria-describedby': undefined })} // Radix asks for one or the other
             className={cn(
               'fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface p-8',
               'shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)]',
@@ -55,7 +68,7 @@ export function ResponsiveSheet({
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
-        <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl bg-surface px-6 pb-8 pt-3 outline-none">
+        <Drawer.Content {...focus} className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl bg-surface px-6 pb-8 pt-3 outline-none">
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
           <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
           {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}

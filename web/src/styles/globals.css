@@ -421,13 +421,24 @@
     clip-path: inset(0);
   }
 }
-/* the running part of the step bar: quick at first, then slower and slower, never quite full */
+/* the running part of the step bar goes by the clock: two thirds of the way after --usual, 83% after twice that,
+   93% after four times, and never full (step-bar.tsx) */
 @keyframes step-run {
   from {
     transform: translateX(-100%);
   }
   to {
-    transform: translateX(-12%);
+    transform: translateX(-3%);
+  }
+}
+.step-run {
+  animation: step-run calc(var(--usual) * 12) cubic-bezier(0.05, 1, 0.125, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* half full: under way, without moving */
+  .step-run {
+    animation: none;
+    transform: translateX(-50%);
   }
 }
 /* the scan sweep: the signature gradient crossing the photo, top to bottom */
