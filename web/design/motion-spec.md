@@ -44,7 +44,6 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 | Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Your block" |
 | Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
 | Beat: reset, checking | after far off | fixed photo; chip | opacity; letters | fades out (it stays uncovered while it fades); dots, "Checking" | 600ms, `--ease` |
-| Scan loop (pass photo) | in view (35%) | highlighter strokes (round 5, replacing numbered boxes), list rows, chip | stroke-dashoffset of a mask; opacity | one clue every 650ms × 5, each stroke drawn left to right in 420ms (`--ease`; the route's second line 180ms after its first), hold 3000 on "Your town", fade 600 | about 8s a loop |
 | Hover arrow | hover or focus on the hero's "Try this photo" | chevron; tail | x; opacity | 0 → 3px; 0 → 1 | 140ms, `--ease` |
 
 Round 4, the owner's picks (Dec 20):
@@ -58,7 +57,7 @@ Round 6, the owner's picks (Dec 20). The second check's wipe, sweep and letter r
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Slider lean | 500ms after a compare slider is 60% in view, once: the landing's second check | the divider, and the fixed side with it | x; clip | leans 14% to the right and back | 1100ms, out and back on a sine with a soft start. Any touch of the slider stops it; under reduced motion it stays put |
+| Both checks on the boarding pass (Dec 22) | half in view, once | highlighter strokes and the clues' names; the label; then the divider, and the fixed side with it | stroke-dashoffset of a mask, opacity; x and clip | one clue every 420ms × 6, each stroke drawn left to right in 420ms (the route's second line 180ms after its first), "Your town" stands for 1.4s, then the divider glides from the right edge to just left of the new name | about 5.3s in all; the glide 1100ms, ease-out. A drag ends it at once; under reduced motion it opens on the last frame |
 
 Round 9, the app's wait and its result. The photo and the headline stay where they are from step to step; only what changes moves.
 
@@ -99,4 +98,4 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 - Only transform, opacity, colour, background, clip-path (the wipes) and one SVG path (the comma) animate; the game's 2px line moves with `left`, in step with its clips. No other layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Signs never spin, flip or fly out of a photo (the owner, Dec 21). Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, the comma is simply there, the light waits for "Show me" and jumps to each clue, the stand-ins appear at once, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean or glide, the row is a still band, and the level pill's knob jumps.
+- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, the comma is simply there, the light waits for "Show me" and jumps to each clue, the stand-ins appear at once, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the compare sliders don't glide, the row is a still band, and the level pill's knob jumps.

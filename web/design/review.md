@@ -476,3 +476,9 @@ The other screens the same way, shown to the owner today next to new (Dec 22). T
 An independent reviewer, given pictures of the start and the kit's rubric, asked for the lighter card at night, the underline, better crops and no hover effect on the samples. All made.
 
 Checked: every account page logged in and out, with none, three and nine photos, an opened one, deleting, and the switch, at 1360 × 800, 1280 × 660, 820 × 1180, 390 × 844 and 360 × 640, light and dark; the start at the same sizes, with a photo dragged over it and a wrong file; the opened photo by keyboard and by touch; the save sheet; axe finds nothing in thirteen account states and on the start, at 1360 and 390, light and dark; the tests, `tsc` and the build pass; no console errors.
+
+## Round 11 · one boarding pass instead of two
+
+"Every clue, found" and "Checked again after the fix" showed the same boarding pass one after the other, each about 400 px wide in a page 1360 wide, the second between two captions that repeated its labels. They are one section now, laid out like the app's result: the pass runs to the window's left edge at twice the width, the clues are marked one by one with their names beside it, "Your town" stands for a moment, and the fixed copy glides in with "Far off". The page is about one laptop screen shorter and says it in fewer words. Nothing in it is new to the design: the highlighter, the slider, the corner labels and the photo at the window's edge were all the owner's picks. Shown to them as a picture and a film before it went in (Dec 22).
+
+Checked: 1280 × 660, 1360 × 768, 1440 × 900, 1900 × 1000, 820 × 1180, 390 × 844, 360 × 640 and a phone held sideways; light and dark; the slider dragged while the clues are still being marked, by arrow keys, and after the window changes size; reduced motion; axe finds nothing; the tests, `tsc` and the build pass; no console errors.
