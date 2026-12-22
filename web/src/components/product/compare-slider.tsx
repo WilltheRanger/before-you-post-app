@@ -2,9 +2,12 @@ import * as React from 'react'
 import { Slider } from 'radix-ui'
 import { ChevronsLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { Sample } from '@/lib/samples'
+import type { Rect, Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
 import { HoldToSee, useGuard } from './guard'
+
+// An outline as large as a house frames the photo instead of pointing at something in it.
+const wide = (r: Rect) => r.w * r.h > 3000
 
 /*
   Before and after on one photo. The handle is a Radix Slider thumb, so arrows, Home/End and
@@ -100,7 +103,7 @@ export function CompareSlider({
       {/* original, full; its clues were shown on the find step, so here it stays clean */}
       <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} photo={sample.photo} screen={sample.screen} radius={radius} eager={eager}>
         {originalMarks
-          ? sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
+          ? sample.clues.map((c) => (c.rect && !wide(c.rect) ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
           : null}
         {before}
       </PhotoSlot>

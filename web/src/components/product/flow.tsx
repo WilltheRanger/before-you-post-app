@@ -42,7 +42,8 @@ export type FlowCtx = {
   onPhoto?: (file: File) => void // a photo of the user's own, fixed on the server (api.ts)
   choose?: (camera: boolean) => void // opens the camera or the photo library
   /** Set for the person's own photo, where everything comes from the server. Without it this is a sample:
-      a made-up photo with prepared answers. Nothing is sent, and the screens say so. */
+      a made-up photo with a recorded answer of the server's, or with prepared ones. Nothing is sent, and the
+      screens say so. */
   own?: {
     scored: boolean // taken where they may be standing now, so the fixed copy can get a score
     clues: Clue[] // what the server has found and changed so far
@@ -50,6 +51,11 @@ export type FlowCtx = {
     demo?: boolean // the server gives example answers
     why?: string // why the check didn't finish, or why there is no score
     sent?: Sent // what left this device, once there is an answer
+  }
+  /** Set for a sample that plays what the server answered about it (lib/recording.ts). */
+  recorded?: {
+    on: string // the day of the recording
+    clues: Clue[] // what the server has found and changed so far
   }
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
@@ -92,9 +98,9 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   // on a phone the consent screen is about words, so the photo steps aside
   if (step === 'consent' && ctx.compact) return null
   const rectClues = sample.clues.filter((c) => c.rect)
-  // the person's own photo is found, fixed and checked again in one go
-  const own = step === 'scan' ? ctx.own : undefined
-  const swapping = !!own && ctx.progress === 1
+  // the server finds, fixes and checks a photo again in one go
+  const live = step === 'scan' ? (ctx.own ?? ctx.recorded) : undefined
+  const swapping = !!live && ctx.progress === 1
   const chip =
     step === 'consent' ? null : step === 'fixing' || swapping ? 'fixing' : step === 'scan' ? 'checking' : sample.before
   return (
@@ -111,10 +117,10 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           className={ctx.compact && sample.mode === 'screenshot' ? '[--badge:16px]' : undefined}
         >
           {step === 'scan' && !swapping ? <ScanSweep /> : null}
-          {own?.clues.map((c) => (
+          {live?.clues.map((c) => (
             <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone={c.changed ? 'change' : 'scan'} animate highlight={ctx.hovered === c.n} />
           ))}
-          {step === 'scan' && !own
+          {step === 'scan' && !live
             ? rectClues.slice(0, Math.max(0, ctx.progress)).map((c, i) => (
                 <ClueOutline key={c.n} rect={c.rect!} tone="scan" animate delay={i * 60} />
               ))
@@ -538,7 +544,7 @@ function ScreenshotPair({ sample, label, className }: { sample: Sample; label?: 
 /* ---------- panel: words, lists and actions ---------- */
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
-  const { sample, step, own } = ctx
+  const { sample, step, own, recorded } = ctx
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
   const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
@@ -637,18 +643,27 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           </div>
         </PanelShell>
       )
-    case 'scan':
-      return own ? (
-        <PanelShell title="Fixing your photo" lead="This usually takes about a minute">
+    case 'scan': {
+      const live = own ?? recorded
+      return live ? (
+        <PanelShell
+          title={own ? 'Fixing your photo' : `Fixing a sample ${word}`}
+          lead={
+            recorded
+              ? `A recording of our server fixing this made-up ${word} on ${recorded.on}. Your own takes about a minute.`
+              : 'This usually takes about a minute'
+          }
+        >
           <StepList steps={LIVE_STEPS} active={ctx.progress} />
-          <Findings clues={own.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
+          <Findings clues={live.clues} mode="found" hovered={ctx.hovered} onHover={ctx.setHovered} dense={compact} />
         </PanelShell>
       ) : (
         <PanelShell title={`Checking a sample ${word}`} lead={`The ${word} is made up and its answers are prepared, so nothing is sent`}>
           <StepList steps={SCAN_STEPS} active={ctx.progress} />
         </PanelShell>
       )
-    // only a sample stops here: their own photo is found, fixed and checked again in one go
+    }
+    // only a sample with prepared answers stops here: the server finds, fixes and checks again in one go
     case 'found': {
       const n = sample.clues.filter((c) => c.rect).length
       return (
@@ -676,7 +691,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       const proof = [
         sample.before && `First try: ${BAND_LABEL[sample.before].toLowerCase()}.`,
         sample.clues.every(kept) ? 'We found nothing to swap.' : sample.after && `After the fix: ${BAND_LABEL[sample.after].toLowerCase()}.`,
-        !own && 'These answers were prepared, not checked live.',
+        recorded
+          ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
+          : !own && 'These answers were prepared, not checked live.',
       ]
         .filter(Boolean)
         .join(' ')

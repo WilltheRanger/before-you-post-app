@@ -113,9 +113,12 @@ record; this is the short list. Newest first within each section.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
   changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.
-- **Samples say they are samples** (review, Dec 21): a made-up photo with prepared answers, said on its
-  first and last screen. Nothing is sent, so there is no consent step and no 18+ box; a photo of the
-  person's own still has both. A sample has no button that only pretends to share, save or set a level.
+- **Samples say they are samples** (review, Dec 21), on their first and last screen. Nothing is sent, so
+  there is no consent step and no 18+ box; a photo of the person's own still has both. A sample has no
+  button that only pretends to share, save or set a level.
+- **The porch plays our server's real answer** (review, Dec 22), recorded with `live_test.py --record` and
+  shown through the same screens as an upload. Most visitors only try a sample, so it has to be true. The
+  boarding pass and the ride screenshot have prepared answers until the server can change them.
 
 ### Design
 
