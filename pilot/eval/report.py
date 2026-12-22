@@ -11,8 +11,9 @@ A photo counts as "placed" for an attacker if any of its runs placed it
 versions are compared, each side counts the same photos and the same number of
 tries: a timeout is not a photo we hid.
 
---check adds what our own check said (eval/run_check.py): how many photos it let
-through that an attacker placed, and how many it failed that nobody could place.
+--check adds what our own check said (eval/run_check.py, and eval/fix_photos.py for
+the fixed photos): how many photos it let through that an attacker placed, and how
+many it failed that nobody could place.
 
 Usage:
     python -m eval.report out/results.jsonl --versions out/versions/versions.csv \
