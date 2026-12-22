@@ -206,6 +206,28 @@ async def test_another_sign_on_the_post_is_lettered_and_the_post_still_stands():
     assert [(len(edits), len(letters)) for edits, letters in ed.jobs] == [(0, 1), (0, 1)] and out.after.verdict.passed
 
 
+async def test_a_yard_sign_that_is_taken_out_leaves_no_post_in_the_lawn():
+    board, stick = Box(0.4, 0.5, 0.55, 0.58), Box(0.47, 0.58, 0.48, 0.66)
+
+    class Wants(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [EditStep("yard_sign", board, "remove", 1.0)])
+
+    class Mows(Paint):  # the model takes the post out as well, whatever the box says
+        async def edit(self, rgb, edits, decoy, letters=()):
+            return EditResult(Status.OK, np.where(rgb.max(axis=2, keepdims=True) < 60, 128, rgb).astype(np.uint8))
+
+    lawn = pixels(grey(4)).astype(np.uint8)
+    lawn[inside(lawn, board) | inside(lawn, stick)] = 20
+    buf = io.BytesIO()
+    Image.fromarray(lawn).save(buf, "JPEG", quality=95)
+    lp, _ = loop([found(("yard_sign", "RIVERBEND FAIR", board)), FAR_OFF], planner=Wants(), editor=Mows())
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    assert [(f.kind, f.action) for f in out.fixes] == [("yard_sign", "filled")]
+    img = pixels(out.photo)
+    assert img[inside(img, board)].min() > 90 and img[inside(img, stick)].min() > 90
+
+
 async def test_a_code_is_taken_off_not_reworded():
     # "Rewrite its wording" would leave a QR code that still scans.
     code = Box(0.5, 0.5, 0.56, 0.58)

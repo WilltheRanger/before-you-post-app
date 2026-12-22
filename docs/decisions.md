@@ -90,8 +90,19 @@ record; this is the short list. Newest first within each section.
   that it doesn't have to think). Every decoy place has its trees, its shrubs and its houses ready in words, and
   hills and skylines disappear behind those trees. Asked for something "typical of" a place, the model came up
   with golden slopes, red cliffs and a water tower, which say where a photo is from better than what they replaced.
+- **We paste what the image model changed, not a box** (review, Dec 22). A box cut new treetops off in a straight
+  line and left the post of a yard sign standing in the lawn. Now the change is measured and followed past the edge
+  of the box, and new parts get the photo's own sharpness and grain. Lettered signs are still pasted whole, so that
+  no trace of a real letter can stay.
+- **A no-parking notice stays one** (review, Dec 22). It gets the words that are on such signs in any town. It used to
+  become a street name sign on a lamp post.
 - **Look as closely as an attacker** (review, Dec 21): the check reads the whole photo and four
   close-ups of it, and the fixed photo is handed back no sharper than what was checked.
+- **The check sees our signs empty, not covered** (review, Dec 22). It must not read our made-up names, so they used
+  to be behind plain patches, and those looked like something was hidden. On one real street corner Decisions said
+  0.66 to "could the town be found" with patches, and 0.43 with our lettering taken off the signs. 0.5 is a no.
+- **The towns and streets Decisions picks from have new, random keys every time** (review, Dec 22). It leans towards
+  the first keys, and the first one used to be the place nearest to the user.
 - **Unknown is never a pass.** Refusals, safety blocks, timeouts and errors give `unknown`.
 - **A second reader that isn't Google's** (review, Dec 21): Gemini finds the clues, edits them and judges the
   result, so a sign it misses goes out unnoticed, which is how the project began. A small text and barcode

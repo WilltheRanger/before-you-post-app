@@ -297,7 +297,7 @@ def test_a_photo_without_a_location_is_fixed_and_not_scored():
 def test_the_same_steps_are_streamed():
     r = send(client(), make_jpeg(RED, seed=13), stream="true")
     lines = [json.loads(x) for x in r.text.splitlines() if x]
-    assert [x["type"] for x in lines] == ["found", "checking", "fixed", "fixed", "result"]
+    assert [x["type"] for x in lines] == ["found", "fixed", "fixed", "checking", "result"]
     assert lines[-1]["after"]["reasons"] == ["no_location"]
 
 

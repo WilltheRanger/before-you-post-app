@@ -81,7 +81,7 @@ class Patch:
     at: tuple[int, int, int, int]  # where it sits, in photo pixels
     boxes: tuple[Box, ...]  # what was meant to change, in the photo's 0..1 coordinates
     pixels: np.ndarray
-    masks: Mapping[Box, np.ndarray] = field(default_factory=dict)  # scenery: what to take of it (see seams.py)
+    masks: Mapping[Box, np.ndarray] = field(default_factory=dict)  # what to take, if not the box (see seams.py)
     reach: Mapping[Box, float] = field(default_factory=dict)  # how far across each box a change goes, in percent
 
     @classmethod
@@ -93,17 +93,23 @@ class Patch:
         back: np.ndarray,
         size: tuple[int, int],
         scenery: Iterable[Box] = (),
+        taken_off: Iterable[Box] = (),
     ) -> Patch:
         """``scenery``: the boxes where only what changed is pasted, however far it goes. Every other box holds
-        writing. That is pasted as a whole, so that not even the ghost of a real letter can stay."""
+        writing. That is pasted as a whole, so that not even the ghost of a real letter can stay. ``taken_off``:
+        boxes with writing that is gone, and with it, past the edge of the box, the post it stood on."""
         crop = _crop_box(at, size)
         both = Compared(sent, back)
         here = {b: within(b, crop) for b in boxes}
-        loose = [b for b in boxes if b in set(scenery)]
-        masks = both.masks([here[b] for b in loose])
-        return cls(
-            at, tuple(boxes), both.picture(), {b: masks[here[b]] for b in loose}, {b: both.reach(x) for b, x in here.items()}
-        )
+        whole = set(taken_off)
+        follow = [b for b in boxes if b in whole or b in set(scenery)]
+        found = both.masks([here[b] for b in follow])
+        masks = {b: found[here[b]] for b in follow}
+        for b in whole & masks.keys():
+            x0, y0, x1, y1 = here[b].to_pixels(both.w, both.h)
+            box = _soft_box(both.h, both.w, (x0, y0, x1, y1), PAD, _feather(max(x1 - x0, y1 - y0)))
+            masks[b] = np.maximum(masks[b], np.rint(255 * box).astype(np.uint8))
+        return cls(at, tuple(boxes), both.picture(), masks, {b: both.reach(x) for b, x in here.items()})
 
     @classmethod
     def flat(cls, photo: np.ndarray, box: Box, sign: Box | None = None) -> Patch:

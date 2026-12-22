@@ -18,6 +18,7 @@ from byp.app import create_app
 from byp.config import Settings
 from byp.fix.edit_loop import EditLoop, collect_candidates, decoys_far_from, misaligned
 from byp.images import Box
+from byp.names import ordinary
 from byp.pipeline import CheckOutcome, CheckPipeline
 from byp.providers.base import AttackResult, ClueFinding, Guess, Status
 from byp.providers.editor import EditResult, FakeEditor, NanoBananaEditor, edit_prompt, parse_image
@@ -464,6 +465,17 @@ async def test_stand_ins_are_made_up_and_lettered_in_the_same_edit():
     assert texts["street_sign"] != "Example Street" and "Example" not in texts["street_sign"]
     name, suffix = texts["street_sign"].rsplit(" ", 1)
     assert " " not in name and name[0].isupper() and name[1:].islower()  # one real word, nothing mashed
+
+
+async def test_a_no_parking_notice_keeps_its_sign_and_says_something_else():
+    # The clue finder calls it a street sign. On Dec 22 one on a lamp post was repainted as a green street name sign.
+    clues = [ClueFinding("street_sign", "NO PARKING THURSDAY 11AM TO 3PM STREET SWEEPING", SIGN)]
+    lp, writes = standin_loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], FakeOsm(set()))
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    (notice,) = writes
+    assert (notice.kind, notice.restyle) == ("community_sign", False)
+    assert ordinary(notice.text) and notice.text.startswith("NO ")
+    assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
 
 
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():

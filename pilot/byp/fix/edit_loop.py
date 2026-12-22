@@ -460,12 +460,14 @@ class EditLoop:
 
     async def _write(self, e: EditStep, cast: Cast, again: bool = False) -> Write:
         """The lettering for one sign: our text, or (first try on other signs) the model's own wording."""
-        box = _blade_box(e.box) if e.kind == "street_sign" else e.box
-        look = _look(e.kind, cast.decoy)
-        text = await cast.write(e.kind, e.box, again)
+        # NO PARKING THURSDAY is no street's name. It keeps its sign and doesn't become a green blade.
+        kind = "community_sign" if e.kind == "street_sign" and cast.notice(e.box) else e.kind
+        box = _blade_box(e.box) if kind == "street_sign" else e.box
+        look = _look(kind, cast.decoy)
+        text = await cast.write(kind, e.box, again)
         if text is None:
-            return Write(e.kind, box, "", generic=True, **look)
-        return Write(e.kind, box, text[0], text[1], restyle=e.kind in STAND_IN_KINDS, **look)
+            return Write(kind, box, "", generic=True, **look)
+        return Write(kind, box, text[0], text[1], restyle=kind in STAND_IN_KINDS, **look)
 
     async def _proofread(
         self,
@@ -810,6 +812,15 @@ class EditLoop:
         # Without a location, the place this looks most like may well be where it was taken.
         decoys = [] if lat is None else decoys_far_from(lat, lon, s.edit_decoy_min_km)
         done: dict[Box, Fix] = {}
+
+        async def signs_done(letters: list[Write], sign_of: dict[Box, EditStep], good: set[Box]) -> None:
+            """The signs are ticked off, and only then is the photo attacked again: people watch this happen."""
+            for w in letters:
+                kind = sign_of[w.box].kind  # as the clue was called, not as it is lettered
+                self._record(done, kind, w.box, "swapped" if w.box in good else "filled")
+                await emit({"type": "fixed", "kind": kind, "box": w.box.as_list()})
+            await emit({"type": "checking"})
+
         ours: list[EditStep] = []  # the signs we lettered, each boxed as the look that found it did
         tried: list[Tried] = []  # every part repainted so far, and whether it showed
         waiting: list[EditStep] = []  # scenery that changes next, unless the photo passes with it
@@ -938,7 +949,6 @@ class EditLoop:
 
             async def check_twin(written: dict[Write, Patch]) -> CheckOutcome:
                 nonlocal twin
-                await emit({"type": "checking"})
                 layers.plain.update(await self._without_our_text(written, twin.shape[:2]))
                 twin = await asyncio.to_thread(layers.twin)
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
@@ -949,7 +959,10 @@ class EditLoop:
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
                 written = {w: main.patches[w.box] for w in letters if w.box in main.patches}
-                (good, letter_cost), after = await asyncio.gather(settle, check_twin(written))
+                beside.append(checking := asyncio.create_task(check_twin(written)))
+                good, letter_cost = await settle
+                await signs_done(letters, sign_of, good)
+                after = await checking
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
                 good, letter_cost = await settle
@@ -959,13 +972,11 @@ class EditLoop:
                     cost += letter_cost
                     photo, stopped = was, nothing_came
                     break
+                await signs_done(letters, sign_of, good)
                 after = await check_twin({w: layers.lettered[w.box] for w in letters if w.box in good})
             cost += letter_cost + after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
             made_plain += len(letters) - len(good)
-            for w in letters:
-                self._record(done, w.kind, w.box, "swapped" if w.box in good else "filled")
-                await emit({"type": "fixed", "kind": w.kind, "box": w.box.as_list()})
             photo = await asyncio.to_thread(layers.photo)
             read = after.read
             if after.attack:
@@ -1046,7 +1057,8 @@ class EditLoop:
         else:
             jobs += alone
         out = CropEdits()
-        scenery = [e.box for e in edits if e.kind not in SIGN_KINDS | NO_SWAP]
+        writing = [e.box for e in edits if e.kind in SIGN_KINDS | NO_SWAP]
+        scenery = [e.box for e in edits if e.box not in writing]
 
         def inside(steps: list, boxes: list[Box], frame: Frame) -> list:
             return [replace(x, box=within(x.box, frame.box)) for x in steps if x.box in boxes]
@@ -1063,7 +1075,7 @@ class EditLoop:
                 log.warning("edit lost=misaligned")
                 return
             patch = await asyncio.to_thread(
-                Patch.of, frame.inside, boxes, frame.trim(sub), frame.trim(res.rgb), (h, w), scenery
+                Patch.of, frame.inside, boxes, frame.trim(sub), frame.trim(res.rgb), (h, w), scenery, writing
             )
             for b in boxes:
                 out.patches[b] = patch.only(b)

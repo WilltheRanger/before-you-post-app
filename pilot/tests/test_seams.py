@@ -106,8 +106,24 @@ def test_a_sign_is_pasted_as_a_whole_so_no_ghost_of_a_letter_stays():
     wiped = sky(noise=0)
     assert off(part(before, sign), part(wiped, sign)).max() >= 4
     whole, loose = (pasted(before, wiped, sign, scenery=s) for s in (False, True))
-    assert off(part(whole, sign), part(wiped, sign)).max() <= 1
+    gone = lay(before, [Patch.of(WHOLE, [sign], before, wiped, (H, W), taken_off=[sign])])
+    assert max(off(part(x, sign), part(wiped, sign)).max() for x in (whole, gone)) <= 1
     assert off(part(loose, sign), part(wiped, sign)).max() >= 4  # why a box with writing is never pasted by its changes
+
+
+def test_a_yard_sign_that_is_taken_out_takes_its_post_along():
+    board, post = Box(0.4, 0.4, 0.6, 0.55), Box(0.49, 0.55, 0.51, 0.8)
+    yard = Image.fromarray(sky(noise=0))
+    draw = ImageDraw.Draw(yard)
+    draw.rectangle(board.to_pixels(W, H), fill=(240, 240, 240))
+    draw.rectangle(post.to_pixels(W, H), fill=(90, 70, 50))
+    draw.text((345, 270), "HOLLOWAY", fill=(236, 236, 236))  # hardly there
+    before, after = np.asarray(yard), redrawn(sky(noise=0))
+    out = lay(before, [Patch.of(WHOLE, [board], before, after, (H, W), taken_off=[board])])
+    assert off(out, sky(noise=0)).max() <= 3
+    # A sign that gets other lettering stays where it is: whatever changes around it is no business of ours.
+    out = lay(before, [Patch.of(WHOLE, [board], before, after, (H, W))])
+    assert (part(out, Box(0.49, 0.7, 0.51, 0.8)) == (90, 70, 50)).all()
 
 
 def test_new_scenery_is_as_sharp_and_as_grainy_as_the_photo():

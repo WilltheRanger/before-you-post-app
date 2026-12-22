@@ -55,7 +55,7 @@ A porch with six clues takes 18 requests to three models, and none of them has t
 |---|---|---|
 | Find | Gemini Flash boxes and reads the clues, in the whole photo and in four close-ups. Nobody asks it where the photo was taken. | A text reader and a barcode reader on our own server read the photo too. They can add a clue, never remove one. |
 | Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that OpenStreetMap doesn't have within 25 miles. |
-| Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only those boxes, matches colour and grain, and reads the new lettering. If the real name shows through, it isn't used. |
+| Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only what really changed, with the photo's own colours, sharpness and grain, and reads the new lettering. If the real name shows through, it isn't used. |
 | Attack | Decision 2 again: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. |
 | Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). A street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
 

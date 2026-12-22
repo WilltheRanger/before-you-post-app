@@ -12,7 +12,7 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 | 2. Agree | phone | The consent step says what is sent and to whom, asks for 18+ and sets the privacy level. |
 | 3. Copy | phone | The picture is drawn again: upright, a JPEG, at most 2,048 pixels on the longer side. The location, time, camera and thumbnail in the file stay on the device, and so does the file's name. |
 | 4. Find | server | A fast model boxes the clues in the whole photo and in four close-ups. Gemini Decision 2 picks the ones that give the place away and what each should become. The app gets their types and boxes. |
-| 5. Swap | server | Nano Banana edits all of them at once, each on its own crop, and only those boxes are pasted back. The app hears about each one. |
+| 5. Swap | server | Nano Banana edits all of them at once, each on its own crop, and only what changed there is pasted back. The app hears about each one. |
 | 6. Attack again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more. |
 | 7. Show | phone | The app goes over the answer once more, checks the JPEG it was given and shows both copies. That JPEG is what gets shared or saved. Under the answer, a receipt says what was sent, what stayed on the device and what our server keeps. |
 

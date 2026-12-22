@@ -24,9 +24,10 @@ from ..images import Box
 from ..names import close, street, streets_in, words
 from ..providers.base import ClueFinding
 from ..providers.planner import Decoy
-from .regions import overlap
+from .regions import classify_text, is_notice, overlap
 from .standins import (
     EVERY_TOWN,
+    NOTICE,
     US_STREETS,
     everyday_words,
     fake_house_number,
@@ -74,6 +75,12 @@ class Cast:
                 out.setdefault("".join(words(text)), text)
         return list(out.values())
 
+    def notice(self, box: Box) -> bool:
+        """Whether this tells drivers what to do (NO PARKING THURSDAY), whatever the clue finder calls it. A post
+        may hold both, and then the street's name is what matters."""
+        read = self.readings(box)
+        return any(map(is_notice, read)) and not any(classify_text(text) == "street_sign" for text in read)
+
     def _real(self, box: Box) -> str:
         """All of them, one per line."""
         return "\n".join(self.readings(box))
@@ -91,6 +98,8 @@ class Cast:
         is for a second try: a shorter name where the first was long, and fixed everyday words for
         those other signs.
         """
+        if self.notice(box):
+            return everyday_words(NOTICE, self._language, self._rng), ""
         if kind == "house_number":
             if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
                 return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name

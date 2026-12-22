@@ -38,6 +38,23 @@ _ORDER = re.compile(
 )
 
 
+# What a sign for drivers says that names no street. The clue finder calls such a sign a street sign.
+_NOTICE = re.compile(
+    r"\bno (parking|stopping|standing)\b|\bparking (by )?permit\b|\bpermit parking\b|\btow(ed)?[ -]?away\b|"
+    r"\bstreet (sweeping|cleaning)\b|\b(any|this|either side of) street\b",
+    re.IGNORECASE,
+)
+
+
+def is_notice(text: str) -> bool:
+    """NO PARKING THURSDAY and the like. Not with a street's name on it: that is still a street sign."""
+    flat = " ".join(text.split())
+    if not _NOTICE.search(flat):
+        return False
+    lines = [(t.strip(), " ".join(_NOTICE.sub(" ", t).split())) for t in (flat, *text.splitlines())]
+    return not any(rest and (_STREET_SIGN.fullmatch(t) or _STREET_SIGN.fullmatch(rest)) for t, rest in lines)
+
+
 def names_a_street(text: str) -> bool:
     """Whether any part of a street name can be read here, even only its ending: a zoom tile can cut
     a sign in two. ONE WAY and ROAD WORK name no street."""

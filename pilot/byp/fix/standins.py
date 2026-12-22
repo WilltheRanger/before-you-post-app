@@ -54,7 +54,9 @@ _NO_STREET = {
     "English": ("PRIVATE ROAD", "NO THROUGH ROAD", "PRIVATE LANE"),
     "US": ("PRIVATE ROAD", "NO OUTLET", "DEAD END"),
 }
-# The same for other signs, for when the image model's own wording gave the real sign away.
+# The same for other signs, for when the image model's own wording gave the real sign away. A notice to drivers
+# gets them at once: left to itself the model keeps NO PARKING, and the street sweeping day with it.
+NOTICE = "notice"
 _EVERYDAY = {
     "English": {
         "house_number": ("WELCOME",),
@@ -63,6 +65,7 @@ _EVERYDAY = {
         "community_sign": ("WELCOME", "PRIVATE PROPERTY"),
         "bin_hauler": ("RECYCLING", "TRASH ONLY"),
         "utility_tag": ("CAUTION", "NOTICE"),
+        NOTICE: ("NO PARKING ANY TIME", "NO STOPPING ANY TIME"),
         "": ("NOTICE", "WELCOME", "PLEASE KEEP CLEAR"),
     },
     "Spanish": {
@@ -71,6 +74,7 @@ _EVERYDAY = {
         "community_sign": ("BIENVENIDOS", "PROPIEDAD PRIVADA"),
         "bin_hauler": ("RECICLAJE",),
         "utility_tag": ("PRECAUCIÓN", "AVISO"),
+        NOTICE: ("NO ESTACIONAR",),
         "": ("AVISO", "BIENVENIDOS"),
     },
 }

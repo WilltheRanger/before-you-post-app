@@ -5,6 +5,7 @@ import random
 import pytest
 from byp.fix.cast import SHORT_NAME, Cast
 from byp.fix.edit_loop import DECOYS
+from byp.fix.regions import is_notice
 from byp.fix.standins import (
     US_STREETS,
     fake_house_number,
@@ -13,7 +14,7 @@ from byp.fix.standins import (
     strange_names,
 )
 from byp.images import Box
-from byp.names import street
+from byp.names import ordinary, street
 from byp.providers.base import ClueFinding
 from byp.providers.fake import FakeOsm
 
@@ -127,6 +128,44 @@ async def test_other_signs_are_reworded_first_and_get_everyday_words_on_a_second
     assert await c.write("yard_sign", A) is None
     text, _ = await c.write("yard_sign", A, again=True)
     assert text.isupper() and not lettering_leaks("yard_sign", text, "RIVERBEND FAIR")
+
+
+SWEEPING = "NO PARKING THIS NEIGHBORHOOD THURSDAY 11AM TO 3PM STREET SWEEPING"
+
+
+@pytest.mark.parametrize("kind", ["street_sign", "community_sign", "yard_sign"])
+async def test_a_no_parking_notice_becomes_another_one_and_not_a_street(kind):
+    c = cast((kind, SWEEPING, A), ("street_sign", "OAK ST", C))
+    for again in (False, True):
+        text, also = await c.write(kind, A, again)
+        assert ordinary(text) and not also and not lettering_leaks(kind, text, SWEEPING)
+    assert (await cast((kind, SWEEPING, A), decoy=SPAIN).write(kind, A))[0] == "NO ESTACIONAR"
+    assert (await c.write("street_sign", C))[0].split()[-1].title() in {n.split()[-1] for n in US_STREETS}
+
+
+@pytest.mark.parametrize(
+    "text, notice",
+    [
+        (SWEEPING, True),
+        (SWEEPING.replace(" ", "\n"), True),
+        ("TOW-AWAY ZONE", True),
+        ("PERMIT PARKING ONLY", True),
+        ("NO PARKING\nANY STREET\nIN THIS NEIGHBORHOOD", True),
+        ("NO PARKING\nOAK ST", False),
+        ("OAK ST NO PARKING", False),
+        ("STREET SWEEPING LN", False),
+        ("Parking Pl", False),
+        ("OAK ST", False),
+        ("RIVERBEND FAIR", False),
+    ],
+)
+def test_a_notice_with_a_streets_name_on_it_is_still_a_street_sign(text, notice):
+    assert is_notice(text) is notice
+
+
+async def test_a_post_with_a_street_name_and_a_notice_keeps_a_street_name():
+    c = cast(("street_sign", "OAK ST", A), ("yard_sign", SWEEPING, A))
+    assert street((await c.write("street_sign", A))[0]).kind
 
 
 async def test_a_second_try_uses_a_short_name():

@@ -7,8 +7,7 @@ far-away decoy style for swaps. Stand-ins are lettered straight onto the
 original sign in one pass, so the plate, light and typeface stay the photo's
 own. The model never gets OCR or clue text, so a sign can't talk to it: the
 only text in the prompt is text this server made up. Whatever it returns, only
-the planned regions are pasted back into our copy (see ``composite`` in
-``fix/edit_loop.py``), so nothing outside them can change.
+what changed at the planned regions is pasted into our copy (``fix/seams.py``).
 
 Safety blocks, refusals (no image back), errors and a misaligned result come
 back as BLOCKED, REFUSED or ERROR; the loop then stops editing.
