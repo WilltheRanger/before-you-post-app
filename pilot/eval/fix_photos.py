@@ -55,7 +55,7 @@ from .report import load_checked
 from .run_attack import in_order
 
 VERSION = "fix"
-ABOUT_USD = 0.12  # a photo at Normal, by scripts/cost_of_a_fix.py
+ABOUT_USD = 0.12  # a photo at Normal. Live on Dec 22 a porch with four clues cost 11 cents, a busy yard 17
 IN_VAIN = 3  # photos in a row without an answer: then it's the key, the credits or the map, not the photos
 
 

@@ -9,8 +9,8 @@ request is counted and priced from its own pictures and words, at Google's price
     python scripts/cost_of_a_fix.py --day 2027-01-02      # once Gemini 3.8 Flash costs twice as much
     BYP_ZOOM=0 python scripts/cost_of_a_fix.py            # any setting of the server's
 
-The number of calls is exact for these drawings. The dollars rest on one guess: how long each model thinks (THINKS).
-The server's log has the real figure for every live photo (``usd=``).
+The number of calls is exact for these drawings. How long each model thinks (THINKS) is what it took on average for
+200 live answers about made-up photos on Dec 22. The server's log has the real figure for every live photo (``usd=``).
 """
 
 from __future__ import annotations
@@ -45,9 +45,10 @@ from byp.providers.prices import IMAGE_TOKENS_1K, IMAGE_TOKENS_2K, decision_cost
 W, H = 2048, 1536  # as large as a fixed photo goes back
 GREY, WHITE = (128, 128, 128), (250, 250, 250)
 IMAGE_TOKENS_IN = 1120  # any picture we send, whatever its size
-# A guess at how many tokens each model thinks for: the look and the proofreader are asked to think little.
-THINKS = {"look": 300, "read": 100, "edit": 700}
-THINKS_MINIMAL = 50
+# Tokens of thinking, on average. The look and the proofreader mostly don't. The image model on its own choice takes
+# anything from 600 to 11,000, and 300 to 700 when it is asked for "minimal".
+THINKS = {"look": 90, "read": 80, "edit": 2750}
+THINKS_MINIMAL = 490
 
 
 @dataclasses.dataclass(frozen=True)
@@ -187,7 +188,7 @@ class FakeGemini:
             reply, what, thinks, made = self._read(pictures), "proofread", "read", 0
             out = len(json.dumps(reply)) // 4
         else:
-            reply, what, thinks, made = self._look(words, pictures), "look", "look", 0
+            reply, what, thinks, made = self._look(words, pictures[0]), "look", "look", 0
             out = len(json.dumps(reply)) // 4
         little = config.get("thinkingConfig", {}).get("thinkingLevel") == "minimal"
         usage = {
@@ -202,20 +203,20 @@ class FakeGemini:
             200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": content}}], "usageMetadata": usage}
         )
 
-    def _look(self, words: str, pictures: list[Image.Image]) -> dict:
+    def _look(self, words: str, picture: Image.Image) -> dict:
+        close_up = "enlarged part" in words
         clues = []
-        for n, picture in enumerate(pictures):
-            close_up = n > 0 or len(pictures) == 1 and "enlarged part" in words
-            for i, real, b, strokes, _ in self._see(np.asarray(picture)):
-                t = self.drawing.things[i]
-                if t.says and not strokes or close_up and not t.says:
-                    continue
-                clue = {
+        for i, real, b, strokes, _ in self._see(np.asarray(picture)):
+            t = self.drawing.things[i]
+            if t.says and not strokes or close_up and not t.says:
+                continue
+            clues.append(
+                {
                     "kind": t.kind,
                     "text": (t.says if real else self.made_up[i]) if t.says else "",
                     "box_2d": [round(v * 1000) for v in (b.y0, b.x0, b.y1, b.x1)],
                 }
-                clues.append(clue if len(pictures) == 1 else {"picture": n + 1, **clue})
+            )
         return {"clues": clues}
 
     def _read(self, pictures: list[Image.Image]) -> dict:

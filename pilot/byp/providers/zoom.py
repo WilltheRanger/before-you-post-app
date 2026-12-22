@@ -9,8 +9,8 @@ parts are sent as close-ups of their own, and what can be read there joins the l
 Every look has to answer. A close-up that failed may be the one with the sign in it, so the result is
 then "couldn't look", never "nothing there"; what the other looks found is still worth fixing.
 
-All of them can also go in one request (``together``). That costs about half, because the questions and the
-model's thinking are paid for once, but a model may read less off five pictures than off one at a time.
+Each is a request of its own. All five in one cost half as much and read 35 of 75 small signs, where five
+requests read them all (live, Dec 22).
 """
 
 from __future__ import annotations
@@ -69,26 +69,21 @@ def _joined(far: ClueFinding, near: ClueFinding) -> ClueFinding:
 
 
 class ZoomSpotter:
-    """``whole`` looks at the photo, ``near`` at n x n close-ups of it, all at the same time.
-    ``together``: ``whole`` gets all the pictures in one request instead."""
+    """``whole`` looks at the photo, ``near`` at n x n close-ups of it, all at the same time."""
 
-    def __init__(self, whole: Spotter, near: Spotter, n: int = 2, together: bool = False) -> None:
+    def __init__(self, whole: Spotter, near: Spotter, n: int = 2) -> None:
         self.name = whole.name
-        self.whole, self.near, self.n, self.together = whole, near, n, together
+        self.whole, self.near, self.n = whole, near, n
 
     async def spot(self, rgb: np.ndarray) -> Spotted:
         h, w = rgb.shape[:2]
         if self.n < 2 or h * w < MIN_PIXELS:
             return await self.whole.spot(rgb)
         crops = [p.to_pixels(w, h) for p in parts(self.n)]
-        near = [np.ascontiguousarray(rgb[y0:y1, x0:x1]) for x0, y0, x1, y1 in crops]
-        if self.together:
-            all_looks = await self.whole.spot_together([rgb, *near])
-            first, *closer = all_looks.each
-            cost = all_looks.cost_usd
-        else:
-            first, *closer = await asyncio.gather(self.whole.spot(rgb), *map(self.near.spot, near))
-            cost = sum(look.cost_usd for look in (first, *closer))
+        first, *closer = await asyncio.gather(
+            self.whole.spot(rgb),
+            *(self.near.spot(np.ascontiguousarray(rgb[y0:y1, x0:x1])) for x0, y0, x1, y1 in crops),
+        )
         clues = list(first.clues)
         for (x0, y0, x1, y1), look in zip(crops, closer):
             for c in look.clues:
@@ -111,6 +106,6 @@ class ZoomSpotter:
         return Spotted(
             failed.status if failed else Status.OK,
             clues=clues,
-            cost_usd=cost,
+            cost_usd=sum(look.cost_usd for look in (first, *closer)),
             detail=failed.detail if failed else "",
         )

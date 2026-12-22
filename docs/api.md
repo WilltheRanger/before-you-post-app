@@ -38,11 +38,12 @@ The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast 
 clues (no location guess) in the whole photo and in four close-ups of it, and our own reader adds the signs
 and codes it missed. Then **Gemini Decision 2 decides** in one call which parts give the
 place away (those boxes and a 3 x 3 grid) and what each should become:
-given a stand-in, swapped for a look-alike, or removed. It also picks one far-away look-alike place
+given a stand-in, swapped for a look-alike, or removed (a part of the grid, where nothing has been named, is
+only restyled). It also picks one far-away look-alike place
 the scene already resembles, and every stand-in (street names, plate format, sign style, the
 language of other notices) follows that one place so the decoys agree. **The image model
-(Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop, and we
-paste back just those boxes so nothing else in the photo changes. There are no checks in between:
+(Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop (up to four signs that
+are far apart share one picture), and we paste back just those boxes so nothing else in the photo changes. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
 more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes. At Normal, a
 photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.

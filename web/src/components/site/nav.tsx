@@ -81,12 +81,13 @@ export function SiteNav() {
       <div
         data-nav-bar
         className={cn(
-          'pointer-events-auto mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--glass)] pl-3 pr-2 shadow-[var(--shadow-glass)] ring-1 ring-[var(--glass-edge)] backdrop-blur-2xl backdrop-saturate-180 md:pl-4 lg:pr-3',
+          // three parts: the name, the page's sections in the middle, and what you can do on the right
+          'pointer-events-auto mx-auto flex h-16 max-w-[1280px] items-center justify-between rounded-2xl bg-[var(--glass)] pl-3 pr-2 shadow-[var(--shadow-glass)] ring-1 ring-[var(--glass-edge)] backdrop-blur-2xl backdrop-saturate-180 md:pl-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:pr-3',
           'transition-[background-color,box-shadow] duration-[var(--dur-menu)] ease-[var(--ease)]',
           onDark && 'scheme-night',
         )}
       >
-        <Link href="/" aria-label="Before You Post, home" className="rounded-md">
+        <Link href="/" aria-label="Before You Post, home" className="justify-self-start rounded-md">
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
@@ -100,13 +101,16 @@ export function SiteNav() {
               {label}
             </a>
           ))}
-          {/* logged out, "Log in" reads as one more link; logged in, the account circle closes the row */}
+        </nav>
+        {/* logged out, "Log in" is the main button's quiet pair, not one more section (the owner, Dec 22);
+            logged in, the account circle closes the row */}
+        <div className="hidden items-center gap-2 justify-self-end lg:flex">
           {session ? null : <AccountMenu />}
           <Button asChild size="sm">
             <Link href="/check">Fix a photo</Link>
           </Button>
-          {session ? <AccountMenu className="-my-1 -ml-4" /> : null}
-        </nav>
+          {session ? <AccountMenu /> : null}
+        </div>
         <Dialog.Root open={open} onOpenChange={setOpen}>
           <Dialog.Trigger asChild>
             <button className="grid size-11 place-items-center rounded-md text-ink-1 lg:hidden" aria-label="Open menu">
@@ -140,45 +144,46 @@ export function SiteNav() {
                   </li>
                 ))}
               </ul>
-              {/* the account, under the page's sections */}
-              <ul className="mt-2 flex flex-col">
+              {/* the person's own pages, under the page's sections */}
+              <ul className="mt-6 flex flex-col">
                 {session ? (
-                  <>
-                    <MenuRow href="/photos" onPick={() => setOpen(false)}>
-                      Saved photos
-                    </MenuRow>
-                    <MenuRow href="/settings" onPick={() => setOpen(false)}>
-                      Settings
-                    </MenuRow>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpen(false)
-                          logOut()
-                          toast('Logged out')
-                        }}
-                        className="flex h-12 w-full items-center border-b border-hairline text-lead text-ink-2"
-                      >
-                        Log out
-                      </button>
-                    </li>
-                  </>
-                ) : (
-                  <>
-                    <MenuRow href="/login" onPick={() => setOpen(false)}>
-                      Log in
-                    </MenuRow>
-                    <MenuRow href="/settings" onPick={() => setOpen(false)}>
-                      Settings
-                    </MenuRow>
-                  </>
-                )}
+                  <MenuRow href="/photos" onPick={() => setOpen(false)}>
+                    Saved photos
+                  </MenuRow>
+                ) : null}
+                <MenuRow href="/settings" onPick={() => setOpen(false)}>
+                  Settings
+                </MenuRow>
+                {session ? (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false)
+                        logOut()
+                        toast('Logged out')
+                      }}
+                      className="flex h-12 w-full items-center border-b border-hairline text-lead text-ink-2"
+                    >
+                      Log out
+                    </button>
+                  </li>
+                ) : null}
               </ul>
               {session ? <p className="mt-3 truncate text-small text-ink-3">Logged in as {session.email}</p> : null}
-              <Button asChild size="lg" className="mt-6 w-full">
-                <Link href="/check">Fix a photo</Link>
-              </Button>
+              {/* the same pair as in a wide bar, side by side */}
+              <div className="mt-8 flex gap-2">
+                {session ? null : (
+                  <Button asChild size="lg" variant="secondary" className="flex-1 bg-transparent px-4">
+                    <Link href="/login" onClick={() => setOpen(false)}>
+                      Log in
+                    </Link>
+                  </Button>
+                )}
+                <Button asChild size="lg" className="flex-1 px-4">
+                  <Link href="/check">Fix a photo</Link>
+                </Button>
+              </div>
             </Dialog.Content>
           </Dialog.Portal>
         </Dialog.Root>

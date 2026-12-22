@@ -42,10 +42,10 @@ from .sheet import LARGE, SHEET_NOTE, cut_out, lay_out, on_sheet
 # model reframes the picture and lettering on a small sign lands off its box (Dec 21, corner photo).
 MIN_EDIT_PX = 1024
 
-# Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default);
-# the photo and prompt we send and the model's thinking add about a cent.
+# Set aside before one edit. The picture that comes back is 3.36 cents (1K, the size we get by default); the
+# photo and prompt we send and "minimal" thinking made that 3.8 to 4.2 in twenty live edits (Dec 22).
 EST_COST_PER_EDIT_USD = 0.045
-EST_COST_PER_SHEET_USD = 0.065  # the same for a sheet of signs, which may be a 2K picture (5.04 cents)
+EST_COST_PER_SHEET_USD = 0.065  # the same for a sheet of signs, which may be a 2K picture (5.04 cents, 6.2 in all)
 MAX_REPLY_BYTES = 24 * 1024 * 1024
 
 KIND_WORDS = {
@@ -139,6 +139,18 @@ EDITOR_SYSTEM = (
 )
 
 
+def _part_of_the_scene(e: EditStep, decoy: Decoy | None) -> str:
+    """Nobody named what gives the place away here, so only the scenery changes and every object stays."""
+    look = f"as they look in {decoy.description}" if decoy else "in a look common almost anywhere"
+    much = "The last try barely changed this area: the change must be obvious at a glance" if e.firm else "Leave what fits already"
+    return (
+        "a part of the scene that hints at the place. Repaint only its scenery, where it gives the region away: "
+        f"plants, ground cover, hills, and the materials and trim of houses, {look}, with nothing readable. "
+        f"{much}. Take nothing out: every person, animal, vehicle, sign, post, pole, wire, path and building "
+        "keeps its place, shape and size."
+    )
+
+
 def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write] = ()) -> str:
     lines = [
         "Edit this personal photo so it no longer shows where it was taken. It must still look like the same "
@@ -203,6 +215,9 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
         )
     for e in edits:
         i += 1
+        if e.unnamed:
+            lines.append(f"{i}. {_box_1000(e)}: {_part_of_the_scene(e, decoy)}")
+            continue
         what = KIND_WORDS.get(e.kind, KIND_WORDS["other"])
         if e.kind in ("qr_code", "boarding_pass") and e.action != "remove":
             # A code has no letters to take off, and one that still scans gives away as much as a sign.
