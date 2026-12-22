@@ -77,11 +77,14 @@ def test_the_tip_of_a_palm_above_a_cable_goes_with_the_palm():
 
 def test_a_few_new_leaves_in_an_old_tree_are_no_change_and_a_bird_that_is_gone_is():
     before, after = with_tree(sky(), soft=0.8), with_tree(sky(), soft=0.8)
-    for x, y in ((350, 300), (400, 420), (450, 220), (380, 480)):
+    # Draw isolated leaves well inside the tree. Near the softened outline a speck belongs
+    # to that larger change, just like the palm tip above the cable in the preceding test.
+    for x, y in ((370, 300), (400, 420), (420, 220), (380, 480)):
         after[y : y + 7, x : x + 7] = 250
     before[150:158, 700:710] = 20  # the bird
     box = Box(0.3, 0.1, 0.95, 0.95)
-    assert Compared(before, redrawn(after)).share(TREE) > 0.1  # the leaves are different
+    interior = Box(0.43, 0.25, 0.57, 0.85)
+    assert Compared(before, redrawn(after)).share(interior) > 0.1  # the leaves, without the outline
     out = pasted(before, redrawn(after), box)
     assert (part(out, TREE, -16) == part(before, TREE, -16)).all()  # inside its outline
     assert off(out[140:170, 690:720], sky()[140:170, 690:720]).max() < 12
