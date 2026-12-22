@@ -113,27 +113,23 @@ def _reader(**more):
 
 
 class BarcodeFinder:
-    """QR codes and boarding-pass barcodes, with ZXing."""
+    """QR codes and boarding-pass barcodes, with ZXing, however they lie."""
 
     name = "barcodes"
     # IATA boarding passes use these three 2D formats besides QR.
-    _PASS_FORMATS = ("PDF417", "AZTEC", "DATAMATRIX")
+    _PASS_FORMATS = ("PDF417", "Aztec", "DataMatrix")
 
     def __init__(self) -> None:
-        import zxingcpp
+        from .codes import find_codes
 
-        self._read = zxingcpp.read_barcodes
+        self._find = find_codes
 
     def find(self, rgb: np.ndarray) -> list[Region]:
-        h, w = rgb.shape[:2]
         out = []
-        for code in self._read(Image.fromarray(rgb)):
-            p = code.position
-            corners = [(c.x, c.y) for c in (p.top_left, p.top_right, p.bottom_right, p.bottom_left)]
-            fmt = str(code.format).upper().replace("_", "").replace(" ", "").replace("-", "")
-            kind = "boarding_pass" if any(f in fmt for f in self._PASS_FORMATS) else "qr_code"
+        for code in self._find(rgb):
+            on_a_pass = any(f in code.format for f in self._PASS_FORMATS)
             # What the code says is never kept.
-            out.append(_region(kind, corners, w, h))
+            out.append(_region("boarding_pass" if on_a_pass else "qr_code", code.corners, 1, 1))
         return out
 
 

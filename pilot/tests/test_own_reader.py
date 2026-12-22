@@ -8,6 +8,7 @@ is installed (pip install -e ".[fix]").
 import importlib.util
 import io
 import logging
+import math
 import random
 import time
 
@@ -22,7 +23,7 @@ from byp.fix import own_reader
 from byp.fix.cast import Cast
 from byp.fix.edit_loop import with_own
 from byp.fix.own_reader import MAX_UNSURE, Reading, own_finders, read_lines, read_signs, signs_from
-from byp.fix.regions import Region
+from byp.fix.regions import Region, merge, overlap
 from byp.fix.standins import lettering_leaks
 from byp.images import Box
 from byp.pipeline import CheckPipeline
@@ -48,9 +49,23 @@ def line(text, x, y, high=0.03) -> Region:
     return Region("", Box(x, y, x + 0.55 * high * len(text), y + high), text)
 
 
+def tilted(lines, degrees) -> list[Region]:
+    """The same lines on something held at an angle, as the reader tells them: their corners, and a plain box around."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    out = []
+    for r in lines:
+        b = r.box
+        around = [(x - 0.4, y - 0.3) for x, y in ((b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1))]
+        quad = tuple((0.4 + x * c - y * s, 0.3 + x * s + y * c) for x, y in around)
+        xs, ys = zip(*quad)
+        out.append(Region(r.kind, Box(min(xs), min(ys), max(xs), max(ys)), r.text, quad))
+    return out
+
+
 # --- what counts as a clue ------------------------------------------------------------
 
 
+@pytest.mark.parametrize("degrees", [0, 8, -20, 35])  # hardly anything in a photo hangs straight
 @pytest.mark.parametrize(
     ("lines", "found"),
     [
@@ -81,15 +96,31 @@ def line(text, x, y, high=0.03) -> Region:
         ([], []),
     ],
 )
-def test_what_the_lines_in_a_photo_are(lines, found):
-    signs = signs_from(lines, 1000, 1000)
-    assert [(s.kind, s.text, s.sure) for s in signs] == found
+def test_what_the_lines_in_a_photo_are(lines, found, degrees):
+    signs = signs_from(tilted(lines, degrees) if degrees else lines, 1000, 1000)
+    # (Which of two signs comes first depends on how high they are, and that on the angle.)
+    assert sorted((s.kind, s.text, s.sure) for s in signs) == sorted(found)
 
 
 def test_a_sign_in_two_lines_is_boxed_whole():
     top, bottom = line("WRENFIELD", 0.1, 0.1), line("LN", 0.14, 0.135)
     (sign,) = signs_from([top, bottom], 1000, 1000)
     assert sign.box == Box(0.1, 0.1, top.box.x1, bottom.box.y1)
+
+
+def test_lines_close_together_on_a_tilted_ticket_are_all_kept():
+    """The boxes around them overlap, and only the first used to be: a name on a pass was never looked at again."""
+    lines = tilted([line("EXAMPLE STREET 12", 0.1, 0.1), line("ASHCOMBE LANE 34", 0.1, 0.14)], 20)
+    assert overlap(lines[0].box, lines[1].box) > 0.6
+    assert {r.text for r in merge(lines)} == {r.text for r in lines}
+    # One that two finders or two halves of a photo both found is still one.
+    again = tilted([line("EXAMPLE STREET 12", 0.102, 0.101)], 20)
+    assert len(merge([*lines, *again])) == 2
+
+
+def test_a_frame_read_as_a_bracket_is_no_part_of_a_name():
+    (sign,) = signs_from([line("WRENFIELD", 0.1, 0.1), line(") LN", 0.27, 0.11, 0.015)], 1000, 1000)
+    assert (sign.kind, sign.text) == ("street_sign", "WRENFIELD LN")
 
 
 def test_every_code_counts_and_only_the_likeliest_of_the_rest():
@@ -472,3 +503,17 @@ async def test_it_reads_letters_ten_pixels_high_on_a_photo_of_the_size_we_hand_b
         draw.text((x, y), text, font=font, fill="white")
     read = await read_signs(own_finders("text,barcodes"), np.asarray(img))
     assert [(r.kind, r.text, r.sure) for r in read] == [("street_sign", "WRENFIELD LN", True), ("house_number", "4821", False)]
+
+
+@pytest.mark.skipif(importlib.util.find_spec("rapidocr") is None, reason="needs the fix extra")
+@pytest.mark.parametrize("degrees", [12, -25])
+async def test_it_reads_a_name_in_two_sizes_on_a_sign_that_hangs_crooked(degrees):
+    sign = Image.new("RGBA", (520, 110), (20, 96, 60, 255))
+    draw = ImageDraw.Draw(sign)
+    draw.text((20, 18), "WRENFIELD", font=ImageFont.load_default(size=70), fill="white")
+    draw.text((430, 14), "LN", font=ImageFont.load_default(size=40), fill="white")
+    sign = sign.rotate(degrees, expand=True, resample=Image.BICUBIC)
+    img = Image.new("RGB", (1400, 1000), (118, 126, 112))
+    img.paste(sign, (400, 300), sign)
+    (read,) = await read_signs(own_finders("text,barcodes"), np.asarray(img))
+    assert (read.kind, read.text, read.sure) == ("street_sign", "WRENFIELD LN", True)

@@ -530,7 +530,7 @@ class EditLoop:
             if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):
                 return False
             here = [r for r in lines or [] if overlap(r.box, w.box) > 0.3]
-            second = " ".join(r.text for r in in_order(here) if r.text)
+            second = " ".join(r.text for r in in_order(here, rgb.shape[1], rgb.shape[0]) if r.text)
             # A blank, a translation or a different restriction is not a valid replacement.
             if w.text == NO_PARKING and (not ours or (second and not matches(second, NO_PARKING))):
                 return False

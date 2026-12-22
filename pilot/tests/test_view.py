@@ -3,7 +3,6 @@ stays (owner, Dec 22: "on normal it removed the whole hill"), and with it all th
 The answer names what was left in, whatever the check says."""
 
 import json
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +11,7 @@ from byp.app import create_app
 from byp.config import Settings
 from byp.fix.edit_loop import LEVELS
 from byp.fix.flow import NotFixed
-from byp.fix.regions import area
+from byp.fix.regions import Region, area
 from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status
 from byp.providers.fake import FakeScorer
@@ -229,7 +228,7 @@ async def test_nor_is_anything_with_words_on_it(kind):
 async def test_words_on_something_that_stays_are_a_clue_of_their_own(kind, words, sign):
     class Reads:
         def find(self, rgb):
-            return [SimpleNamespace(kind=sign, box=Box(0.2, 0.4, 0.3, 0.45), text=words, conf=0.9)]
+            return [Region(sign, Box(0.2, 0.4, 0.3, 0.45), words)]
 
     whole = ClueFinding(kind, words, PEAK)
     edits, _, out = await fixed([whole], CLEAN, telling=False, finders=[Reads()])

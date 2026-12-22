@@ -7,12 +7,12 @@ photos at the top are drawings, and a made-up Gemini answers from what is in the
 
 import random
 from collections import Counter
-from types import SimpleNamespace
 
 import pytest
 
 from byp.config import Settings
 from byp.fix.edit_loop import LEVELS, MAX_TRIES, EditLoop
+from byp.fix.regions import Region
 from byp.geo import Band
 from byp.images import Box
 from byp.pipeline import CheckPipeline
@@ -160,7 +160,7 @@ async def test_a_sign_a_code_or_any_writing_is_changed_whatever_the_check_would_
 async def test_what_our_own_finders_read_counts_as_well():
     class Reads:
         def find(self, rgb):
-            return [SimpleNamespace(kind="street_sign", box=SIGN, text="EXAMPLE ST", conf=0.9)]
+            return [Region("street_sign", SIGN, "EXAMPLE ST")]
 
     asked = Asked([], finders=[Reads()])
     out = await asked.fix()

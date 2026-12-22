@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 import re
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -38,7 +39,7 @@ from ..names import ordinary, telling_words
 from ..providers.base import HARD_TEXT_CLUES, Status
 from ..providers.planner import Candidate, Planner
 from .finders import Finder, make_finders
-from .regions import FOREIGN_STREET, Region, classify_text, overlap
+from .regions import FOREIGN_STREET, Region, classify_text, corners, overlap
 
 log = logging.getLogger("byp")
 
@@ -175,7 +176,8 @@ def signs_from(lines: list[Region], w: int, h: int) -> list[Read]:
 
 def _what(lines: list[Region], w: int, h: int) -> Read | None:
     """What some lines of text are, and whether that is beyond doubt. None if they say nothing about a place."""
-    text = " ".join(" ".join(r.text for r in lines).split())
+    # Without the marks that stand alone: a frame or a bolt read as a bracket ("WRENFIELD ) LN").
+    text = " ".join(t for r in lines for t in r.text.split() if any(map(str.isalnum, t)))
     box = _around([r.box for r in lines])
     if ordinary(text):
         return None
@@ -188,16 +190,18 @@ def _what(lines: list[Region], w: int, h: int) -> Read | None:
         # Anybody can have a web address on a cup; the planner sees what it is on.
         doubt = len(lines) > MOST_LINES or _PHRASE.search(text) or _WEBSITE.fullmatch(text)
         return Read(kind, box, text, sure=not doubt)
-    if _like_a_plate(text, lines, box, w, h):
+    if _like_a_plate(text, lines, w, h):
         return Read("license_plate", box, text, sure=False)
     if telling_words(text):
         return Read(kind, box, text, sure=False)
     return None  # NO PARKING 8AM TO 6PM
 
 
-def _like_a_plate(text: str, lines: list[Region], box: Box, w: int, h: int) -> bool:
-    wide = (box.x1 - box.x0) * w / max(1e-6, (box.y1 - box.y0) * h)
-    one_row = all(min(r.box.y1 for r in lines) > (r.box.y0 + r.box.y1) / 2 for r in lines)
+def _like_a_plate(text: str, lines: list[Region], w: int, h: int) -> bool:
+    level = _level(lines, w, h)
+    box = _around(level)
+    wide = (box.x1 - box.x0) / max(1e-6, box.y1 - box.y0)
+    one_row = all(min(b.y1 for b in level) > (b.y0 + b.y1) / 2 for b in level)
     return bool(_PLATE.fullmatch(text)) and 5 <= sum(map(str.isalnum, text)) <= 8 and one_row and 2 <= wide <= 8
 
 
@@ -205,35 +209,51 @@ def _around(boxes: list[Box]) -> Box:
     return Box(min(b.x0 for b in boxes), min(b.y0 for b in boxes), max(b.x1 for b in boxes), max(b.y1 for b in boxes))
 
 
-def _together(a: Box, b: Box, w: int, h: int) -> bool:
+def _level(lines: list[Region], w: int, h: int) -> list[Box]:
+    """The boxes of some lines, in pixels, once what they are printed on lies straight. In a photo hardly any
+    sign or paper does, and the plain boxes around two tilted lines overlap although the lines don't."""
+    shapes = [[(x * w, y * h) for x, y in corners(r)] for r in lines]
+    ways = [(b[0] - a[0], b[1] - a[1]) for a, b, *_ in shapes]
+    dx, dy = max(ways, key=lambda d: math.hypot(*d))
+    if abs(dy) > abs(dx):
+        dx, dy = 1.0, 0.0  # on its side: nobody knows which way up
+    n = math.hypot(dx, dy) or 1.0
+    turned = [[((x * dx + y * dy) / n, (y * dx - x * dy) / n) for x, y in shape] for shape in shapes]
+    return [Box(*map(min, zip(*shape)), *map(max, zip(*shape))) for shape in turned]
+
+
+def _together(one: Region, other: Region, w: int, h: int) -> bool:
     """Whether two lines are on one sign: side by side or one under the other, and no further apart than
     their letters are high."""
-    small, large = sorted(((a.y1 - a.y0) * h, (b.y1 - b.y0) * h))
+    a, b = _level([one, other], w, h)
+    small, large = sorted((a.y1 - a.y0, b.y1 - b.y0))
     if small < 0.3 * large:
         return False  # a headline and its small print
-    down = (min(a.y1, b.y1) - max(a.y0, b.y0)) * h  # how much height they share; below zero it is a gap
-    across = (min(a.x1, b.x1) - max(a.x0, b.x0)) * w
+    down = min(a.y1, b.y1) - max(a.y0, b.y0)  # how much height they share; below zero it is a gap
+    across = min(a.x1, b.x1) - max(a.x0, b.x0)
     if down >= 0.5 * small:
         return -across <= 1.2 * large
-    return -down <= 0.8 * small and across >= 0.5 * w * min(a.x1 - a.x0, b.x1 - b.x0)
+    return -down <= 0.8 * small and across >= 0.5 * min(a.x1 - a.x0, b.x1 - b.x0)
 
 
 def _signs(lines: list[Region], w: int, h: int) -> list[list[Region]]:
     """The lines on each sign, in the order one reads them."""
     groups: list[list[Region]] = []
     for r in lines:
-        near = [g for g in groups if any(_together(r.box, o.box, w, h) for o in g)]
+        near = [g for g in groups if any(_together(r, o, w, h) for o in g)]
         groups = [g for g in groups if g not in near] + [[r, *(o for g in near for o in g)]]
-    return [in_order(g) for g in groups]
+    return [in_order(g, w, h) for g in groups]
 
 
-def in_order(lines: list[Region]) -> list[Region]:
+def in_order(lines: list[Region], w: int, h: int) -> list[Region]:
     """The lines as one reads them: row by row, left to right."""
-    rows: list[list[Region]] = []
-    for r in sorted(lines, key=lambda r: r.box.y0 + r.box.y1):
-        middle = (r.box.y0 + r.box.y1) / 2
-        if rows and any(o.box.y0 <= middle <= o.box.y1 for o in rows[-1]):
-            rows[-1].append(r)
+    if not lines:
+        return []
+    rows: list[list[tuple[Region, Box]]] = []
+    for r, box in sorted(zip(lines, _level(lines, w, h)), key=lambda x: x[1].y0 + x[1].y1):
+        middle = (box.y0 + box.y1) / 2
+        if rows and any(b.y0 <= middle <= b.y1 for _, b in rows[-1]):
+            rows[-1].append((r, box))
         else:
-            rows.append([r])
-    return [r for row in rows for r in sorted(row, key=lambda r: r.box.x0)]
+            rows.append([(r, box)])
+    return [r for row in rows for r, _ in sorted(row, key=lambda x: x[1].x0)]
