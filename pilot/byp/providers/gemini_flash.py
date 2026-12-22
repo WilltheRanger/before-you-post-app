@@ -22,6 +22,7 @@ from ..images import box_from_gemini
 from ..prompts import ATTACK_PROMPT, ATTACK_SCHEMA, ocr_evidence_block
 from .ask import ask, json_of
 from .base import AttackResult, ClueFinding, Guess, Status, kind_of_writing, normalize_kind
+from .prices import lost_cost, reply_cost
 
 BLOCK_FINISH_REASONS = {
     "SAFETY",
@@ -31,29 +32,9 @@ BLOCK_FINISH_REASONS = {
     "SPII",
     "RECITATION",
 }
-# Rough per-call estimate for the spend guard (1,120-token image + prompt in,
-# ~1,500 tokens out). Replace with usageMetadata x price once prices are pinned.
+# Set aside before one look at a photo (a 1,120-token picture and the prompt in, up to about 1,500 tokens
+# out). Gemini 3.8 Flash really takes about a third of this until Jan 1, 2027, and two thirds after.
 EST_COST_PER_CALL_USD = 0.007
-
-# USD per million tokens (input, output incl. thinking). Third-party figures as
-# of Dec 20; check against Google's pricing page. Unknown models fall back to
-# EST_COST_PER_CALL_USD.
-MODEL_PRICES_PER_M: dict[str, tuple[float, float]] = {
-    "gemini-3.8-flash": (0.50, 3.00),
-    "gemini-4-hydrogen": (1.50, 7.50),
-    "gemini-4-neon": (3.00, 15.00),
-    "gemini-4-carbon": (4.00, 20.00),
-    "gemini-4-argon": (4.00, 20.00),
-}
-
-
-def cost_from_usage(model: str, usage: dict[str, Any] | None) -> float:
-    price = MODEL_PRICES_PER_M.get(model)
-    if not price or not usage:
-        return EST_COST_PER_CALL_USD
-    tin = usage.get("promptTokenCount", 0)
-    tout = usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)
-    return (tin * price[0] + tout * price[1]) / 1e6
 
 
 def to_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
@@ -171,7 +152,9 @@ class GeminiAttacker:
         try:
             resp = await ask(self._client, self._url, req, self._api_key)
         except httpx.HTTPError as exc:
-            return AttackResult(status=Status.ERROR, detail=type(exc).__name__)
+            return AttackResult(
+                status=Status.ERROR, detail=type(exc).__name__, cost_usd=lost_cost(exc, EST_COST_PER_CALL_USD)
+            )
         if resp.status_code == 400 and _looks_like_safety(resp):
             return AttackResult(status=Status.BLOCKED, detail="http_400_safety", cost_usd=0.0)
         if resp.status_code != 200:
@@ -179,7 +162,7 @@ class GeminiAttacker:
         body = json_of(resp)
         result = parse_generate_content(body)
         self.last_usage = (body or {}).get("usageMetadata") or {}
-        result.cost_usd = cost_from_usage(self.name, self.last_usage)
+        result.cost_usd = reply_cost(self.name, self.last_usage, unknown=EST_COST_PER_CALL_USD)
         return result
 
 

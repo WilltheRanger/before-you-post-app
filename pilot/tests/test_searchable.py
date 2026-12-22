@@ -214,7 +214,7 @@ async def test_fast_fix_spots_plans_edits_at_once_and_checks_once():
     out = await lp.run(make_jpeg(seed=5), lat=LAT, lon=LON, on_event=on_event)
     assert out.after.verdict.passed and out.after.verdict.band is Band.FAR
     assert out.rounds == 1 and spotter.calls == 1 and check.attacker.calls == 1
-    assert ed.calls == 2  # the stand-in and the twin's plain sign, side by side
+    assert ed.calls == 1  # the stand-in. The plain sign that the check sees costs nothing
     assert {"spot", "plan", "edit", "check"} <= set(out.timings_ms) and "first_check" not in out.timings_ms
     assert [e["type"] for e in events] == ["found", "checking", "fixed"]
     assert events[0]["clues"] == [{"kind": "street_sign", "box": SIGN.as_list()}]

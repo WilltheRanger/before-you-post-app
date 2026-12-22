@@ -1,9 +1,9 @@
 """A second try for a model that is slow to answer, or answers something we can't use.
 
 One check looks at a photo five times at once and needs every answer. So one stuck request used to hold
-the whole check up for a minute and then turn it into "couldn't check", and the photo only gets two
-checks a week. Now a question that hasn't been answered after a few seconds is asked again beside the
-first, the first usable answer counts, and the other request is dropped.
+the whole check up for a minute and then turn it into "couldn't check". Now a question that hasn't been
+answered after a few seconds is asked again beside the first, the first usable answer counts, and the
+other request is dropped.
 
 Two tries at most, each paid for on its own. A refusal or a safety block is an answer and stands. So does
 an error the service itself reports: ``ask`` has already tried those again. Image edits get no second try

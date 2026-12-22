@@ -30,14 +30,14 @@ import base64
 import json
 import re
 import time
-from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 import httpx
 
 from ..prompts import ATTACK_PROMPT, ocr_evidence_block
 from .base import AttackResult, Status
-from .gemini_flash import BLOCK_FINISH_REASONS, _looks_like_safety, parse_attack_payload
+from .gemini_flash import BLOCK_FINISH_REASONS, EST_COST_PER_CALL_USD, _looks_like_safety, parse_attack_payload
+from .prices import GROUNDED_USD, lost_cost, reply_cost
 
 SEARCH_PROMPT = (
     ATTACK_PROMPT
@@ -93,16 +93,6 @@ FUNCTION_DECLARATIONS = [
 ]
 
 
-@dataclass(frozen=True)
-class Pricing:
-    """$ per million tokens and per grounded request. Estimates; check the
-    pricing page before trusting the cost column."""
-
-    input_per_m: float = 0.50
-    output_per_m: float = 3.00
-    per_grounded_request: float = 0.014
-
-
 ToolFn = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
@@ -141,12 +131,12 @@ class SearchingAttacker:
         timeout_s: float = 60.0,
         max_cost_usd: float = 0.10,
         thinking_level: str | None = "low",
-        pricing: Pricing = Pricing(),
         client: httpx.AsyncClient | None = None,
     ) -> None:
         if not api_key:
             raise ValueError("GEMINI_API_KEY is not set")
         self.name = f"{model}+search"
+        self._model = model
         self._api_key = api_key
         self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
         self._google_search = google_search
@@ -157,7 +147,6 @@ class SearchingAttacker:
         self._timeout_s = timeout_s
         self._max_cost = max_cost_usd
         self._thinking = thinking_level
-        self._pricing = pricing
         self._client = client or httpx.AsyncClient(timeout=timeout_s)
         self.last_trace: dict[str, Any] = {}
 
@@ -172,12 +161,7 @@ class SearchingAttacker:
         return tools
 
     def _cost(self, usage: dict[str, Any], grounded: bool) -> float:
-        p = self._pricing
-        cost = (
-            usage.get("promptTokenCount", 0) * p.input_per_m
-            + (usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)) * p.output_per_m
-        ) / 1_000_000
-        return cost + (p.per_grounded_request if grounded else 0.0)
+        return reply_cost(self._model, usage, unknown=EST_COST_PER_CALL_USD) + (GROUNDED_USD if grounded else 0.0)
 
     async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
         t0 = time.perf_counter()
@@ -214,6 +198,7 @@ class SearchingAttacker:
             try:
                 resp = await self._client.post(self._url, json=body, headers={"x-goog-api-key": self._api_key})
             except httpx.HTTPError as exc:
+                cost += lost_cost(exc, EST_COST_PER_CALL_USD)
                 return AttackResult(status=Status.ERROR, detail=type(exc).__name__, cost_usd=cost)
             finally:
                 trace.setdefault("step_ms", []).append(int((time.perf_counter() - ts) * 1000))

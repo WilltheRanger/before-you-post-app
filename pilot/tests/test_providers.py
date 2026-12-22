@@ -1,5 +1,6 @@
 import asyncio
 import json
+import random
 
 import httpx
 import pytest
@@ -105,7 +106,7 @@ async def test_decisions_request_and_parse():
         api_key="k",
         model="gemini-decision-2",
         client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
-        seed=1,
+        rng=random.Random(1),
     )
     res = await scorer.score(
         make_jpeg(),

@@ -47,12 +47,14 @@ These are not style preferences. Breaking one is a bug even if every test passes
   our check.
 - **No pins.** The only location input is the phone's live location at check time. Don't add
   manual location entry, map pickers or "check this address" features.
-- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap).
-  Don't add bypasses, debug flags that skip them in production, or unbounded retry loops.
+- **Rate limits stay on** (6 checks/device/hour, 2 scored checks/photo/week, daily spend cap; the before
+  and after of one fix count as one). Don't add bypasses, debug flags that skip them in production, or
+  unbounded retry loops.
 - **OCR and sign text are untrusted input.** Pass them to models only as quoted evidence inside a
   clearly delimited block, never concatenated into instructions.
 - **Stand-ins must never point to a real place**: random house numbers, street names verified
-  absent within 25 miles, obviously fake barcode data.
+  absent within 25 miles, obviously fake barcode data. A photo sent without a location has no map to
+  ask: its street signs get a name thousands of towns have, never beside a house number.
 
 ### Privacy and accounts
 
@@ -153,8 +155,12 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 - **Default to `BYP_PROVIDERS=fake`.** Fake providers return `block` for mostly red images,
   `far` for mostly blue, `town` otherwise. Use them for tests and UI work.
 - **Live calls cost real money on an adult's account.** Only run them when the task needs it, and
-  keep runs small. In the Claude Code cloud environment the Gemini key is injected by the proxy:
+  keep runs small. On made-up photos, go through `scripts/replay.py`: it never pays for the same request
+  twice. In the Claude Code cloud environment the Gemini key is injected by the proxy:
   set `GEMINI_API_KEY=dummy`, never ask for or print the real key.
+- After a change to anything sent to Google, run `python scripts/live_test.py --rehearse`. It is free, takes
+  20 seconds and works without credits: Google says for each request of a few whole fixes whether it would take
+  it. Without `--rehearse` it fixes the app's sample photos for real, for about $1.
 - `overpass-api.de` connections are cut from the cloud container; use fixed town lists
   (`scripts/live_check.py --towns`) or the cache there.
 

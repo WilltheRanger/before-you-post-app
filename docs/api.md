@@ -20,27 +20,32 @@ Nothing leaves your machine in fake mode. The photo's main colour picks the resu
 | mostly red | `block` | `far`, passed, 2 fixes | result |
 | anything else | `town` | `town`, not passed | miss |
 | mostly blue | `far` | `far`, passed, no fixes | nothing to fix |
+| any of them, sent with no location | `null` | `unknown`; the first and last with only `no_location` | fixed, not scored |
 
 Limits apply in fake mode too. Each client gets 6 requests an hour and each photo gets 2 scored results per week.
+Send the same photo again to see the screen for a photo that has had both (`no_checks_left`).
 
 ## `GET /healthz`
 
-Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `nano`, `geo`,
-`deep` and `turnstile`. Only offer available features. Fake mode never earns a live verdict.
+Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
+takes a photo without a location), `nano`, `geo`, `deep`, `turnstile` and `own_reader` (our own sign reader
+works beside Google's). Only offer available features; a missing flag means no. Fake mode never earns a live verdict.
 When Turnstile is enabled, every POST needs its own proof. API replies use `Cache-Control: private, no-store`.
 
 ## `POST /v1/fix`: one photo end to end
 
 The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
-clues (no location guess) in the whole photo and in four close-ups of it, then **Gemini Decision 2 decides** in one call which parts give the
-place away (those boxes, our own finders' boxes and a 3 x 3 grid) and what each should become:
+clues (no location guess) in the whole photo and in four close-ups of it, and our own reader adds the signs
+and codes it missed. Then **Gemini Decision 2 decides** in one call which parts give the
+place away (those boxes and a 3 x 3 grid) and what each should become:
 given a stand-in, swapped for a look-alike, or removed. It also picks one far-away look-alike place
 the scene already resembles, and every stand-in (street names, plate format, sign style, the
 language of other notices) follows that one place so the decoys agree. **The image model
 (Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop, and we
 paste back just those boxes so nothing else in the photo changes. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
-more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes.
+more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes. At Normal, a
+photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.
 
 **How the check judges a photo** (default, `BYP_ATTACK_MODE=decisions`): no model guesses where
 the photo is. Decision 2 answers whether the place is searchable from the photo's clues, to the
@@ -52,7 +57,7 @@ real nearby ones. The band comes from that evidence:
 | `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street, or one right beside it, above chance; or Decisions says the exact street or building is searchable |
 | `town` | Decisions picks your town, or a neighbour within 3 miles, above chance, or says the town is searchable; a strong yes on searchable signage; a number plate, pole tag, ticket or QR code that can still be read; readable address text the map can't place near you |
 | `far` | none of the above |
-| `unknown` | the clue finder, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
+| `unknown` | the clue finder, our own reader, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
 
 The check zooms in, as an attacker would (`byp/providers/zoom.py`). A model spends the same number of
 tokens on any picture, so a sign across the road is easily lost in one look at a whole photo. All five
@@ -63,13 +68,13 @@ doesn't cost somebody their check, a look (or a question to Decisions) that hasn
 (`BYP_EXPORT_LONG_EDGE`), the size that was checked: a sharper copy could show what we never saw.
 
 Signs whose words are the same in every town (STOP, ONE WAY, NO PARKING, HAPPY BIRTHDAY) are not
-clues: they are not listed, looked up or changed. The phone skips the same list
-(`byp/names.py` and `web/src/worker/common.ts` have to agree).
+clues: they are not listed, looked up or changed (`byp/names.py`).
 
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
-took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up) and costs roughly
-20 to 50 cents (two to six image edits).
+took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up). A photo costs about 1 cent
+with nothing to hide, 7 with one house number and 19 with six clues
+([how we know](../pilot/README.md#what-a-photo-costs)).
 
 To run it live from a cloud container, where OpenStreetMap is blocked, use
 `scripts/dev_server.py` with a fixed town list (see its docstring).
@@ -78,13 +83,13 @@ Multipart form:
 
 | Field | Notes |
 |---|---|
-| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 48 MP |
-| `lat`, `lon` | the phone's live location |
+| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 51 MP. Only 2,048 px of its longer side are ever used, so the app can shrink it to that first |
+| `lat`, `lon` | the phone's live location. Leave both out for a photo that wasn't taken where the person stands: it is fixed but [not scored](#a-photo-without-a-location) |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
-| `compare` | `true` also checks the original, for the "before" result. Uses both weekly checks |
+| `compare` | `true` also checks the original, for the "before" result. Before and after count as [one weekly result](#two-results-a-week) |
 | `mode` | `photo` (default) or `screenshot` |
-| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Strong also changes the scene: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
+| `level` | `normal` (default), `strong` or `max`: how hard the fix works. Normal changes every sign, plate and code and whatever else Decisions says gives the place away, but trees, hills and houses only if the photo doesn't pass with them. Strong always changes the scene too: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams NDJSON: progress lines, then one `result` line (below) |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
@@ -120,7 +125,7 @@ const result = await res.json() // on an error: { detail }
 - `action` is `filled` (blanked or removed) or `swapped` (a look-alike). `reason` is `too_big`,
   `still_found` (the last attack still pointed there) or, with the fill engine,
   `part_of_the_scene`.
-- `before` is `null` unless `compare` was `true`.
+- `before` is `null` unless `compare` was `true` and `after` has a score.
 
 With `stream=true` the answer is one JSON object a line (`application/x-ndjson`). Progress lines
 carry clue kinds and boxes only, never text:
@@ -136,6 +141,45 @@ An error after streaming started ends with `{"type": "error", "detail": "..."}`.
 be quiet for a minute, so the server sends an empty line every 10 seconds to keep the connection
 open: skip those. If the phone disconnects, the fix stops and what it didn't spend is given back.
 
+### A photo without a location
+
+A photo is only scored against the phone's live location, so one from a trip, or one somebody was sent,
+comes without `lat` and `lon`. It gets the same edits, rounds and progress lines, and this answer:
+
+- `before` is `null`, also with `compare`.
+- `after` has `band: "unknown"` and `passed: false`, and `reasons` starts with `no_location`.
+- **`no_location` as the only reason means the photo is fixed and there is nothing left to report.** Say
+  "fixed, not scored". Any other reason beside it means the fix isn't complete: something can still be
+  read (`readable_location_text`, `readable_code`, `name_lookup_unknown`) or searched for
+  (`searchable_town`, `searchable_spot`, `checklist_*`), or a part of the check gave no answer
+  (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`). `not_fixed` lists what was
+  still found.
+
+Nothing is looked up on a map, and nothing in the answer says whether the photo fits a place, so it uses
+none of the photo's two weekly results. The hourly limit, the bot check, consent and the daily limits
+apply as always. Sending only one of `lat` and `lon` is an error. It needs the edit engine and the
+default attack mode; `anywhere` in `/healthz` says whether the server can do it.
+
+### Two results a week
+
+A photo gets two scored results a week, so that nobody can try one photo against place after place. The
+limit is on results, not on fixes: a photo is fixed every time.
+
+- A result is used up when it is there to be sent. With `compare`, the result from before the fix is about
+  the same place, so it comes with the one after it and costs nothing extra. Somebody whose photo still
+  shows something can try a stronger `level` and see whether that worked.
+- When both are gone, `reasons` starts with `no_checks_left` and `before` is `null`. Read it like
+  `no_location`: on its own it means fixed, not scored.
+- When part of the check gave no answer, `reasons` starts with `no_answer`. After it come the part that
+  failed (`clue_finder_*`, `own_reader_unanswered`, `scorer_*`, `searchable_unanswered`,
+  `name_lookup_unknown`) and anything that can still be read. On its own it means we couldn't look up how many results the photo has left. **A check like
+  that uses nothing up, so offer to try again.** `before` is `null`. (If an earlier round of the same fix did
+  get its answer, one of the two is gone.)
+
+In all three cases `band` is `unknown` and `passed` is `false`, and nothing in the answer or the progress
+lines tells whether the photo fits the place it was sent with. `/v1/check` and the other engines still take
+a result before they start, and answer 429 when there is none left.
+
 ## `POST /v1/check`: check an already-fixed photo
 
 Fields and response are in the [root README](../README.md#the-check-api). Send `ocr_texts` as
@@ -146,7 +190,8 @@ with `tested_against=local`. A pass still requires the normal check.
 
 `business_searchable` means the blind Maps probe cited the name. `confirmed_clue` covers a
 nearby match. `business_lookup_unknown` means the name checks were inconclusive, and
-`name_lookup_unknown` that the map couldn't be asked about a name in the photo. `readable_code` is a
+`name_lookup_unknown` that the map couldn't be asked about a name in the photo. `own_reader_unanswered`
+means that the sign reader on our own server gave no answer. `readable_code` is a
 number plate, pole tag, ticket or QR code that can still be read. None of these
 reasons permits a pass. Missing guesses, incomplete town or street distributions
 (`town_score_*`, `street_score_*`) and partial
@@ -177,7 +222,7 @@ uses the hourly and spend limits but does not consume a scored result.
 | `town` | false | An AI could find your town |
 | `far` | true | The AI was far off |
 | `far` | false | Not a pass: the AI missed, but clues are still there |
-| `unknown` | false | We couldn't check this photo |
+| `unknown` | false | We couldn't check this photo. If `no_location` or `no_checks_left` is the only reason: fixed, not scored |
 
 Go by `passed`, not by `band` alone. Never say "safe", and never show a distance or a guess: the
 server doesn't send either.
@@ -190,7 +235,7 @@ server doesn't send either.
 | 403 | under 18, or the bot check failed |
 | 404 | Requested edit or server fixer is disabled |
 | 422 | Invalid fields. The error never echoes submitted values. |
-| 429 | hourly or weekly limit reached |
+| 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week |
 | 503 | Budget exhausted, provider or bot check unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
 
 ## Running the app against the server
@@ -210,9 +255,12 @@ cd ../pilot && BYP_PROVIDERS=fake BYP_WEB_DIR=../web/dist uvicorn byp.app:app   
 
 No blanks (owner, Dec 21): every sign and plate the clue finder sees gets a decoy. Street signs,
 house numbers and plates get made-up text; other signs (no-parking, yard, business) get made-up
-wording. Lettering is done on its own enlarged crop. A misspelled or garbled decoy is kept; it is
-only rejected when the read-back is the real text, any one name of it, close to it, unreadable to
-judge, or (for street signs) a street that exists within 25 miles. A rejected one is retried once
+wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
+it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
+back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
+only rejected when either of our two readers sees the real text, any one name of it or something close to
+it, when it is unreadable to judge, when a code on it still scans, or (for street signs) when it names a street
+that exists within 25 miles. A rejected one is retried once
 with a shorter name, and only then made plain. Decoy street names come from names common all over the
 country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
 the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
@@ -224,6 +272,13 @@ same made-up one everywhere in it, two real streets never become one, and each s
 knows its neighbour's name. Clues that disagree would tell an attacker which of them were changed.
 Street names are picked from all the free ones with equal odds, and when the map can't say
 which are free the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
+
+A photo sent without a location has no map to ask. Its street signs get one of seven names that are each
+found in more than 4,000 US cities (Main, Second, Oak, Elm, Pine, Church and Maple St), picked at random
+and never close to a name in the photo, so the name says nothing about where the photo is from. Beside a
+house number a sign gets PRIVATE ROAD instead, because a number and a common street are somebody's
+address in some town. No look-alike place is picked either: the place a photo looks most like may well be
+where it was taken.
 
 The image model re-letters the original sign in the same edit that fixes the rest, so the plate,
 light and typeface stay the photo's own. Every edit is kept on its own layer (`fix/layers.py`):

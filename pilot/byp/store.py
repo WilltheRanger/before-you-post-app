@@ -11,9 +11,9 @@ logged.
 
 Without ``SUPABASE_URL`` and ``SUPABASE_SECRET_KEY`` the server falls back to
 the in-memory limiter and keeps no counts (local runs and tests). With them
-set, a Supabase outage fails the photo limit closed: the check is refused for
-now rather than run without its limit. Counts are best effort and never block
-a check.
+set, a Supabase outage fails the photo limit closed: no result is shown without
+it. ``/v1/check`` is refused for now, and ``/v1/fix`` hands the fixed photo back
+unscored. Counts are best effort and never block a check.
 """
 
 from __future__ import annotations

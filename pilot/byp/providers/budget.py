@@ -18,11 +18,11 @@ from .again import DAILY_LIMIT as DETAIL
 from .again import second_try
 from .base import Attacker, AttackResult, Scorer, ScoreResult, Status
 from .decisions import EST_COST_PER_REQUEST_USD
-from .editor import EST_COST_PER_EDIT_USD, EditResult
+from .editor import EST_COST_PER_EDIT_USD, EST_COST_PER_SHEET_USD, EditResult
 from .gemini_flash import EST_COST_PER_CALL_USD
 from .planner import EST_COST_PER_PLAN_USD, Plan
 from .reader import EST_COST_PER_READ_USD
-from .spotter import Spotted
+from .spotter import EST_COST_TOGETHER_USD, Looks, Spotted
 
 T = TypeVar("T")
 
@@ -111,9 +111,22 @@ class BudgetedEditor:
         )
         return out or EditResult(status=Status.ERROR, detail=DETAIL)
 
+    async def edit_sheet(self, parts, decoy) -> list[EditResult]:
+        out = await paid(
+            self._budget,
+            EST_COST_PER_SHEET_USD,
+            lambda: self._inner.edit_sheet(parts, decoy),
+            lambda results: sum(r.cost_usd for r in results),
+        )
+        return out or [EditResult(status=Status.ERROR, detail=DETAIL)] * len(parts)
+
+
+READ_TRIES = 2
+
 
 class BudgetedReader:
-    """An unread stand-in is never kept: without a reading it is made plain."""
+    """An unread stand-in is never kept: without a reading it is lettered again, and then made plain. That
+    costs ten times what reading it a second time does, so a reading that failed is asked for once more."""
 
     def __init__(self, inner, budget: CallBudget) -> None:
         self.name = inner.name
@@ -130,8 +143,16 @@ class BudgetedReader:
         if not boxes:
             return Status.OK, [], 0.0
         call = lambda: self._inner.read(rgb, boxes, expected)  # noqa: E731
-        out = await paid(self._budget, EST_COST_PER_READ_USD, call, lambda r: r[2])
-        return out or (Status.ERROR, [None] * len(boxes), 0.0)
+        cost = 0.0
+        for _ in range(READ_TRIES):
+            out = await paid(self._budget, EST_COST_PER_READ_USD, call, lambda r: r[2])
+            if out is None:
+                break
+            status, reads, usd = out
+            cost += usd
+            if status is Status.OK:
+                return status, reads, cost
+        return Status.ERROR, [None] * len(boxes), cost
 
 
 class BudgetedSpotter:
@@ -143,5 +164,14 @@ class BudgetedSpotter:
         async def once() -> Spotted:
             out = await paid(self._budget, EST_COST_PER_CALL_USD, lambda: self._inner.spot(rgb), lambda r: r.cost_usd)
             return out or Spotted(Status.ERROR, detail=DETAIL)
+
+        return await second_try(once, self._again_s)
+
+    async def spot_together(self, pictures) -> Looks:
+        async def once() -> Looks:
+            call = lambda: self._inner.spot_together(pictures)  # noqa: E731
+            out = await paid(self._budget, EST_COST_TOGETHER_USD, call, lambda r: r.cost_usd)
+            failed = Spotted(Status.ERROR, detail=DETAIL)
+            return out or Looks(failed.status, [failed] * len(pictures), detail=DETAIL)
 
         return await second_try(once, self._again_s)
