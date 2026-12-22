@@ -325,7 +325,8 @@ benchmark does, so we also know that people were looking.
 
 1. Once, whoever looks after our Supabase project runs `supabase/migrations/20261222020000_spot_the_edit.sql` there.
 2. `build` draws 30 pairs by lot, so nobody picks the pretty ones. It only takes photos whose `place_type` is
-   `public`, because everybody gets to see the untouched photos.
+   `public`, because everybody gets to see the untouched photos. If one split has too few of them, give `--versions`
+   the files of both.
 3. Look through them at `out/spot/index.html#all`. Leave out every pair with a stranger's face or number plate:
    the same command again with `--leave-out` and their names.
 4. `modal deploy modal_app.py` takes the page along, and the server shows it at `/spot/`. Send that link to adults

@@ -111,6 +111,18 @@ def test_the_same_seed_draws_the_same_pairs_and_a_pair_can_be_left_out(data, tmp
     assert mine.exists()  # and nothing else is touched
 
 
+def test_photos_from_two_splits_come_together(data, tmp_path):
+    lines = (data / "versions.csv").read_text().splitlines()
+    halves = [tmp_path / "tune.csv", tmp_path / "test.csv"]
+    for i, half in enumerate(halves):  # three lines for each photo
+        half.write_text("\n".join([lines[0], *(x for n, x in enumerate(lines[1:]) if n // 3 % 2 == i)]))
+    files = ["--manifest", f"{data}/splits.csv", "--versions", *map(str, halves), "-o", str(tmp_path / "both")]
+    assert spot_the_edit.main(["build", *files]) == 0
+    build(data, tmp_path / "one")
+    ids = [[p["id"] for p in shown(tmp_path / name)["pairs"]] for name in ("both", "one")]
+    assert ids[0] == ids[1] and len(ids[0]) == 17
+
+
 def test_too_few_public_photos_make_no_page(data, tmp_path, capsys):
     ids = [p["id"] for p in shown_ids(data, tmp_path)][:6]
     assert build(data, tmp_path / "small", "--leave-out", ",".join(ids)) == 1

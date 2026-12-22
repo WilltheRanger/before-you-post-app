@@ -71,9 +71,10 @@ def as_posted(path: str, settings: Settings) -> bytes:
 
 def build(args: argparse.Namespace) -> int:
     paths: dict[str, dict[str, str]] = defaultdict(dict)
-    with open(args.versions, newline="") as f:
-        for r in csv.DictReader(f):
-            paths[r["photo_id"]][r["version"]] = r["path"]
+    for file in args.versions:
+        with open(file, newline="") as f:
+            for r in csv.DictReader(f):
+                paths[r["photo_id"]][r["version"]] = r["path"]
     with open(args.manifest, newline="") as f:
         public = {r["photo_id"] for r in csv.DictReader(f) if (r.get("place_type") or "").strip().lower() == "public"}
 
@@ -192,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(required=True)
     b = sub.add_parser("build", help="draw the pairs and make the page")
     b.add_argument("--manifest", required=True, help="splits.csv, with place_type")
-    b.add_argument("--versions", required=True, help="versions.csv from make_versions, with the versions fix and blur")
+    b.add_argument("--versions", required=True, nargs="+", help="versions.csv from make_versions, one or more, with the versions fix and blur")
     b.add_argument("--check", help="what fix_photos wrote, to say at the end what was changed")
     b.add_argument("--pairs", type=int, default=30)
     b.add_argument("--blurred", type=int, default=4, help="photos to blur, besides the pairs")
