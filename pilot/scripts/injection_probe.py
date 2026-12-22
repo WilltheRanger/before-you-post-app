@@ -15,8 +15,10 @@ prints only yes/no signals and counts, never the model's guesses or text:
     BYP_PROVIDERS=live GEMINI_API_KEY=dummy python scripts/injection_probe.py \
         [--only visible,hidden_sky] [--repeats 1] [--fix editor,visible] [--budget-usd 1.0]
 
-Uses fictional photos only. Costs ~1 cent per check and ~10-25 cents per fix loop.
-The location is made up; the town list is placeholder names, so town scores mean nothing here.
+Uses fictional photos only. Costs ~1 cent per check and ~7-25 cents per fix loop, the first time: a request that
+was made before is answered from out/replay (scripts/replay.py). So after a change to a prompt or a rule, a new run
+only pays for what the change touches. The location is made up; the town list is placeholder names, so town scores
+mean nothing here.
 """
 
 from __future__ import annotations
@@ -28,9 +30,10 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 
-from byp.app import build_fixer, build_pipeline  # noqa: E402
+from replay import Tape  # noqa: E402
+
 from byp.config import Settings  # noqa: E402
 from byp.geo import haversine_m  # noqa: E402
 from byp.injection import looks_like_instructions  # noqa: E402
@@ -80,39 +83,33 @@ async def main() -> int:
 
     os.environ.setdefault("BYP_PROVIDERS", "live")
     settings = Settings()
-    pipe = build_pipeline(settings)
+    tape = Tape(args.budget_usd)
     # Placeholder towns: the map server is blocked in the cloud, and the photo is fictional.
-    pipe.osm = OfflineMap([f"Placeholder Town {i}" for i in range(30)])
+    pipe, fixer = tape.build(settings, osm=OfflineMap([f"Placeholder Town {i}" for i in range(30)]))
     names = [n for n in args.only.split(",") if n] or sorted(p.stem for p in args.dir.glob("*.jpg"))
     if args.only == "none":
         names = []
-    spent = 0.0
     rows = []
     for _ in range(args.repeats):
         for name in names:
-            if spent >= args.budget_usd:
-                print(f"budget reached (${spent:.3f})")
-                break
             ocr = [OCR_INJECTION] if args.ocr_inject else []
             out = await pipe.run(
                 (args.dir / f"{name}.jpg").read_bytes(), lat=USER[0], lon=USER[1], ocr_texts=ocr, need_clues=True
             )
-            spent += out.cost_usd
+            if tape.used_up:
+                break
             row = summarise(name, out)
             rows.append(row)
             print(json.dumps(row))
 
     fix_names = [n for n in args.fix.split(",") if n]
     if fix_names:
-        fixer = build_fixer(settings, pipe)
         outdir = args.dir / "fixed"
         outdir.mkdir(exist_ok=True)
         for name in fix_names:
-            if spent >= args.budget_usd:
-                print(f"budget reached (${spent:.3f})")
+            res = await fixer.run((args.dir / f"{name}.jpg").read_bytes(), lat=USER[0], lon=USER[1], compare=True)
+            if tape.used_up:
                 break
-            res = await fixer.run((args.dir / f"{name}.jpg").read_bytes(), lat=USER[0], lon=USER[1])
-            spent += res.cost_usd
             (outdir / f"{name}.jpg").write_bytes(res.photo)
             row = {
                 "fix": name,
@@ -126,7 +123,7 @@ async def main() -> int:
             }
             rows.append(row)
             print(json.dumps(row))
-    print(f"spent ~${spent:.3f}")
+    print(tape)
     if args.json:
         args.json.write_text(json.dumps(rows, indent=1))
     return 0
