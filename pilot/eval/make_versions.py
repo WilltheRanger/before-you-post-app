@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,8 @@ from PIL import Image, ImageFilter
 from byp.images import decode_safely
 
 from .metrics import pixels_changed, psnr, ssim
+
+COMPARED_AT = 2048  # what the app sends, and gets back
 
 
 def load_rgb(path: str) -> Image.Image:
@@ -78,10 +81,13 @@ def erase_boxes(img: Image.Image, boxes: list[list[float]]) -> Image.Image:
 
 def same_size(orig: Image.Image, img: Image.Image) -> tuple[np.ndarray, np.ndarray]:
     """Both at the smaller one's size, to compare them. A fixed photo comes back at 2,048 px at most. Enlarge it
-    again, and up to a fifth of a phone photo looks changed that nobody has touched: that is its grain."""
-    if img.width < orig.width:
-        orig = orig.resize(img.size, Image.LANCZOS)
-    return np.asarray(orig), np.asarray(img)
+    again, and up to a fifth of a phone photo looks changed that nobody has touched: that is its grain. The blurred
+    copy is as large as the photo, so it is compared at 2,048 px as well: like with like, at a quarter of the work."""
+    size = min(orig.size, img.size)
+    if max(size) > COMPARED_AT:
+        size = tuple(round(n * COMPARED_AT / max(size)) for n in size)
+    a, b = (i if i.size == size else i.resize(size, Image.LANCZOS) for i in (orig, img))
+    return np.asarray(a), np.asarray(b)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -101,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         rows = [r for r in csv.DictReader(f) if not args.split or r.get("split") == args.split]
 
     records = []
-    for row in rows:
+    for n, row in enumerate(rows, 1):
         pid = row["photo_id"]
         orig = load_rgb(row["path"])
         looked_at = pid in boxes_by_id
@@ -125,17 +131,22 @@ def main(argv: list[str] | None = None) -> int:
             if name == "original" or img is not orig:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 img.save(dest, format="JPEG", quality=95)
-            a, b = same_size(orig, img)
+            changed, alike, noise = 0.0, 1.0, math.inf
+            if img is not orig:
+                a, b = same_size(orig, img)
+                changed, alike, noise = pixels_changed(a, b), ssim(a, b), psnr(a, b)
             records.append(
                 {
                     "photo_id": pid,
                     "version": name,
                     "path": str(dest),
-                    "pixels_changed": f"{pixels_changed(a, b):.5f}",
-                    "ssim": f"{ssim(a, b):.4f}",
-                    "psnr": f"{psnr(a, b):.2f}",
+                    "pixels_changed": f"{changed:.5f}",
+                    "ssim": f"{alike:.4f}",
+                    "psnr": f"{noise:.2f}",
                 }
             )
+        if n % 10 == 0:
+            print(f"{n} of {len(rows)} photos", flush=True)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "versions.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["photo_id", "version", "path", "pixels_changed", "ssim", "psnr"])

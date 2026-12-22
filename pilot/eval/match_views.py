@@ -99,19 +99,21 @@ def main(argv: list[str] | None = None) -> int:
 
     rows, floor, real_ones = [], [], 0
     before = None  # the last photo: what two unrelated places have in common
-    for photo_id, paths in sorted(photos.items()):
+    for n, (photo_id, paths) in enumerate(sorted(photos.items()), 1):
         if "original" not in paths:
             print(f"{photo_id}: no original, skipped")
             continue
         original = load(paths["original"])
         views, real = second_pictures(photo_id, original, args.second)
         real_ones += real
-        seen = {v: original if v == "original" else load(p) for v, p in paths.items()}
-        points = {v: statistics.median(shared_points(keypoints(rgb), s, real) for s in views) for v, rgb in seen.items()}
+        seen = {v: keypoints(original if v == "original" else load(p)) for v, p in paths.items()}
+        points = {v: statistics.median(shared_points(mine, s, real) for s in views) for v, mine in seen.items()}
         rows += [{"photo_id": photo_id, "version": v, "points": n, "of": points["original"]} for v, n in points.items()]
         if before is not None:
             floor.append(statistics.median(shared_points(before, s, real) for s in views))
-        before = keypoints(original)
+        before = seen["original"]
+        if n % 10 == 0:
+            print(f"{n} of {len(photos)} photos", flush=True)
 
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
