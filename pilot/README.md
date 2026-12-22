@@ -71,6 +71,19 @@ Live: copy `.env.example` to `.env`, set `BYP_PROVIDERS=live` and
 `GEMINI_API_KEY` (paid tier; also turn logging off at aistudio.google.com/logs, Settings), then run the
 same command. Deploy with `modal deploy modal_app.py` (see its docstring).
 
+Before a demo, and after a change to anything that is sent to Google:
+
+```bash
+python scripts/live_test.py --rehearse    # free, 20 seconds: does Google take our requests?
+python scripts/live_test.py               # the real thing: about $1 and four minutes, stops at $2
+```
+
+The rehearsal fixes a drawing with a made-up Gemini, and first asks Google about every request: would it have
+taken it? That works even while the credits are used up. The real thing sends the app's own sample photos
+through the server the way the app does. For each it says whether the photo passed, whether every sign was
+changed, whether our own reader can still read one, which edits were thrown away and why, how long it took and
+what it cost. Before and after are in `out/live-test/`, side by side: please look at them.
+
 ## API
 
 `POST /v1/check` (multipart form)
@@ -192,13 +205,21 @@ is in memory in one Modal container.
 |---|---|---|---|
 | nothing to hide | 0 | 1.1 c (was 2.4) | 2.3 c |
 | one house number | 1 (was 2) | 6.7 c (was 10.8) | 9.1 c |
-| a porch with six clues | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
-| one that never passes, whatever is changed | 3 (was 7) | 16.6 c (was 34.3) | 20.2 c |
+| a house number, a street sign and trees | 1 (was 3) | 6.9 c (was 15.1) | 9.3 c |
+| the same, if the trees give the town away | 2 (was 3) | 12.3 c (was 15.1) | 15.9 c |
+| a porch with four signs, an ornament and trees | 4 (was 6) | 19.4 c (was 27.6) | 22.1 c |
+| the same, if the trees give the town away | 5 (was 6) | 24.8 c (was 27.6) | 28.6 c |
+| one that never passes, whatever is changed | 3 (was 7) | 17.8 c (was 34.3) | 22.5 c |
 | `/v1/check` alone | 0 | 1.2 c | 2.4 c |
 
 An image edit is 4.1 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
 the rest for thinking and for what we send. A look by the clue finder is 0.2 cents, and a question to
 Decisions 0.03 to 0.2. Gemini 3.8 Flash doubles on Jan 1, in the middle of judging: then a look is 0.45.
+
+Normal leaves trees, hills and houses alone in a photo that passes with them, and changes them in the second
+round if it doesn't (owner, Dec 21). When they can stay, that saves a picture, 4 cents. When they can't, it
+costs one more check and plan than changing everything at once, 1.3 cents and about half a minute, and also a
+picture if an ornament or a tower had to go in the first round. `BYP_SCENERY_LAST=0` changes them every time.
 
 These are worked out, not measured (Dec 21; "was" is `main` at a10955e, before these savings).
 `scripts/cost_of_a_fix.py` runs the real check and fix on made-up drawings against a made-up Gemini, spends
@@ -206,7 +227,7 @@ nothing, and prices every request at Google's prices. The number of calls is exa
 long the models think is a guess. For a live photo the server's log has the real figure (`usd=`).
 
 These are built and off, because each may change how a photo looks or what is found. What each does to the
-house number and to the porch above, in cents:
+house number and to the porch above (the one that passes with its trees), in cents:
 
 | Setting | What it does | House number | Porch | What to look at first |
 |---|---|---|---|---|
@@ -215,9 +236,12 @@ house number and to the porch above, in cents:
 | `BYP_LOOKS_TOGETHER=1` | the photo and its close-ups in one request | -1.0 | -1.0 | small signs it no longer finds |
 | `BYP_SPOT_THINKING=minimal` | the clue finder thinks less | -0.9 | -0.9 | the same |
 | `BYP_SPOT_MODEL=gemini-3.5-flash-lite` | a cheaper clue finder | -1.0 | -1.1 | the same |
-| `BYP_SCENERY_LAST=1` | trees, hills and houses only if the photo still fails without | 0 | +1.3 | saves 4 to 5 on a photo that passes with its trees as they were, costs a round on one that doesn't |
 
 The three about the clue finder save twice as much from Jan 1, the cheaper model three times.
+
+`python scripts/ab_savings.py --budget-usd 2` buys what there is to compare: two made-up photos fixed with each
+setting, side by side, and how many small signs the clue finder still reads. With `--pretend` it is free and only
+shows that the script works. It never asks for the same thing twice (`scripts/replay.py`).
 
 ## Eval workflow
 
@@ -442,15 +466,9 @@ Street View isn't wired in yet: it needs a Maps Platform key.
 
 ## Unverified, check on first live run
 
-- **Decisions API request shape.** Built from public write-ups:
-  `POST /v1beta/decisions` with `model`, `input` blocks and a `questions` map;
-  yes/no questions use type `noul`. The parser is tolerant, but confirm against
-  Google's reference.
-- **`store: false`** is sent on every Gemini call. The generateContent reference
-  documents it as overriding project logging. For Decisions it's unconfirmed, so if
-  the API rejects the field, the scorer retries once without it and stops sending it.
-- **Model IDs** `gemini-3.8-flash`, `gemini-decision-2` and the Gemini Pro name are
-  pinned in env vars. Check them against the models list.
+- **What the models answer.** Google takes every request we send (`scripts/live_test.py --rehearse`, Dec 22),
+  but nothing written since the evening of Dec 20 has had a real answer yet: the picture shapes, the close-ups,
+  fixes without a location, and the question what a number is written on. `scripts/live_test.py` tries them all.
 - **What we count as spent** comes from the token counts in each reply. Google's prices
   were read on Dec 21; compare a day's `usd=` figures in the log with the bill once.
 - **OSM:** the true town is the admin_level 8 boundary containing the point,
