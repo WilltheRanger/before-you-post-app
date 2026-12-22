@@ -55,7 +55,7 @@ class Pricey:
 
 def test_the_budget_stops_the_run(tmp_path, monkeypatch, capsys):
     attacker = Pricey()
-    monkeypatch.setattr(run_attack, "make_attacker", lambda spec: attacker)
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: attacker)
     args = _files(tmp_path, {f"p{i}": BLUE for i in range(10)})
     args += ["--attackers", "x", "--runs", "4", "--concurrency", "2", "--budget-usd", "3", "-o", str(tmp_path / "r.jsonl")]
     run_attack.main(args)
@@ -70,14 +70,14 @@ def test_the_budget_stops_the_run(tmp_path, monkeypatch, capsys):
 
 def test_no_budget_runs_everything(tmp_path, monkeypatch):
     attacker = Pricey()
-    monkeypatch.setattr(run_attack, "make_attacker", lambda spec: attacker)
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: attacker)
     run_attack.main(_files(tmp_path, {"p0": BLUE, "p1": BLUE}) + ["--runs", "2", "-o", str(tmp_path / "r.jsonl")])
     assert len(attacker.sizes) == 4
 
 
 def test_an_attacker_can_be_given_a_sharper_copy(tmp_path, monkeypatch):
     seen = {}
-    monkeypatch.setattr(run_attack, "make_attacker", lambda spec: seen.setdefault(spec, Pricey()))
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: seen.setdefault(spec, Pricey()))
     args = _files(tmp_path, {"p0": BLUE})
     Image.new("RGB", (3000, 2000), BLUE).save(tmp_path / "p0-original.jpg")
     out = tmp_path / "r.jsonl"

@@ -51,6 +51,9 @@ record; this is the short list. Newest first within each section.
 - **A saving that could show stays off until the photos have been compared** (review, Dec 21). Signs that are far
   apart share one picture since they were (Dec 22). All looks in one request are gone: they missed half the small
   signs. A cheaper clue finder waits. See [what a photo costs](../pilot/README.md#what-a-photo-costs).
+- **The benchmark asks at half the price** (review, Dec 22) and waits for its answers: Google's "flex" tier and
+  Anthropic's batches. Not Google's own batches: they keep the answers for six weeks, and every request of
+  ours says `store=false`. An Anthropic batch is deleted as soon as it is graded.
 
 ### Threat model and rules
 
@@ -121,6 +124,10 @@ record; this is the short list. Newest first within each section.
 - **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
   time and camera saved in the file stay on the phone.
 - **No pins.** Live location only.
+- **The labs hear first** (build plan, "Disclosure"): an adult reports to each lab's safety program what its
+  model did with our photos, and per-model numbers come out 60 to 90 days after that. Until then the repo, the
+  README, the video and the Devpost text give totals and "the strongest attacker", without a name. The models
+  the app itself runs on are named, and so are their prices.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues, Strong also
   changes the scene, Max looks finer and allows bigger edits. Each starts again from the original.

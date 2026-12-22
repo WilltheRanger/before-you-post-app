@@ -8,15 +8,18 @@ import { Confirm } from '@/components/ui/confirm'
 import { Switch } from '@/components/ui/switch'
 import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
+import { PageTitle } from '@/components/account/page-title'
+import { SavedPicture } from '@/components/account/saved'
 import { ACCOUNT_PREVIEW, deleteAccount, deleteAllSaved, logOut, type SavedPhoto, type Session } from '@/lib/account'
+import { getSample } from '@/lib/samples'
 import { THEMES, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
 /*
-  Settings, in groups like a phone's: the account, screen security (the screenshot and recording
-  block), the level new photos start on, and the theme. Screen security, the level and the theme
-  belong to this device and work without an account. Each group is a white card of rows under a
-  plain heading; deleting sits in its own card at the end, and asks first.
+  Settings, in groups like a phone's, each a white card of rows under a plain heading: the account, then what
+  belongs to this device and works without one (screen security, the level new photos start on, the theme).
+  Deleting sits in its own card at the end, and asks first. The saved photos are shown rather than counted, and
+  "Keep originals off screen" has a close-up of what a screenshot would catch, which changes with the switch.
 */
 export type SettingsState = {
   session: Session
@@ -31,26 +34,15 @@ export type SettingsState = {
 
 export function SettingsScreen(s: SettingsState) {
   const compact = React.useContext(CompactContext)
-  const Heading = React.useContext(PageHeadingContext) ? 'h1' : 'h2'
-  const Sub = Heading === 'h1' ? 'h2' : 'h3'
+  const Sub = React.useContext(PageHeadingContext) ? 'h2' : 'h3'
   const [asking, setAsking] = React.useState<'photos' | 'account' | null>(null)
   const ids = React.useId()
   const count = s.saved.length
   return (
-    <div className={cn('flex flex-col gap-10', !compact && 'lg:grid lg:grid-cols-3 lg:gap-12')}>
-      <div className="flex flex-col gap-2">
-        <Heading
-          className={cn(
-            'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
-            !compact && 'md:text-section md:leading-[44px] md:tracking-[-0.02em]',
-          )}
-        >
-          Settings
-        </Heading>
-        <p className="text-body text-ink-2">Your account, and how photos are shown and fixed</p>
-      </div>
+    <div className={cn('flex flex-col gap-8', !compact && 'grid grid-cols-3 gap-12')}>
+      <PageTitle title="Settings" lead="Your account, and how photos are shown and fixed" />
 
-      <div className={cn('flex flex-col gap-10', !compact && 'lg:col-span-2 lg:max-w-[720px]')}>
+      <div className={cn('flex flex-col gap-8', !compact && 'col-span-2 max-w-[720px]')}>
         <Group id={`${ids}-account`} title="Account" Sub={Sub}>
           {s.session ? (
             <Card>
@@ -61,8 +53,13 @@ export function SettingsScreen(s: SettingsState) {
               <Row asChild>
                 <Link href="/photos" className="hover:bg-raised">
                   <span className="text-body text-ink-1">Saved photos</span>
-                  <span className="flex items-center gap-1 text-body text-ink-2">
-                    <span className="tabular">{count}</span>
+                  <span className="flex items-center gap-1.5">
+                    {s.saved.slice(0, 3).map((item) => (
+                      <span key={item.id} aria-hidden className="relative block h-10 w-8 overflow-hidden rounded-sm bg-slot">
+                        <SavedPicture item={item} />
+                      </span>
+                    ))}
+                    <span className="tabular ml-1.5 text-body text-ink-2">{count}</span>
                     <ChevronRight aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
                   </span>
                 </Link>
@@ -97,50 +94,35 @@ export function SettingsScreen(s: SettingsState) {
           )}
         </Group>
 
-        <Group
-          id={`${ids}-screen`}
-          title="Screen security"
-          Sub={Sub}
-          note="Browsers can’t block screenshots or screen recordings, or tell a page when one starts, so this keeps the original off screen instead."
-        >
+        <Group id={`${ids}-device`} title="On this device" Sub={Sub}>
           <Card>
-            <div className="flex items-start justify-between gap-4 px-5 py-4">
-              <label htmlFor={`${ids}-guard`} className="flex cursor-pointer flex-col gap-1">
+            <div className={cn('flex gap-4 px-5 py-5', compact && 'flex-wrap')}>
+              <Caught fixed={s.screenSecurity} className={compact ? 'order-last aspect-[3/1] w-full max-w-[420px]' : 'aspect-[7/4] w-[168px]'} />
+              <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1">
                 <span id={`${ids}-guard-name`} className="text-body text-ink-1">
                   Keep originals off screen
                 </span>
-                <span id={`${ids}-guard-desc`} className="text-small text-ink-2">
-                  Your original shows only while you press and hold it. Screenshots and screen recordings catch the
-                  fixed copy instead.
+                <span id={`${ids}-guard-desc`} className="text-pretty text-small text-ink-2">
+                  Your original shows only while you press and hold it, so a screenshot or a recording catches the fixed
+                  copy. Browsers can’t block either one.
                 </span>
               </label>
               <Switch
                 id={`${ids}-guard`}
-                className="mt-0.5"
                 aria-labelledby={`${ids}-guard-name`}
                 aria-describedby={`${ids}-guard-desc`}
                 checked={s.screenSecurity}
                 onCheckedChange={s.setScreenSecurity}
               />
             </div>
-          </Card>
-        </Group>
-
-        <Group id={`${ids}-fixing`} title="Fixing" Sub={Sub}>
-          <Card>
-            <div className={cn('flex flex-col gap-4 px-5 py-4', !compact && 'sm:flex-row sm:items-center sm:justify-between')}>
+            <div className={cn('flex flex-col gap-4 px-5 py-4', !compact && 'flex-row items-center justify-between')}>
               <span className="flex flex-col gap-1">
                 <span className="text-body text-ink-1">Privacy level for new photos</span>
                 <span className="text-small text-ink-2">You can still change it for each photo</span>
               </span>
-              <PrivacyLevel value={s.level} onChange={s.setLevel} className={cn('w-full', !compact && 'sm:w-[264px] sm:shrink-0')} />
+              <PrivacyLevel value={s.level} onChange={s.setLevel} className={cn('w-full', !compact && 'w-[264px] shrink-0')} />
             </div>
-          </Card>
-        </Group>
-
-        <Group id={`${ids}-look`} title="Appearance" Sub={Sub}>
-          <Card>
-            <div className="flex items-center justify-between gap-4 px-5 py-4">
+            <div className="flex items-center justify-between gap-4 px-5 py-3">
               <span id={`${ids}-theme`} className="text-body text-ink-1">
                 Theme
               </span>
@@ -195,16 +177,37 @@ export function SettingsScreen(s: SettingsState) {
   )
 }
 
+/* What a screenshot catches: the sign in the original, or the fixed copy's once originals stay off screen. */
+function Caught({ fixed, className }: { fixed: boolean; className?: string }) {
+  const { photo } = getSample('porch')
+  return (
+    <span aria-hidden className={cn('relative block shrink-0 overflow-hidden rounded-md bg-slot', className)}>
+      {(['original', 'fixed'] as const).map((copy) => (
+        <img
+          key={copy}
+          src={photo![copy]}
+          alt=""
+          draggable={false}
+          // the sign: a window 46% of the photo wide, from its left edge
+          className={cn(
+            'absolute left-0 top-0 w-[217%] max-w-none -translate-y-[17%] select-none',
+            copy === 'fixed' && 'transition-[clip-path] duration-[560ms] ease-[var(--ease)]',
+          )}
+          style={copy === 'fixed' ? { clipPath: `inset(0 ${fixed ? 0 : 100}% 0 0)` } : undefined}
+        />
+      ))}
+    </span>
+  )
+}
+
 function Group({
   id,
   title,
-  note,
   Sub,
   children,
 }: {
   id: string
   title: string
-  note?: string
   Sub: 'h2' | 'h3'
   children: React.ReactNode
 }) {
@@ -214,7 +217,6 @@ function Group({
         {title}
       </Sub>
       {children}
-      {note ? <p className="text-small text-ink-3">{note}</p> : null}
     </section>
   )
 }

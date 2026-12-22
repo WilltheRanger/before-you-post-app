@@ -77,6 +77,10 @@ These are not style preferences. Breaking one is a bug even if every test passes
 - **Train split only** for any logged model answers used for distillation. Never the sealed test
   sets, never users' photos.
 - **Never open or decrypt the sealed test set** before Thursday's lock run.
+- **The labs hear first.** Don't write down which attacker model found, missed or refused what: not in
+  the repo, the README, the video or the Devpost text. Say "an AI agent with a browser" or "the strongest
+  attacker". An adult reports it to each lab, and per-model numbers come out 60 to 90 days later. They stay
+  in `out/`.
 
 ### Licences
 
@@ -185,7 +189,8 @@ npm run build       # type check and build; must succeed before a PR
 
 See the team guide's **Evaluation** section. Eval runs against paid APIs: always pass a
 `--budget-usd`, keep `--runs` small while testing, and never point an eval at the sealed test set
-before the lock run.
+before the lock run. Answers come at half the price and take minutes to an hour: let the script wait, or stop
+it and run the same command later. `--full-price` is for when that won't do.
 
 ---
 

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CodeInput } from '@/components/ui/code-input'
 import { Input } from '@/components/ui/input'
-import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
+import { PageTitle } from '@/components/account/page-title'
 import { ACCOUNT_PREVIEW, createAccount, normaliseEmail, sendCode, validEmail, verifyCode } from '@/lib/account'
 import { cn } from '@/lib/utils'
 
@@ -250,35 +250,13 @@ function TextButton({ className, ...props }: React.ButtonHTMLAttributes<HTMLButt
   )
 }
 
-/*
-  The pages' layout: plain paper, like the app's other pages, one column with the heading and its
-  lead over the form, and no card. The grain band is the start screen's alone. The column starts at
-  a set height rather than in the middle of the window, so it stays put when the steps change
-  length; on a phone the fields follow the words closely, so the keyboard never covers the button.
-*/
+/* The words of a step on the log in pages, over its form. AccountSplit puts a photo beside or under them. */
 export function AuthLayout({ flow, switcher }: { flow: AuthFlow; switcher?: React.ReactNode }) {
-  const compact = React.useContext(CompactContext)
-  const Heading = React.useContext(PageHeadingContext) ? 'h1' : 'h2'
   return (
-    <div
-      className={cn(
-        'mx-auto flex w-full flex-1 flex-col px-4 pb-10 pt-8',
-        !compact && 'md:max-w-[448px] md:px-6 md:pb-16 md:pt-[clamp(48px,14vh,128px)]',
-      )}
-    >
-      <div className="flex flex-col gap-2">
-        <Heading
-          className={cn(
-            'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
-            !compact && 'md:text-section md:leading-[44px] md:tracking-[-0.02em]',
-          )}
-        >
-          {flow.title}
-        </Heading>
-        <p className="text-balance break-words text-body text-ink-2">{flow.lead}</p>
-      </div>
+    <>
+      <PageTitle title={flow.title} lead={flow.lead} />
       <div className="mt-8">{flow.form}</div>
       {switcher ? <p className="mt-8 text-body text-ink-2">{switcher}</p> : null}
-    </div>
+    </>
   )
 }

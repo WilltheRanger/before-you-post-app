@@ -8,7 +8,8 @@ export function RollText({ text, stagger = 18 }: { text: string; stagger?: numbe
   const reduced = useReducedMotion()
   if (reduced) return <span>{text}</span>
   return (
-    <span key={text} aria-label={text}>
+    <span key={text}>
+      <span className="sr-only">{text}</span>
       {[...text].map((ch, i) => (
         <span aria-hidden key={i} className="roll-char" style={{ animationDelay: `${i * stagger}ms` }}>
           {ch}

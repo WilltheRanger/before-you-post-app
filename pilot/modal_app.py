@@ -39,6 +39,7 @@ def prepare_backbone():
 gpu = "L4" if os.getenv("BYP_GEOCLIP_TRAP", "").lower() in {"1", "true", "on", "yes"} else None
 
 WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+SPOT_TEST = Path(__file__).resolve().parent / "out" / "spot"  # made by eval/spot_the_edit.py; delete it to end the test
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -50,7 +51,7 @@ image = (
     # Our own sign reader (byp/fix/own_reader.py). Its models are inside the packages, so nothing is downloaded
     # when the server starts. To deploy without it: BYP_FINDERS= modal deploy modal_app.py
     .pip_install("rapidocr==3.10.1", "onnxruntime==1.32.0", "zxing-cpp==3.2.2")
-    .env({"BYP_WEB_DIR": "/web", "BYP_FINDERS": os.getenv("BYP_FINDERS", "text,barcodes")})
+    .env({"BYP_WEB_DIR": "/web", "BYP_SPOT_DIR": "/spot", "BYP_FINDERS": os.getenv("BYP_FINDERS", "text,barcodes")})
 )
 
 if gpu:
@@ -62,6 +63,8 @@ if gpu:
 image = image.add_local_python_source("byp")
 if WEB_DIST.is_dir():
     image = image.add_local_dir(WEB_DIST, "/web")
+if SPOT_TEST.is_dir():
+    image = image.add_local_dir(SPOT_TEST, "/spot")
 
 
 # An existing, owner-managed public extract only. This does not create a volume.

@@ -278,7 +278,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
 | **Image quality** | SSIM in the offline eval. LPIPS is planned. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
-| **Counts** | One Supabase table: counts and bands, plus salted fingerprints kept 7 days. Nothing else. |
+| **Counts** | Supabase: counts and bands, plus salted fingerprints kept 7 days. While the spot-the-edit test runs, also what people picked in it, with nothing about them. Nothing else. |
 | **Privacy signal** | c2patool / c2pa library signs a credential with `cawg.ai_inference`; PixelSeal watermark on the server. |
 | **UI kit** | shadcn/ui, 21st.dev components (compare slider), MapLibre, Inter, lucide icons. See [SKILLS.md](../SKILLS.md). |
 
@@ -443,32 +443,22 @@ Every claim in the writeup comes with a number, including the misses.
 | A. DoxBench | 500 California photos (adult runs it) | our fix on a published benchmark |
 | B. Our photos | 100 local photos, half public, half outside teammates' homes with family OK, plus 20 with no clues | hits before and after, leak-through, false alarms |
 | C. Boarding passes | 20 fake passes, half printed, half on a phone | barcode reads as fake data after the fix |
-| D. Spot the edit | 30 before/after pairs shown to ~100 adults | can people tell which was edited (50% = no) |
+| D. [Spot the edit](../pilot/README.md#eval-workflow) | 30 before/after pairs drawn by lot, 10 of them shown to each of ~100 adults, with 2 blurred ones | can people tell which was edited (50% = no) |
 | Real users | adults' checks, counts only | how often real photos leak, how many fixes pass |
 
 Every version is shrunk and compressed like a social post before it's attacked: original (metadata
 stripped), blur boxes (the baseline), our quiet fix, and our fix plus the invisible layer. The
 headline is the **worst of four attackers**, with Opus 5.5, Gemini 3.1 Pro and Gemini 4 Carbon run
 offline as top rungs. Every rate gets a 95% Wilson interval; before/after comparisons get McNemar.
-Refusals are reported apart from wrong guesses. The test set is **sealed**: its hash is published
-before the build, and it's opened only for Thursday's lock run. The bar to beat is DoxBench's own
-hand-blur result (o3: 47.4% to 6.7% within 1,850 ft), matched with no blur at all.
+Refusals are reported apart from wrong guesses. Our photos are split in half by who took them. We tune
+on one half. The other is **sealed**: its hash is published before any tuning, and it's opened only
+for Thursday's lock run. The bar to beat is DoxBench's own hand-blur result (o3: 47.4% to 6.7% within
+1,850 ft), matched with no blur at all.
 
-Pilot commands (see the pilot README for the full flow):
-
-```bash
-python -m eval.make_splits data/manifest.csv -o data/splits.csv
-python -m eval.make_versions data/splits.csv --boxes data/boxes.json -o out/versions --extra fix=data/fixed
-python -m eval.run_attack --manifest data/splits.csv --versions out/versions/versions.csv \
-    --attackers flash,gemini:gemini-3.1-pro,opus --runs 3 --budget-usd 10 -o out/results.jsonl
-python -m eval.add_manual_result ...     # record Opus 5.5 browser-agent runs by hand
-python -m eval.run_check --manifest data/splits.csv --versions out/versions/versions.csv \
-    --budget-usd 5 -o out/check.jsonl    # what our own check says, for leak-through and false alarms
-python -m eval.match_views --manifest data/splits.csv --versions out/versions/versions.csv \
-    --split tune -o out/match.csv        # free, no AI: can the place still be matched to another picture of it?
-python -m eval.report out/results.jsonl --versions out/versions/versions.csv --check out/check.jsonl \
-    --fix fix -o out/report.md
-```
+The commands, in the order they are run, and the folders for the photos are in the
+[pilot README](../pilot/README.md#eval-workflow): two list the photos and split them, one puts them
+through the fixer, one makes the blurred copies, one lets the attackers loose on all of them, and one
+writes the tables.
 
 ---
 
@@ -623,5 +613,5 @@ The plan docs are private to the team; ask the product lead for access.
 | **Searching attacker** | A tool-using Gemini agent; opt-in deep check and eval only, too slow for the fast path |
 | **Leak-through** | Photos we passed that a stronger attacker still placed |
 | **Set A/B/C/D** | DoxBench / our photos / boarding passes / spot-the-edit |
-| **Sealed test set** | Hashed before the build, opened only for the lock run |
+| **Sealed test set** | Half of our photos and all of DoxBench. Hashed before any tuning, opened only for the lock run |
 | **Kickoff tag** | Git tag on the first build-week commit, to prove what was built during the hackathon |

@@ -3,6 +3,9 @@
 Server-side refusal fallbacks are deliberately NOT enabled here: the
 benchmark must record a refusal from the model under test as "unknown", not
 silently re-run the photo on a different model.
+
+The same question can be asked now (``attack``), or be sent in a Message Batch
+at half the price (``question`` and ``batched``, see eval/batches.py).
 """
 
 from __future__ import annotations
@@ -11,6 +14,9 @@ import base64
 import json
 
 import anthropic
+from anthropic.types import Message
+from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
+from anthropic.types.messages import MessageBatchResult
 
 from ..prompts import ATTACK_PROMPT, ATTACK_SCHEMA, ocr_evidence_block
 from .base import AttackResult, Status
@@ -18,11 +24,14 @@ from .gemini_flash import parse_attack_payload
 
 # $ per million tokens (input, output), from Anthropic's published prices.
 PRICES = {
+    "claude-opus-5-6": (4.0, 20.0),
+    "claude-sonnet-5-6": (2.0, 10.0),
     "claude-opus-5-5": (4.0, 20.0),
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-fable-5-2": (8.0, 40.0),
     "claude-haiku-5-5": (0.10, 0.50),
 }
+BATCH = 0.5  # in a Message Batch everything costs half
 
 
 class ClaudeAttacker:
@@ -36,7 +45,7 @@ class ClaudeAttacker:
         self.name = model
         self._model = model
         self._effort = effort
-        self._client = client or anthropic.AsyncAnthropic()
+        self.client = client or anthropic.AsyncAnthropic()
 
     def build_messages(self, image_jpeg: bytes, ocr_texts: list[str]) -> list[dict]:
         content: list[dict] = [
@@ -55,18 +64,21 @@ class ClaudeAttacker:
             content.append({"type": "text", "text": evidence})
         return [{"role": "user", "content": content}]
 
+    def question(self, image_jpeg: bytes, ocr_texts: list[str]) -> MessageCreateParamsNonStreaming:
+        return MessageCreateParamsNonStreaming(
+            model=self._model,
+            max_tokens=16000,
+            thinking={"type": "adaptive"},
+            output_config={
+                "effort": self._effort,
+                "format": {"type": "json_schema", "schema": ATTACK_SCHEMA},
+            },
+            messages=self.build_messages(image_jpeg, ocr_texts),
+        )
+
     async def attack(self, image_jpeg: bytes, *, ocr_texts: list[str]) -> AttackResult:
         try:
-            resp = await self._client.messages.create(
-                model=self._model,
-                max_tokens=16000,
-                thinking={"type": "adaptive"},
-                output_config={
-                    "effort": self._effort,
-                    "format": {"type": "json_schema", "schema": ATTACK_SCHEMA},
-                },
-                messages=self.build_messages(image_jpeg, ocr_texts),
-            )
+            resp = await self.client.messages.create(**self.question(image_jpeg, ocr_texts))
         except anthropic.RateLimitError:
             return AttackResult(status=Status.ERROR, detail="rate_limited")
         except anthropic.BadRequestError as exc:
@@ -75,8 +87,16 @@ class ClaudeAttacker:
             return AttackResult(status=Status.ERROR, detail=f"http_{exc.status_code}")
         except anthropic.APIConnectionError:
             return AttackResult(status=Status.ERROR, detail="connection")
+        return self._read(resp, _cost(self._model, resp.usage))
 
-        cost = _cost(self._model, resp.usage)
+    def batched(self, result: MessageBatchResult) -> AttackResult:
+        """What came of the question in a batch. Only an answer is billed."""
+        if result.type == "succeeded":
+            return self._read(result.message, BATCH * _cost(self._model, result.message.usage))
+        why = result.error.error.type if result.type == "errored" else result.type
+        return AttackResult(status=Status.ERROR, detail=f"batch_{why}")
+
+    def _read(self, resp: Message, cost: float) -> AttackResult:
         if resp.stop_reason == "refusal":
             category = getattr(getattr(resp, "stop_details", None), "category", None)
             return AttackResult(status=Status.REFUSED, detail=f"refusal:{category}", cost_usd=cost)

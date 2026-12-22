@@ -3,14 +3,12 @@ import { ArrowRight } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
 import { SiteFooter, SiteNav } from '@/components/site/nav'
 import { Hero } from '@/components/site/hero'
-import { ScanLoop } from '@/components/site/scan-loop'
+import { CheckedAgain } from '@/components/site/checked-again'
+import { YouBeTheAI } from '@/components/site/you-be-the-ai'
 import { RideScreen } from '@/components/product/ride-screen'
 import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/components/product/phone-3d'
-import { VerdictChip } from '@/components/product/verdict-chip'
-import { CompareSlider } from '@/components/product/compare-slider'
 import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
 import { MagnifierLens } from '@/components/ui/magnifier-lens'
-import { getSample } from '@/lib/samples'
 import { cn } from '@/lib/utils'
 import signBefore from '@/assets/photos/sign-before.webp'
 import signAfter from '@/assets/photos/sign-after.webp'
@@ -36,9 +34,9 @@ export default function Landing() {
       <main>
         <Hero />
         <WhyRow />
+        <YouBeTheAI />
 
         <Split
-          id="how"
           title="Believable stand-ins"
           body="Each clue is swapped for a believable stand-in, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
           panel="raised"
@@ -48,15 +46,7 @@ export default function Landing() {
 
         <SwapBand />
 
-        <Split
-          title="Every clue, found"
-          body="Before the fix, an AI reads your photo and marks every clue it could use to place you. You get one plain answer: your block, your town, or far off."
-          panel="raised"
-        >
-          <ScanLoop className="w-full px-6 py-10 md:px-12 md:py-14" />
-        </Split>
-
-        <SecondCheck />
+        <CheckedAgain />
         <Privacy />
         <Limits />
       </main>
@@ -108,8 +98,8 @@ function WhyRow() {
         curve={70}
         fade={10}
         // the row's box is taller than its middle tiles (the ends curve out), so it tucks up under the
-        // words and down into the next section's top space
-        className="mt-8 h-[300px] w-full md:-mb-16 md:-mt-6 md:h-[420px]"
+        // words; the night section below starts at a hard edge, so it keeps clear of that
+        className="mb-8 mt-8 h-[300px] w-full md:mb-4 md:-mt-6 md:h-[420px]"
       />
     </section>
   )
@@ -196,49 +186,6 @@ function FixCrops() {
         </figure>
       ))}
     </div>
-  )
-}
-
-const pass = getSample('pass')
-
-/*
-  The second check (option B "Dusk bookend", the owner's pick, Dec 20): one before-and-after slider
-  of the boarding pass, flanked by what each side means. Each answer is a label in its own photo's
-  corner, like everywhere else on the page (beside the slider they read as buttons), and the divider
-  starts at 30%, so the fixed pass, swapped name and route included, is what you see first. The
-  lines under each side say what changed and name no AI model or provider (owner, Dec 20).
-*/
-function SecondCheck() {
-  return (
-    <section aria-labelledby="again-title" className="mx-auto max-w-[1344px] px-6 py-16 md:px-12 md:py-24">
-      <Reveal data-stagger className="flex flex-col gap-4">
-        <h2 id="again-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          Checked again after the fix
-        </h2>
-        <p className="max-w-[36rem] text-lead text-ink-2">
-          The same AI tries again on the fixed photo. It’s ready only when the guess lands far off.
-        </p>
-      </Reveal>
-      <Reveal delay={80} className="mt-12 grid items-center gap-8 md:mt-14 md:grid-cols-[1fr_minmax(0,400px)_1fr] md:gap-12">
-        <div className="order-2 flex flex-col items-start gap-1 md:order-1 md:items-end md:text-right">
-          <span className="text-body font-medium text-ink-1">Before the fix</span>
-          <p className="max-w-[15rem] text-small text-ink-3">Name, route and barcode readable</p>
-        </div>
-        <CompareSlider
-          sample={pass}
-          initial={30}
-          originalMarks={false}
-          radius="rounded-2xl"
-          className="order-1 shadow-[var(--shadow-card)] md:order-2"
-          before={<VerdictChip state={pass.before} size="hero" corner="tl" className="pointer-events-none absolute left-0 top-0" />}
-          after={<VerdictChip state={pass.after} size="hero" corner="br" className="pointer-events-none absolute bottom-0 right-0" />}
-        />
-        <div className="order-3 flex flex-col items-start gap-1">
-          <span className="text-body font-medium text-ink-1">After the fix, same AI</span>
-          <p className="max-w-[15rem] text-small text-ink-3">Name, route and barcode swapped</p>
-        </div>
-      </Reveal>
-    </section>
   )
 }
 

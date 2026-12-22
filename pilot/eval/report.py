@@ -11,12 +11,13 @@ A photo counts as "placed" for an attacker if any of its runs placed it
 versions are compared, each side counts the same photos and the same number of
 tries: a timeout is not a photo we hid.
 
---check adds what our own check said (eval/run_check.py): how many photos it let
-through that an attacker placed, and how many it failed that nobody could place.
+--check adds what our own check said (eval/run_check.py, and eval/fix_photos.py for
+the fixed photos): how many photos it let through that an attacker placed, and how
+many it failed that nobody could place.
 
 Usage:
     python -m eval.report out/results.jsonl --versions out/versions/versions.csv \
-        [--check out/check.jsonl] [--fix fix] [--strong opus,gemini:gemini-3.1-pro] [-o out/report.md]
+        [--check out/check.jsonl] [--fix fix] [--strong opus,gemini:gemini-3.1-pro-preview] [-o out/report.md]
 """
 
 from __future__ import annotations
@@ -302,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--versions", help="versions.csv for pixel-change columns")
     ap.add_argument("--check", help="what our own check said, from run_check")
     ap.add_argument("--fix", default="fix", help="version name of our fix")
-    ap.add_argument("--strong", default="opus-agent,opus,search,gemini:gemini-3.1-pro")
+    ap.add_argument("--strong", default="opus-agent,opus,search,gemini:gemini-4-carbon,gemini:gemini-3.1-pro-preview")
     ap.add_argument("-o", "--out")
     args = ap.parse_args(argv)
     text = build_report(

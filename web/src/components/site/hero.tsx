@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { HoverArrow } from '@/components/ui/hover-arrow'
 import { ClueOutline } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
+import { PinComma } from '@/components/site/pin-comma'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 
@@ -39,9 +40,14 @@ export function Hero() {
         <div data-copy className="scheme-night flex flex-col items-start gap-6">
           <h1
             id="hero-title"
-            className="intro text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-white md:text-display md:leading-[62px] md:tracking-[-0.035em] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
+            className="intro text-[40px] font-semibold leading-[44px] tracking-[-0.03em] text-white md:text-display md:leading-[62px] md:tracking-[-0.035em] lg:text-[54px] lg:leading-[58px] min-[68.75rem]:text-display min-[68.75rem]:leading-[62px] xl:text-[72px] xl:leading-[74px] xl:tracking-[-0.04em]"
           >
-            Post the photo, not your address
+            Post the{' '}
+            <span className="whitespace-nowrap">
+              photo
+              <PinComma />
+            </span>{' '}
+            not your address
           </h1>
           <p className="intro max-w-[31rem] text-lead text-[#c9d6ff] [--i:1]">
             Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
@@ -238,7 +244,8 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               labelBelow={c.type === 'Skyline' || c.type === 'Cross street'}
               tone="clue"
               animate={phase.startsWith('scan')}
-              labelStyle={nameStyle}
+              // set to the left, or it runs into "House number" on a small phone
+              labelStyle={c.type === 'Cross street' ? { ...nameStyle, marginLeft: -24 } : nameStyle}
             />
           ))}
           {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}

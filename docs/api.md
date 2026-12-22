@@ -215,6 +215,19 @@ The response is an unscored `image/jpeg`. Verify the frame, surrounding scene an
 then send those exact bytes through `/v1/check`. Keep the local copy on failure. This request
 uses the hourly and spend limits but does not consume a scored result.
 
+## `POST /v1/spot`: the spot-the-edit test
+
+Only there while a deploy comes with [the test](../pilot/README.md#eval-workflow), whose page is at `/spot/`. The page
+hands in what one person picked:
+
+```json
+{ "test": "0123456789abcdef0123456789abcdef", "picks": [{ "pair": "3f9a1c", "right": true, "seconds": 7 }] }
+```
+
+`test` is a random number that the page makes for one person's go. The answer is `{ "saved": 1 }`, or 503 when the
+picks couldn't be saved. Then the page hands them in again, and a pick that we already have stays as it was. We keep
+these fields and the day, and nothing else about anybody.
+
 ## Showing the result
 
 | `band` | `passed` | Say |

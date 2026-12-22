@@ -24,6 +24,7 @@ import logging
 import os
 import random
 import uuid
+from pathlib import Path
 from typing import Annotated
 
 import httpx
@@ -65,6 +66,7 @@ from .providers.reader import FakeReader, GeminiReader
 from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, GeminiSpotter, SpotAttacker, Spotter
 from .providers.zoom import ZoomSpotter
 from .rules import NO_ANSWER, NO_CHECKS_LEFT
+from .spot import add_spot_test
 
 log = logging.getLogger("byp")
 
@@ -104,6 +106,7 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
                 base_url=settings.gemini_base_url,
                 prompt=prompt,
                 long_edge=settings.finder_long_edge,
+                flex=settings.flex,
             ),
             calls,
             settings.ask_again_s,
@@ -137,6 +140,7 @@ def build_pipeline(
                     api_key=settings.gemini_api_key,
                     model=settings.attack_model,
                     base_url=settings.gemini_base_url,
+                    flex=settings.flex,
                 ),
                 calls,
             )
@@ -768,6 +772,11 @@ def create_app(
             },
             "checklist_hits": sorted(q for q, p in result.checklist.items() if p >= s.checklist_yes_cutoff),
         }
+
+    # The spot-the-edit test, for as long as a deploy comes with one (eval/spot_the_edit.py).
+    spot_dir = os.environ.get("BYP_SPOT_DIR", "")
+    if spot_dir and os.path.isfile(os.path.join(spot_dir, "pairs.json")):
+        add_spot_test(app, Path(spot_dir), store, client_key)
 
     # The built web app (web/dist), served from the same address so one deploy gives a link to try.
     web_dir = os.environ.get("BYP_WEB_DIR", "")
