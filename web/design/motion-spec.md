@@ -58,7 +58,17 @@ Round 6, the owner's picks (Dec 20). The second check's wipe, sweep and letter r
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Slider lean | 500ms after a compare slider is 60% in view, once: the landing's second check, the app's result | the divider, and the fixed side with it | x; clip | leans 14% to the right and back | 1100ms, out and back on a sine with a soft start. Any touch of the slider stops it; under reduced motion it stays put |
+| Slider lean | 500ms after a compare slider is 60% in view, once: the landing's second check | the divider, and the fixed side with it | x; clip | leans 14% to the right and back | 1100ms, out and back on a sine with a soft start. Any touch of the slider stops it; under reduced motion it stays put |
+
+Round 9, the app's wait and its result. The photo and the headline stay where they are from step to step; only what changes moves.
+
+| Moment | Trigger | Element | Property | From → to | Duration, easing |
+|---|---|---|---|---|---|
+| Clue found | the server names the clues | its close-up and name, over the empty frame that was there | opacity | 0 → 1 | 420ms, `--ease`, 50ms apart |
+| Clue swapped | the server has swapped it | a tick in the second frame; the name makes room for "Swapped" | opacity, y | 0, 8px → 1, 0; name 10px → 0 | 420ms; 300ms |
+| Clue swapped, in a sample | its fixing step | the clue's own box on the photo, and its second frame | clip-path | wipes in left to right | 560ms, `--ease`, 140ms apart |
+| Step bar | a step runs | the running part | transform | fills with the clues swapped so far (300ms), or on its own to 88%, quick at first and then slower | up to 26s; 900ms in a sample |
+| Slider glide | 500ms after the answer, once | the divider, and the fixed side with it | x; clip | from the original whole (a sample: the fixed copy whole) to the middle | 1100ms, ease-out. Any touch of the slider stops it; under reduced motion it rests in the middle at once |
 
 Interaction feedback, not decoration, so it stays:
 
@@ -77,4 +87,4 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 - Only transform, opacity, colour, background and clip-path (the hero's wipe) animate; no layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Cards don't lift on hover unless they are clickable.
-- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean, the row is a still band, and the level pill's knob jumps.
+- `prefers-reduced-motion`: every animation stops, the gradient holds still, the hero rests on its far-off frame, reveals hide nothing, the sweep is hidden, the letter roll shows the word at once, the scan loop rests on its found frame, the compare sliders don't lean or glide, the row is a still band, and the level pill's knob jumps.

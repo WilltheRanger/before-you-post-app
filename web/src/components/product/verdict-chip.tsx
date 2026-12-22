@@ -23,8 +23,8 @@ const TEXT: Record<ChipState, string> = {
   unscored: 'Not scored',
   unknown: 'Couldn’t check',
 }
-// Exactly two sizes: 'hero' for the landing page's photos (the hero, "Every clue, found", "Checked
-// again"), 'app' everywhere in the app, on a phone and on a desktop alike.
+// Exactly two sizes, which follow the photo's: 'hero' for the large ones (the landing page's, and the
+// app's where it fills half a desktop window), 'app' for the rest.
 const SIZE = {
   hero: 'gap-2 px-4 py-2.5 text-[15px] leading-5',
   app: 'gap-1.5 px-3 py-1.5 text-[13px] leading-[18px]',
