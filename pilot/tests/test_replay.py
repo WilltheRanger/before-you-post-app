@@ -6,7 +6,7 @@ import pytest
 from byp.config import Settings
 from byp.providers.prices import reply_cost
 from scripts.cost_of_a_fix import DRAWINGS, FakeGemini, answering, draw
-from scripts.replay import PLACE, Tape, porch
+from scripts.replay import PLACE, QuietMap, Tape, porch
 
 PORCH = DRAWINGS["porch with palms"]
 KEY = "a-key-nobody-has"
@@ -110,6 +110,14 @@ def test_other_clients_are_left_alone(tmp_path):
     with Tape(1.0, tmp_path).listening():
         assert httpx.AsyncClient is not before
     assert httpx.AsyncClient is before
+
+
+async def test_the_made_up_places_sound_real_and_no_sign_is_among_them():
+    towns, true_town = await QuietMap().nearby_towns(**PLACE, n=50, radius_m=1)
+    streets, true_street = await QuietMap().nearby_streets(**PLACE, n=50, radius_m=1)
+    assert true_town in {t.key for t in towns} and true_street in {s.key for s in streets}
+    assert not any(ch.isdigit() for place in towns + streets for ch in place.label)
+    assert await QuietMap().confirm_clues({("house_number", "1234")}, **PLACE, radius_m=1) == {("house_number", "1234"): False}
 
 
 def test_the_porch_is_the_same_file_every_time():
