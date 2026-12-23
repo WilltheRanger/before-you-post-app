@@ -35,6 +35,15 @@ def test_a_turned_photo_whose_details_can_not_be_written_back_is_still_read(fmt)
     assert not turned.info
 
 
+@pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "PNG"])
+@pytest.mark.parametrize("block", [b"junk" * 9, b"II*\x00", b"MM\x00*\xff\xff\xff\xff"], ids=["junk", "cut off", "points nowhere"])
+def test_a_photo_whose_details_nobody_can_read_is_still_read(fmt, block):
+    data = saved(picture(1200, 900), fmt, exif=b"Exif\x00\x00" + block)
+    for edge in (0, 300):
+        plain = decode_safely(saved(picture(1200, 900), fmt), long_edge=edge, **LIMITS)
+        assert apart(decode_safely(data, long_edge=edge, **LIMITS), plain) == 0
+
+
 def test_the_server_checks_it_like_any_other_photo():
     c = client()
     assert post(c, saved(picture(640, 480), exif=odd_details(1))).status_code == 200

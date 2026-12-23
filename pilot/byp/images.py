@@ -128,7 +128,10 @@ _TURNS = {
 def _upright(img: Image.Image) -> Image.Image:
     """The photo, turned the way it was taken. ``ImageOps.exif_transpose`` also writes the EXIF block back, and
     fails on a tag it could read but can't write; nothing of that block is kept here."""
-    turn = _TURNS.get(img.getexif().get(ExifTags.Base.Orientation))
+    try:
+        turn = _TURNS.get(img.getexif().get(ExifTags.Base.Orientation))
+    except Exception:  # noqa: BLE001 - whatever is wrong with that block, the picture is fine
+        turn = None
     return img if turn is None else img.transpose(turn)
 
 
