@@ -104,24 +104,27 @@ export function SettingsScreen(s: SettingsState) {
 
         <Group id={`${ids}-device`} title="On this device" Sub={Sub}>
           <Card>
-            <div className={cn('flex gap-4 px-5 py-5', compact && 'flex-wrap')}>
-              <Caught fixed={s.screenSecurity} className={compact ? 'order-last aspect-[3/1] w-full max-w-[420px]' : 'aspect-[7/4] w-[168px]'} />
-              <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1">
-                <span id={`${ids}-guard-name`} className="text-body text-ink-1">
-                  Keep originals off screen
-                </span>
-                <span id={`${ids}-guard-desc`} className="text-pretty text-small text-ink-2">
-                  Your original shows only while you press and hold it, so a screenshot or a recording catches the fixed
-                  copy. Browsers can’t block either one.
-                </span>
-              </label>
-              <Switch
-                id={`${ids}-guard`}
-                aria-labelledby={`${ids}-guard-name`}
-                aria-describedby={`${ids}-guard-desc`}
-                checked={s.screenSecurity}
-                onCheckedChange={s.setScreenSecurity}
-              />
+            <div className="@container">
+              {/* the close-up stands beside the words, and under them in a narrow card */}
+              <div className="flex gap-4 px-5 py-5 @max-xl:flex-wrap">
+                <Caught fixed={s.screenSecurity} className="aspect-[7/4] w-[168px] @max-xl:order-last @max-xl:aspect-[3/1] @max-xl:w-full" />
+                <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1">
+                  <span id={`${ids}-guard-name`} className="text-body text-ink-1">
+                    Keep originals off screen
+                  </span>
+                  <span id={`${ids}-guard-desc`} className="text-pretty text-small text-ink-2">
+                    Your original shows only while you press and hold it, so a screenshot or a recording catches the fixed
+                    copy. Browsers can’t block either one.
+                  </span>
+                </label>
+                <Switch
+                  id={`${ids}-guard`}
+                  aria-labelledby={`${ids}-guard-name`}
+                  aria-describedby={`${ids}-guard-desc`}
+                  checked={s.screenSecurity}
+                  onCheckedChange={s.setScreenSecurity}
+                />
+              </div>
             </div>
             <div className={cn('flex flex-col gap-4 px-5 py-4', !compact && 'flex-row items-center justify-between')}>
               <span className="flex flex-col gap-1">
