@@ -68,6 +68,7 @@ from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, Gemi
 from .providers.zoom import ZoomSpotter
 from .rules import NO_ANSWER, NO_CHECKS_LEFT
 from .spot import add_spot_test
+from .uploads import UploadLimit
 
 log = logging.getLogger("byp")
 
@@ -332,6 +333,7 @@ def create_app(
         fixer = build_fixer(settings, pipeline, calls)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
 
+    app.add_middleware(UploadLimit, max_photo=settings.max_upload_bytes)  # before CORS, so the app can read a refusal
     origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
     if origins:
         app.add_middleware(
