@@ -72,6 +72,14 @@ def test_every_kind_of_picture(mode, fmt):
     assert small.size == (300, 225) and small.mode == "RGB" and apart(small, shrink(whole, 300)) < 2
 
 
+def test_a_scan_with_sixteen_bits_of_grey_is_not_a_white_photo():
+    grey = np.asarray(picture(1200, 900, "L")).astype(np.uint16)
+    data = saved(Image.fromarray(grey * 257), "PNG")
+    for edge in (0, 300):
+        plain = decode_safely(saved(picture(1200, 900, "L"), "PNG"), long_edge=edge, **LIMITS)
+        assert apart(decode_safely(data, long_edge=edge, **LIMITS), plain) < 1
+
+
 def test_a_photo_is_never_enlarged_and_zero_means_all_of_it():
     data = saved(picture(640, 480))
     for edge in (0, 640, 5000):

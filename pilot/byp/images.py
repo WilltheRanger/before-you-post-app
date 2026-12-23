@@ -143,6 +143,8 @@ def _to_srgb(img: Image.Image) -> Image.Image:
             )
         except (ImageCms.PyCMSError, OSError, ValueError):
             pass
+    if img.mode.startswith("I"):  # 16 bits of grey, which convert() cuts off at 255: nearly all of it would be white
+        img = img.point(lambda v: v * (1 / 257)).convert("L")
     return img.convert("RGB")
 
 
