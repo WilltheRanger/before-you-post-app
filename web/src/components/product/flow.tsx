@@ -414,7 +414,7 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
       {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
       <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
         <StartBand />
-        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12 [@media(max-height:720px)]:!py-8" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
+        <PhotoDrop className="py-16 [@media(max-height:860px)]:py-8 [@media(max-height:720px)]:!py-4" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
       </div>
       <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10 [@media(max-height:720px)]:!mt-8">Or try a sample</p>
       {/* as wide as the card above it, so the column keeps its two edges down the page */}
