@@ -96,7 +96,7 @@ test('a focus ring takes --focus, because the accent is too dark for one in dark
     return rings.filter((ring) => !ring.includes('var(--focus)')).map(() => basename(f))
   })
   // these two lie on a fill of their own: the slider's white handle and the ink label "Hold to see original"
-  assert.deepEqual(without.sort(), ['compare-slider.tsx', 'guard.tsx'])
+  assert.deepEqual(without.sort(), ['compare-handle.tsx', 'guard.tsx'])
 })
 
 test('the keyboard can be seen on what is already chosen', () => {

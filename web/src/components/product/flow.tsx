@@ -8,6 +8,7 @@ import { VerdictChip, type ChipState } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
 import { StepBar } from './step-bar'
 import { Clues } from './clues'
+import { CompareHandle } from './compare-handle'
 import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { LEVELS, LEVEL_NAME, PrivacyLevel, type Level } from './privacy-level'
@@ -163,6 +164,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
         from={fromServer(ctx) ? 100 : 0}
         alike={alike}
+        handle={CompareHandle}
         className="w-full"
         radius="rounded-none"
         eager
