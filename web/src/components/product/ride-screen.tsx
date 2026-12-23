@@ -112,13 +112,13 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
         <Car className="size-[18px]" strokeWidth={2} />
       </span>
       {marks ? (
-        <span aria-hidden className="absolute inset-x-3 top-[62px] h-[396px] rounded-[16px] outline-[1.5px] outline-dashed outline-[color:var(--change)]" />
+        <span aria-hidden className="absolute inset-x-3 top-[62px] h-[376px] rounded-[16px] outline-[1.5px] outline-dashed outline-[color:var(--change)]" />
       ) : null}
       <div className="absolute inset-x-0 top-0">
         <StatusBar />
       </div>
-      {/* the sheet */}
-      <div className="absolute inset-x-0 bottom-0 h-[372px] rounded-t-[28px] bg-surface px-6 pt-3 shadow-[0_-8px_24px_-12px_var(--shadow-2)]">
+      {/* the sheet, with room at its foot for the answer's label where the screenshot is drawn small */}
+      <div className="absolute inset-x-0 bottom-0 h-[392px] rounded-t-[28px] bg-surface px-6 pt-3 shadow-[0_-8px_24px_-12px_var(--shadow-2)]">
         <div className="mx-auto h-1.5 w-10 rounded-full bg-sunken" />
         <p className="mt-5 text-[22px] font-semibold leading-7 tracking-[-0.01em] text-ink-1">Your driver is 3 min away</p>
         <p className="mt-1 text-[15px] text-ink-3">Meet them at the pickup spot</p>
@@ -157,7 +157,7 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
         </div>
         <div className="mt-6 flex h-12 items-center justify-center gap-2 rounded-xl bg-raised text-[16px] font-medium text-ink-1">
           <MessageCircle className="size-5" strokeWidth={1.75} aria-hidden />
-          Message {t.driver.split(' ')[0]}
+          Message driver
         </div>
       </div>
     </div>

@@ -96,11 +96,11 @@ export const SAMPLES: Example[] = [
     clues: [
       // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844); the address box also fits
       // the fixed version's longer address, and the badges sit past the ends of the card's lines
-      { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 47 }, fix: 'A map of a decoy town' },
-      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 42, h: 3.4, b: 'out' }, fix: 'An address in the decoy town' },
-      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'A stand-in name' },
-      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1, b: 'out' }, fix: 'A stand-in plate' },
-      { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 79.6, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
+      { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 44.6 }, fix: 'A map of a decoy town' },
+      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 72, w: 42, h: 3.4, b: 'out' }, fix: 'An address in the decoy town' },
+      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 77.2, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'A stand-in name' },
+      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 80.2, w: 18.6, h: 3.1, b: 'out' }, fix: 'A stand-in plate' },
+      { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 77.2, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
     ],
   },
 ]
