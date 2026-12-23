@@ -811,6 +811,7 @@ def create_app(
                 policy = "frame-ancestors 'none'"
                 if scope["path"].startswith("/assets/"):
                     policy += ", default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+                    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
                 response.headers.update(
                     {
                         "Cross-Origin-Opener-Policy": "same-origin",
