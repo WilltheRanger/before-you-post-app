@@ -392,6 +392,8 @@ def screened_report(args: argparse.Namespace) -> str:
     costs = [sum(r.get("cost_usd", 0) for r in rows) for rows in (source.rows, fresh)]
     lines.append(f"\nRecorded attack costs across this split: screen ${costs[0]:.2f}, fresh ${costs[1]:.2f}, "
                  f"total ${sum(costs):.2f}. Add the separate fix ledger once, including spot-only work.")
+    if plan := sum(r.get("plan_usd", 0) for r in [*source.rows, *fresh]):
+        lines.append(f"The guesses ran on a Claude plan. The API would have charged ${plan:.2f} for them.")
     return "\n".join(lines) + "\n"
 
 
