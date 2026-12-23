@@ -67,6 +67,7 @@ function Slot({ char, isActive, hasFakeCaret, invalid }: SlotProps & { invalid: 
         'shadow-[inset_0_0_0_1px_var(--edge)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
         invalid && 'shadow-[inset_0_0_0_1.5px_var(--danger-ink)]',
         isActive && 'shadow-[inset_0_0_0_1.5px_var(--focus),0_0_0_3px_var(--brand-tint)]',
+        isActive && invalid && 'shadow-[inset_0_0_0_1.5px_var(--danger-ink),0_0_0_3px_var(--brand-tint)]',
       )}
     >
       {char}
