@@ -205,11 +205,12 @@ export const deleteAllSaved = () => remove(mine())
 
 export const savedName = (p: SavedPhoto) => (p.sample ? getSample(p.sample).name : p.kind === 'screenshot' ? 'Your screenshot' : 'Your photo')
 
-/* The picture to show: a sample's fixed photo from the site, or the saved file. A sample drawn in
-   code (the ride screenshot) has no file, so this stays empty and the caller draws it. */
-export function useSavedUrl(p: SavedPhoto | null | undefined): string | undefined {
+/* The picture to show: a sample's fixed photo from the site, or the saved file; null when this browser doesn't
+   have that file any more. A sample drawn in code (the ride screenshot) has none, so this stays empty and the
+   caller draws it. */
+export function useSavedUrl(p: SavedPhoto | null | undefined): string | null | undefined {
   const fromSite = p?.sample ? getSample(p.sample).photo?.fixed : undefined
-  const [made, setMade] = React.useState<{ id: string; url: string }>()
+  const [made, setMade] = React.useState<{ id: string; url: string | null }>()
   const id = p && !p.sample ? p.id : null
   React.useEffect(() => {
     if (!id) return
@@ -217,12 +218,12 @@ export function useSavedUrl(p: SavedPhoto | null | undefined): string | undefine
     let url: string | undefined
     files
       .get(id)
+      .catch(() => undefined)
       .then((blob) => {
-        if (!alive || !blob) return
-        url = URL.createObjectURL(blob)
-        setMade({ id, url })
+        if (!alive) return
+        url = blob && URL.createObjectURL(blob)
+        setMade({ id, url: url ?? null })
       })
-      .catch(() => {})
     return () => {
       alive = false
       if (url) URL.revokeObjectURL(url)

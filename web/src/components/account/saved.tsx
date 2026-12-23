@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Dialog } from 'radix-ui'
-import { Download, Share2, X } from 'lucide-react'
+import { Download, ImageOff, Share2, X } from 'lucide-react'
 import { barRef, toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
@@ -36,6 +36,8 @@ export function SavedPicture({ item }: { item: SavedPhoto }) {
     </span>
   ) : url ? (
     <img src={url} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full select-none object-cover" />
+  ) : url === null ? (
+    <ImageOff aria-hidden className="absolute inset-0 m-auto size-5 text-ink-3" strokeWidth={1.5} />
   ) : null
 }
 
@@ -215,7 +217,6 @@ export function ViewerBody({
   const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
   const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
-  // null when this browser doesn't have it any more
   const [copy, setCopy] = React.useState<File | null>()
   React.useEffect(() => {
     let alive = true
@@ -233,7 +234,7 @@ export function ViewerBody({
   }
 
   const r = ratio(item)
-  const answer = item.after ? (
+  const answer = item.after && url !== null ? (
     <VerdictChip state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0" />
   ) : null
   const picture = (
@@ -267,7 +268,7 @@ export function ViewerBody({
   const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
   const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
   // the ride screenshot is drawn by the page: there is no picture to save or share
-  const actions = drawn(item) ? null : copy === null && !url ? (
+  const actions = drawn(item) ? null : url === null ? (
     <p className="text-body text-ink-2">This browser no longer has this photo’s file.</p>
   ) : (
     <div className="flex gap-2">
