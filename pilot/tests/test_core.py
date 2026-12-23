@@ -279,7 +279,7 @@ def _env_example() -> tuple[dict[str, str], str]:
 
 def test_the_env_template_lists_every_variable_the_server_reads():
     root = Path(__file__).parents[1]
-    code = "".join(p.read_text() for p in [*root.glob("byp/**/*.py"), *root.glob("eval/*.py"), root / "modal_app.py"])
+    code = "".join(p.read_text(encoding="utf-8") for p in [*root.glob("byp/**/*.py"), *root.glob("eval/*.py"), root / "modal_app.py"])
     read = set(re.findall(r"""(?:_env|_float|_int|_bool|environ\.get)\(\s*["']([A-Z][A-Z0-9_]+)["']""", code))
     _, text = _env_example()
     assert len(read) > 60 and {name for name in read if name not in text} == set()
