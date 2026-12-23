@@ -11,7 +11,7 @@ larger may have gone with it, and around the rest there is something new. A crop
 back: the numerals of a clock hung in the sky where its tower had been, and half a name stood on a clean front
 (found Dec 23). So a patch gives way to the larger ones of its round (``beside``), or isn't laid at all (``gone``).
 
-Some letters of an old name outlast their edit. ``clear`` takes those off (``traces.py``).
+Some letters of an old name outlast their edit. ``clear`` can take those off (``traces.py``, off by default).
 
 One stack gives two pictures. ``photo()`` is what the user gets back, its signs lettered with
 stand-ins we made up. ``twin()`` is what the check sees: the same picture with those signs plain.

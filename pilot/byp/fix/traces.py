@@ -8,6 +8,8 @@ Our own reader says where the lines of writing were in the original. Whatever is
 it are the letters. Where the new picture still has the same shapes in the same places, they are covered with a piece
 of the wall from nearby, the one whose surroundings fit best: bricks go on as bricks. Where no old letter shows,
 nothing is touched.
+
+Off (``BYP_EDIT_TRACES``). It worked on drawings, but on 15 real photos it helped one a little and made two worse.
 """
 
 from __future__ import annotations

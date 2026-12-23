@@ -189,7 +189,7 @@ class Breaks(Finds):
 
 async def test_a_reader_that_breaks_costs_nothing_but_the_tidying_up():
     spy = Spy([found(("business_name", "OAKHURST", NAME)), FAR_OFF])
-    lp, _ = loop([], attacker=spy, editor=StopsShort(), social_long_edge=700)
+    lp, _ = loop([], attacker=spy, editor=StopsShort(), edit_traces=True, social_long_edge=700)
     lp.finders = [Breaks()]
     out = await lp.run(jpeg(written(wall())), lat=LAT, lon=LON)
     assert [f.action for f in out.fixes] == ["swapped"] and out.after.verdict.passed

@@ -427,8 +427,9 @@ They cost nothing, need no internet and can't be talked into anything by a sign.
   knows such a house or place nearby.
 - On a sign we lettered, the real name has to get past both readers, and so has any address, phone number or website
   that the image model made up. No code may be left that scans. If they break there, the sign is made plain.
-- They say where the old words were, and `byp/fix/traces.py` covers whatever an edit left of those with a piece of
-  the wall beside them. It costs nothing. `BYP_EDIT_TRACES=0` turns it off.
+- With `BYP_EDIT_TRACES=1` they also say where the old words were, and `byp/fix/traces.py` covers whatever an edit left
+  of those with a piece of the wall beside them. It is off, because on real photos it did
+  [more harm than good](../docs/decisions.md#threat-model-and-rules).
 - Hardly anything in a photo lies straight. Lines on a tilted sign or ticket are put in order by their real corners,
   and `byp/fix/codes.py` turns whatever looks like a code level before ZXing reads it: by itself, ZXing finds the long
   code on a boarding pass only within about 3 degrees. That takes a tenth of a second a photo.
