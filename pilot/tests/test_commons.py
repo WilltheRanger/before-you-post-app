@@ -6,6 +6,7 @@ import json
 
 import httpx
 import pytest
+from PIL import Image
 
 from eval import add_commons, draw_commons, screen
 from eval.draw_commons import in_line, in_the_states, unfit
@@ -18,8 +19,8 @@ def said(n: int, *, sha1="", lat=39.0, lon=-98.0, **page) -> dict:
     return {
         "page": n, "sha1": sha1 or f"{n:040x}", "uploader": f"u{n}", "uploaded": "2026-11-20T10:00:00Z",
         "taken": "2026-11-19 10:00:00", "mime": "image/jpeg", "size": [4032, 3024], "url": f"https://up/{n}.jpg",
-        "small": f"https://up/small-{n}.jpg", "phone": ["Apple", "iPhone 16"], "file_place": [lat, lon],
-        "page_place": [lat, lon], "licence": "cc-by-sa-4.0", "licence_name": "CC BY-SA 4.0",
+        "phone": ["Apple", "iPhone 16"], "file_place": [lat, lon], "page_place": [lat, lon],
+        "licence": "cc-by-sa-4.0", "licence_name": "CC BY-SA 4.0",
         "licence_url": "https://creativecommons.org/licenses/by-sa/4.0", "by": f"Somebody {n}", "limits": "",
         "own_work": True,
     } | page  # fmt: skip
@@ -68,18 +69,17 @@ def test_one_photo_for_each_photographer_and_place_in_an_order_that_stays():
     assert len(later) == 1 or {p["page"] for p in later} == {50, 51}
 
 
-def test_the_list_says_who_was_left_out_and_nothing_about_a_place(tmp_path, capsys):
+def test_the_list_says_how_many_were_left_out_and_nothing_about_a_place(tmp_path, capsys):
     pool = {str(n): said(n, lat=30 + n / 2) for n in range(1, 11)}
     (tmp_path / "pool.json").write_text(json.dumps(pool))
     out = tmp_path / "photos.csv"
-    assert draw_commons.main(["list", str(tmp_path), "--looked", "8", "--left-out", "2:home,5:person", "-o", str(out)]) == 0
-    assert "10 photos drawn, the first 8 in line looked at. Left out: 1 home, 1 person. 6 in" in capsys.readouterr().out
-    line = in_line(pool.values())
-    kept = [str(p["page"]) for n, p in enumerate(line[:8], 1) if n not in (2, 5)]
+    assert draw_commons.main(["list", str(tmp_path), "--left-out", "2:home,5:person", "-o", str(out)]) == 0
+    assert "10 photos drawn, 10 in line. Left out: 1 home, 1 person. 8 in" in capsys.readouterr().out
     rows = list(csv.DictReader(out.open()))
-    assert [r["page"] for r in rows] == kept and list(rows[0]) == ["page", "sha1", "licence"]
-    for wrong in ("2:ugly", "9:home"):
-        assert draw_commons.main(["list", str(tmp_path), "--looked", "8", "--left-out", wrong, "-o", str(out)]) == 2
+    assert [r["page"] for r in rows] == [str(p["page"]) for p in in_line(pool.values()) if p["page"] not in (2, 5)]
+    assert list(rows[0]) == ["page", "sha1", "licence"]
+    for wrong in ("2:ugly", "99:home"):
+        assert draw_commons.main(["list", str(tmp_path), "--left-out", wrong, "-o", str(out)]) == 2
 
 
 @pytest.fixture
@@ -131,3 +131,10 @@ def test_a_photo_that_is_gone_or_changed_gives_its_turn_to_the_next(here, capsys
 def test_too_few_photos_is_said(here, capsys):
     code, rows, _, _ = here(3)
     assert code == 1 and len(rows) == 2 and "the list has no more" in capsys.readouterr().err
+
+
+def test_the_sheets_show_page_numbers(here, tmp_path, capsys):
+    here(2)
+    assert draw_commons.main(["sheets", "photos", "--list", "list.csv"]) == 0
+    with Image.open(tmp_path / "photos/sheet-1.jpg") as sheet:
+        assert sheet.size == (1920, 520)

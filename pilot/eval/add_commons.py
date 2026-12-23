@@ -20,11 +20,10 @@ import hashlib
 import sys
 from pathlib import Path
 
-from .draw_commons import ABOUT, ask, commons, fetch, pages
+from .draw_commons import ABOUT, LIST, ask, commons, fetch, pages
 from .make_manifest import about, read_list, write_list
 from .make_splits import OPEN
 
-LIST = Path(__file__).with_name("commons_photos.csv")
 AT_ONCE = 25
 CREDIT = ("photo_id", "by", "page", "licence", "licence_url")
 

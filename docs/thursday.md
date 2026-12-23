@@ -1,7 +1,7 @@
 # Thursday's test: its rules
 
 Written on Dec 23, before any AI had guessed at one of these photos. What we count, and how, doesn't change after that.
-If something has to change, it says so here, with the date and the reason.
+If something has to change, it says so at the end, with the date and the reason.
 
 **The question.** An AI finds out where a photo was taken. After our fix, does it still? And does our fix do better than
 blurring the same clues?
@@ -61,3 +61,9 @@ got no fixed copy. The report says how many there were.
 Only with the photos from Commons, with credits. If fewer than 20 of them went on to round two, more get fixed, by lot,
 until there are 20. The extra ones don't count in the comparison above. How it works:
 [pilot/README.md](../pilot/README.md#3-review-the-human-test-offline).
+
+## What has changed since
+
+- **Dec 23**, after round one of DoxBench and before any other step: the AI placed more photos than we can pay to fix.
+  So only 20 of each group get fixed and go on to round two: the first ones it placed, in the order that the lot gave
+  them before round one (`in_order` in [`run_attack.py`](../pilot/eval/run_attack.py)). The others stop after round one.

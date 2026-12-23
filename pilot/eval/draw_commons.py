@@ -20,9 +20,11 @@ How hard a photo looks to place, or to fix, is no reason. The list has page numb
 https://commons.wikimedia.org/?curid=<page> shows a photo and who took it. add_commons.py fetches them.
 
 Usage:
-    python -m eval.draw_commons pool --asks 20 -o out/commons     # free. Again: 20 more
-    python -m eval.draw_commons sheets out/commons                # the photos in line, with numbers
-    python -m eval.draw_commons list out/commons --looked 90 --left-out 4:home,9:person -o eval/commons_photos.csv
+    python -m eval.draw_commons pool --asks 20 -o out/commons                      # free. Again: 20 more
+    python -m eval.draw_commons list out/commons -o eval/commons_photos.csv        # everything in line
+    python -m eval.add_commons out/look --pick 60 -o out/look/manifest.csv         # fetch 60 of them
+    python -m eval.draw_commons sheets out/look                                    # and look
+    python -m eval.draw_commons list out/commons --left-out 184:home,187:person -o eval/commons_photos.csv
 """
 
 from __future__ import annotations
@@ -31,7 +33,6 @@ import argparse
 import csv
 import hashlib
 import html
-import io
 import json
 import random
 import re
@@ -46,11 +47,13 @@ from PIL import Image, ImageDraw, ImageFont
 
 from byp.config import TOWN_RADIUS_M
 from byp.geo import haversine_m
+from byp.images import decode_safely
 
 API = "https://commons.wikimedia.org/w/api.php"
 WHO = "photo-privacy-test/0.1 (non-commercial test; python-httpx)"
 SEED = 20261223
 SINCE = "2026-11-01"
+LIST = Path(__file__).with_name("commons_photos.csv")
 # Phones, by what they write into a photo.
 PHONES = {"apple": ("iphone",), "google": ("pixel",), "samsung": ("sm-", "galaxy"), "motorola": ("",), "oneplus": ("",)}
 LICENCES = re.compile(r"cc0|cc-zero|cc-by(-sa)?-[234]\.0")
@@ -112,7 +115,6 @@ ABOUT = {
     "colimit": "500",
     "coprop": "type",
     "iiprop": "timestamp|user|url|size|mime|sha1|extmetadata|commonmetadata",
-    "iiurlwidth": "960",
 }
 
 
@@ -132,7 +134,6 @@ def pages(said: dict) -> Iterator[dict]:
             "mime": info.get("mime"),
             "size": [info.get("width") or 0, info.get("height") or 0],
             "url": info.get("url"),
-            "small": info.get("thumburl"),
             "phone": [str(file.get("Make") or ""), str(file.get("Model") or "")],
             "file_place": [file.get("GPSLatitude"), file.get("GPSLongitude")],
             "page_place": [camera.get("lat"), camera.get("lon")],
@@ -204,29 +205,25 @@ def fetch_pool(args: argparse.Namespace) -> int:
 
 
 def sheets(args: argparse.Namespace) -> int:
-    """The photos in line, 12 to a picture."""
-    line = fit(args.folder)[args.first - 1 : args.last]
+    """The photos that add_commons has fetched, 12 to a picture, with their page numbers."""
+    with args.list.open(newline="", encoding="utf-8") as f:
+        photos = [args.folder / f"{r['page']}.jpg" for r in csv.DictReader(f)]
+    photos = [p for p in photos if p.exists()]
     w, h, across = 640, 520, 3
     font = ImageFont.load_default(40)
-    small = args.folder / "small"
-    small.mkdir(exist_ok=True)
-    with commons() as client:
-        for start in range(0, len(line), 12):
-            some = line[start : start + 12]
-            sheet = Image.new("RGB", (w * across, h * -(-len(some) // across)), "white")
-            draw = ImageDraw.Draw(sheet)
-            for i, p in enumerate(some):
-                file = small / f"{p['page']}.jpg"
-                if not file.exists():
-                    file.write_bytes(fetch(client, p["small"]))
-                img = Image.open(io.BytesIO(file.read_bytes())).convert("RGB")
-                img.thumbnail((w - 10, h - 60))
-                x, y = i % across * w, i // across * h
-                draw.text((x + 8, y + 2), str(args.first + start + i), "black", font)
-                sheet.paste(img, (x + 5, y + 52))
-            out = args.folder / f"sheet-{args.first + start:03}.jpg"
-            sheet.save(out, quality=88)
-            print(out)
+    for start in range(0, len(photos), 12):
+        some = photos[start : start + 12]
+        sheet = Image.new("RGB", (w * across, h * -(-len(some) // across)), "white")
+        draw = ImageDraw.Draw(sheet)
+        for i, file in enumerate(some):
+            img = decode_safely(file.read_bytes(), max_bytes=100 << 20, max_pixels=200_000_000, long_edge=w - 10)
+            img.thumbnail((w - 10, h - 60))
+            x, y = i % across * w, i // across * h
+            draw.text((x + 8, y + 2), file.stem, "black", font)
+            sheet.paste(img, (x + 5, y + 52))
+        out = args.folder / f"sheet-{start // 12 + 1}.jpg"
+        sheet.save(out, quality=88)
+        print(out)
     return 0
 
 
@@ -242,21 +239,20 @@ def fetch(client: httpx.Client, url: str) -> bytes:
 
 def write(args: argparse.Namespace) -> int:
     out = dict(x.split(":") for x in args.left_out.split(",") if x)
+    line = fit(args.folder)
     if unknown := set(out.values()) - set(REASONS):
         print(f"{unknown} isn't a reason. These are: {', '.join(REASONS)}", file=sys.stderr)
         return 2
-    line = fit(args.folder)[: args.looked]
-    if len(line) < args.looked or not set(out) <= {str(n) for n in range(1, args.looked + 1)}:
-        print(f"only {len(line)} photos are in line, or a number is too high", file=sys.stderr)
+    if strangers := set(out) - {str(p["page"]) for p in line}:
+        print(f"not in line: {', '.join(sorted(strangers))}", file=sys.stderr)
         return 2
-    kept = [p for n, p in enumerate(line, 1) if str(n) not in out]
+    kept = [p for p in line if str(p["page"]) not in out]
     with args.out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, FIELDS, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(kept)
     why = ", ".join(f"{n} {reason}" for reason, n in Counter(out.values()).items()) or "none"
-    print(f"{len(read_pool(args.folder))} photos drawn, the first {args.looked} in line looked at. Left out: {why}. "
-          f"{len(kept)} in {args.out}")
+    print(f"{len(read_pool(args.folder))} photos drawn, {len(line)} in line. Left out: {why}. {len(kept)} in {args.out}")
     return 0
 
 
@@ -267,15 +263,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--asks", type=int, default=20, help="how many times 50 photos")
     p.add_argument("-o", "--folder", type=Path, required=True)
     p.set_defaults(run=fetch_pool)
-    s = sub.add_parser("sheets", help="show the photos in line")
-    s.add_argument("folder", type=Path)
-    s.add_argument("--first", type=int, default=1)
-    s.add_argument("--last", type=int, default=96)
+    s = sub.add_parser("sheets", help="put the fetched photos on a few pictures, to look at them")
+    s.add_argument("folder", type=Path, help="where add_commons has put them")
+    s.add_argument("--list", type=Path, default=LIST)
     s.set_defaults(run=sheets)
     c = sub.add_parser("list", help="write the list, without the photos that somebody left out")
     c.add_argument("folder", type=Path)
-    c.add_argument("--looked", type=int, required=True, help="how many somebody has looked at, from the first one on")
-    c.add_argument("--left-out", default="", metavar="N:REASON,...", help=f"reasons: {', '.join(REASONS)}")
+    c.add_argument("--left-out", default="", metavar="PAGE:REASON,...", help=f"reasons: {', '.join(REASONS)}")
     c.add_argument("-o", "--out", type=Path, required=True)
     c.set_defaults(run=write)
     args = ap.parse_args(argv)
