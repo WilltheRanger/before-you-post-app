@@ -57,8 +57,8 @@ export function CompareSlider({
   const finger = React.useRef<{ x: number; y: number; to?: number } | null>(null)
   const rootRef = React.useRef<HTMLDivElement>(null)
   // once, shortly after it comes into view: the divider glides to its place, so it reads as something to
-  // drag. Any touch of the slider stops it. On a screen of the app it is in view at once; on the landing
-  // page it waits until it is scrolled to, and for `wait`.
+  // drag. Taking hold of the slider stops it; a finger that scrolls past doesn't. On a screen of the app it is
+  // in view at once; on the landing page it waits until it is scrolled to, and for `wait`.
   React.useEffect(() => {
     const el = rootRef.current
     if (!el || wait || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -145,9 +145,9 @@ export function CompareSlider({
       <Slider.Root
         value={[pos]}
         onValueChange={([v]) => {
+          if (finger.current) return void (finger.current.to = v)
           touched.current = true
-          if (finger.current) finger.current.to = v
-          else setPos(v)
+          setPos(v)
         }}
         /*
           On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page
@@ -156,15 +156,18 @@ export function CompareSlider({
         */
         style={{ touchAction: 'pan-y' }}
         onPointerDown={(e) => {
-          touched.current = true
           finger.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null
+          if (!finger.current) touched.current = true
         }}
         onPointerMove={(e) => {
           const f = finger.current
           if (f && Math.abs(e.clientX - f.x) > Math.abs(e.clientY - f.y)) finger.current = null
         }}
         onPointerUp={() => {
-          if (finger.current?.to !== undefined) setPos(finger.current.to)
+          if (finger.current?.to !== undefined) {
+            touched.current = true
+            setPos(finger.current.to)
+          }
           finger.current = null
         }}
         onPointerCancel={() => (finger.current = null)}

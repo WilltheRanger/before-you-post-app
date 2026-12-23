@@ -66,7 +66,10 @@ function layout(w: number, vh: number) {
   const h = Math.min(980, Math.max(720, vh))
   const s = h * 0.00088
   const side = Math.max(24, (w - 1500) / 2)
-  return { phone: false, s, x: Math.max(w * 0.3, w - PORCH.w * s - side), y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest: [436, 650] }
+  const x = Math.max(w * 0.3, w - PORCH.w * s - side)
+  // any further right and the house number leaves the screen of an upright tablet; there the light waits above the words
+  const edge = w - 790 * s
+  return { phone: false, s, x: Math.min(x, edge), y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest: x > edge ? [520, 424] : [436, 650] }
 }
 
 export function YouBeTheAI() {
@@ -219,17 +222,24 @@ export function YouBeTheAI() {
     return () => window.clearTimeout(t)
   }, [all, onScreen, fixed, state.fix, reduced])
 
+  // a finger that has just come down may be about to scroll the page: it takes the light once it moves sideways or lifts
+  const finger = React.useRef<{ x: number; y: number } | null>(null)
   const follow = (e: React.PointerEvent) => {
     const el = root.current
     if (!el || (e.target as HTMLElement).closest('[data-still]')) return
-    if (e.pointerType === 'mouse' || e.type === 'pointerdown' || e.buttons) {
-      const b = el.getBoundingClientRect()
-      const L = live.current
-      taken.current = true
-      L.speed = e.pointerType === 'mouse' ? 0.26 : 0.2
-      L.to = { x: e.clientX - b.left, y: e.clientY - b.top }
-      run()
+    const mouse = e.pointerType === 'mouse'
+    if (!mouse) {
+      if (e.type === 'pointerdown') return void (finger.current = { x: e.clientX, y: e.clientY })
+      const f = finger.current
+      if (e.type === 'pointerup' ? !f : !e.buttons || (f && Math.abs(e.clientX - f.x) <= Math.abs(e.clientY - f.y))) return
+      finger.current = null
     }
+    const b = el.getBoundingClientRect()
+    const L = live.current
+    taken.current = true
+    L.speed = mouse ? 0.26 : 0.2
+    L.to = { x: e.clientX - b.left, y: e.clientY - b.top }
+    run()
   }
 
   // The buttons change as the game goes on. If the one in use goes away, the keyboard's focus is
@@ -284,6 +294,8 @@ export function YouBeTheAI() {
       data-fix={state.fix}
       onPointerMove={follow}
       onPointerDown={follow}
+      onPointerUp={follow}
+      onPointerCancel={() => (finger.current = null)}
       className="night scheme-night relative isolate flex touch-pan-y select-none flex-col justify-end overflow-hidden bg-[#04080f] md:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >
