@@ -47,6 +47,7 @@
   --band-town-tint: #f08a52;
   --band-far: #ffffff;
   --band-far-tint: #3d50aa;
+  --found: #d9642a; /* the town's orange, dark enough for a small dot on white (3.6:1) */
 
   /* marks drawn on photos: clues in ink, changes in the pass hue, each with a halo */
   --marker: #0a2540;
@@ -169,6 +170,7 @@
   --marker-halo: rgb(10 37 64 / 0.85);
   --change: #9db0ff;
   --change-ink: #0a2540;
+  --found: #f08a52;
   --night: #061a2e;
   --night-ink-1: #f6f9fc;
   --night-ink-2: #adbdcc;
@@ -260,6 +262,7 @@
   --color-town-tint: var(--band-town-tint);
   --color-far: var(--band-far);
   --color-far-tint: var(--band-far-tint);
+  --color-found: var(--found);
   --color-marker: var(--marker);
   --color-marker-ink: var(--marker-ink);
   --color-change: var(--change);

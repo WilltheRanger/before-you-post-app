@@ -1,12 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { range, RESULTS, rowsOf, slips } from '../src/lib/results.ts'
 
-const group = { name: 'Made up', photos: 20, original: 18, blurred: 11, fixed: 3, passed: 15, passedButPlaced: 1 }
+const group = { name: 'made up', from: 'Nowhere', photos: 20, original: 18, blurred: 11, fixed: 3, passed: 15, passedButPlaced: 1 }
 
-test('the counts on the page add up, or there are none yet', () => {
-  for (const g of RESULTS?.groups ?? []) assert.deepEqual(slips(g), [], g.name)
-  if (RESULTS) assert.ok(RESULTS.groups.length > 0)
+test('the counts on the page add up and are the ones in the report', () => {
+  const report = readFileSync(new URL('../../docs/thursday.md', import.meta.url), 'utf8').split(/\r?\n/)
+  RESULTS.groups.forEach((g, i) => {
+    assert.deepEqual(slips(g), [], g.name)
+    const name = ['Commons', 'DoxBench'][i]
+    const counts = rowsOf(g).map((r) => `${r.placed} (${range(r.placed, g.photos)})`)
+    assert.ok(report.includes(`| ${name}, ${g.photos} photos, within 3 miles | ${counts.join(' | ')} |`), g.name)
+    assert.ok(report.some((line) => line.startsWith(`| ${name} | ${g.passedButPlaced} of ${g.passed}`)), g.name)
+  })
+})
+
+test('the count above the row of photos is the one in the report', () => {
+  const [page, report] = ['../src/pages/Landing.tsx', '../../docs/thursday.md'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
+  const [, placed, all] = page.match(/put (\d+) of (\d+) new phone photos/)
+  assert.ok(report.includes(`| Wikimedia Commons | ${all} | ${placed} (${range(+placed, +all)}) |`))
 })
 
 test('a slip in the counts is noticed', () => {
@@ -26,8 +39,8 @@ test('the range beside a count is the one in the report', () => {
 
 test('a group has one row for each kind of photo, in the order of the test', () => {
   assert.deepEqual(rowsOf(group), [
-    { name: 'As it was', placed: 18 },
-    { name: 'Blurred', placed: 11 },
-    { name: 'Fixed', placed: 3 },
+    { name: 'As taken', placed: 18 },
+    { name: 'Blur boxes', placed: 11 },
+    { name: 'Our fix', placed: 3 },
   ])
 })

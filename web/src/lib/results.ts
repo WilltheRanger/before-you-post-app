@@ -1,10 +1,10 @@
 /*
-  The main test (docs/thursday.md): photos that a strong AI could place, and how many of them it still places
-  as they are, blurred and fixed by us. The landing page shows it once the counts are here and leaves the
-  section out until then. Copy them from the report as they are, misses and all.
+  The main test (docs/thursday.md): photos that a strong AI could place, and how many of them it still placed
+  as taken, under blur boxes and with our fix. tests/results.test.mjs compares the counts with the report.
 */
 export type Group = {
-  name: string
+  name: string // it follows the number of photos
+  from: string
   photos: number // how many went on to round two
   original: number // of those, how many the AI still placed
   blurred: number
@@ -13,15 +13,38 @@ export type Group = {
   passedButPlaced: number // our worst mistake, so it is never left out
 }
 
-// on: the day of the test, as in 'December 24'
-export const RESULTS: { on: string; groups: Group[] } | null = null
+export const RESULTS: { on: string; groups: Group[] } = {
+  on: 'December 23',
+  groups: [
+    {
+      name: 'new phone photos',
+      from: 'From Wikimedia Commons, newer than the AI',
+      photos: 15,
+      original: 15,
+      blurred: 8,
+      fixed: 5,
+      passed: 3,
+      passedButPlaced: 0,
+    },
+    {
+      name: 'photos from DoxBench',
+      from: 'A public research set, mostly from California',
+      photos: 12,
+      original: 12,
+      blurred: 7,
+      fixed: 7,
+      passed: 4,
+      passedButPlaced: 2,
+    },
+  ],
+}
 
 /* The three rows of a group: how many of its photos the AI placed. */
 export function rowsOf(g: Group): { name: string; placed: number }[] {
   return [
-    { name: 'As it was', placed: g.original },
-    { name: 'Blurred', placed: g.blurred },
-    { name: 'Fixed', placed: g.fixed },
+    { name: 'As taken', placed: g.original },
+    { name: 'Blur boxes', placed: g.blurred },
+    { name: 'Our fix', placed: g.fixed },
   ]
 }
 

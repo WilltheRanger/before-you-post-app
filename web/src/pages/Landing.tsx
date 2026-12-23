@@ -140,8 +140,8 @@ function WhyRow() {
           A photo can say where you live
         </h2>
         <p className="text-lead text-ink-2">
-          A free AI can place a photo from a house number, a street sign or the skyline. Turning off location on your phone
-          doesn’t stop it.
+          A strong AI put 31 of 40 new phone photos in the right town, from the picture alone. Turning off location on your
+          phone doesn’t stop it.
         </p>
       </Reveal>
       <TiltedGridHero
