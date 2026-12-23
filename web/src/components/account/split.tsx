@@ -31,7 +31,7 @@ export function AccountSplit({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
       <div className="sticky top-16 h-[calc(100dvh-64px)] w-[min(50vw,calc((100dvh-64px)*0.806))] self-start bg-slot">
-        <img src={PHOTO} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
+        <img src={PHOTO} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover object-left" />
       </div>
       <div className="px-8 pb-12 pt-[clamp(40px,14vh,136px)]">
         <div className="mx-auto w-full max-w-[440px]">{children}</div>
