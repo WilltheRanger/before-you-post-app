@@ -35,10 +35,10 @@ export default function Login({ mode }: { mode: AuthMode }) {
     },
   })
 
-  // already logged in: nothing to do here
+  // already logged in: nothing to do here. A log in that is just ending on this page says so first
   React.useEffect(() => {
-    if (session && !finished.current) navigate(next, { replace: true })
-  }, [session, next])
+    if (session && !flow.busy && !finished.current) navigate(next, { replace: true })
+  }, [session, next, flow.busy])
 
   return (
     <div className="isolate flex min-h-dvh flex-col overflow-x-clip bg-page">

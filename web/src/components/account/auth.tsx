@@ -22,6 +22,7 @@ export type AuthStep = 'email' | 'code' | 'finish'
 */
 export type AuthFlow = {
   step: AuthStep
+  busy: boolean
   title: string
   lead: string
   form: React.ReactNode
@@ -158,6 +159,7 @@ export function useAuthFlow({
   if (step === 'code')
     return {
       step,
+      busy,
       title: 'Check your email',
       lead: `We sent a six-digit code to ${address}`,
       form: (
@@ -215,6 +217,7 @@ export function useAuthFlow({
   if (step === 'finish')
     return {
       step,
+      busy,
       title: 'Create your account',
       lead: `There’s no account for ${address} yet`,
       form: (
@@ -234,6 +237,7 @@ export function useAuthFlow({
 
   return {
     step,
+    busy,
     title: copy?.title ?? (mode === 'signup' ? 'Create an account' : 'Log in'),
     lead:
       copy?.lead ??
