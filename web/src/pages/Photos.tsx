@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Link } from 'wouter'
+import { Link, useSearch } from 'wouter'
 import { AccountMenu } from '@/components/account/account-menu'
 import { AppHeader } from '@/components/account/app-header'
 import { SavedNone, SavedScreen, SavedViewer } from '@/components/account/saved'
@@ -7,6 +7,7 @@ import { AccountSplit } from '@/components/account/split'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
 import { Button } from '@/components/ui/button'
 import { useSaved, useSession, type SavedPhoto } from '@/lib/account'
+import { closePhoto, openPhoto } from '@/lib/photo-address'
 import { useMedia } from '@/lib/use-media'
 
 /* #/photos: the fixed copies saved to the account. */
@@ -18,10 +19,12 @@ export default function Photos() {
   const session = useSession()
   const items = useSaved()
   // looked up each time, so a photo that is deleted, here or in another tab, closes
-  const [openId, setOpenId] = React.useState<string | null>(null)
+  const openId = new URLSearchParams(useSearch()).get('photo')
   const open = items.find((i) => i.id === openId) ?? null
-  if (openId && !open) setOpenId(null)
-  const setOpen = (item: SavedPhoto) => setOpenId(item.id)
+  React.useEffect(() => {
+    if (openId && !open) closePhoto()
+  }, [openId, open])
+  const setOpen = (item: SavedPhoto) => openPhoto(item.id, !!open)
   const desktop = useMedia('(min-width: 1024px)', true)
   const any = !!session && items.length > 0
   return (
@@ -53,7 +56,7 @@ export default function Photos() {
               </AccountSplit>
             </main>
           )}
-          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={() => setOpenId(null)} />
+          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={closePhoto} />
         </div>
       </PageHeadingContext.Provider>
     </CompactContext.Provider>

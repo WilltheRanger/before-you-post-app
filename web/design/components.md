@@ -44,7 +44,7 @@ On phones a step's two buttons share a row, the main one on the right, and on a 
 
 Nothing leaves at once while a photo is being fixed, or while the fixed one is neither saved nor shared: going back, "Close", the logo and the account menu bring a message that says what would be lost, and going back or pressing again leaves (`lib/leave.ts`). When the tab is closed or loaded again, the browser asks. A file dropped on any step but the desktop's start is refused, so that it can't open in place of the page.
 
-On an Android phone, Back closes what is open over a page before it leaves the page: a sheet, a question, a menu, a saved photo (`lib/close-on-back.ts`).
+An open saved photo has an address of its own, `#/photos?photo=…`, so going back closes it on any device (`lib/photo-address.ts`). On an Android phone, Back also closes a sheet, a question or a menu before it leaves the page (`lib/close-on-back.ts`).
 
 Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
 

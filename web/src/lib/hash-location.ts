@@ -21,11 +21,11 @@ const readSearch = () => {
 let mayLeave = () => true
 export const beforeLeaving = (ask = () => true) => void (mayLeave = ask)
 
-export const navigate = (to: string, { replace = false }: { replace?: boolean } = {}) => {
+export const navigate = (to: string, { replace = false, state = null }: { replace?: boolean; state?: unknown } = {}) => {
   if (!mayLeave()) return
   const url = new URL(location.href)
   url.hash = '/' + to.replace(/^#?\/?/, '')
-  history[replace ? 'replaceState' : 'pushState'](null, '', url.href)
+  history[replace ? 'replaceState' : 'pushState'](state, '', url.href)
   dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
