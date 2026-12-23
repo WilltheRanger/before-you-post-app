@@ -122,6 +122,7 @@ export function SavedViewer({
   onClose: () => void
 }) {
   const [asking, setAsking] = React.useState(false)
+  if (asking && !item) setAsking(false) // gone by itself, deleted in another tab: the next photo isn't asked about
   const last = React.useRef(item)
   if (item) last.current = item
   const step = (by: number) => {
@@ -135,7 +136,7 @@ export function SavedViewer({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-page" />
           <Dialog.Content
             className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-page outline-none data-[state=open]:animate-[overlay-in_240ms_var(--ease)]"
-            // back to the wall, on the photo that was open last
+            // back to the wall, on the photo that was open last, or on the next one if that was deleted
             onCloseAutoFocus={(e) => {
               e.preventDefault()
               if (last.current) document.getElementById(tileId(last.current))?.focus()
@@ -180,8 +181,10 @@ export function SavedViewer({
         action="Delete photo"
         onAction={async () => {
           if (!item) return
+          const at = items.indexOf(item)
           try {
             await deleteSaved(item.id)
+            last.current = items[at + 1] ?? items[at - 1] ?? null
             onClose()
             toast('Photo deleted')
           } catch (e) {

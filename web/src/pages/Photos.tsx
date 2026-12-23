@@ -17,7 +17,11 @@ export default function Photos() {
   }, [])
   const session = useSession()
   const items = useSaved()
-  const [open, setOpen] = React.useState<SavedPhoto | null>(null)
+  // looked up each time, so a photo that is deleted, here or in another tab, closes
+  const [openId, setOpenId] = React.useState<string | null>(null)
+  const open = items.find((i) => i.id === openId) ?? null
+  if (openId && !open) setOpenId(null)
+  const setOpen = (item: SavedPhoto) => setOpenId(item.id)
   const desktop = useMedia('(min-width: 1024px)', true)
   const any = !!session && items.length > 0
   return (
@@ -49,7 +53,7 @@ export default function Photos() {
               </AccountSplit>
             </main>
           )}
-          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={() => setOpen(null)} />
+          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={() => setOpenId(null)} />
         </div>
       </PageHeadingContext.Provider>
     </CompactContext.Provider>
