@@ -133,6 +133,43 @@ async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(
     assert await worded("OAKDALE GARDENERS", Map(False), None, None) == [True]
 
 
+async def test_the_image_model_makes_up_no_words_in_another_script():
+    # They would tell the country, and the check never sees them.
+    assert await worded("ΑΡΤΟΣ ΚΑΙ ΜΕΛΙ", Map(False)) == [True, False]
+    for text, ours in (("ХЛЕБ И МЁД", True), ("パンとはちみつ", True), ("PÃO & MEL Nº 1", False), ("ＢＲＥＡＤ 口", False)):
+        c = Cast(None, LAT, LON, random.Random(0))
+        c.see([ClueFinding("business_name", text, LABEL)])
+        assert bool(await c.write("business_name", LABEL)) is ours
+
+
+@pytest.mark.parametrize(
+    ("kind", "real", "left"),
+    [("street_sign", "例町1丁目", "例町"), ("street_sign", "EXAMPLE ST", "ПРИМЕРНАЯ"), ("house_number", "4821", "٤٨٢١")],
+    ids=["part of a name", "the same name", "the same number"],
+)
+async def test_what_is_left_in_another_script_beside_our_own_text_is_seen(kind, real, left):
+    class Leaves(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            status, read, cost = await super().read(rgb, boxes, expected)
+            return status, [f"{text} {left}" for text in read], cost
+
+    s, ed = Settings(providers="fake"), CountingEditor()
+    check = CheckPipeline(
+        settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=Map(False)
+    )
+    lp = EditLoop(
+        settings=s,
+        check=check,
+        planner=FakePlanner(),
+        editor=ed,
+        spotter=FakeSpotter([ClueFinding(kind, real, LABEL)]),
+        reader=Leaves(""),
+        rng=random.Random(3),
+    )
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert (len(ed.letters), out.made_plain) == (2, 1)
+
+
 async def test_long_wording_is_looked_up_to_its_end():
     class Estates(RealMap):
         async def _any(self, *a):

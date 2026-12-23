@@ -324,14 +324,16 @@ or another restriction could mislead somebody. It is listed as `still_found`, wi
 that counts looks at the photo with the real sign in it. The rest of the photo is fixed as usual.
 
 Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
-signs, get made-up wording, or everyday words (WELCOME) while the map isn't answering: it has to say that no such
-place is near before made-up wording may stay. Wording with an address, a phone number or a website in it never does.
+signs, get made-up wording, or everyday words (WELCOME) in two cases. While the map isn't answering, because it has
+to say that no such place is near before made-up wording may stay. And on a sign in another script, such as Greek
+or Japanese, because wording made up in that script would still tell the country. Wording with an address, a phone
+number or a website in it never stays.
 Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
 only rejected when either of our two readers sees the real text, any one name or number of it or something close to
-it, when it is unreadable to judge, when a code on it still scans, or (for street signs) when it names a street
-that exists within 25 miles. A rejected one is retried once
+it, when there is another script than ours on it, when it is unreadable to judge, when a code on it still scans,
+or (for street signs) when it names a street that exists within 25 miles. A rejected one is retried once
 with a shorter name, and only then made plain. When a reader gives no answer, nobody could judge other
 lettering either, so none is bought: the reader at Google is asked once more after five seconds, and without
 an answer the signs of that round are made plain. Decoy street names come from names common all over the

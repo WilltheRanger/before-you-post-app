@@ -23,7 +23,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..images import Box
-from ..names import close, street, streets_in, words
+from ..names import close, foreign_letters, street, streets_in, words
 from ..providers.base import OSM_CHECKABLE, ClueFinding
 from ..providers.planner import Decoy
 from .regions import classify_text, is_notice, overlap
@@ -114,7 +114,7 @@ class Cast:
 
         None when the sign's wording is best left to the image model (a yard sign, a shop). ``again``
         is for a second try: a shorter name where the first was long, and fixed everyday words for
-        those other signs. They get these at once while the map is silent.
+        those other signs. They get these at once while the map is silent, or if they are in another script.
         """
         if self.no_parking(box):
             # A fixed phrase only. Never copy the schedule, permit zone or other text from the photo.
@@ -136,7 +136,10 @@ class Cast:
                 return self._number(box), ""
             return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
         unasked = kind in OSM_CHECKABLE and self._lat is not None and getattr(self._osm, "silent", False)
-        return (everyday_words(kind, self._language, self._rng), "") if again or unasked else None
+        # Made up in the script of the sign, the wording would still tell the country.
+        # (A single odd letter may be a misreading.)
+        foreign = any(foreign_letters(text) > 1 for text in self.readings(box))
+        return (everyday_words(kind, self._language, self._rng), "") if again or unasked or foreign else None
 
     @property
     def _language(self) -> str:

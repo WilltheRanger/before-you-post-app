@@ -67,7 +67,7 @@ from ..config import Settings
 from ..geo import Band, haversine_m, round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
-from ..names import words
+from ..names import foreign_letters, words
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.again import DAILY_LIMIT
 from ..providers.base import OSM_CHECKABLE, AttackResult, ClueFinding, Status, is_everyday
@@ -528,6 +528,8 @@ class EditLoop:
             # We may only have learned what the original said while proofreading this edit.
             if w in blind and cast.no_parking(w.box) and w.text != NO_PARKING:
                 return False
+            if foreign_letters(got or ""):
+                return False  # nothing of ours is in another script: it was there before, or tells the country
             # Our text was picked to be unlike the signs we could read. One that is only read now may
             # say the very same thing.
             if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):

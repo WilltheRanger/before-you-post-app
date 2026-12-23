@@ -75,6 +75,11 @@ def words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", fold(text))
 
 
+def foreign_letters(text: str) -> int:
+    """How many letters and digits are in a script that isn't ours: Greek, Cyrillic, Chinese..."""
+    return sum(not (c.isascii() or unicodedata.name(c, "").startswith("LATIN ")) for c in "".join(words(text)))
+
+
 # --- streets ----------------------------------------------------------------
 
 
