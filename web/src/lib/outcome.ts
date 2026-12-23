@@ -18,6 +18,8 @@ export const kept = (c: Clue) => c.fix.startsWith('Kept')
 /* Whether anything was swapped, or removed from the file. Where nothing was, the copy is the photo they already have,
    so nobody calls it fixed, and leaving loses nothing. */
 export const fixed = (clues: Clue[]) => clues.some((c) => !kept(c))
+/* Nothing in the picture was changed, so both copies look the same and one answer is enough. */
+export const alike = (clues: Clue[]) => !clues.some((c) => c.rect && !kept(c))
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
 export const showing = (c: Clue) => kept(c) || !!c.still
 
@@ -61,7 +63,8 @@ export function missLead(clues: Clue[], band?: Band, next?: Level) {
   const seen = clues.filter((c) => c.rect)
   const swapped = seen.filter((c) => !showing(c))
   const still = seen.filter(showing)
-  const many = new Set(still.map((c) => c.type)).size > 1 // two of one kind are named once
+  // two of one kind are named once, and some kinds are several things by their name
+  const many = new Set(still.map((c) => c.type)).size > 1 || / (plants|decorations)$/.test(still[0]?.type)
   const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
   const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
   const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''

@@ -19,7 +19,7 @@ import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
+import { alike as lookAlike, fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
 import { barRef } from '@/lib/toast'
 
@@ -121,7 +121,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const screenshot = sample.mode === 'screenshot'
   // every ending with a fixed copy compares the two: with a score, without one, and when it wasn't enough
   const compared = step === 'result' || step === 'unscored' || step === 'miss'
-  const alike = !sample.clues.some((c) => c.rect && !kept(c)) // nothing in the picture was changed
+  const alike = lookAlike(sample.clues)
   /*
     On a phone the photo leaves room for what has to show with it: the header, the headline with three lines
     and the buttons take 296 px (svh: with the browser's bars showing), and a drawn phone leaves it the same.

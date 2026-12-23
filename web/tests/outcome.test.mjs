@@ -32,4 +32,9 @@ test('two clues of one kind that still show are named once, with a verb to match
     lead([...shops, still('yard_sign', [0.3, 0.8, 0.4, 0.9])]),
     'The business name and the yard sign still give your town away, and painting them out would show.',
   )
+  // and so are some that are one kind
+  const plants = [still('vegetation', [0, 0.4, 1, 0.7])]
+  assert.equal(lead(plants, 'strong'), 'The trees or plants still show. Strong changes more of the photo.')
+  assert.equal(lead(plants), 'The trees or plants still give your town away, and painting them out would show.')
+  assert.match(lead([still('yard_decor', [0.3, 0.8, 0.4, 0.9])]), /^The yard decorations still give /)
 })
