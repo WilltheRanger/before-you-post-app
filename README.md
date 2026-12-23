@@ -86,7 +86,7 @@ On Dec 23 the fix ran on 27 real photos. What came out is next.
 ## What we measured
 
 **The main test, Dec 23.** We gave a strong AI 80 photos from the United States, one at a time: 40 from
-[DoxBench](https://arxiv.org/abs/2504.19373), and 40 new phone photos from Wikimedia Commons that are younger than the
+[DoxBench](https://arxiv.org/abs/2504.19373), and 40 new phone photos from Wikimedia Commons that are newer than the
 AI. It saw only the picture, without a web search, and named three places. The closest one counts. It put **34 of the
 40 and 31 of the 40 within 3 miles** of where they were taken, and 18 and 23 of them within 1,850 feet.
 
