@@ -504,11 +504,12 @@ class EditLoop:
         lat: float | None,
         lon: float | None,
         reading: Reading,
+        same: Collection[Box] = (),
     ) -> tuple[set[Box] | None, float]:
         """Keep every lettering that doesn't give the real sign away. Misspelled or garbled is fine
         (owner, Dec 21); the real text, any part of it, a code that still scans, or a street or place that
         exists nearby is not. What was read is compared here and dropped. None: one of the readers gave no
-        answer, so nobody knows what any of them say."""
+        answer, so nobody knows what any of them say. ``same``: the signs that came back as they were."""
         if not letters:
             return set(), 0.0
         # A sign the clue finder boxed but couldn't read is read on the original too, so there is
@@ -592,7 +593,8 @@ class EditLoop:
             if wording and any(leads_to_somebody(text, w.text, cast.numbers) for text in (got or "", second)):
                 return False
             if ours or not (got or "").strip():
-                return True
+                # Nobody can make it out. If nothing has changed there, it is the real sign, only small or half hidden.
+                return ours or w.box not in same or matches(second, w.text, w.also)
             if w.kind in ("street_sign", "map_or_address_text"):
                 # Garbled into something else: it must not be a real street near the user either.
                 strange = strange_names(got, w.text, w.also)
@@ -630,7 +632,8 @@ class EditLoop:
         """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
         make the rest plain (``flat``). Returns the signs that keep our text, those that have to stay as they
         came, and whether the image model got anything right. ``was``: the photo before this round."""
-        proofread = lambda rgb, signs: self._proofread(rgb, signs, cast, layers.base, lat, lon, reading)  # noqa: E731
+        proofread = lambda rgb, signs: self._proofread(rgb, signs, cast, layers.base, lat, lon, reading, same)  # noqa: E731
+        same = {b for b, p in came_back.items() if p.as_sent(b)}
         good, cost = await proofread(photo, [w for w in letters if w.box in came_back])
         answered, good = good is not None, good or set()
         leaked = {w.box for w in letters} - good
@@ -645,6 +648,7 @@ class EditLoop:
         # Without an answer from a reader there would be none on other lettering either.
         redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True) if answered else CropEdits()
         trial = await asyncio.to_thread(layers.photo, redo.patches)
+        same = {b for b, p in redo.patches.items() if b in same and p.as_sent(b)}
         kept, read_cost = await proofread(trial, [w for w in again if w.box in redo.patches])
         cost += redo.cost_usd + read_cost
         answered, kept = answered and kept is not None, kept or set()
@@ -717,8 +721,9 @@ class EditLoop:
         self, was: np.ndarray, failed: list[Write], layers: Layers, real: set[Box]
     ) -> tuple[bool, float]:
         """The plain sign our own code painted will do for the check, but these are for somebody to look at:
-        the image model takes the writing off the real sign. If anything can still be read on it, it may be
-        the real name, and ours stays. So it does where a sign with our text touches it: ``was`` shows the real one.
+        the image model takes the writing off the real sign. If anything can still be read on it, or it came back as it
+        was, it may be the real name, and ours stays. So it does where a sign with our text touches it: ``was`` shows
+        the real one.
         (Nothing changes for those that are ``real``.) Returns whether any came out empty."""
         others = [b for b in layers.lettered if b not in real]
         alone = _together({w.box for w in failed}, others)
@@ -739,6 +744,7 @@ class EditLoop:
                 b
                 for b, got in zip(boxes, reads)
                 if got is not None and not got.strip() and not any(overlap(r, b) > 0.3 for r in left)
+                and not blank.patches[b].as_sent(b)
             }
             layers.lettered.update({b: bare_signs[b] for b in _together(empty, others)})
         return bool(empty), blank.cost_usd + read_cost

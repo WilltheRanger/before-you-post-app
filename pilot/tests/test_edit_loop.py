@@ -136,6 +136,26 @@ async def test_editor_refusal_or_block_stops_and_never_passes(answer, calls):
     assert np.abs(before - after).mean() < 3.0
 
 
+@pytest.mark.parametrize(("lazy", "plain", "pictures"), [(1, 0, 2), (9, 1, 3)], ids=["once", "always"])
+async def test_a_sign_that_comes_back_as_it_was_is_not_swapped_because_nobody_can_read_it(lazy, plain, pictures):
+    """A small or half hidden sign: the readers saw nothing on it, so the real one went out as "swapped"."""
+
+    class Lazy(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            out = await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.OK, rgb=rgb) if self.calls <= lazy else out
+
+    class Blind:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, [""] * len(boxes), 0.0
+
+    photo = make_jpeg(seed=1)
+    lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], editor=Lazy(), reader=Blind())
+    out = await lp.run(photo, lat=LAT, lon=LON)
+    assert (ed.calls, out.made_plain) == (pictures, plain)
+    assert not _unchanged(photo, out.photo, SIGN)
+
+
 async def test_a_sign_the_model_turns_down_once_is_lettered_on_the_second_try():
     class Fussy(CountingEditor):
         async def edit(self, rgb, edits, decoy, letters=()):

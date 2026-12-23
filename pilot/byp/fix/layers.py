@@ -37,6 +37,7 @@ PAD = 0.06  # an edit also covers this much around its box, as a share of the lo
 # What a small edit was for is gone if a larger one changed at least this much of the same pixels, and what was there
 # before looks no more like what is there now than this (see ``seams.likeness``).
 GONE, LIKE = 0.6, 0.4
+NOISE = 5  # percent of a sign: the image model's own noise changes less than this, other letters 40 to 75
 
 
 def _margin(long_edge: int, pad: float = PAD) -> int:
@@ -150,6 +151,10 @@ class Patch:
         h, w = photo.shape[:2]
         at = x0, y0, x1, y1 = _window(box.to_pixels(w, h), h, w)
         return cls(at, (box,), photo[y0:y1, x0:x1].copy())
+
+    def as_sent(self, box: Box) -> bool:
+        """Whether the model handed this part back as it was, but for its own noise."""
+        return self.share.get(box, 100.0) < NOISE
 
     def only(self, *boxes: Box) -> Patch:
         kept = tuple(b for b in self.boxes if b in boxes)
