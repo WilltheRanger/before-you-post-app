@@ -7,7 +7,7 @@ from byp.fix.edit_loop import DECOYS, EditLoop
 from byp.images import Box
 from byp.names import ordinary
 from byp.pipeline import CheckPipeline, classify_ocr
-from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, kind_of_writing
+from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, is_everyday, kind_of_writing
 from byp.providers.fake import FakeOsm, FakeScorer, ScriptedAttacker
 from byp.providers.gemini_flash import parse_attack_payload
 from byp.providers.planner import FakePlanner, Plan
@@ -38,6 +38,16 @@ def test_words_found_in_every_town_are_ordinary(text):
 )  # fmt: skip
 def test_names_trades_listings_other_languages_and_bare_numbers_are_not(text):
     assert not ordinary(text)
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "everyday"),
+    [("other", "XII", True), ("other", "IIII", True), ("other", "IX X XI", True), ("house_number", "XII", False),
+     ("business_name", "XII", False), ("other", "HOLLOWAY VIII", False), ("other", "XL", False), ("other", "12", False)],
+)  # fmt: skip
+def test_the_hours_on_a_clock_are_no_clue(kind, text, everyday):
+    """Every numeral of a church clock was a clue of its own once, and some came back as small words (Dec 23)."""
+    assert is_everyday(ClueFinding(kind, text, STOP)) is everyday
 
 
 @pytest.mark.parametrize(
