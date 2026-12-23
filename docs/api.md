@@ -131,6 +131,9 @@ const result = await res.json() // on an error: { detail }
   [had to stay as it was](#how-stand-ins-are-made-edit-engine)) or `part_of_the_scene`: Normal left it in because it
   is the view. A view or a NO PARKING sign that stayed is listed whatever the check says, also beside a pass, because
   another AI may get further with it. Strong changes the view.
+- `fixes` only lists parts that look different now. What the image model brought back as it was, a second and firmer
+  try included, is in `not_fixed` as `still_found`, and gets no `fixed` line. A tile that changed because of its look,
+  and that nobody named as a clue, is left out of both if nothing came of it.
 - `before` is `null` unless `compare` was `true` and `after` has a score.
 
 With `stream=true` the answer is one JSON object a line. Send `Accept: text/event-stream`, as the app

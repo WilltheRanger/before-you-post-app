@@ -8,6 +8,7 @@ photos at the top are drawings, and a made-up Gemini answers from what is in the
 import io
 import random
 from collections import Counter
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -303,6 +304,75 @@ async def test_scenery_that_barely_changed_gets_one_firmer_try_in_all():
     asked.loop.planner = Stubborn(("yard_decor", HILLS, "remove"))
     out = await asked.fix()
     assert ed.asked == [[("yard_decor", False)], [("yard_decor", True)]] and out.stopped == "nothing_to_edit"
+
+
+def left(out):
+    return [(n.kind, n.reason) for n in out.not_fixed]
+
+
+async def test_what_comes_back_as_it_was_is_no_fix():
+    """In a test photo of Dec 23 an arena was said to be cleared. It looked the same before and after, and an AI still
+    knew it."""
+    heard = []
+
+    async def listen(event):
+        heard.append(event["type"])
+
+    still = AttackResult(Status.OK, clues=[PALMS])
+    out = await Asked([PALMS], still, scorer=Scorer(HERE), editor=Watched(shows=False)).fix(level="strong", on_event=listen)
+    assert (out.fixes, left(out)) == ([], [("vegetation", "still_found")]) and "fixed" not in heard
+    # The app says so beside a pass, too: another AI may get further with it.
+    out = await Asked([PALMS], CLEAN, editor=Watched(shows=False)).fix(level="strong")
+    assert out.after.verdict.passed and (out.fixes, left(out)) == ([], [("vegetation", "still_found")])
+
+
+async def test_a_later_try_that_changes_nothing_takes_no_fix_back():
+    class Once(Watched):
+        async def edit(self, *args, **kw):
+            self.shows = not self.asked
+            return await super().edit(*args, **kw)
+
+    ed = Once()
+    planner = Stubborn(("vegetation", TREES, "swap"))
+    out = await Asked([PALMS], FITS, scorer=Scorer(HERE), planner=planner, editor=ed).fix(level="max")
+    assert len(ed.asked) > 1 and [f.kind for f in out.fixes] == ["vegetation"]
+
+
+@pytest.mark.parametrize("shows", [True, False])
+async def test_a_tile_that_nobody_named_is_only_mentioned_if_it_changed(shows):
+    class Tiles(FakePlanner):
+        async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+            return Plan(Status.OK, [EditStep("other", HILLS, "swap", 1.0, unnamed=True)])
+
+    out = await Asked([PALMS], CLEAN, planner=Tiles(), editor=Watched(shows=shows)).fix(level="strong")
+    assert sorted(f.kind for f in out.fixes) == ["other", "vegetation"] * shows
+    assert left(out) == [("vegetation", "still_found")] * (not shows)
+
+
+@pytest.mark.parametrize(
+    ("wide", "high", "changed"),
+    [
+        (1.0, 0.03, True),  # a wire right across it
+        (0.5, 0.5, True),
+        (0.27, 0.14, False),  # a stain is gone, and the wall is still that wall
+        (0.1, 0.1, False),
+    ],
+)
+async def test_a_stain_less_is_no_other_wall(wide, high, changed):
+    wall = ClueFinding("landmark", None, Box(0.2, 0.3, 0.8, 0.8))
+
+    class Blots(Watched):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            part = []
+            for e in edits:
+                x0, y0, x1, y1 = e.box.as_list()
+                part.append(replace(e, box=Box(x0, y0, x0 + wide * (x1 - x0), y0 + high * (y1 - y0))))
+            return await super().edit(rgb, part, decoy, letters)
+
+    ed = Blots()
+    out = await Asked([wall], CLEAN, editor=ed).fix(level="strong")
+    assert [f.kind for f in out.fixes] == ["landmark"] * changed
+    assert ed.asked == [[("landmark", False)]] + [[("landmark", True)]] * (not changed)
 
 
 async def test_a_code_is_taken_off_however_often_it_comes_back():

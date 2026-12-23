@@ -173,7 +173,7 @@ async def test_a_photo_without_results_left_does_not_tell_through_its_progress_e
         lp.planner = Restless()
         # (Strong, because Normal has nothing to ask the planner once the signs are changed.)
         out = await fix(lp, 13, claim=Allowance(left), compare=True, on_event=on_event, level="strong")
-        # The new parts are proofread side by side, so which one is told first is chance.
+        # Two parts are painted at the same time, and either can be back first.
         return sorted(events), out.after.verdict, out.before, out.fixes, out.not_fixed
 
     # With a result to spare, a photo that fits its place visibly takes more rounds.

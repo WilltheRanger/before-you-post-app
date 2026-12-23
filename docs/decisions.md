@@ -111,7 +111,8 @@ record; this is the short list. Newest first within each section.
 - **Scene clues change, not just get flagged** (red-team review, Dec 21): yard decorations, towers
   and road paint come out; regional trees, hills and house styles are repainted towards the decoy
   place (at Normal only small ones, and only if the photo doesn't pass with them, see [Cost](#cost)); an edit that
-  barely changed anything gets one firmer try.
+  barely changed anything gets one firmer try. If it still looks the same after that, the app says it was kept, not
+  changed (Dec 23: 4 of 15 test photos had such an entry, one of them an arena that an AI still knew).
 - **What they become is written down, not left to the image model** (owner, Dec 22: a framework for each run, so
   that it doesn't have to think). Every decoy place has its trees, its shrubs and its houses ready in words, and
   hills and skylines disappear behind those trees. Asked for something "typical of" a place, the model came up

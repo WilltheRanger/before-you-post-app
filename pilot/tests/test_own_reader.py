@@ -255,7 +255,8 @@ def test_the_app_learns_no_more_than_before():
     got = app.post("/v1/check", files={"image": ("p.jpg", make_jpeg((220, 30, 30)), "image/jpeg")}, data=form)
     clues = got.json()["clues"]
     assert clues and all(set(c) == {"kind", "box", "confirmed", "warning_only"} for c in clues)
-    assert "Test Street" not in got.text and "1234" not in got.text
+    said = got.text.replace(got.json()["request_id"], "")  # any digits can be in that by chance
+    assert "Test Street" not in said and "1234" not in said
 
 
 # --- what the writing is on ----------------------------------------------------------------
