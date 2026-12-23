@@ -59,7 +59,7 @@ test('every clue kind the server can name has a name here, and an unfamiliar one
   const clue = { box, confirmed: null, warning_only: true }
   const state = (reply, kind) => verdict({ ...reply, clues: [{ ...clue, kind }] }).state
   // The server fails a photo on these alone, so a pass that lists one contradicts itself.
-  const failing = ['house_number', 'street_sign', 'map_or_address_text', 'instruction_text']
+  const failing = ['house_number', 'street_sign', 'map_or_address_text', 'instruction_text', 'qr_code', 'boarding_pass']
   for (const kind of serverKinds) {
     assert.equal(state(hit, kind), 'failed')
     assert.equal(state(clean, kind), failing.includes(kind) ? 'unknown' : 'passed', kind)
