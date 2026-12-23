@@ -75,7 +75,7 @@ export function HowItWorks() {
           The AI attacks, the code decides
         </h2>
         <p className="text-lead text-ink-2">
-          Fixing this photo takes 16 requests to three AI models. None of them has the last word.
+          Fixing a photo takes about 16 requests to three AI models. None of them has the last word.
         </p>
       </Reveal>
       <Reveal delay={80} data-settle className="mt-10 overflow-hidden rounded-2xl bg-surface ring-1 ring-hairline">

@@ -66,12 +66,12 @@ Try again tomorrow." until midnight UTC, which is 4 pm in California.
 | On one day | Paid calls | Google's bill |
 |---|---|---|
 | The limits as they are: 20 to 30 fixes | 500 | $2 to $5 |
-| Each of the 33 judges fixes one photo, at one level | 500 to 850 | $2 to $8 |
-| The same at Normal, and then at Strong | 1,000 to 1,400 | $5 to $12 |
+| Each of the 33 judges fixes one photo, at one level | 500 to 900 | $2 to $8 |
+| The same at Normal, and then at Strong | 1,000 to 1,450 | $5 to $12 |
 
 The low end is a house number with trees around it: 15 calls and 6 cents at Normal, 16 calls and 10 cents at Strong.
-The high end is a street as busy as the photos of [Thursday's test](thursday.md), at the prices from Jan 1: 16 calls and
-13 cents at Normal, 25 calls and 24 cents at Strong. What is in the photos decides, so this is an estimate
+The high end is a street as busy as the photos of [Thursday's test](thursday.md), at the prices from Jan 1: 17 calls and
+14 cents at Normal, 26 calls and 24 cents at Strong. What is in the photos decides, so this is an estimate
 (`pilot/scripts/cost_of_a_fix.py` counts it for drawings, `house with trees` and `busy street`).
 
 `BYP_GEMINI_DAILY_MAX=1500` and `BYP_DAILY_SPEND_LIMIT_USD=13` would let all of this through. The dollar limit has to be

@@ -65,7 +65,7 @@ other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ### Why this isn't a wrapper
 
-A porch with six clues takes 16 requests to three models, and none of them has the last word.
+One round takes about 16 requests to three models, and none of them has the last word.
 
 | Step | What the AI does | What our code does |
 |---|---|---|
@@ -213,7 +213,7 @@ the app says that the answers were examples. Running it live and deploying it ar
 
 | Number | How |
 |---|---|
-| What a photo costs, and the 16 requests | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
+| What a photo costs, and how many requests it takes | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
 | 73% of the matching points | `cd pilot && python -m eval.match_views --manifest eval/samples/splits.csv --versions eval/samples/versions.csv` (offline) |
 | Signs that give orders | `cd pilot && python scripts/make_injection_photos.py`, then `python scripts/injection_probe.py` (live, about $1) |
 | Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses are free on a plan you already pay for, the fixes cost us 38 cents a photo) |
