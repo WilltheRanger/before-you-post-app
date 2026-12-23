@@ -88,13 +88,13 @@ export function Results() {
                       </span>
                       of {g.photos}
                       <span className="sr-only"> still found, </span>
-                      <span className="tabular block text-small">{range(row.placed, g.photos)}</span>
+                      <span className="tabular block">{range(row.placed, g.photos)}</span>
                     </dd>
                   </div>
                 ))}
               </dl>
               {/* a line for each sentence where they don't fit on one */}
-              <p className="mt-5 text-body text-ink-2 md:mt-6">
+              <p className="mt-5 text-lead text-ink-1 md:mt-6">
                 <span className="inline-block">Our own check passed {g.passed} of these fixes.</span>{' '}
                 <span className="inline-block">The AI still found {g.passedButPlaced || 'none'} of them.</span>
               </p>
@@ -104,12 +104,13 @@ export function Results() {
         <Reveal className="grid gap-4 pt-7 md:pt-10 lg:grid-cols-2 lg:gap-24">
           <p className="max-w-[34rem] text-lead text-ink-1">
             Our fix hid about as many places as blur boxes did, and those tell everyone that something is hidden. Neither
-            hid every place, and some of our edits showed.
+            hid every place. Of 13 fixed photos that we looked at, 5 had a mistake that anybody would see.
           </p>
-          <p className="text-small text-ink-2">
+          <p className="text-small text-ink-2 md:text-body">
             Tested on {RESULTS.on}, by rules we wrote before the first guess. The AI named three places for each picture,
-            and the closest one counts. Found means the right town or closer. With this few photos, the true rate is likely
-            somewhere in the range under the count (95% interval).
+            and the closest one counts. Found means the right town or closer. We fixed as many of the photos it had found as
+            we could pay for, in an order drawn by lot. With this few, the true rate is likely somewhere in the range under
+            the count (95% interval).
           </p>
         </Reveal>
       </div>
