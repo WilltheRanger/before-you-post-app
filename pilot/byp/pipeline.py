@@ -49,6 +49,7 @@ from .prompts import SEARCHABLE_QUESTIONS, checklist_for
 from .providers.base import (
     CODE_CLUES,
     HARD_TEXT_CLUES,
+    OSM_CHECKABLE,
     Attacker,
     AttackResult,
     ChoiceScore,
@@ -351,8 +352,11 @@ class CheckPipeline:
                 continue  # the same sign, read a little differently
             seen.add(key)
             confirmed = probes.names.get(key)
-            if not r.sure and not confirmed:
-                continue  # 23 can be a shirt: it only counts if there is such a house on the user's block
+            # 23 can be a shirt: it counts if there is such a house on the user's block. A map that couldn't
+            # say hasn't said there is none. About a plate it is never asked.
+            unsettled = confirmed is None and lat is not None and r.kind in OSM_CHECKABLE | HARD_TEXT_CLUES
+            if not (r.sure or confirmed or unsettled):
+                continue
             out.append(
                 CheckedClue(
                     kind=r.kind,
