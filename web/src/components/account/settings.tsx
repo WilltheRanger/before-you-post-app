@@ -171,8 +171,8 @@ export function SettingsScreen(s: SettingsState) {
           try {
             await deleteAllSaved()
             toast('Saved photos deleted')
-          } catch {
-            toast('We couldn’t delete these photos. Try again.')
+          } catch (e) {
+            toast(e instanceof LoginError ? e.message : 'We couldn’t delete these photos. Try again.')
           }
         }}
       />

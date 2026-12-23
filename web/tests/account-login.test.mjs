@@ -4,7 +4,7 @@ import { files, kept, server, trouble } from './browser-storage.mjs'
 
 server.address = 'https://check.example'
 globalThis.location ??= { origin: 'https://app.example' }
-const { deleteAccount, savePhoto, verifyCode } = await import('../src/lib/account.ts')
+const { currentSession, deleteAccount, deleteAllSaved, savePhoto, verifyCode } = await import('../src/lib/account.ts')
 const { LoginError } = await import('../src/lib/login.ts')
 
 const own = () => ({ kind: 'photo', aspect: '4 / 5', file: new Blob(['a photo']) })
@@ -17,6 +17,7 @@ const logIn = async (t) => {
   answers(t, [200, { status: 'ok', session: 'a.b', ends: Date.now() / 1000 + 3600 }])
   assert.equal(await verifyCode('ana@example.com', '123456'), 'ok')
 }
+const runOut = (e) => e instanceof LoginError && /login has run out/.test(e.message)
 
 test('an account is only gone once its photos are, and trying again finishes it', async (t) => {
   t.after(() => (trouble.stuck = false))
@@ -30,4 +31,24 @@ test('an account is only gone once its photos are, and trying again finishes it'
   await deleteAccount()
   assert.equal(files.size, 0)
   for (const [key, value] of kept) assert.doesNotMatch(value, /ana@example\.com/, key)
+})
+
+test('a login that runs out in an open tab is no login any more', async (t) => {
+  await logIn(t)
+  await savePhoto(own())
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 3600 * 1000 })
+  // nothing is deleted, so nothing may say that it was
+  await assert.rejects(deleteAllSaved(), runOut)
+  await assert.rejects(deleteAccount(), runOut)
+  assert.equal(files.size, 1)
+  assert.equal(currentSession(), null)
+})
+
+test('a login the server no longer takes ends, so the person can log in again', async (t) => {
+  await logIn(t)
+  assert.equal(currentSession().email, 'ana@example.com')
+  answers(t, [401, { detail: 'log in again' }])
+  await assert.rejects(deleteAccount(), runOut)
+  assert.equal(currentSession(), null)
+  assert.equal(files.size, 1)
 })

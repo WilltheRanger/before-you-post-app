@@ -61,6 +61,13 @@ const library = createStore<Record<string, SavedPhoto[]>>('byp-saved', {}, (raw)
   return out
 })
 
+/* The login, for as long as it lasts: one that ran out in an open tab is none, so the person can log in again. */
+const lasting = (s: Session) => (s && (ACCOUNT_PREVIEW || isProof(s)) ? s : null)
+export const currentSession = () => lasting(session.read())
+export const useSession = () => lasting(session.use())
+
+const RUN_OUT = 'Your login has run out. Log in again.'
+
 /* ---------- sign in ---------- */
 
 export const normaliseEmail = (email: string) => email.trim().toLowerCase()
@@ -115,18 +122,21 @@ export async function createAccount(email: string) {
 export const logOut = () => session.write(null)
 
 export async function deleteAccount() {
-  const current = session.read()
-  if (!current) return
+  const current = currentSession()
+  if (!current) throw new LoginError(RUN_OUT)
   // the server first: if it can't, the person still has their account and their photos
-  if (!ACCOUNT_PREVIEW) await removeAccount(current.session ?? '')
+  if (!ACCOUNT_PREVIEW)
+    await removeAccount(current.session ?? '').catch((e: unknown) => {
+      if (!(e instanceof LoginError && e.status === 401)) throw e
+      logOut() // the server doesn't take this login any more
+      throw new LoginError(RUN_OUT)
+    })
   await deleteAllSaved().catch(() => {
     throw new LoginError('Your account is gone, but we couldn’t delete the photos in this browser. Try again.')
   })
   accounts.write(accounts.read().filter((e) => e !== current.email))
   session.write(null)
 }
-
-export const useSession = session.use
 
 /* ---------- saved photos ---------- */
 
@@ -139,13 +149,13 @@ export function useSaved(): SavedPhoto[] {
 }
 
 function mine(): SavedPhoto[] {
-  const current = session.read()
+  const current = currentSession()
   return (current && library.read()[current.email]) || EMPTY
 }
 
 function setList(change: (list: SavedPhoto[]) => SavedPhoto[]) {
-  const current = session.read()
-  if (!current) throw new Error('Log in first')
+  const current = currentSession()
+  if (!current) throw new LoginError(RUN_OUT)
   const { [current.email]: mine = [], ...others } = library.read()
   const list = change(mine)
   // no photos, no entry: the address isn't kept once its photos or the account are deleted

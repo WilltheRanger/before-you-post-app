@@ -11,6 +11,7 @@ import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
 import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { LoginError } from '@/lib/login'
 import { cn } from '@/lib/utils'
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -183,8 +184,8 @@ export function SavedViewer({
             await deleteSaved(item.id)
             onClose()
             toast('Photo deleted')
-          } catch {
-            toast('We couldn’t delete this photo. Try again.')
+          } catch (e) {
+            toast(e instanceof LoginError ? e.message : 'We couldn’t delete this photo. Try again.')
           }
         }}
       />
