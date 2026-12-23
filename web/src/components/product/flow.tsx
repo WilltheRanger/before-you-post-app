@@ -623,6 +623,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               <Button size="tall" variant="secondary" className="mt-1 w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
                 Choose from your photos
               </Button>
+              <p className="-mb-2 mt-1 text-center text-small text-ink-3">Your photo stays on this device until you agree</p>
             </>
           }
         >

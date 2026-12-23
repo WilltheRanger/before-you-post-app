@@ -112,6 +112,7 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
       <p id={hintId} aria-live="polite" className={cn('-mt-1 text-small', problem ? 'font-medium text-ink-1' : 'text-ink-3 [[data-theme=dark]_&]:text-ink-2')}>
         {problem ? PROBLEM[problem] : 'JPEG, HEIC or PNG'}
       </p>
+      <p className="-mt-1 text-small text-ink-2">Your photo stays on this device until you agree</p>
     </label>
   )
 }
