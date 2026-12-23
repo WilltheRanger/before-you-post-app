@@ -42,12 +42,20 @@ def manifest(path: str) -> dict[str, dict]:
     return by_id
 
 
+def sealed(row: dict) -> bool:
+    """A manifest from before make_splits can't say, so no photo is opened by it."""
+    split = (row.get("split") or "").strip().lower()
+    require(split, "this list doesn't say which photos are sealed. Use the splits.csv that make_splits writes")
+    return split == "test"
+
+
 def require_open(rows: list[dict], split: str | None, lock_run: bool) -> None:
-    """Check before opening any images, including a locked source in an unsplit manifest."""
+    """Check before opening any images."""
     for row in rows:
+        shut = sealed(row)
         if (row.get("source") or "").strip().lower() in LOCKED_SOURCES:
-            require(row.get("split") == "test", "locked sources belong only in the test split")
-        if row.get("split") == "test":
+            require(shut, "locked sources belong only in the test split")
+        if shut:
             require(split == "test" and lock_run, "sealed test: specify --split test --lock-run")
 
 

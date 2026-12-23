@@ -21,7 +21,7 @@ from eval.metrics import pixels_changed
 from .conftest import make_jpeg
 
 
-def _files(tmp_path, photos, versions=("original",), split=""):
+def _files(tmp_path, photos, versions=("original",), split="tune"):
     with (tmp_path / "m.csv").open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["photo_id", "lat", "lon", "split"])

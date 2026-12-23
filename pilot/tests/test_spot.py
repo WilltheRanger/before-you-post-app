@@ -35,7 +35,8 @@ def photos(folder, n=20, homes=(), unchanged=()):
             img.save(path, quality=95)
             same = pid in unchanged and name != "original"
             versions.append({"photo_id": pid, "version": name, "path": folder / f"{pid}-original.jpg" if same else path})
-        manifest.append({"photo_id": pid, "source": "ours", "place_type": "home" if pid in homes else "public", "lat": 10.0, "lon": -140.0})
+        kind = "home" if pid in homes else "public"
+        manifest.append({"photo_id": pid, "source": "ours", "place_type": kind, "lat": 10.0, "lon": -140.0, "split": "tune"})
         check.append({"photo_id": pid, "version": "fix", "fixes": ["house_number:swapped", "house_number:swapped", *(["vegetation:swapped"] if i % 2 else [])]})
     for name, rows in (("versions.csv", versions), ("splits.csv", manifest)):
         with open(folder / name, "w", newline="") as f:
@@ -136,6 +137,19 @@ def test_photos_from_two_splits_come_together(data, tmp_path):
     build(data, tmp_path / "one")
     ids = [[p["id"] for p in shown(tmp_path / name)["pairs"]] for name in ("both", "one")]
     assert ids[0] == ids[1] and len(ids[0]) == 17
+
+
+def test_a_list_that_cannot_say_what_is_sealed_shows_no_photo(data, tmp_path):
+    with open(data / "splits.csv", newline="") as f:
+        rows = [{k: v for k, v in r.items() if k != "split"} for r in csv.DictReader(f)]
+    with open(tmp_path / "manifest.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, rows[0])
+        w.writeheader()
+        w.writerows(rows)
+    files = ["--manifest", str(tmp_path / "manifest.csv"), "--versions", f"{data}/versions.csv"]
+    with pytest.raises(SystemExit, match="sealed"):
+        spot_the_edit.main(["build", *files, "-o", str(tmp_path / "page")])
+    assert not (tmp_path / "page").exists()
 
 
 def test_too_few_public_photos_make_no_page(data, tmp_path, capsys):

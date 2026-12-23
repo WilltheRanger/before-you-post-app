@@ -46,7 +46,7 @@ from byp.images import decode_safely, encode_jpeg, social_compress
 from .make_splits import OPEN
 from .metrics import pixels_changed, shared, wilson
 from .report import load_checked
-from .screen import SEED, TRIO, lot, manifest, may_show, require
+from .screen import SEED, TRIO, lot, manifest, may_show, require, sealed
 
 PAGE = Path(__file__).with_name("spot_page")
 EACH, CHECKS = 10, 2  # what one person sees: pairs with our fix, and blurred ones
@@ -109,7 +109,7 @@ def build(args: argparse.Namespace) -> int:
                 p, name, path = r["photo_id"], r["version"], Path(r["path"])
                 if name not in TRIO:
                     continue
-                require(args.lock_run or people.get(p, {}).get("split") != "test", "test is sealed until --lock-run")
+                require(args.lock_run or p not in people or not sealed(people[p]), "test is sealed until --lock-run")
                 require(name not in paths[p], "duplicate photo version")
                 require(owners.setdefault(path.resolve(), p) == p, "the same file belongs to two photo IDs")
                 paths[p][name] = str(path)

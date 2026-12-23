@@ -288,3 +288,23 @@ def test_a_mislabelled_locked_source_cannot_be_read_as_tuning_data(tmp_path):
         run_attack.main([*files, "--split", "tune", "--attackers", "fake", "--screen", "-o", str(tmp_path / "s")])
     with pytest.raises(SystemExit, match="locked sources"):
         fix_photos.main([*files[:2], "--split", "tune", "--dry-run"])
+
+
+@pytest.mark.parametrize("split", [None, "", "TEST "])
+def test_a_list_that_cannot_say_what_is_sealed_opens_nothing(tmp_path, monkeypatch, split):
+    """Our own photos are in manifest.csv before make_splits has said which of them are sealed."""
+    monkeypatch.setenv("BYP_PROVIDERS", "fake")
+    files = _files(tmp_path, {"p": BLUE})
+    row = {"photo_id": "p", "path": str(tmp_path / "p-original.jpg"), "lat": "10.0", "lon": "-140.3", "source": "ours"}
+    row |= {} if split is None else {"split": split}
+    with open(files[1], "w", newline="") as f:
+        csv.DictWriter(f, row).writerows([dict(zip(row, row)), row])
+    out = tmp_path / "out"
+    for command, args in (
+        (make_versions, [files[1], "-o", str(out)]),
+        (run_attack, [*files, "--attackers", "fake", "-o", str(out / "r.jsonl")]),
+        (run_check, [*files, "-o", str(out / "c.jsonl")]),
+    ):
+        with pytest.raises(SystemExit, match="sealed"):
+            command.main(args)
+    assert not out.exists()
