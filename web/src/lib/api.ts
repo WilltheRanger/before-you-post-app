@@ -32,14 +32,13 @@ export type FixProgress =
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  readonly over: boolean // no photo gets a check for now, so there is nothing to try again
+  constructor(message: string, status: number, over = false) {
     super(message)
     this.status = status
+    this.over = over
   }
 }
-
-// the day's limits are for everybody together: until tomorrow no photo gets a check
-export const SPENT = 'We’ve used up today’s checks. Try again tomorrow.'
 
 const SAY: Record<number, string> = {
   400: 'We couldn’t read that photo. Try a JPEG or PNG.',
@@ -47,7 +46,7 @@ const SAY: Record<number, string> = {
   404: 'Fixing isn’t switched on for this server.',
   408: 'The photo took too long to arrive. Check your connection and try again.',
   429: 'That’s the limit for now. Try again in an hour.',
-  503: SPENT,
+  503: 'We’ve used up today’s checks. Try again tomorrow.', // the day's limits are for everybody together
 }
 
 /* What a refusal means for the person. The hourly limit comes without this header. */
@@ -57,6 +56,7 @@ export const refused = (res: Response) =>
       ? 'Too many photos are on their way from your network. Try again in a minute.'
       : (SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.'),
     res.status,
+    res.status === 404 || res.status === 503,
   )
 
 type Place = { lat: number; lon: number }

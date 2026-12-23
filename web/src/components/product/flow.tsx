@@ -18,7 +18,6 @@ import { HoldToSee, useGuard } from './guard'
 import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
-import { SPENT } from '@/lib/api'
 import { listed } from '@/lib/listed'
 import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
@@ -53,6 +52,7 @@ export type FlowCtx = {
     demo?: boolean // the server gives example answers
     accounts?: boolean // false: nobody can log in yet, so there is no account to save the copy to
     why?: string // why the check didn't finish, or why there is no score
+    over?: boolean // no photo gets a check for now, a stronger level included
     sent?: Sent // what left this device, once there is an answer
   }
   /** Set for a sample that plays what the server answered about it (lib/recording.ts). */
@@ -602,6 +602,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       </div>
     )
   const another = () => other(compact ? 'Another photo' : 'Choose another photo', () => ctx.go('start'))
+  const home = () => main('Back to the start', () => ctx.go('start')) // where the samples are, which need no check
   switch (step) {
     case 'start':
       // phones only: a desktop starts on StartScreen. A phone leads with its camera.
@@ -802,7 +803,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? row(
                   main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share),
                   // with nothing else in the way, the next step is the level that changes the view
-                  view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
+                  view && step === 'unscored' && !own.over ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
                 )
               : // a made-up photo is nothing to share or save, so a sample leads on to their own
                 row(
@@ -840,9 +841,11 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           title={missTitle(sample.clues, band, next)}
           lead={missLead(sample.clues, band, next)}
           actions={
-            next
-              ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
-              : main('Choose another photo', () => ctx.go('start'))
+            own?.over
+              ? home()
+              : next
+                ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
+                : main('Choose another photo', () => ctx.go('start'))
           }
           foot={own?.sent ? <Receipt sent={own.sent} /> : null}
           steady
@@ -875,8 +878,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           actions={
             own?.demo
               ? main('Choose another photo', () => ctx.go('start'))
-              : own?.why === SPENT
-                ? main('Back to the start', () => ctx.go('start')) // where the samples are, which need no check
+              : own?.over
+                ? home()
                 : row(main('Try again', () => ctx.go('scan')), another())
           }
           steady

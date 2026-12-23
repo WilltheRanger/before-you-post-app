@@ -14,8 +14,8 @@ test('a photo that broke can be tried again, unless no photo gets a check before
   const { getSample } = await load('lib/samples.ts')
   const { refused } = await load('lib/api.ts')
   const after = (status) => {
-    const { message } = refused(new Response('', { status }))
-    const own = { scored: true, clues: [], shares: false, why: message }
+    const { message, over } = refused(new Response('', { status }))
+    const own = { scored: true, clues: [], shares: false, why: message, over }
     const page = html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'unknown', own }) })
     assert.ok(page.includes(message))
     return buttons(page)
@@ -23,6 +23,13 @@ test('a photo that broke can be tried again, unless no photo gets a check before
   assert.deepEqual(after(500), ['Try again', 'Choose another photo'])
   // the day's limits are for everybody together, so another photo would end here too
   assert.deepEqual(after(503), ['Back to the start'])
+  // and so would a stronger level, once one of them has met that limit
+  const miss = (over) => {
+    const own = { scored: true, clues: [], shares: false, over }
+    return buttons(html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'miss', level: 'normal', own }) }))
+  }
+  assert.deepEqual(miss(false), ['Save this copy anyway', 'Try Strong', 'Choose another photo'])
+  assert.deepEqual(miss(true), ['Save this copy anyway', 'Back to the start'])
 })
 
 test('a fixed photo offers no account where nobody can log in', async (t) => {

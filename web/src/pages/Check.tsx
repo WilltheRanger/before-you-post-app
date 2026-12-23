@@ -106,6 +106,7 @@ export default function Check() {
   const [kept, setKept] = React.useState<File | null>(null) // the same one, once they have it
   const [saved, setSaved] = React.useState<File | null>(null) // and once it is in their account
   const [why, setWhy] = React.useState('')
+  const [over, setOver] = React.useState(false)
   const [demo, setDemo] = React.useState(false)
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
@@ -226,7 +227,7 @@ export default function Check() {
       server.current = null
       if (signal.aborted) return
       const shut = closed(can)
-      if (shut) throw new ApiError(shut, 0)
+      if (shut) throw new ApiError(shut, 0, true)
       const proof = can.turnstile ? await challenge(bot.current, signal) : null
       if (signal.aborted) return
       if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)
@@ -247,6 +248,7 @@ export default function Check() {
       setSample(result.sample)
       setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
+      setOver(false)
       setDemo(can.fake)
       setAccounts(can.accounts)
       setSent({ size: copied.size, located: !!where, saved })
@@ -255,6 +257,7 @@ export default function Check() {
     fix(upload).catch((e: unknown) => {
       if (signal.aborted) return
       const reason = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
+      setOver(e instanceof ApiError && e.over)
       const last = had.current
       const next = afterError(e, last?.step)
       go(next, last?.level)
@@ -351,7 +354,7 @@ export default function Check() {
     share: shareFixed,
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
-    own: upload ? { scored: upload.scored, clues, again, shares, demo, accounts, why, sent } : undefined,
+    own: upload ? { scored: upload.scored, clues, again, shares, demo, accounts, why, over, sent } : undefined,
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
