@@ -76,8 +76,9 @@ export function useAuthFlow({
       if (answer === 'wrong') return setError('code')
       setError(null)
       if (answer === 'ok') return onDone(address, false)
-      // a new address: made at once when the person already confirmed 18+ on the create form
-      if (mode === 'signup') {
+      // a new address: made at once when the person already confirmed 18+ on the create form. The mode
+      // alone doesn't say so: Back can turn Log in into Create an account after the code was asked for
+      if (mode === 'signup' && adult) {
         await createAccount(address)
         return onDone(address, true)
       }

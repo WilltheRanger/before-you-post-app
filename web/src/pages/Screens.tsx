@@ -122,6 +122,7 @@ export default function Screens() {
         <Board n={22} title="Settings">
           <AccountPhone label="Settings">
             <SettingsScreen
+              board
               session={{ email: 'you@example.com' }}
               saved={SAVED}
               screenSecurity

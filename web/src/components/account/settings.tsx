@@ -25,6 +25,8 @@ import { cn } from '@/lib/utils'
 export type SettingsState = {
   session: Session
   saved: SavedPhoto[]
+  /** the screens board draws a made-up account: Log out and the deletes there leave the real one alone */
+  board?: boolean
   screenSecurity: boolean
   setScreenSecurity: (on: boolean) => void
   level: Level
@@ -39,6 +41,9 @@ export function SettingsScreen(s: SettingsState) {
   const [asking, setAsking] = React.useState<'photos' | 'account' | null>(null)
   const ids = React.useId()
   const count = s.saved.length
+  // the question keeps its number while the photos go: the list is empty before their files are deleted
+  const asked = React.useRef(count)
+  if (count) asked.current = count
   return (
     <div className={cn('flex flex-col gap-8', !compact && 'grid grid-cols-3 gap-12')}>
       <PageTitle title="Settings" lead="Your account, and how photos are shown and fixed" />
@@ -70,6 +75,7 @@ export function SettingsScreen(s: SettingsState) {
                   type="button"
                   className="w-full text-left hover:bg-raised"
                   onClick={() => {
+                    if (s.board) return
                     logOut()
                     toast('Logged out')
                   }}
@@ -157,10 +163,11 @@ export function SettingsScreen(s: SettingsState) {
       <Confirm
         open={asking === 'photos'}
         onOpenChange={(o) => !o && setAsking(null)}
-        title={`Delete ${count === 1 ? 'your saved photo' : `all ${count} saved photos`}?`}
+        title={`Delete ${asked.current === 1 ? 'your saved photo' : `all ${asked.current} saved photos`}?`}
         description="They’re removed from your account. Copies you downloaded stay where you put them. This can’t be undone."
         action="Delete photos"
         onAction={async () => {
+          if (s.board) return
           await deleteAllSaved()
           toast('Saved photos deleted')
         }}
@@ -172,6 +179,7 @@ export function SettingsScreen(s: SettingsState) {
         description="Your email and every saved photo are deleted. This can’t be undone."
         action="Delete account"
         onAction={async () => {
+          if (s.board) return
           try {
             await deleteAccount()
             toast('Account deleted')

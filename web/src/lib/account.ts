@@ -137,8 +137,10 @@ export function useSaved(): SavedPhoto[] {
 function setList(change: (list: SavedPhoto[]) => SavedPhoto[]) {
   const current = session.read()
   if (!current) throw new Error('Log in first')
-  const all = library.read()
-  library.write({ ...all, [current.email]: change(all[current.email] ?? []) })
+  const { [current.email]: mine = [], ...others } = library.read()
+  const list = change(mine)
+  // no photos, no entry: the address isn't kept once its photos or the account are deleted
+  library.write(list.length ? { ...others, [current.email]: list } : others)
 }
 
 const newId = () =>

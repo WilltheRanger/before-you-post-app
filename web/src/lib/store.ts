@@ -31,6 +31,13 @@ export function createStore<T>(key: string, fallback: T, parse: (raw: unknown) =
     listeners.forEach((l) => l())
   }
 
+  // Another tab's change is read again even while nothing on this page follows the value, so that a
+  // save made here adds to the list as it is now.
+  if (typeof addEventListener === 'function')
+    addEventListener('storage', (e) => {
+      if (e.key === key || e.key === null) cache = undefined
+    })
+
   const subscribe = (listener: () => void) => {
     listeners.add(listener)
     const onStorage = (e: StorageEvent) => {
