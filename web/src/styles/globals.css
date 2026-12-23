@@ -160,9 +160,9 @@
   --ink-1: #f6f9fc;
   --ink-2: #adbdcc;
   --ink-3: #8fa3b8;
-  --brand: #3a5bff;
+  --brand: #4367ff; /* a step lighter, so that a switch can be seen on a card; its white words stay at 4.5:1 */
   --focus: #f6f9fc; /* the accent is too dark to see on navy or on the sky */
-  --brand-hover: #2a47e0;
+  --brand-hover: #3a5bff;
   --brand-ink: #9db0ff;
   --brand-tint: #1d2d6b;
   --logo: #7d93ff;

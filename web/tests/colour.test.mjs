@@ -59,8 +59,9 @@ test('words can be read on every surface that carries them', () => {
   ])
 })
 
-test("a field's outline and the focus ring can be seen on every surface", () => {
+test("a field's outline, a switch and the focus ring can be seen on every surface that carries them", () => {
   atLeast(3, [
+    ['--brand', '--page', '--card-surface'],
     ['--edge', '--page', '--card-surface', '--raised', '--panel-blue'],
     ['--focus', '--page', '--card-surface', '--raised', '--sunken', '--panel-blue', '--slot'],
   ])
