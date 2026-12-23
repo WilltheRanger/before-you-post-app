@@ -135,6 +135,8 @@ async def test_wording_the_image_model_made_up_stays_only_if_the_map_says_no_suc
     [
         "YARD SALE 350 EXAMPLE ST",
         "35A EXAMPLE ROAD",
+        "FOR SALE 12 CHURCH CLOSE",
+        "FOR SALE 12 MARKET SQUARE",
         "SE VENDE CALLE EJEMPLO 8",
         "GARDENERS XX9 9XX",
         "GARDENERS CALL 555-010-0199",
@@ -158,7 +160,13 @@ async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(
 
 @pytest.mark.parametrize(
     "wording",
-    ["2 HOUR PARKING 8AM TO 6PM", "OPEN 24 HOURS", "OPEN MON-FRI 9AM-6PM SAT 10AM-4PM", "SALE 50% OFF", "0AKDALE GARDENERS"],
+    [
+        "2 HOUR PARKING 8AM TO 6PM",
+        "OPEN 24 HOURS WALK IN",
+        "OPEN MON-FRI 9AM-6PM SAT 10AM-4PM",
+        "SALE 50% OFF",
+        "0AKDALE GARDENERS",
+    ],
 )
 async def test_hours_prices_and_a_misread_letter_are_no_reason_to_letter_a_sign_again(wording):
     assert await worded(wording, Map(False)) == [True]
@@ -180,15 +188,35 @@ async def test_a_phone_number_that_only_our_own_reader_sees_does_not_stay(google
     assert (tries, out.made_plain) == ([True, False], 1)
 
 
-async def test_our_own_house_number_beside_a_sign_is_no_reason_to_letter_that_again():
-    class Wide(Reads):
-        async def read(self, rgb, boxes, expected=()):
-            number = " ".join(t for t, _ in expected if t.isdigit())
-            return Status.OK, [t if t.isdigit() else f"{t or self.made_up} {number}" for t, _ in expected], 0.0
+class Beside(Reads):
+    """Something from beside the yard sign shows on it: ``{}`` is our own house number."""
 
-    door = ClueFinding("house_number", "4821", Box(0.62, 0.3, 0.7, 0.36))
-    out, tries = await reworded(Wide("OAKDALE GARDENERS"), Map(False), beside=[door])
-    assert (sorted(tries), [f.action for f in out.fixes]) == ([False, True], ["swapped", "swapped"])
+    number = ""
+
+    async def read(self, rgb, boxes, expected=()):
+        self.number = next((t for t, _ in expected if t.isdigit()), self.number)
+        return Status.OK, [t if t.isdigit() else f"{t or 'OAKDALE GARDENERS'} {self.made_up.format(self.number)}" for t, _ in expected], 0.0
+
+
+DOOR = ClueFinding("house_number", "4821", Box(0.62, 0.3, 0.7, 0.36))
+
+
+@pytest.mark.parametrize(("beside", "again"), [("{}", 0), ("{:.3}", 0), ("SPEED LIMIT 25", 1)])
+async def test_a_number_beside_a_sign_does_not_empty_that(beside, again):
+    out, tries = await reworded(Beside(beside), Map(False), beside=[DOOR])
+    # Beside the model's own name another number can be an address. It can't beside the words that we asked for.
+    assert (tries.count(False), [f.action for f in out.fixes]) == (1 + again, ["swapped", "swapped"])
+
+
+@pytest.mark.parametrize("street", ["OAK ST", "CHURCH CLOSE", "CALLE EJEMPLO"])
+async def test_our_own_house_number_makes_an_address_with_a_street_of_the_models(street):
+    class Address(Beside):
+        async def read(self, rgb, boxes, expected=()):
+            status, reads, usd = await super().read(rgb, boxes, expected)
+            return status, [t or r for r, (t, _) in zip(reads, expected)], usd
+
+    _, tries = await reworded(Address("{} " + street), Map(False), beside=[DOOR])
+    assert tries.count(False) == 2  # the plate, and the yard sign once more in our words
 
 
 @pytest.mark.parametrize("kind", ["yard_sign", "house_number"])

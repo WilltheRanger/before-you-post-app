@@ -565,7 +565,7 @@ class EditLoop:
                 return False  # the image model put the words of one sign on another
             # Words that aren't our own number, plate or street can be the image model's, also when it was asked for ours.
             wording = w.kind not in STAND_IN_KINDS and not any(c.isdigit() for c in w.text)
-            if wording and any(leads_to_somebody(text, cast.numbers) for text in (got or "", second)):
+            if wording and any(leads_to_somebody(text, w.text, cast.numbers) for text in (got or "", second)):
                 return False
             if ours or not (got or "").strip():
                 return True

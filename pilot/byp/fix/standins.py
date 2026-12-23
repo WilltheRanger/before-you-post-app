@@ -13,13 +13,13 @@ from __future__ import annotations
 
 import random
 import re
-from collections.abc import Container, Iterable
+from collections.abc import Collection, Iterable
 from difflib import SequenceMatcher
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from ..names import StreetIndex, close, split_streets, street, streets_in, telling_words, words
+from ..names import TYPES, StreetIndex, close, split_streets, street, streets_in, telling_words, words
 from .regions import Region, names_a_street
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
@@ -208,16 +208,29 @@ def slip_of(name: str, *ours: str) -> bool:
 # 8, 35A, 5550199 and SW9, but not 8AM or 2ND. One digit in a longer word is mostly an O or an I.
 _NUMBER = re.compile(r"\d+[a-z]?|[a-z]{1,2}[1-9]\d?[a-z]?|.*\d.*\d.*\d.*")
 _ONLINE = re.compile(r"@|\bwww\b|\w\w\.[^\W\d_]{2}", re.IGNORECASE)
+# 12 CHURCH CLOSE: with a number in front, words that stand on signs everywhere name a street as well. (24 HOURS WALK IN)
+_AT_A_DOOR = re.compile(rf"\b\d+[a-z]? (\w+ ){{1,3}}({'|'.join(TYPES)})\b(?! (ins?|up|thru|through)\b)")
 
 
-def leads_to_somebody(wording: str, ours: Container[str] = ()) -> bool:
-    """Whether wording that the image model made up may hold an address, a phone number, a website or an e-mail address:
-    somebody has it, near or far. Every country writes them in its own way, so any number will do that isn't ``ours``,
-    unless the rest are words and hours found on signs everywhere (2 HOUR PARKING 8AM TO 6PM)."""
-    said = " ".join(w for w in words(wording) if w not in ours)
-    number = any(_NUMBER.fullmatch(w) for w in said.split())
-    told = telling_words(said) or names_a_street(said) or re.search(r"(\d ?){7}", said)
-    return bool(_ONLINE.search(wording) or (number and told))
+def leads_to_somebody(wording: str, asked: str = "", ours: Collection[str] = ()) -> bool:
+    """Whether what a sign says may hold an address, a phone number, a website or an e-mail address that the image model
+    made up: somebody has it, near or far. ``asked``: the words that it was given. ``ours``: the numbers that we made
+    up. One from beside this sign can show at its edge, whole or cut off, but in front of a street of the model's it is
+    an address like any other.
+
+    Every country writes these in its own way, so any other number will do, unless the rest are words and hours found on
+    signs everywhere (2 HOUR PARKING 8AM TO 6PM)."""
+    every, given = words(wording), words(asked)
+    theirs = [w for w in every if w not in given]
+    beside = lambda w: len(w) > 1 and any(n.startswith(w) or n.endswith(w) for n in ours)  # noqa: E731
+    rest = " ".join(w for w in theirs if not beside(w))
+    number = lambda said: any(_NUMBER.fullmatch(w) for w in said)  # noqa: E731
+    address = lambda said: names_a_street(" ".join(said)) or _AT_A_DOOR.search(" ".join(said))  # noqa: E731
+    if number(rest.split()):
+        found = address(every) or telling_words(rest) or re.search(r"(\d ?){7}", rest)
+    else:
+        found = number(theirs) and address(theirs)
+    return bool(found or _ONLINE.search(wording))
 
 
 def only_slips(read: str, ours: str) -> bool:
