@@ -79,8 +79,7 @@ function CloseUp({
     <Frame wide={wide} className={sample.photo && 'on-photo'}>
       <div style={arrives === undefined ? undefined : fadeIn(arrives)}>
         {tone === 'fixed' && wipe !== undefined ? null : (
-          // a kept clue is the same in both copies, so under screen security the fixed one stands in
-          <PhotoSlot {...at} slot={wide ? c.type : `${c.type}, ${tone}`} tone={tone} hiddenAs="fixed" />
+          <PhotoSlot {...at} slot={wide ? c.type : `${c.type}, ${tone}`} tone={tone} />
         )}
         {wipe === undefined ? null : (
           <div className="absolute inset-0" style={{ animation: `wipe-in 560ms var(--ease) ${wipe}ms both` }}>

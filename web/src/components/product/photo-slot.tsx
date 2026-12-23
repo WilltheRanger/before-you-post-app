@@ -21,7 +21,6 @@ export function PhotoSlot({
   radius = 'rounded-xl',
   eager = false,
   view,
-  hiddenAs = 'empty',
 }: {
   aspect?: string
   slot: string
@@ -34,16 +33,11 @@ export function PhotoSlot({
   eager?: boolean
   /** A crop of the photo or the drawn screenshot, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
   view?: { x: number; y: number; w: number; h: number; W: number; H: number }
-  /** With screen security on, an original is drawn only while held (guard.tsx). Until then the
-      frame stays empty, without its marks: before the fix there is nothing else to show. 'fixed'
-      lets the fixed copy stand in, where one exists and nothing beside it shows it already. */
-  hiddenAs?: 'fixed' | 'empty'
 }) {
   const guard = useGuard()
+  // with screen security on, an original is drawn only while held (guard.tsx); until then its frame stays empty
   const hidden = tone === 'original' && guard.on && !guard.shown
-  const fixedExists = photo ? photo.fixed !== photo.original : !!screen
-  const shown: 'original' | 'fixed' | null = !hidden ? tone : hiddenAs === 'fixed' && fixedExists ? 'fixed' : null
-  const src = photo && shown ? (shown === 'fixed' ? photo.fixed : photo.original) : undefined
+  const src = photo && !hidden ? photo[tone] : undefined
   // an original under screen security has no long-press menu, so it can't be saved from the page
   const locked = tone === 'original' && guard.on
   return (
@@ -78,7 +72,7 @@ export function PhotoSlot({
               : undefined
           }
         />
-      ) : screen === 'ride' && shown ? (
+      ) : screen === 'ride' && !hidden ? (
         view ? (
           <div
             className="absolute"
@@ -89,15 +83,15 @@ export function PhotoSlot({
               height: `${(view.H / view.h) * 100}%`,
             }}
           >
-            <ScreenShot version={shown} />
+            <ScreenShot version={tone} />
           </div>
         ) : (
-          <ScreenShot version={shown} />
+          <ScreenShot version={tone} />
         )
       ) : null}
       {/* an empty frame standing in for a hidden original carries no marks: boxes over nothing read as
           a broken picture, and the list beside it names the clues */}
-      {hidden && !shown ? null : children}
+      {hidden ? null : children}
     </div>
   )
 }
