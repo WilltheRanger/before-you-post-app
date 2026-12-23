@@ -8,7 +8,7 @@ import pytest
 from byp.config import Settings
 from byp.fix.cast import Cast
 from byp.fix.edit_loop import EditLoop
-from byp.fix.standins import EVERY_TOWN, lettering_leaks, plate_for
+from byp.fix.standins import EVERY_TOWN, fake_house_number, lettering_leaks, plate_for
 from byp.images import Box
 from byp.osm import EitherMap
 from byp.osm import Map as RealMap
@@ -42,8 +42,32 @@ class Counted(random.Random):
 
     def choice(self, seq):
         self.draws += 1
-        assert self.draws < 50_000, "no plate found"
+        assert self.draws < 50_000, "nothing found"
         return super().choice(seq)
+
+    def randrange(self, *a):
+        self.draws += 1
+        assert self.draws < 50_000, "nothing found"
+        return super().randrange(*a)
+
+
+@pytest.mark.parametrize("read", ["12²", "①", "፩"])
+def test_a_digit_that_is_no_plain_one_still_gets_a_made_up_number(read):
+    made = fake_house_number(read, random.Random(0))
+    assert made.isdecimal() and not lettering_leaks("house_number", made, read)
+
+
+async def test_a_wall_of_letterboxes_uses_up_every_number_of_two_digits():
+    c = Cast(None, LAT, LON, Counted(0))
+    boxes = [Box(0.1 * (n % 10), 0.1 * (n // 10), 0.1 * (n % 10) + 0.05, 0.1 * (n // 10) + 0.05) for n in range(100)]
+    whole = Box(0, 0, 1, 1)
+    c.see([*(ClueFinding("house_number", f"{n:02}", b) for n, b in enumerate(boxes)), ClueFinding("license_plate", None, whole)])
+    made = [(await c.write("house_number", b))[0] for b in boxes]
+    numbers = [text for text in made if text.isdecimal()]
+    assert len(numbers) == len(set(numbers)) > 50 and all(made)
+    assert not any(lettering_leaks("house_number", text, f"{n:02}") for n, text in enumerate(made))
+    # Whatever is made up for something around all of them has two digits of one of them next to each other.
+    assert all([(await c.write(kind, whole))[0] for kind in ("house_number", "license_plate")])
 
 
 @pytest.mark.parametrize("read", ["CA", "CA 12", "7CA"])

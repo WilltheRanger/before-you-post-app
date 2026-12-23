@@ -42,6 +42,7 @@ from .standins import (
 # Second tries use short names: they letter more cleanly on a small sign.
 SHORT_NAME = 10
 NO_PARKING = "NO PARKING"
+NUMBER_TRIES = 500  # a wall of letterboxes can use up every number of two digits
 
 
 class Cast:
@@ -150,11 +151,13 @@ class Cast:
         said = self._real(box)
         real = next((w for w in said.split() if any(c.isdigit() for c in w)), "")
         key = "".join(c for c in real if c.isdigit()) or box
-        while key not in self._numbers:
+        for _ in range(NUMBER_TRIES):
+            if key in self._numbers:
+                break
             made = fake_house_number(real, self._rng)
             if made not in self._numbers.values() and not lettering_leaks("house_number", made, said.split("\n")):
                 self._numbers[key] = made
-        return self._numbers[key]
+        return self._numbers.get(key) or everyday_words("house_number", self._language, self._rng)
 
     def _plate(self, box: Box) -> str:
         real = ["".join(words(text)).upper() for text in self.readings(box)]

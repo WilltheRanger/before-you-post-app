@@ -126,9 +126,9 @@ def plate_for(fmt: str, original: str | list[str], rng: random.Random) -> str:
     shape, tries = _PLATE_FORMATS[fmt], 0
     while True:
         out = "".join(rng.choice(pick.get(c, c)) for c in shape)
-        if not lettering_leaks("license_plate", out, original or ""):
-            return out
         tries += 1
+        if tries > 5 * PLATE_TRIES or not lettering_leaks("license_plate", out, original or ""):
+            return out  # on a box around a hundred numbers, every plate has two digits of one of them
         if tries == PLATE_TRIES:
             # A plate read only as far as "CA 12" is like every plate that begins with CA, so those letters go too.
             shape = "".join(c if c in pick or not c.isalpha() else "L" for c in shape)
@@ -200,7 +200,7 @@ def fake_house_number(original: str, rng: random.Random) -> str:
     Picked freely, 1 in 40 stand-ins for a four-digit number landed within 100 of the real one: a
     real house a few doors down.
     """
-    real = "".join(c for c in original if c.isdigit())
+    real = "".join(c for c in _closed_up(original) if c.isdecimal())
     n = max(2, min(5, len(real) or 4))
     low, high = 10 ** (n - 1), 10**n
     while True:
