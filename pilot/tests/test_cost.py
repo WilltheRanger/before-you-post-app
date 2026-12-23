@@ -50,6 +50,8 @@ STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
         ("front porch", "normal", 2, 2, 0, True),  # four signs and plates on one picture, the ornament on another
         ("porch with palms", "normal", 2, 2, 0, False),  # its trees give the town away, and Normal leaves them in
         ("porch with palms", "strong", 2, 2, 0, True),
+        ("busy street", "normal", 2, 2, 0, False),
+        ("busy street", "strong", 4, 3, 0, False),  # docs/environment.md counts with these two for a judging day
         ("house with trees", "normal", 1, 2, 0, True),  # both signs on one picture, and none of the trees
         ("house with towers", "normal", 2, 3, 1, True),  # small and far off: they change if it doesn't pass with them
         ("unusual house", "normal", 1, 2, 1, False),  # there they'd change for nothing: the house gives the town away

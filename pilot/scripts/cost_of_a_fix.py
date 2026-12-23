@@ -88,6 +88,8 @@ DRAWINGS = {
     "unusual house": Drawing((SIGN, STREET, TOWERS, HOUSE)),
     "front porch": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR), common=True),
     "porch with palms": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR)),
+    # As busy as Thursday's photos: until Dec 23 it took about eight pictures and 41 cents, too, at Normal and then Strong.
+    "busy street": Drawing((SIGN, STREET, YARD, TOWERS, DECOR, TREES), stubborn=True),
     "shy image model": Drawing((SIGN, STREET, TREES, HILLS), timid=True),
     "never passes": Drawing((SIGN, STREET, TREES, HILLS), stubborn=True),
     "famous mountain": Drawing((PEAK, HILLS, TREES)),
