@@ -71,13 +71,20 @@ def test_old_visitors_are_forgotten():
     assert lim.allow("somebody new") and len(lim._hits) == 1
 
 
+def said(why: str, status: int = 200) -> httpx.Response:
+    return httpx.Response(status, json={"success": False, "error-codes": [why]})
+
+
 @pytest.mark.parametrize(
     ("answer", "code"),
-    [(httpx.ConnectTimeout("down"), 503), (httpx.Response(502), 503), (httpx.Response(200, text="<html>"), 503),
+    [(httpx.ConnectTimeout("down"), 502), (httpx.Response(502), 502), (httpx.Response(200, text="<html>"), 502),
+     (httpx.Response(200, json=[]), 502), (httpx.Response(500, json={"success": True}), 502),
+     (said("invalid-input-secret"), 502), (said("invalid-input-secret", 400), 502), (said("internal-error"), 502),
+     (said("invalid-input-response"), 403), (said("invalid-input-response", 400), 403), (said("timeout-or-duplicate"), 403),
      (httpx.Response(200, json={"success": False}), 403), (httpx.Response(200, json={"success": "yes"}), 403),
      (httpx.Response(200, json={"success": True}), 200)],
 )  # fmt: skip
-def test_the_bot_check_being_down_is_not_the_visitors_fault_and_never_a_way_in(monkeypatch, answer, code):
+def test_the_bot_check_being_down_is_not_the_visitors_fault_and_never_a_way_in(monkeypatch, caplog, answer, code):
     class Cloudflare:
         def __init__(self, **_):
             pass
@@ -93,10 +100,13 @@ def test_the_bot_check_being_down_is_not_the_visitors_fault_and_never_a_way_in(m
                 raise answer
             return answer
 
-    c = client(turnstile_secret="secret")
+    c = client(turnstile_secret="hush")
     monkeypatch.setattr(byp.app.httpx, "AsyncClient", Cloudflare)
-    assert post(c, make_jpeg(seed=1), turnstile_token="t").status_code == code
+    assert post(c, make_jpeg(seed=1), turnstile_token="a token").status_code == code
+    assert ("the bot check gave no answer: " in caplog.text) == (code == 502)  # or nobody would find a wrong secret
+    assert "hush" not in caplog.text and "a token" not in caplog.text
     assert post(c, make_jpeg(seed=1)).status_code == 403  # no token at all
+    assert post(c, make_jpeg(seed=1), turnstile_token="t" * 2049).status_code == 403  # longer than any real one
 
 
 # --- money ------------------------------------------------------------------------
@@ -147,7 +157,7 @@ async def test_a_check_that_cannot_be_paid_for_uses_up_no_weekly_result():
     assert sorted(r.status_code for r in both) == [200, 503] and list(rest.slots.values()) == [1]
 
 
-@pytest.mark.parametrize(("down", "code"), [(False, 429), (True, 503)])
+@pytest.mark.parametrize(("down", "code"), [(False, 429), (True, 502)])
 def test_a_check_refused_for_its_weekly_results_keeps_no_money(down, code):
     c = TestClient(check_app(FakeRest(down=down), checks=99, per_week=0))
     assert post(c, make_jpeg(seed=6)).status_code == code and c.app.state.spend.spent_today == 0

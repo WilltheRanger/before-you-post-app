@@ -122,7 +122,7 @@ def test_check_uses_supabase_for_the_photo_limit_and_counts():
 
 def test_check_is_refused_when_the_limit_cannot_be_checked():
     c = app_with(FakeRest(down=True))
-    assert post(c, make_jpeg((20, 40, 220))).status_code == 503
+    assert post(c, make_jpeg((20, 40, 220))).status_code == 502
 
 
 def test_settings_turn_supabase_on_only_with_both_vars(monkeypatch):

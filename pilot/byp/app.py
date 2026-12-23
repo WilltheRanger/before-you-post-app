@@ -76,6 +76,9 @@ MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
 OUR_FAULT = "Something went wrong on our side. Please try again."
+TOKEN_MAX = 2048  # Cloudflare's longest
+# What Cloudflare says about a visitor's token. Its other error codes are about our secret or its own servers.
+BAD_TOKEN = {"missing-input-response", "invalid-input-response", "timeout-or-duplicate"}
 # Set aside for one check that looks at the photo once: the look and a question to Decisions. Each close-up
 # adds a call, and the searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
 CHECK_USD = 0.01
@@ -377,7 +380,7 @@ def create_app(
     async def verify_turnstile(token: str | None, request: Request) -> None:
         if not settings.turnstile_secret:
             return
-        if not token:
+        if not token or len(token) > TOKEN_MAX:
             raise HTTPException(403, "bot check required")
         try:
             async with httpx.AsyncClient(timeout=10) as c:
@@ -385,13 +388,17 @@ def create_app(
                     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
                     data={"secret": settings.turnstile_secret, "response": token},
                 )
-            passed = r.json().get("success") is True if r.status_code == 200 else None
-        except (httpx.HTTPError, ValueError, AttributeError):
-            passed = None
-        if passed is None:  # Cloudflare is down, which says nothing about this visitor: still no check
-            raise HTTPException(503, "the bot check isn't answering; please try again")
-        if not passed:
+            answer = r.json()
+            if r.status_code == 200 and answer.get("success") is True:
+                return
+            why = set(answer.get("error-codes") or [f"status {r.status_code}"])
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
+            why = {type(exc).__name__}
+        if why <= {*BAD_TOKEN, "status 200"}:
             raise HTTPException(403, "bot check failed")
+        # That says nothing about this visitor. Still no check without it.
+        log.warning("the bot check gave no answer: %s", " ".join(sorted(map(str, why))))
+        raise HTTPException(502, "the bot check isn't answering; please try again")
 
     def parse_common(
         lat: float | None, lon: float | None, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool
@@ -456,8 +463,8 @@ def create_app(
             raise HTTPException(503, TRY_LATER)
         try:
             slot = await photo_slots.take(fp, scored) if scored else True
-            if slot is None:
-                raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
+            if slot is None:  # never run without the limit
+                raise HTTPException(502, "we couldn't look up the checks this photo has had; please try again")
             if not slot:
                 raise HTTPException(429, "this photo has had its checks for this week")
         except BaseException:  # also a request that is called off
