@@ -15,7 +15,8 @@ Object.assign(globalThis, {
   history: {
     get state() { return entries[at].state },
     pushState: (...to) => void entries.splice(++at, Infinity, entry(...to)),
-    replaceState: (...to) => void (entries[at] = entry(...to)),
+    replaceState: (...to) => void (entries[at] = { ...entry(...to), puts: entries[at].puts }),
+    set scrollRestoration(puts) { entries[at].puts = puts },
     back: () => void going++,
   },
   HashChangeEvent: Event,
@@ -44,6 +45,13 @@ test('closed in any other way it leaves nothing behind in the history', () => {
   assert.equal(entries[at].hash, '#/photos') // at once
   closePhoto() // deleted: the photo is gone from the list and the question closes it
   assert.deepEqual(settled(), ['#/settings', '#/photos'])
+})
+
+test('the browser leaves the wall where it is, and an open photo to itself', () => {
+  tab('#/settings', '#/photos')
+  openPhoto('a')
+  openPhoto('b', true)
+  assert.deepEqual(entries.map((e) => e.puts), [undefined, 'manual', 'auto'])
 })
 
 test('a photo that was opened by its address closes where it is', () => {
