@@ -272,10 +272,10 @@ export function SiteFooter() {
           <ThemeSwitch />
         </div>
         <p className="mt-8 max-w-[64rem] pb-12 text-small">
-          Built in one week for ForgeHacks 2026, AI and Cybersecurity track. Map data © OpenStreetMap contributors. Sample photos
-          are AI-made. The places, names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem
-          Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan. We swapped the names on
-          the pass and the tickets.
+          Built for ForgeHacks 2026. Map data © OpenStreetMap contributors. The sample photos are AI-made, and the places,
+          names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim
+          Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan, with the names on the pass and the
+          tickets swapped.
         </p>
       </div>
       {/*

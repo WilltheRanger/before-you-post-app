@@ -272,7 +272,7 @@ export function YouBeTheAI() {
   const [line, then] = fixed
     ? ['Same photo, new signs.', 'Look again: they lead nowhere.']
     : all
-      ? ['That’s all it takes: the exact address.', 'Now watch the fix.']
+      ? ['That’s the full address.', 'Now watch the fix.']
       : ['Three things here give the address away.', 'Find them with the light.']
 
   return (

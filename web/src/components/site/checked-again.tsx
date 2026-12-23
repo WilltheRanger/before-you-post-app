@@ -101,8 +101,8 @@ export function CheckedAgain() {
           Checked again after the fix
         </h2>
         <p className="max-w-[28rem] text-lead text-ink-2">
-          An AI marks every clue it could use to place you. We swap them, and the same AI tries again. Your photo is
-          ready only when the guess lands far off.
+          An AI marks each clue it could use to place you. We swap them and the same AI tries again. The photo passes
+          when its guess lands far off.
         </p>
         {/* every row is there from the start, so nothing shifts as the clues are found */}
         <div className="mt-6 hidden flex-col gap-3 lg:flex">

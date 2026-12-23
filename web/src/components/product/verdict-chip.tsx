@@ -19,7 +19,7 @@ const FILL: Record<ChipState, string> = {
 const TEXT: Record<ChipState, string> = {
   ...BAND_LABEL,
   checking: 'Checking',
-  fixing: 'Fixing quietly',
+  fixing: 'Fixing',
   unscored: 'Not scored',
   unknown: 'Couldn’t check',
 }

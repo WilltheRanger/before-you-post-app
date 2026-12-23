@@ -47,7 +47,7 @@ const BOARD = [
     }),
   },
   { title: 'It still shows, one level up to try', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
-  { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
+  { title: 'Can’t hide it', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
   { title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown', own }) },
   { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', level: 'max', own }) },
   { title: 'A recorded sample', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, recorded }) },
@@ -57,7 +57,7 @@ const BOARD = [
   },
   { title: 'A prepared sample, checking', ctx: staticCtx({ sample: pass, step: 'scan' }) },
   { title: 'A prepared sample, what gives it away', ctx: staticCtx({ sample: pass, step: 'found' }) },
-  { title: 'A prepared sample, fixing quietly', ctx: staticCtx({ sample: pass, step: 'fixing', progress: 1 }) },
+  { title: 'A prepared sample, fixing', ctx: staticCtx({ sample: pass, step: 'fixing', progress: 1 }) },
   { title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result' }) },
 ]
 

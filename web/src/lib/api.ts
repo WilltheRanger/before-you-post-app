@@ -43,7 +43,7 @@ const SAY: Record<number, string> = {
   403: 'We couldn’t verify this browser. Reload the page and try again.', // the app always sends 18+
   404: 'Fixing isn’t switched on for this server.',
   429: 'That’s the limit for now. Try again in an hour.',
-  503: 'We’ve used up today’s checks. Please try again tomorrow.',
+  503: 'We’ve used up today’s checks. Try again tomorrow.',
 }
 
 type Place = { lat: number; lon: number }
@@ -176,7 +176,7 @@ const MADE_UP: Record<string, string> = {
 export const PART_OF_VIEW = 'Kept'
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
-  too_big: 'Kept: too big to change quietly',
+  too_big: 'Kept: too big to change',
   still_found: 'Kept: it still gives a clue',
   part_of_the_scene: PART_OF_VIEW,
 }

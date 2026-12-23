@@ -342,7 +342,7 @@ test('a fix that was not enough offers the next level, and only the last one giv
   const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it still gives a clue' }
   assert.equal(missTitle([sign, tower], 'town', 'strong'), 'It still gives your town away')
   assert.equal(missTitle([sign], undefined, 'max'), 'It still gives the place away') // no score, so no telling how near
-  assert.equal(missTitle([sign, tower], 'town'), 'We can’t hide this one quietly')
+  assert.equal(missTitle([sign, tower], 'town'), 'We can’t hide this one')
   assert.equal(
     missLead([sign, tower], 'town', 'strong'),
     'We swapped the street sign. The skyline still shows. Strong changes more of the photo.',

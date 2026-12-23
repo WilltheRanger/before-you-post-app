@@ -391,7 +391,7 @@ export function WhichOneGoesOut({
   )
 }
 
-const START_LEAD = 'We find what gives your place away and swap it for something believable'
+const START_LEAD = 'We find what gives your place away and swap it for a stand-in'
 
 /*
   The desktop start: one centred column of the heading, the drop area (which is also the button
@@ -687,7 +687,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           lead={
             recorded
               ? `A recording of our server fixing this made-up ${word} on ${recorded.on}. Your own takes about a minute.`
-              : 'This usually takes about a minute'
+              : 'Takes about a minute'
           }
           steady
         >
@@ -716,9 +716,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           lead={
             compact
               ? `An AI could place it from these ${n} clues` // short on phones so every clue fits above the actions
-              : `An AI could place it from ${n} clues. Each one can be swapped for a believable stand-in.`
+              : `An AI could place it from ${n} clues. We can swap each one for a stand-in.`
           }
-          actions={row(main('Fix quietly', () => ctx.go('fixing')), another())}
+          actions={row(main('Fix it', () => ctx.go('fixing')), another())}
           steady
         >
           <Clues sample={sample} clues={sample.clues} onHover={ctx.setHovered} />
@@ -727,7 +727,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     }
     case 'fixing':
       return (
-        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change" steady>
+        <PanelShell title={`Fixing the ${word}`} lead="Only the clues change" steady>
           <StepBar steps={FIX_STEPS} active={ctx.progress} usual={PREPARED} />
           <Clues
             sample={sample}
@@ -754,10 +754,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             : view && VIEW_LEAD
           : nothing && step === 'result' && 'We found nothing to swap'
         : [
-            sample.mode === 'screenshot' && 'Every leak now points to one decoy town.',
+            sample.mode === 'screenshot' && 'Everything now points to one decoy town.',
             recorded
               ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
-              : 'These answers were prepared, not checked live.',
+              : 'These answers were prepared ahead of time.',
           ]
             .filter(Boolean)
             .join(' ')
@@ -776,7 +776,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           title={
             step === 'result'
               ? sample.mode === 'screenshot'
-                ? 'Swapped, not blurred'
+                ? 'Swapped for stand-ins'
                 : 'The AI missed'
               : left
                 ? `${left} can still give the place away`
@@ -858,8 +858,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             own?.demo
               ? 'This server uses example results. Your photo has no live verdict.'
               : own?.why
-                ? `${own.why} A check that didn’t finish never counts as a pass.`
-                : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'
+                ? `${own.why} A check that didn’t finish isn’t a pass.`
+                : 'The check didn’t finish, so this photo hasn’t passed. Nothing was saved.'
           }
           actions={own?.demo ? main('Choose another photo', () => ctx.go('start')) : row(main('Try again', () => ctx.go('scan')), another())}
           steady

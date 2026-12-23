@@ -37,8 +37,8 @@ export default function Landing() {
         <YouBeTheAI />
 
         <Split
-          title="Believable stand-ins"
-          body="Each clue is swapped for a believable stand-in, like another house number or a street that isn’t near you. Only the pixels inside each clue change."
+          title="Stand-ins that look real"
+          body="A house number becomes another number. A street sign gets a street that isn’t near you. The rest of the photo stays as it was."
           panel="raised"
         >
           <FixCrops />
@@ -209,11 +209,11 @@ function SwapBand() {
             id="screenshots-title"
             className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]"
           >
-            Swapped, not blurred
+            Screenshots get a decoy town
           </h2>
           <p className="max-w-[28rem] text-lead text-[#c9d6ff]">
-            In screenshots, the map, the address, names and photos are replaced with ones from a single decoy town, so
-            everything still lines up and nothing is blacked out.
+            The map, the address, the names and the photos all change to match one decoy town, so the screenshot still
+            lines up.
           </p>
         </Reveal>
         <Reveal delay={80} data-settle className="lg:col-span-8">
@@ -279,10 +279,10 @@ function PhonePair() {
    original out, and the fourth says what an account keeps. */
 function Privacy() {
   const lines: [string, string][] = [
-    ['Nothing is sent until you agree.', ' Then your photo goes to our server, where it is checked and fixed.'],
-    ['We delete it once the fix is ready.', ' We keep counts, never your original, your place or the AI’s guess.'],
-    ['Saving is up to you.', ' Log in to keep fixed copies. Delete one, or your whole account, whenever you like.'],
-    ['The guess stays hidden.', ' You see a band, never a spot on a map.'],
+    ['Nothing is sent until you agree.', ' Then a copy of your photo goes to our server to be fixed and checked.'],
+    ['We delete it once the fix is ready.', ' We keep counts. We don’t keep the original, where it was taken or the AI’s guess.'],
+    ['Saving is up to you.', ' Log in to keep fixed copies. Delete a copy or your whole account at any time.'],
+    ['The guess stays hidden.', ' You’re told how close it came: your block, your town or far off.'],
   ]
   return (
     <section
@@ -315,15 +315,15 @@ function Privacy() {
 function Limits() {
   const items: [string, string][] = [
     [
-      'A place given away by the whole scene',
-      'A famous view or a one-of-a-kind house can’t be fixed quietly. The deep fix tries, and if it fails too, the app says so instead of blurring.',
+      'Some scenes can’t be hidden',
+      'A famous view or a one-of-a-kind house gives the place away by itself. Strong and Max change more of the photo. If that fails too, the app tells you.',
     ],
-    ['The in-app AI isn’t the strongest', 'Some photos it passes could still be placed by a stronger model. We publish that rate.'],
+    ['Stronger AIs exist', 'A stronger model could still place some photos that pass our check. We publish how often.'],
     [
-      'Future models, and many posts together',
-      'Tomorrow’s models may see through today’s fixes. A series of posts can also add up to a place.',
+      'Newer models and repeat posts',
+      'Later models may see through today’s fixes. Several posts together can also point to a place.',
     ],
-    ['Tested in California only', 'All our test photos are from California. Accuracy elsewhere is untested.'],
+    ['Tested in California only', 'All our test photos are from California. We haven’t measured accuracy anywhere else.'],
   ]
   return (
     <section
@@ -336,7 +336,6 @@ function Limits() {
           <h2 id="limits-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
             What it can’t do
           </h2>
-          <p className="max-w-[24rem] text-lead text-ink-2">Said plainly, before you rely on it</p>
         </Reveal>
         <div className="grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:col-span-2">
           {items.map(([q, a], i) => (

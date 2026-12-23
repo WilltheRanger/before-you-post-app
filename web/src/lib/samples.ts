@@ -58,7 +58,7 @@ export const SAMPLES: Example[] = [
       { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'A street not near you' },
       // the small blade under the main sign: with it, the two names give away the corner
       { n: 3, type: 'Cross street', group: 'Text', rect: { x: 16.9, y: 27.3, w: 5.7, h: 6.7, b: 'r' }, fix: 'Another street name' },
-      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
+      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it only points to a city' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
     recording: { ...(porchAnswer as unknown as Pick<Recording, 'on' | 'lines'>), photo: porchAnswerPhoto },
@@ -116,10 +116,10 @@ export const SCAN_STEPS = [
 ]
 
 // the person's own photo: what the server says it is doing, as it says it (api.ts, FixProgress)
-export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Attacking the fixed photo again']
+export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Checking the fixed photo again']
 // the last step's name while the server swaps what that attack still found
 export const AGAIN = 'Swapping what still showed'
 // how many seconds each step usually takes, which is the pace its bar moves at until the server says it is done
 export const LIVE_USUAL = [12, 28, 8]
 
-export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Attacking the fixed photo again']
+export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Checking the fixed photo again']

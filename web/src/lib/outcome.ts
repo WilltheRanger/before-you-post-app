@@ -48,7 +48,7 @@ const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town
   says what the photo still does, and only the last level admits that we can't hide it.
 */
 export const missTitle = (clues: Clue[], band?: Band, next?: Level) =>
-  next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one quietly'
+  next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one'
 
 /* What the fix swapped, what it had to leave, and what comes next. */
 export function missLead(clues: Clue[], band?: Band, next?: Level) {

@@ -26,7 +26,7 @@ The fields, the progress lines and how stand-ins are made are in [api.md](api.md
 | Nothing but the fixed photo, labelled "Not scored" | An AI found nothing left to search for, but the photo wasn't taken where the person is now, or it has had its two scores for the week. The receipt says which. |
 | The view can still give the place away | The same, but Normal left the view in (hills, trees, a house or a landmark). Our check missed with it, and another AI may not. The step beside "Save" is Strong, which changes it. |
 | It still gives your town away | Something still gives the place away, and there is a stronger level to try. If only the view does, it says "The view still gives your town away". |
-| We can’t hide this one quietly | The same after Max, the last level. The app lists what it had to leave. |
+| We can’t hide this one | The same after Max, the last level. The app lists what it had to leave. |
 | We couldn’t check this one | A part of the check gave no answer, or the server couldn't be reached. Never a pass. |
 | Test run complete | The server gives example answers (`BYP_PROVIDERS=fake`), so the photo has no verdict. |
 

@@ -47,11 +47,11 @@ export function Hero() {
               photo
               <PinComma />
             </span>{' '}
-            not your address
+            hide the address
           </h1>
           <p className="intro max-w-[31rem] text-lead text-[#c9d6ff] [--i:1]">
-            Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
-            ready to post.
+            Before You Post finds the house number, street sign and other clues to where you live, and swaps them for
+            stand-ins.
           </p>
           <div data-links className="intro flex flex-wrap items-center gap-x-7 gap-y-4 pt-2 [--i:2]">
             <Button asChild size="lg">

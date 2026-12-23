@@ -14,8 +14,8 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 | `porch-fixed.webp` | 928 × 1152 | hero wipe, "You be the AI", compare slider | The same photo after the quiet fix: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
 | `pass.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
 | `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, flight number and date, booking code and barcode. Rebuilt after review as the original with only those areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before. The flight number and date were added in round 7: together they look up the real route |
-| `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Believable stand-ins" | 2× crops of the street sign, original and fixed, glare painted out |
-| `number-before.webp`, `number-after.webp` | 504 × 300 | "Believable stand-ins" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |
+| `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Stand-ins that look real" | 2× crops of the street sign, original and fixed, glare painted out |
+| `number-before.webp`, `number-after.webp` | 504 × 300 | "Stand-ins that look real" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |
 
 `src/assets/recordings/porch.webp` is the porch as our server fixed it (Dec 22), at the sample's size, and `porch.json` beside it has the server's answer. The app's porch sample plays them; the landing still draws `porch-fixed.webp`.
 
@@ -59,7 +59,7 @@ The pass and the tickets showed real people's names, so the same image model red
 
 | Asset | Where |
 |---|---|
-| Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the two "Swapped, not blurred" phones, the ride sample in the app, its start tile |
+| Ride app screenshot, original and fixed (390 × 844) | `components/product/ride-screen.tsx`: the two "Screenshots get a decoy town" phones, the ride sample in the app, its start tile |
 | Phone frame, status bar | `components/product/phone.tsx` |
 
 ## Share picture
