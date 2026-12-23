@@ -125,8 +125,8 @@ READ_TRIES = 2
 
 
 class BudgetedReader:
-    """An unread stand-in is never kept: without a reading it is lettered again, and then made plain. That
-    costs ten times what reading it a second time does, so a reading that failed is asked for once more."""
+    """An unread stand-in is never kept: without a reading its sign ends up plain. So a reading that failed is
+    asked for once more, which costs a tenth of an image edit."""
 
     def __init__(self, inner, budget: CallBudget) -> None:
         self.name = inner.name

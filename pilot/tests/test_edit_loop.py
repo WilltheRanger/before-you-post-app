@@ -668,6 +668,26 @@ async def test_a_stand_in_the_reader_cannot_read_is_retried_once_then_made_plain
         assert np.abs(handed_back[y0:y1, x0:x1] - checked[y0:y1, x0:x1]).mean() < 4.0
 
 
+@pytest.mark.parametrize(("failures", "action", "plain"), [(1, "swapped", 0), (99, "filled", 2)])
+async def test_a_reader_without_an_answer_is_asked_again_and_no_other_lettering_is_bought(monkeypatch, failures, action, plain):
+    from byp.providers.reader import FakeReader
+
+    class Away(FakeReader):
+        asked = 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.asked += bool(boxes)
+            if boxes and self.asked <= failures:
+                return Status.ERROR, [None] * len(boxes), 0.0
+            return await super().read(rgb, boxes, expected)
+
+    monkeypatch.setattr("byp.fix.edit_loop.READ_AGAIN_S", 0.0, raising=False)
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()), reader=Away())
+    out = await lp.run(make_jpeg(seed=23), lat=LAT, lon=LON)
+    assert len(writes) == 2 and {f.action for f in out.fixes} == {action} and out.made_plain == plain
+    assert lp.reader.asked == 2 and out.after.verdict.passed
+
+
 def test_reader_matches_only_exactly_our_text():
     from byp.providers.reader import matches
 

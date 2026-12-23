@@ -445,6 +445,20 @@ async def test_a_code_that_still_scans_on_a_new_sign_does_not_go_back():
     assert out.made_plain == 1 and out.after.verdict.passed
 
 
+async def test_a_new_sign_on_which_it_breaks_does_not_go_back():
+    class BreaksOnNewLettering(Reads):
+        def find(self, rgb):
+            x0, y0, x1, y1 = SIGN.to_pixels(rgb.shape[1], rgb.shape[0])
+            if 5 < rgb[y0:y1, x0:x1].std() < 100:
+                raise RuntimeError
+            return super().find(rgb)
+
+    asked = Asked([ClueFinding("yard_sign", "OLMEDO FAIR", SIGN)], finders=[BreaksOnNewLettering()])
+    out = await asked.fix(busy_photo([SIGN]))
+    # A code may still scan there. Other lettering isn't bought: it would break on that too.
+    assert (out.made_plain, asked.calls["edit"]) == (1, 1) and out.after.verdict.passed
+
+
 # --- a sign two looks have read --------------------------------------------------------------
 
 

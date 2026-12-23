@@ -323,7 +323,9 @@ back stretched, with its lettering beside the sign. A misspelled or garbled deco
 only rejected when either of our two readers sees the real text, any one name of it or something close to
 it, when it is unreadable to judge, when a code on it still scans, or (for street signs) when it names a street
 that exists within 25 miles. A rejected one is retried once
-with a shorter name, and only then made plain. Decoy street names come from names common all over the
+with a shorter name, and only then made plain. When a reader gives no answer, nobody could judge other
+lettering either, so none is bought: the reader at Google is asked once more after five seconds, and without
+an answer the signs of that round are made plain. Decoy street names come from names common all over the
 country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
 the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
 painted on the road are worn off. A plate is repainted too, in that place's plain design and number

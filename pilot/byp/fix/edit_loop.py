@@ -494,26 +494,33 @@ class EditLoop:
         original: np.ndarray,
         lat: float | None,
         lon: float | None,
-    ) -> tuple[set[Box], float]:
+    ) -> tuple[set[Box] | None, float]:
         """Keep every lettering that doesn't give the real sign away. Misspelled or garbled is fine
         (owner, Dec 21); the real text, any part of it, a code that still scans, or a street or place that
-        exists nearby is not. What was read is compared here and dropped."""
+        exists nearby is not. What was read is compared here and dropped. None: one of the readers gave no
+        answer, so nobody knows what any of them say."""
         if not letters:
             return set(), 0.0
         # A sign the clue finder boxed but couldn't read is read on the original too, so there is
         # something to compare the new lettering with.
         blind = [w for w in letters if not cast.readings(w.box)]
-        (status, reads, cost), (_, before, more), lines = await asyncio.gather(
-            self.reader.read(rgb, [w.box for w in letters], [(w.text, w.also) for w in letters]),
-            self.reader.read(original, [w.box for w in blind], [("", "")] * len(blind)),
-            read_lines(self.finders, rgb),  # a second opinion; without it, Google's reading decides
-        )
-        cost += more
-        if status is not Status.OK:
-            return set(), cost
-        for w, was in zip(blind, before):
-            if was is not None:
-                cast.learn(w.kind, w.box, was)
+        cost = 0.0
+        for wait in (0.0, READ_AGAIN_S):
+            await asyncio.sleep(wait)
+            unread = [w for w in blind if not cast.readings(w.box)]
+            (status, reads, usd), (_, before, more), lines = await asyncio.gather(
+                self.reader.read(rgb, [w.box for w in letters], [(w.text, w.also) for w in letters]),
+                self.reader.read(original, [w.box for w in unread], [("", "")] * len(unread)),
+                read_lines(self.finders, rgb),  # a second opinion, on a server that has one
+            )
+            cost += usd + more
+            for w, was in zip(unread, before):
+                if was is not None:
+                    cast.learn(w.kind, w.box, was)
+            if status is Status.OK or lines is None:  # ours would break on the same photo again
+                break
+        if status is not Status.OK or lines is None:
+            return None, cost
 
         async def stays(w: Write, got: str | None) -> bool:
             ours = matches(got, w.text, w.also)
@@ -525,7 +532,7 @@ class EditLoop:
             # say the very same thing.
             if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):
                 return False
-            here = [r for r in lines or [] if overlap(r.box, w.box) > 0.3]
+            here = [r for r in lines if overlap(r.box, w.box) > 0.3]
             second = " ".join(r.text for r in in_order(here, rgb.shape[1], rgb.shape[0]) if r.text)
             # A blank, a translation or a different restriction is not a valid replacement.
             # (On a small sign our own reader may get only one of the two words. That is no other restriction.)
@@ -574,18 +581,21 @@ class EditLoop:
         make the rest plain (``flat``). Returns the signs that keep our text, and those that have to stay as they
         came. ``was``: the photo before this round."""
         good, cost = await self._proofread(photo, [w for w in letters if w.box in came_back], cast, layers.base, lat, lon)
+        answered, good = good is not None, good or set()
         retry = [w for w in letters if w.box not in good]
         if not retry:
             return good, set(), cost
         # A late reading can turn a street sign into a notice. Replace its entire first patch,
         # including the extra margin the editor used for the street sign's outline.
         again = [replace(await self._write(sign_of[w.box], cast, again=True), box=w.box) for w in retry]
-        redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True)
+        # Without an answer from a reader there would be none on other lettering either.
+        redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True) if answered else CropEdits()
         trial = await asyncio.to_thread(layers.photo, redo.patches)
         kept, read_cost = await self._proofread(
             trial, [w for w in again if w.box in redo.patches], cast, layers.base, lat, lon
         )
         cost += redo.cost_usd + read_cost
+        answered, kept = answered and kept is not None, kept or set()
         layers.lettered.update({b: redo.patches[b] for b in kept})
         good |= kept
         # A parking ban that came out blank or wrong would mislead people. The real one stays, and the answer says so.
@@ -595,7 +605,7 @@ class EditLoop:
             # Still the real text, close to it, or unreadable to judge: last resort, a plain sign.
             # Counted so the owner hears about it.
             layers.lettered[w.box] = flat[w.box]
-        if failed and redo.answered:
+        if failed and redo.answered and answered:
             cost += await self._plain_signs(was, failed, layers)
         return good, real, cost
 
@@ -611,8 +621,8 @@ class EditLoop:
         (status, reads, read_cost), lines = await asyncio.gather(
             self.reader.read(trial, boxes, [("", "")] * len(boxes)), read_lines(self.finders, trial)
         )
-        if status is Status.OK:
-            left = [r.box for r in lines or []]
+        if status is Status.OK and lines is not None:
+            left = [r.box for r in lines]
             empty = [
                 b
                 for b, got in zip(boxes, reads)
@@ -1256,6 +1266,7 @@ REMOVE_KINDS = {"road_marking", "yard_decor", "tower", "instruction_text"}
 
 
 SLOW_CHECK_MS = 20_000  # a check that took this long isn't asked again
+READ_AGAIN_S = 5.0  # a reader that gave no answer is asked once more after this
 
 
 def _no_answer(outcome: CheckOutcome) -> bool:

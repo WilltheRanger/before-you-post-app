@@ -385,7 +385,8 @@ They cost nothing, need no internet and can't be talked into anything by a sign.
 - A lone number, a plate-like code or other words can be on a door or on a shirt. In a fix Decision 2 looks at
   each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
   knows such a house or place nearby.
-- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans.
+- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans. If they
+  break there, the sign is made plain.
 - Hardly anything in a photo lies straight. Lines on a tilted sign or ticket are put in order by their real corners,
   and `byp/fix/codes.py` turns whatever looks like a code level before ZXing reads it: by itself, ZXing finds the long
   code on a boarding pass only within about 3 degrees. That takes a tenth of a second a photo.
