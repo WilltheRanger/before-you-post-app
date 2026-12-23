@@ -1,7 +1,7 @@
 # Status
 
 What's in progress right now. Update it when a workstream starts, finishes or gets blocked.
-Last updated Dec 22.
+Last updated Dec 23.
 
 | Workstream | State | Owner | Notes |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Last updated Dec 22.
 | [Photo fixer](photo-fixer.md) | online only since Dec 21 | on-device ML / attack and rules | Every fix goes through `/v1/fix`; the phone's own fixer is gone. The app shows the server's progress and fixes photos taken elsewhere without a score. Checked in a browser against made-up answers. Real phones and live providers remain. |
 | [Town detail detector](../training/README.md) | trained, not in the app | on-device ML / eval | Found 87 of 98 and 162 of 175 eligible targets across two Open Images reviews. Flagged 0 of 48 and 15 of 480 comparison photos. Separate human labels show more false sign and meter alerts. It could check the clue finder's work on the server. |
 | GeoCLIP and business probes | tested locally | eval / attack and rules | Real model and Overture sample tested. Places, Maps and Nano Banana tested using simulated replies. |
-| Test photos (sets A and B) | 20 unedited public phone originals from each of two photographers by Wed evening. An adult checks the licence and handles DoxBench. | eval owner | See [collection and sealing](../pilot/README.md#eval-workflow). Sealed ID hash pending. Publish it here before tuning. |
-| Attacker benchmark | Awaiting photos and budget approval | eval owner | Screen once. For hits within three miles, make new original, blur and fix attempts. Report matched trios and exclusions separately for each split. |
+| Test photos | DoxBench is drawn and sealed. Commons is being drawn | eval owner | 40 from DoxBench and 40 from Wikimedia Commons, by lot. [The rules](thursday.md) were written first. SHA-256 of the 40 DoxBench names, published on Dec 23 before the first guess: `cc70bc9403b1be4c13c49e2bf36a029dd49f80d30e28272bcd952784fe760dc3` |
+| Attacker benchmark | Round one starts on Dec 23, on the owner's word. The fixes wait for approval of their price | eval owner | One guess at every photo. Those placed within three miles get fixed, and then a new guess each as they are, blurred and fixed. One report for each group. [The rules](thursday.md) |
 | Spot-the-edit test | Database ready. Awaiting photos and human review | product lead | Draw 24 eligible public team photos for 20 edits and four controls. Review both sides privately before any display. |
 | Frontend wireframe (Signal-inspired) | in progress | product lead | built with ui-forge-kit; reviewed against `wireframe-review/checklist.md` in project files |
 | Accounts, saved photos, screen security | built, off until it is set up | product lead / on-device ML; server: attack and rules owner | `#/login`, `#/photos`, `#/settings`, `pilot/byp/accounts.py`. Email-code log in through Supabase Auth, with limits per device, address and day. [What to set up](api.md#accounts). Saved copies stay in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |

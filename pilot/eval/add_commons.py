@@ -49,7 +49,9 @@ def main(argv: list[str] | None = None) -> int:
             some, drawn = drawn[:AT_ONCE], drawn[AT_ONCE:]
             said = pages(ask(client, ABOUT | {"pageids": "|".join(r["page"] for r in some)}))
             known = {str(p["page"]): p for p in said}
-            for row in some[: args.pick - len(credits)]:
+            for row in some:
+                if len(credits) == args.pick:
+                    break
                 p = known.get(row["page"]) or {}
                 file = args.folder / f"{row['page']}.jpg"
                 if not file.exists() and p.get("sha1") == row["sha1"]:

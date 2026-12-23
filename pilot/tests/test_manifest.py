@@ -46,7 +46,7 @@ def test_the_folders_and_the_files_say_everything(tmp_path, run):
     assert "A: 1 public, 1 home, 0 plain\nB: 0 public, 0 home, 1 plain\n3 photos, 3 of them with a place" in said
     rows = listed(tmp_path)
     assert rows["a-img-0001"] == {
-        "photo_id": "a-img-0001", "path": "data/photos/A/public/IMG_0001.JPG", "lat": "10.010000", "lon": "-140.000000",
+        "photo_id": "a-img-0001", "path": str(Path("data/photos/A/public/IMG_0001.JPG")), "lat": "10.010000", "lon": "-140.000000",
         "source": "ours", "photographer": "A", "place_type": "public", "condition": "",
     }  # fmt: skip
     assert set(rows) == {"a-img-0001", "a-img-0002", "b-img-0001"}
@@ -87,7 +87,7 @@ def test_more_photos_later_change_nothing_about_the_first(tmp_path, run):
     now = listed(tmp_path)
     assert code == 0 and "Please look" not in said
     assert now["a-1"] == rows["a-1"] and now["dox1"] == dox
-    assert now["a-1-2"]["path"] == "data/photos/a/home/1.jpg"
+    assert now["a-1-2"]["path"] == str(Path("data/photos/a/home/1.jpg"))
     assert (now["a-2"]["place_type"], now["a-2"]["lat"]) == ("public", "11.6")  # it only moved
     assert run()[0] == 0 and listed(tmp_path) == now
 
@@ -100,7 +100,7 @@ def test_a_photo_in_the_wrong_folder_stops_it(tmp_path, run):
     for wrong in ("data/photos/a/2.jpg", "data/photos/a/garden/2.jpg"):
         photo(tmp_path / wrong, 36.0)
         code, said = run()
-        assert code == 2 and "1 photos aren't in a folder like <who>/public" in said and wrong in said
+        assert code == 2 and "1 photos aren't in a folder like <who>/public" in said and str(Path(wrong)) in said
         (tmp_path / wrong).unlink()
     assert not (tmp_path / "data/manifest.csv").exists()
 
