@@ -316,6 +316,16 @@ async def test_a_plate_that_turns_out_to_say_more_gets_all_of_it_lettered(beside
     assert (seen, [f.action for f in out.fixes]) == ([["house_number"], ["map_or_address_text"]], ["swapped"])
 
 
+@pytest.mark.parametrize("beside", ["MAIN OFFICE", "FIRST FLOOR", "NO SOLICITATION", "PRIVATE PROPERTY"])
+async def test_a_notice_beside_a_number_that_nobody_had_read_costs_no_second_picture(beside):
+    class Digits(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, [f"{t or 4821} {beside}" for t, _ in expected], 0.0
+
+    out, lettered = await reworded(Digits(""), Map(False), kind="house_number", says="4821")
+    assert len(lettered) == 1 and [f.action for f in out.fixes] == ["swapped"]
+
+
 @pytest.mark.parametrize("ours_sees", ["FERNDELL BAKERY", "BAKERY", None])
 @pytest.mark.parametrize(("says", "made_up", "tries"), [
     ("HOLLOWAY BAKERY", "FERNDELL BAKERY", 1),

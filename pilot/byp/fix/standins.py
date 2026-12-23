@@ -23,6 +23,7 @@ from ..names import (
     DOOR,
     StreetIndex,
     address_numbers,
+    beside_phrases,
     close,
     door_numbers,
     names_on,
@@ -306,7 +307,7 @@ def unheard_of(read: str, known: Collection[str] = (), plate: bool = False) -> s
         like = lambda h: len(w) > 2 and (w in h or (not w.isdigit() and close(w, h)))  # noqa: E731
         return w not in heard and not any(map(like, heard)) and not (len(w) > 2 and any(w in run for run in runs))
 
-    rest = " ".join(filter(new, words(read)))
+    rest = " ".join(filter(new, beside_phrases(read) if plate else words(read)))
     numbers = door_numbers(read) | {n for n in door_numbers(read, every=True) if len(n) > 1}
     names = plain_names(read) | plain_names(rest) | set(telling_words(" ".join(names_on(rest))))
     if plate:

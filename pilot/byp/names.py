@@ -461,7 +461,7 @@ _ON_PLATES = re.compile(r"\b(" + "|".join(sorted((p.strip() for p in _PLATES.spl
 _SHORT_TYPES = {s for s, full in TYPES.items() if s != full}
 
 
-def _beside_phrases(text: str) -> list[str]:
+def beside_phrases(text: str) -> list[str]:
     """What a plate says apart from NO SOLICITING, U.S. MAIL and the like."""
     said = " ".join(words(re.sub(r"\bu\W{0,2}s\b", "us", text, flags=re.IGNORECASE)))
     said = re.sub(r"(\d\w*) to (?=\d)", r"\1 ", said)  # 9 TO 5
@@ -486,7 +486,7 @@ def _of_notices(said: list[str]) -> list[bool]:
 
 def only_notices(text: str) -> bool:
     """Whether a letterbox or a plate has only numbers and phrases that name nobody: U.S. MAIL 4821."""
-    return all(DOOR.fullmatch(w) or w in {"a", "and"} for w in _beside_phrases(text))
+    return all(DOOR.fullmatch(w) or w in {"a", "and"} for w in beside_phrases(text))
 
 
 def without_notices(text: str) -> str:
@@ -504,7 +504,7 @@ def names_on(text: str, plate: bool = False) -> list[str]:
     4821. On a house's ``plate``, DEER is a name in front of XING too, and so is a word that has only a number beside it:
     MAY 4821."""
     said = words(text)
-    left = _beside_phrases(text) if plate else said
+    left = beside_phrases(text) if plate else said
     says = [w for w, notice in zip(said, _of_notices(said)) if w in left and not (notice and not (plate and w in _ALSO_NAMES))]
     number = lambda w: DOOR.fullmatch(w) or _EVERYDAY_NUMBER.fullmatch(w)  # noqa: E731
     names = [w for w in says if not (w in _SMALL or number(w) or (plate and len(w) == 1))]
