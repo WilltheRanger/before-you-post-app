@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Route, Router, Switch, useSearch } from 'wouter'
 import { useHashPath } from '@/lib/hash-location'
+import { useSession } from '@/lib/account'
 import { toHeading } from '@/lib/heading'
 import { openPage } from '@/lib/open-page'
 import { ready } from '@/lib/toast'
@@ -65,13 +66,14 @@ const NAMES: Record<string, string> = {
 let opened: string | undefined
 
 /* Beside the page, so it is only here once the page's code is: the tab takes the page's name, and a page opened
-   from another one puts the keyboard on its heading. */
+   from another one puts the keyboard on its heading. So does logging out, which takes its own button away. */
 function Opened({ path }: { path: string }) {
+  const view = path + (useSession() ? ' logged in' : '')
   useLayoutEffect(() => {
     document.title = NAMES[path] ? `${NAMES[path]} · Before You Post` : 'Before You Post'
-    if (opened !== undefined && opened !== path) toHeading()
-    opened = path
-  }, [path])
+    if (opened !== undefined && opened !== view) toHeading()
+    opened = view
+  }, [path, view])
   return null
 }
 

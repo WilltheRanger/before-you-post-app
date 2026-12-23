@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Drawer } from 'vaul'
 import { X } from 'lucide-react'
+import { backTo } from '@/lib/heading'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/use-media'
 
@@ -31,7 +32,7 @@ export function ResponsiveSheet({
     },
     onCloseAutoFocus: (e: Event) => {
       e.preventDefault()
-      opener.current?.focus({ preventScroll: true })
+      backTo(opener.current, { preventScroll: true })
     },
   }
   if (desktop) {

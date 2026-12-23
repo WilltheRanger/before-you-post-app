@@ -10,3 +10,9 @@ export function toHeading() {
   heading.style.outline = 'none' // there is nothing to press here
   heading.focus({ preventScroll: true })
 }
+
+/* A dialog has closed: back to what had the focus before it, if that is still there and can be pressed. */
+export function backTo(opener?: HTMLElement | null, options?: FocusOptions) {
+  opener?.focus(options)
+  toHeading()
+}

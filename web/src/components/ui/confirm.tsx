@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { AlertDialog } from 'radix-ui'
+import { backTo } from '@/lib/heading'
 import { Button } from './button'
 
 /*
@@ -35,7 +36,7 @@ export function Confirm({
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
-            opener.current?.focus({ preventScroll: true })
+            backTo(opener.current, { preventScroll: true })
           }}
           className={
             'fixed inset-x-3 bottom-3 z-50 rounded-2xl bg-surface p-6 shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)] ' +

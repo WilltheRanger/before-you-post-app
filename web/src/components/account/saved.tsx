@@ -11,6 +11,7 @@ import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
 import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { backTo } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { share } from '@/lib/share'
 import { cn } from '@/lib/utils'
@@ -140,7 +141,7 @@ export function SavedViewer({
             // back to the wall, on the photo that was open last, or on the next one if that was deleted
             onCloseAutoFocus={(e) => {
               e.preventDefault()
-              if (last.current) document.getElementById(tileId(last.current))?.focus()
+              backTo(last.current && document.getElementById(tileId(last.current)))
             }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight') step(1)
