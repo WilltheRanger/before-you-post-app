@@ -200,7 +200,7 @@ export function Clues({
           {hidden ? null : <span className={column}>Original</span>}
           <span>Fixed</span>
         </span>
-        {action ? <div className="ml-auto max-[359px]:w-full">{action}</div> : null}
+        {action ? <div className="ml-auto max-[359px]:ml-0 max-[339px]:w-full">{action}</div> : null}
       </div>
       <div className="border-t border-hairline">
         <ol aria-label="Clues">
