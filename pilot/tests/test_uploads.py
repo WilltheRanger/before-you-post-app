@@ -1,10 +1,13 @@
 """What a request may send before anything in it is looked at: how much, and for how long."""
 
 import asyncio
+import io
 import json
+import tempfile
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from byp import uploads
 from byp.app import create_app
@@ -89,3 +92,15 @@ def test_the_largest_photo_fits_beside_the_longest_fields():
     fields["ocr_texts"] = json.dumps(["\U0001f3e0" * 120] * 60)  # twelve bytes for each, written out
     r = TestClient(create_app(s)).post("/v1/check", files={"image": bytes(s.max_upload_bytes)}, data=fields)
     assert (r.status_code, r.json()) == (400, {"detail": "not a readable image"})
+
+
+@pytest.mark.parametrize("path", ["/v1/check", "/v1/fix"])
+def test_a_photo_stays_in_memory_while_it_arrives(path, monkeypatch):
+    written = []
+    monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", lambda file: written.append(file))
+    grain = io.BytesIO()
+    Image.effect_noise((2000, 1500), 120).convert("RGB").save(grain, "JPEG", quality=95)
+    assert len(grain.getvalue()) > MB
+    fields = {"lat": "10.0", "lon": "-140.0", "consent": "true", "consent_original": "true", "age_18_plus": "true"}
+    r = TestClient(create_app(Settings(providers="fake"))).post(path, files={"image": grain.getvalue()}, data=fields)
+    assert r.status_code == 200 and written == []

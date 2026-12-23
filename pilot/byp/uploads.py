@@ -11,6 +11,7 @@ import asyncio
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers
+from starlette.formparsers import MultiPartParser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 PHOTO_PATHS = {"/v1/check", "/v1/fix", "/v1/enhance", "/v1/score"}
@@ -20,6 +21,9 @@ ARRIVES_S = 90.0  # for all of a request. The app's photos are a megabyte or two
 
 TOO_LARGE = "the request is too large"
 TOO_SLOW = "the request took too long to arrive"
+
+# 0 is no limit. By itself the form parser writes a photo over 1 MB to a temporary file, and we keep them off the disk.
+MultiPartParser.spool_max_size = 0
 
 
 def _announced(scope: Scope) -> int:
