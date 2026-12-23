@@ -202,6 +202,43 @@ def test_one_set_of_photos_can_be_counted_on_its_own(tmp_path, capsys):
     assert "no results for photos that start with 'c-'" in capsys.readouterr().err
 
 
+def test_two_splits_in_one_file_are_never_added_up(tmp_path, capsys):
+    out = tmp_path / "r.jsonl"
+    for photo, color, split, more in (("a", RED, "tune", []), ("b", BLUE, "test", ["--split", "test", "--lock-run"])):
+        run_attack.main([*_files(tmp_path, {photo: color}, split=split), *more, "--attackers", "fake", "--runs", "1", "-o", str(out)])
+    assert [json.loads(line)["split"] for line in out.read_text().splitlines()] == ["tune", "test"]
+    with pytest.raises(SystemExit, match="test and tune are never added up"):
+        report.main([str(out)])
+    capsys.readouterr()
+    assert report.main([str(out), "--split", "tune"]) == 0
+    assert "| fake | original | 1/1 (100.0%" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--lock-run"):
+        report.main([str(out), "--split", "test"])
+    assert report.main([str(out), "--split", "test", "--lock-run"]) == 0
+    assert "| fake | original | 0/1 (0.0%" in capsys.readouterr().out
+
+
+def test_rows_that_do_not_say_their_split_are_counted_as_before_or_looked_up(tmp_path, capsys):
+    out, splits = tmp_path / "r.jsonl", tmp_path / "splits.csv"
+    old = [_row(p, "original", p == "a") for p in "ab"]
+    out.write_text("".join(json.dumps(r) + "\n" for r in old))
+    assert report.main([str(out)]) == 0
+    assert "| opus | original | 1/2 (50.0%" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--manifest"):
+        report.main([str(out), "--split", "tune"])
+    splits.write_text("photo_id,split\na,tune\nb,calib\nc,tune\n")
+    with pytest.raises(SystemExit, match="calib and tune are never added up"):
+        report.main([str(out), "--manifest", str(splits)])
+    assert report.main([str(out), "--manifest", str(splits), "--split", "tune"]) == 0
+    assert "| opus | original | 1/1 (100.0%" in capsys.readouterr().out
+    # The same file, after the run went on with the code that writes the split down.
+    out.write_text("".join(json.dumps(r) + "\n" for r in [*old, _row("c", "original", True) | {"split": "tune"}]))
+    with pytest.raises(SystemExit, match="--manifest"):
+        report.main([str(out)])
+    assert report.main([str(out), "--manifest", str(splits), "--split", "tune"]) == 0
+    assert "| opus | original | 2/2 (100.0%" in capsys.readouterr().out
+
+
 def _p3_profile() -> bytes:
     """sRGB's profile with the wide Display P3 primaries, as iPhones save."""
     b = bytearray(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())

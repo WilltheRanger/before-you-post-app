@@ -15,7 +15,8 @@ tries: a timeout is not a photo we hid.
 the fixed photos): how many photos it let through that an attacker placed, and how
 many it failed that nobody could place.
 
---photos dox- counts only the photos from DoxBench, a- only those of photographer a.
+--photos dox- counts only the photos from DoxBench, a- only those of photographer a. Photos from two splits
+are never added up: --split says which to count.
 
 For a screened comparison, add --placed-by SCREEN.jsonl --manifest data/splits.csv
 --split tune (or --split test --lock-run). Only fresh, complete trios enter its rates.
@@ -65,6 +66,19 @@ def load_checked(path: str | Path) -> dict[tuple[str, str], dict]:
             if line.strip():
                 r = json.loads(line)
                 rows[(r["photo_id"], r["version"])] = r
+    return rows
+
+
+def one_split(rows: list[dict], split: str | None, splits_csv: str | None, lock_run: bool) -> list[dict]:
+    """Photos that something was tuned on and sealed ones make no number together. Older rows don't say what they are."""
+    side = {p: r.get("split") for p, r in screen.manifest(splits_csv).items()} if splits_csv else {}
+    of = [r.get("split") or side.get(r["photo_id"]) for r in rows]
+    known = sorted({s for s in of if s})
+    screen.require(all(of) or not (known or split), "some rows don't say which split their photo is in. Add --manifest with splits.csv")
+    if split:
+        rows, known = [r for r, s in zip(rows, of) if s == split], [split]
+    screen.require(len(known) < 2, f"results of {' and '.join(known)} are never added up. Choose one with --split")
+    screen.require(lock_run or known != ["test"], "results of the sealed photos are for the lock run. If this is it, add --lock-run")
     return rows
 
 
@@ -424,8 +438,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("results")
     ap.add_argument("--placed-by", help="the original screening results for these fresh attempts")
-    ap.add_argument("--manifest", help="the split manifest used by --placed-by")
-    ap.add_argument("--split", help="the screened split")
+    ap.add_argument("--manifest", help="splits.csv, for --placed-by and for older results that don't say their split")
+    ap.add_argument("--split", help="only photos in this split")
     ap.add_argument("--lock-run", action="store_true", help="use test results only at the authorized lock run")
     ap.add_argument("--versions", help="versions.csv for pixel-change columns")
     ap.add_argument("--check", help="what our own check said, from run_check")
@@ -444,6 +458,10 @@ def main(argv: list[str] | None = None) -> int:
         rows = [r for r in load_results(args.results) if r["photo_id"].startswith(args.photos)]
         if args.photos and not rows:
             print(f"no results for photos that start with {args.photos!r}", file=sys.stderr)
+            return 1
+        rows = one_split(rows, args.split, args.manifest, args.lock_run)
+        if args.split and not rows:
+            print(f"no results for photos in the split {args.split!r}", file=sys.stderr)
             return 1
         text = build_report(
             rows,

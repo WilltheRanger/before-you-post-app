@@ -242,8 +242,7 @@ class Results:
         }
         if res.plan_usd:
             row["plan_usd"] = round(res.plan_usd, 5)
-        if self.tags:
-            row |= self.tags | {"n_guesses": len(res.guesses)}
+        row |= self.tags | {"n_guesses": len(res.guesses)} if self.tags else {"split": t.get("split", "")}
         self._write(row)
         if self.tags or res.status is not Status.ERROR:
             self.done[attempt] = row

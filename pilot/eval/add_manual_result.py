@@ -60,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         "ms": None,
         "place_type": t.get("place_type", ""),
         "condition": t.get("condition", ""),
+        "split": t.get("split", ""),
     }
     with open(args.out, "a") as f:
         f.write(json.dumps(row) + "\n")
