@@ -22,11 +22,10 @@ a person. The last copy that the check had an answer for counts.
 
 --limit-usd with --meter FILE is a stop that no request gets past (meter.py). Runs that name the same file share it.
 
---only-map with --map FILE asks OpenStreetMap about the towns and streets around every photo, and fixes none. That is
-free. The answers stay in the file, so a run that names it later doesn't wait for a busy map before each photo.
+--only-map with --map FILE asks the map all that a fix asks, about every photo, and fixes none. That is free. What the
+map said stays in FILE and in the folder of the same name, so a run that names it later has it all.
 
-This is the real thing: it needs GEMINI_API_KEY, pip install -e ".[eval,fix]", and OpenStreetMap, which our cloud
-containers can't reach, so run it on your own computer. Allow about 12 cents per fix. --budget-usd starts no photo
+This is the real thing: it needs GEMINI_API_KEY and pip install -e ".[eval,fix]". Allow about 12 cents per fix. --budget-usd starts no photo
 that may take the run past it, which is an estimate. Get approval before paying for any stage.
 
 Usage:
@@ -56,6 +55,7 @@ from byp.app import build_fixer, build_pipeline
 from byp.config import Settings
 from byp.fix.edit_loop import LEVELS, SCENE_KINDS, alike, share
 from byp.fix.flow import FixOutcome
+from byp.fix.standins import US_STREETS, free_street_names
 from byp.geo import Band, round_location
 from byp.images import Box, ImageRejected, decode_safely, encode_jpeg
 from byp.limits import CallBudget, SpendGuard, paid_from
@@ -64,14 +64,14 @@ from . import screen
 from .ledger import Lane, Purse, run_lanes, sum_up
 from .make_splits import sealed_hash
 from .meter import Meter
-from .patient_map import PatientMap
+from .patient_map import map_of_a_test
 from .report import load_checked
 from .run_attack import in_order
 
 VERSION = "fix"
 ABOUT_USD = 0.12  # a photo at Normal. Live on Dec 22 a porch with four clues cost 11 cents, a busy yard 17
 IN_VAIN = 3  # photos in a row without an answer: then it's the key, the credits or the map, not the photos
-NO_MAP = "OpenStreetMap doesn't answer from here, and no photo can pass without it"
+NO_MAP = "the map doesn't answer, and no photo can pass without it"
 
 
 def as_sent(row: dict, long_edge: int) -> tuple[bytes, float, float]:
@@ -246,7 +246,7 @@ async def run(args: argparse.Namespace) -> int:
                        ask_again_s=300.0)  # fmt: skip
     if args.only_map:
         check = build_pipeline(replace(settings, gemini_api_key="for nothing we ask here"))
-        check.osm = PatientMap(settings, args.map)
+        check.osm = map_of_a_test(settings, args.map)
         return await only_map(check, settings, {p: photos[p] for p in waiting})
     if not settings.gemini_api_key:
         print("GEMINI_API_KEY is not set", file=sys.stderr)
@@ -257,7 +257,7 @@ async def run(args: argparse.Namespace) -> int:
     calls = CallBudget(sys.maxsize)
     with meter.listening() if meter else nullcontext():
         check = build_pipeline(settings, calls, SpendGuard(math.inf))
-        check.osm = PatientMap(settings, args.map)
+        check.osm = map_of_a_test(settings, args.map)
         fixer = build_fixer(settings, check, calls)
     if not check.finders:
         print('our own sign reader doesn\'t work here, and the server has one: pip install -e ".[fix]"', file=sys.stderr)
@@ -372,12 +372,19 @@ def in_lot(photos: Iterable[str]) -> list[str]:
 
 
 async def ask_map(check, settings: Settings, lat: float, lon: float) -> bool | None:
-    """Whether the map has the towns and streets that a check needs to choose from. None: it doesn't answer. Asking is
-    free, and the check gets the same answers without asking again."""
+    """Whether the map has the towns and streets that a check needs to choose from. None: it doesn't answer.
+
+    It asks all that a fix asks, with made-up signs, because a fix whose map stops answering halfway costs money and
+    never passes. Asking is free, and the fix gets the same answers without asking again.
+    """
     here = round_location(lat, lon, settings.round_location_m)
     near, _ = await check.osm.nearby_towns(*here, settings.town_options, settings.town_search_radius_m)
     named, _ = await check.osm.nearby_streets(*here, settings.street_options, settings.street_search_radius_m)
     if near is None or named is None:
+        return None
+    signs = [("street_sign", "Placeholder St"), ("house_number", "1")]
+    there = await check.osm.confirm_clues(signs, *here, settings.town_radius_m, settings.block_radius_m)
+    if None in there.values() or await free_street_names(check.osm, US_STREETS, *here) is None:
         return None
     towns, _, streets, _ = await check._options(*here)  # looks further away if there are few
     return bool(towns and streets)

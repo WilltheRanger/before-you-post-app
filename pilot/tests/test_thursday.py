@@ -41,7 +41,7 @@ def test_the_check_names_what_is_missing(tmp_path, monkeypatch, capsys):
     assert thursday.main(["check", "--doxbench", str(tmp_path)]) == 1
     said = capsys.readouterr().out
     assert "there is no result.csv" in said and "isn't installed here" in said and "not ready to guess" in said
-    assert "OpenStreetMap does not answer" in said and "Google's key is missing" in said
+    assert "the map does not answer" in said and "Google's key is missing" in said
 
 
 @pytest.mark.parametrize("written", ['BYP_PROVIDERS=live\nGEMINI_API_KEY="abc-1"\n', "\ufeffabc-1\r\n", "GEMINI_API_KEY = abc-1"])
@@ -120,7 +120,7 @@ def test_the_whole_test_with_drawings(tmp_path, monkeypatch, capsys, here):  # n
     here(NoMap())
     with answering(gemini):
         assert thursday.main(["fix", "--limit-usd", "6"]) == 2 and not gemini.bills
-        assert "OpenStreetMap doesn't answer" in capsys.readouterr().err
+        assert "the map doesn't answer" in capsys.readouterr().err
     here(QuietMap())
     with answering(lambda request: httpx.Response(400, json={"error": {"message": "API key not valid"}})):
         assert thursday.main(["fix", "--limit-usd", "6"]) == 2

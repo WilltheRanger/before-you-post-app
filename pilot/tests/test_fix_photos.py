@@ -38,7 +38,7 @@ def here(monkeypatch):
     """The map as the command sees it: ``here(None)`` for one that doesn't answer."""
 
     def answers(osm) -> None:
-        monkeypatch.setattr(fix_photos, "PatientMap", lambda settings, file: osm)
+        monkeypatch.setattr(fix_photos, "map_of_a_test", lambda settings, file: osm)
 
     answers(QuietMap())
     return answers
@@ -297,7 +297,7 @@ def test_nothing_is_paid_for_without_a_map_our_reader_or_a_key(tmp_path, here, c
         assert "sign reader" in capsys.readouterr().err
     here(NoMap())
     assert photos.fix(gemini=gemini) == 2
-    assert "OpenStreetMap" in capsys.readouterr().err
+    assert "the map doesn't answer" in capsys.readouterr().err
     assert gemini.bills == [] and not photos.fixed.exists()
 
 

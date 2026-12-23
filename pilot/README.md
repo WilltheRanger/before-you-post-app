@@ -308,7 +308,7 @@ python -m eval.thursday try                 # one guess at a made-up photo
 python -m eval.thursday photos doxbench     # from here on, do the same for commons
 python -m eval.thursday screen doxbench     # round one
 python -m eval.thursday price
-python -m eval.thursday map                 # free: the towns and streets around every photo that gets fixed
+python -m eval.thursday map                 # free: all that a fix needs to know about the place of every photo
 python -m eval.thursday fix --limit-usd 12  # both groups at once. The only step that costs money
 python -m eval.thursday compare doxbench    # round two
 python -m eval.thursday report doxbench
@@ -325,9 +325,10 @@ python -m eval.thursday report doxbench
   the limit. It holds for both groups together, over a crash as well. The key comes from `GEMINI_API_KEY` or `pilot/.env`.
 - It starts with a made-up photo, so a wrong key or a renamed model shows before the first photo of the test. When the
   credits run out, it stops. After a top-up the same command goes on, and no photo is lost.
-- `fix` also needs OpenStreetMap, which our cloud containers can't reach. Its free servers are busy at times, so `map`
-  asks about all the photos before anything is paid, waits as long as it takes, and keeps the answers in `data/`.
-  `BYP_OVERPASS_URL` says which servers. Look up who runs them: each one sees roughly where the photos were taken.
+- `fix` also needs [the map](#the-map). So `map` asks everything that a fix asks, about all the photos, before anything is
+  paid, and keeps what it has read in `data/`. That took a minute and a half for 41 photos. If a file can't be read, it asks
+  Overpass instead and waits as long as it takes. `BYP_OVERPASS_URL` says which servers. Look up who runs them: each one
+  sees roughly where the photos were taken.
 - A photo that got no answer stays without a fix, and the report counts it. Google has had its try, and a second one would
   only be for the photos that went wrong.
 - **DoxBench**: an adult reads [its terms](https://arxiv.org/abs/2504.19373) before anybody downloads it. We take 40 photos

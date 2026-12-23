@@ -72,3 +72,8 @@ until there are 20. The extra ones don't count in the comparison above. How it w
 - **Dec 23**, before anybody had looked at a photo from Commons and before its round one: we take these photos 3,840
   pixels wide (1,920 if they are narrower), and not the files themselves, because Commons asks programs to. Nothing in
   the test uses more: the fix works on 2,048 px and the AI sees 1,080 px. The place still comes from the photo's file.
+- **Dec 23**, after round one and before the first fix: the free map servers that our check asks were overloaded, and without
+  a map it can't pass a photo. So the fixes ask Overture's open map files, with the same questions
+  ([how](../pilot/README.md#the-map)). For one place we compared both, and they gave the same 50 towns. The files list more
+  shops and house numbers, so our check may find a few more names on the map, and pass a few photos less. The AI that
+  guesses never sees a map.

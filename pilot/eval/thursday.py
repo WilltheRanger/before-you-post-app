@@ -6,7 +6,7 @@
     photos GROUP      draw the photos by lot. Publish the hash it prints before the next step
     screen GROUP      one guess at every photo as it is, each by a new Claude. Costs nothing
     price             how many photos would be fixed, and about what for. Free
-    map               ask OpenStreetMap about each of them. Free, and it can take a while when its servers are busy
+    map               ask the map about each of them. Free, and a minute or two
     fix               fix them, with Google, after one try at a made-up photo. This is the only step that costs money,
                       and it needs --limit-usd, the sum that the person who pays has said yes to. It stops before that
     compare GROUP     a new guess at each fixed photo, at its original and at a blurred copy. Costs nothing
@@ -82,7 +82,7 @@ def check(args: argparse.Namespace) -> int:
     settings = replace(Settings(), providers="live", finders="text,barcodes", gemini_api_key="for nothing we ask here")
     pipeline = build_pipeline(settings)
     towns, _ = asyncio.run(pipeline.osm.nearby_towns(*SOMEWHERE, settings.town_options, settings.town_search_radius_m))
-    print(f"For the fixes: OpenStreetMap {'answers' if towns is not None else 'does not answer'}, our sign reader "
+    print(f"For the fixes: the map {'answers' if towns is not None else 'does not answer'}, our sign reader "
           f"{'works' if pipeline.finders else 'is missing'}, Google's key {asked_google(settings)}")
     return 0 if ready else 1
 
