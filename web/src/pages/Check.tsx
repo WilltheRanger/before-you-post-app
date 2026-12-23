@@ -109,8 +109,10 @@ export default function Check() {
   const [demo, setDemo] = React.useState(false)
   const [sent, setSent] = React.useState<Sent>()
   const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
-  const lose = upload && step === 'scan' ? 'Your photo is still being fixed.' : copy && copy !== kept ? 'Your fixed photo isn’t saved.' : undefined
-  useLosable(lose)
+  // a check that didn't finish shows no copy to save
+  const unsaved = copy && copy !== kept && step !== 'unknown'
+  const lose = upload && step === 'scan' ? 'Your photo is still being fixed.' : unsaved ? 'Your fixed photo isn’t saved.' : undefined
+  const mayDrop = useLosable(lose)
   const server = React.useRef<Promise<Capabilities> | null>(null)
   const bot = React.useRef<HTMLDivElement>(null)
   const library = React.useRef<HTMLInputElement>(null)
@@ -189,7 +191,9 @@ export default function Check() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, upload, sample])
 
-  const go = (s: StepId, at?: Level) =>
+  const go = (s: StepId, at?: Level) => {
+    // after a miss, another photo is what we suggest
+    if (s === 'start' && step !== 'miss' && !mayDrop.current()) return
     softly(() => {
       if (s === 'start') return reset()
       if (at) setLevel(at)
@@ -207,6 +211,7 @@ export default function Check() {
       setStep(s)
       window.scrollTo({ top: 0 })
     })
+  }
 
   // The person's own photo leaves here, once they have agreed. Their location is read now, only once
   // and only if the photo can get a score.

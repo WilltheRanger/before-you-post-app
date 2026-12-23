@@ -53,23 +53,26 @@ export function askOnce(lose: () => string | undefined, tell: (words: string) =>
   }
 }
 
-/* `words` say what leaving this page would lose; undefined when that is nothing. */
+/* `words` say what leaving this page would lose; undefined when that is nothing. What drops it without leaving, like
+   another photo, asks the function this gives back. */
 export function useLosable(words: string | undefined) {
   const lose = React.useRef(words)
   const told = React.useRef(0) // each message has its own name: one on its way out takes the next of its name with it
   const guard = React.useRef<ReturnType<typeof stay>>(undefined)
+  const drop = React.useRef<() => boolean>(() => true)
   const hush = () => toast.dismiss(`leaving-${told.current}`)
   React.useEffect(() => {
     lose.current = words
     return hush // what it said is no longer so
   }, [words])
   React.useEffect(() => {
-    const tell = (how: string) => (what: string) => {
+    const tell = (next: string) => (what: string) => {
       hush() // said in the other way a moment ago
-      toast(`${what} ${how} again to leave.`, { id: `leaving-${++told.current}`, duration: STAYS_MS })
+      toast(`${what} ${next}`, { id: `leaving-${++told.current}`, duration: STAYS_MS })
     }
-    guard.current = stay(window, () => lose.current, tell('Go back'))
-    beforeLeaving(askOnce(() => lose.current, tell('Press')))
+    guard.current = stay(window, () => lose.current, tell('Go back again to leave.'))
+    beforeLeaving(askOnce(() => lose.current, tell('Press again to leave.')))
+    drop.current = askOnce(() => lose.current, tell('Press again to drop it.'))
     return () => {
       guard.current?.stop()
       beforeLeaving()
@@ -84,4 +87,5 @@ export function useLosable(words: string | undefined) {
     addEventListener('beforeunload', ask)
     return () => removeEventListener('beforeunload', ask)
   }, [some])
+  return drop
 }
