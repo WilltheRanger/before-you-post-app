@@ -53,3 +53,27 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
   `pilot/out/replay`, or in `BYP_REPLAY_DIR` if several sessions share a folder. Never with somebody's photo: it
   keeps what the models said about it.
 - GPU: one L4 container at most (two on Wednesday); keep warm only for filming and judging.
+
+### A judging day
+
+The day's limits are for everybody together. Once they are reached, the app says "We've used up today's checks.
+Try again tomorrow." until midnight UTC, which is 4 pm in California.
+
+| On one day | Paid calls | Google's bill |
+|---|---|---|
+| The limits as they are: 20 to 30 fixes | 500 | $2 to $5 |
+| Each of the 33 judges fixes one photo, at one level | 500 to 850 | $2 to $7 |
+| The same at Normal, and then at Strong | 1,000 to 1,900 | $5 to $16 |
+
+The low end is a house number with trees around it: 15 calls and 6 cents at Normal, 16 calls and 10 cents at Strong.
+The high end is one of the busy photos of [Thursday's test](thursday.md), with about eight image edits for both levels,
+at the prices from Jan 1. What is in the photos decides, so this is an estimate
+(`pilot/scripts/cost_of_a_fix.py` counts the calls for drawings).
+
+`BYP_GEMINI_DAILY_MAX=2000` and `BYP_DAILY_SPEND_LIMIT_USD=16` would let all of this through. Once the server keeps the
+day's totals in Supabase ([not yet](status.md)), the dollar limit is the most that a day can cost, give or take a few
+cents. Reached on every judging day, Dec 28 to Jan 2, that would be about $100. The adult who pays decides.
+
+To change them, the Modal owner puts both numbers into the secret `byp-pilot` and
+[restarts the server](team-guide.md#deploy-the-server). Digits only: with `$16` or an empty value it doesn't start, so
+look at `/healthz` afterwards. One device still gets 6 fixes an hour (`BYP_CHECKS_PER_HOUR`).

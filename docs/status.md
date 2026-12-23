@@ -29,7 +29,7 @@ The owner verified row-level security on the tables and that the anonymous role 
 a minute, without a new deploy, and writes its first row with the next photo. Until then the daily budget starts again
 with every new container, as it always has, and the server's log says `the daily budget is in memory only`.
 **Decide the numbers for the judging days first**: from then on the limit really holds, and 500 calls or $5 are
-about 20 to 30 fixes a day for everybody together (`BYP_GEMINI_DAILY_MAX`, `BYP_DAILY_SPEND_LIMIT_USD`).
+about 20 to 30 fixes a day for everybody together. [What a judging day costs](environment.md#a-judging-day)
 
 This script hasn't run on a real Postgres yet, so check it right afterwards. These lines play two runs of the server on
 a day long past, and delete them again:

@@ -353,7 +353,8 @@ Key settings (all env vars, see `.env.example`):
 | `BYP_PASS_MARGIN_M` | `4828` | 3 miles; tuned by the eval |
 | `BYP_NEAR_CHANCE_MULTIPLE` | `2.0` | set from Decision 2's pilot outputs |
 | `BYP_ROUND_LOCATION_M` | `100` | how coarsely the location is rounded, in metres |
-| `BYP_DAILY_SPEND_LIMIT_USD` | `5` | kill switch |
+| `BYP_DAILY_SPEND_LIMIT_USD` | `5` | kill switch: the most a day may cost ([a judging day](environment.md#a-judging-day)) |
+| `BYP_GEMINI_DAILY_MAX` | `500` | paid calls a day for everybody, usually reached before the dollars |
 | `BYP_FINGERPRINT_SALT` | | random, secret, per deployment. Left out, the live server makes one from `SUPABASE_SECRET_KEY` |
 | `TURNSTILE_SECRET` | | the [bot check](photo-fixer.md#bot-check). The site needs its key first |
 | `BYP_ALLOWED_ORIGINS` | `http://localhost:5173` | CORS for the app |
