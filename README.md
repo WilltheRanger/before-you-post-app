@@ -17,7 +17,7 @@ recorded on December 22.*
 
 <!-- Before submitting: put the link to the video in the line above. -->
 
-| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,500 tests |
+| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,600 tests |
 |---|---|---|---|
 | were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | photos that it still placed after our fix, in two groups ([with blur boxes: 8 and 7](#what-we-measured)) | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 

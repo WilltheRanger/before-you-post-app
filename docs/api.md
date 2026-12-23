@@ -133,7 +133,8 @@ const result = await res.json() // on an error: { detail }
   another AI may get further with it. Strong changes the view.
 - `fixes` only lists parts that look different now. What the image model brought back as it was, a second and firmer
   try included, is in `not_fixed` as `still_found`, and gets no `fixed` line. A sign that comes back as it was is
-  lettered once more and then made plain, also if nobody can read it. A tile that changed because of its look,
+  lettered once more and then made plain, also if nobody can read it. What counts is the part that no other sign
+  covers. A sign that had our words already may come back with them. A tile that changed because of its look,
   and that nobody named as a clue, is left out of both if nothing came of it.
 - `before` is `null` unless `compare` was `true` and `after` has a score.
 

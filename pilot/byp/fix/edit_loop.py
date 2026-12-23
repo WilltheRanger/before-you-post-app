@@ -642,7 +642,8 @@ class EditLoop:
         make the rest plain (``flat``). Returns the signs that keep our text, those that have to stay as they
         came, and whether the image model got anything right. ``was``: the photo before this round."""
         proofread = lambda rgb, signs: self._proofread(rgb, signs, cast, layers.base, lat, lon, reading, same)  # noqa: E731
-        same = {b for b, p in came_back.items() if p.as_sent(b)}
+        as_sent = lambda signs: {b for b, p in signs.items() if p.as_sent(b) and b not in layers.earlier}  # noqa: E731
+        same = as_sent(came_back)
         good, cost = await proofread(photo, [w for w in letters if w.box in came_back])
         answered, good = good is not None, good or set()
         leaked = {w.box for w in letters} - good
@@ -657,7 +658,7 @@ class EditLoop:
         # Without an answer from a reader there would be none on other lettering either.
         redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True) if answered else CropEdits()
         trial = await asyncio.to_thread(layers.photo, redo.patches)
-        same = {b for b, p in redo.patches.items() if b in same and p.as_sent(b)}
+        same = {b for b in as_sent(redo.patches) if b in same or b not in came_back}
         kept, read_cost = await proofread(trial, [w for w in again if w.box in redo.patches])
         cost += redo.cost_usd + read_cost
         answered, kept = answered and kept is not None, kept or set()

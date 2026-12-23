@@ -16,6 +16,7 @@ from byp.osm import EitherMap
 from byp.osm import Map as RealMap
 from byp.pipeline import CheckPipeline
 from byp.providers.base import AttackResult, ClueFinding, Status
+from byp.providers.editor import EditResult
 from byp.providers.fake import FakeOsm, FakeScorer
 from byp.providers.planner import FakePlanner
 from byp.providers.spotter import FakeSpotter
@@ -127,6 +128,34 @@ async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), 
         rng=random.Random(3),
     )
     return await lp.run(make_jpeg(seed=1), lat=lat, lon=lon), [w.generic for w in ed.letters]
+
+
+async def test_our_words_from_the_round_before_are_no_real_sign_that_came_back_as_it_was():
+    """A number is found later and lettered together with the yard sign that it touches. The image model leaves that one
+    alone, because our words were on it already. It was asked once more, and the sign could end up plain."""
+    beside = Box(LABEL.x0, LABEL.y1 - 0.001, LABEL.x1, LABEL.y1 + 0.06)
+
+    class OnlyTheNewOne(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            out, now = await super().edit(rgb, edits, decoy, letters), rgb.copy()
+            for x0, y0, x1, y1 in (w.box.to_pixels(*rgb.shape[1::-1]) for w in letters if w.kind == "house_number" or self.calls == 1):
+                now[y0:y1, x0:x1] = out.rgb[y0:y1, x0:x1]
+            return EditResult(Status.OK, rgb=now)
+
+    s, ed = Settings(providers="fake"), OnlyTheNewOne()
+    looks = [AttackResult(Status.OK, clues=[ClueFinding("house_number", "4821", beside)]), AttackResult(Status.OK)]
+    lp = EditLoop(
+        settings=s,
+        check=CheckPipeline(settings=s, attacker=SequenceAttacker(looks), scorer=FakeScorer(0.0), osm=Map(False)),
+        planner=FakePlanner(),
+        editor=ed,
+        spotter=FakeSpotter([ClueFinding("yard_sign", "WRENFIELD ROWERS", LABEL)]),
+        reader=Reads("OAKDALE GARDENERS"),
+        rng=random.Random(3),
+    )
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert (ed.calls, out.made_plain) == (2, 0)
+    assert {(f.kind, f.action) for f in out.fixes} == {("yard_sign", "swapped"), ("house_number", "swapped")}
 
 
 async def worded(made_up, osm, lat=LAT, lon=LON, kind="yard_sign"):

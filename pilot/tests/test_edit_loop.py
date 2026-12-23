@@ -158,6 +158,23 @@ async def test_a_sign_that_comes_back_as_it_was_is_not_swapped(lazy, plain, pict
     assert not _unchanged(photo, out.photo, SIGN)
 
 
+async def test_a_sign_that_comes_back_as_it_was_after_a_lost_picture_is_no_fix():
+    """The first picture never came, and the second showed the real sign again. That one went out as "swapped"."""
+
+    class LostThenLazy(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.ERROR, detail="bad_reply") if self.calls == 1 else EditResult(Status.OK, rgb=rgb)
+
+    class Blind:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, [""] * len(boxes), 0.0
+
+    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], editor=LostThenLazy(), reader=Blind())
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert not out.fixes and out.stopped
+
+
 async def test_a_sign_the_model_turns_down_once_is_lettered_on_the_second_try():
     class Fussy(CountingEditor):
         async def edit(self, rgb, edits, decoy, letters=()):

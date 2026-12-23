@@ -117,8 +117,8 @@ class Patch:
         crop = _crop_box(at, size)
         both = Compared(sent, back)
         here = {b: within(b, crop) for b in boxes}
-        whole = set(taken_off)
-        follow = [b for b in boxes if b in whole or b in set(scenery)]
+        whole, loose = set(taken_off), set(scenery)
+        follow = [b for b in boxes if b in whole | loose]
         found = both.masks(list(here.values()))  # all of them: what changed on a lettered sign is that sign's
         changed = {b: found[here[b]] for b in boxes}
         masks = {b: changed[b] for b in follow}
@@ -126,7 +126,10 @@ class Patch:
             x0, y0, x1, y1 = here[b].to_pixels(both.w, both.h)
             box = _soft_box(both.h, both.w, (x0, y0, x1, y1), PAD, _feather(max(x1 - x0, y1 - y0)))
             masks[b] = np.maximum(masks[b], np.rint(255 * box).astype(np.uint8))
-        reach, share = ({b: how(x) for b, x in here.items()} for how in (both.reach, both.share))
+        reach = {b: both.reach(x) for b, x in here.items()}
+        # New letters on a sign in front of it don't make a sign another one.
+        signs = [b for b in boxes if b not in loose]
+        share = {b: both.share(x, [here[o] for o in signs if o != b and b in signs]) for b, x in here.items()}
         return cls(at, tuple(boxes), both.picture(), masks, reach, share, changed)
 
     @classmethod
@@ -253,10 +256,12 @@ class Layers:
         # wiped the writing off something that is still there.
         self._new: dict[tuple[int, bool], np.ndarray] = {}
         self._was = base  # what they were painted from
+        self.earlier: set[Box] = set()  # the signs that didn't show their real words there any more
 
     def start_round(self, photo: np.ndarray) -> None:
         """What comes now was painted from ``photo``."""
         self._new, self._was = {}, photo
+        self.earlier = set(self.lettered) - self.real
 
     def add(self, patch: Patch, wiped: bool = False) -> None:
         """One more scene edit, on top of the others."""

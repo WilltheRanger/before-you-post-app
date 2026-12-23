@@ -8,6 +8,8 @@ Dec 22). So we look for what is different, paste just that, and follow it for as
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import cv2
 import numpy as np
 
@@ -163,11 +165,17 @@ class Compared:
         keep[0] = False
         return keep[piece].astype(np.uint8)
 
-    def share(self, box: Box) -> float:
-        """How much of the box is different, in percent."""
+    def share(self, box: Box, beside: Iterable[Box] = ()) -> float:
+        """How much of the box is different, in percent. What lies under the boxes ``beside`` it doesn't count, unless
+        that is nearly all of it."""
         x0, y0, x1, y1 = box.to_pixels(self.w, self.h)
-        part = self._changed[y0:y1, x0:x1]
-        return 100.0 * float(part.mean()) if part.size else 0.0
+        own = np.ones((self.h, self.w), bool)
+        for left, top, right, bottom in (b.to_pixels(self.w, self.h) for b in beside):
+            own[top:bottom, left:right] = False
+        part, own = self._changed[y0:y1, x0:x1], own[y0:y1, x0:x1]
+        if not part.size:
+            return 0.0
+        return 100.0 * float((part[own] if own.mean() > 0.2 else part).mean())
 
     def reach(self, box: Box) -> float:
         """How far across the box the longest changed piece goes, in percent. A mean over the box missed a wire

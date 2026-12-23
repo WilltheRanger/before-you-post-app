@@ -147,6 +147,32 @@ def test_a_sign_is_pasted_as_a_whole_so_no_ghost_of_a_letter_stays():
     assert off(part(loose, sign), part(wiped, sign)).max() >= 4  # why a box with writing is never pasted by its changes
 
 
+SHOP, BLADE, WALL = Box(0.4, 0.4, 0.7, 0.5), Box(0.35, 0.45, 0.65, 0.55), Box(0.3, 0.3, 0.8, 0.7)
+
+
+def two_signs(shop: str, blade: str) -> np.ndarray:
+    """A shop's sign with a street sign in front of its lower half, as soft as a photo."""
+    out = Image.fromarray(sky(noise=0))
+    draw = ImageDraw.Draw(out)
+    for box, plate, text in ((SHOP, (90, 30, 90), shop), (BLADE, (16, 84, 44), blade)):
+        x0, y0, x1, y1 = box.to_pixels(W, H)
+        draw.rectangle((x0, y0, x1, y1), fill=plate)
+        draw.text((x0 + 10, y0 + 5), text, fill="white", font=ImageFont.load_default(36))
+    return np.asarray(out.filter(ImageFilter.GaussianBlur(1)))
+
+
+@pytest.mark.parametrize(("now", "as_sent"), [("KESTREL", True), ("FERNDELL", False)])
+def test_new_letters_on_the_sign_in_front_do_not_change_the_one_behind(now, as_sent):
+    """The tops of its real letters went out: half of its box was different, so it counted as lettered."""
+    patch = Patch.of(WHOLE, [SHOP, BLADE], two_signs("KESTREL", "HOLLOWAY"), redrawn(two_signs(now, "ADAMS LN")), (H, W))
+    assert (patch.as_sent(SHOP), patch.as_sent(BLADE)) == (as_sent, False)
+
+
+def test_a_sign_that_another_one_covers_is_judged_as_a_whole():
+    patch = Patch.of(WHOLE, [BLADE, WALL], two_signs("KESTREL", "HOLLOWAY"), redrawn(two_signs("KESTREL", "ADAMS LN")), (H, W))
+    assert not patch.as_sent(BLADE)  # nothing of it lies outside the larger box
+
+
 def test_a_yard_sign_that_is_taken_out_takes_its_post_along():
     board, post = Box(0.4, 0.4, 0.6, 0.55), Box(0.49, 0.55, 0.51, 0.8)
     yard = Image.fromarray(sky(noise=0))
