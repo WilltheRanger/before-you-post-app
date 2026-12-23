@@ -1046,6 +1046,9 @@ class EditLoop:
             if rounds > 0 and 0 < most <= cost + reading.cost_usd:
                 stopped = "photo_budget"  # it goes back as it is, with the last check's verdict
                 break
+            if rounds > 0 and time.perf_counter() - t0 > LONGEST_S:
+                stopped = "photo_time"  # as above
+                break
             rounds += 1
             t = time.perf_counter()
             cast.see([*clues, *(ClueFinding(r.kind, r.text, r.box) for r in read or [])])
@@ -1449,6 +1452,7 @@ SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS
 REMOVE_KINDS = {"road_marking", "yard_decor", "tower", "instruction_text"}
 
 
+LONGEST_S = 300.0  # no new round after this: the server is cut off after ten minutes (modal_app.py)
 SLOW_CHECK_MS = 20_000  # a check that took this long isn't asked again
 READ_AGAIN_S = 5.0  # a reader that gave no answer is asked once more after this
 
