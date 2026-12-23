@@ -22,7 +22,8 @@ export function hasty(page: () => Iterable<object>) {
 }
 
 export function ignoreHaste() {
-  const isHasty = hasty(() => document.querySelectorAll('*'))
+  // what an open dialog covers, marked by Radix, isn't there to be pressed
+  const isHasty = hasty(() => [...document.querySelectorAll('*')].filter((e) => !e.closest('[data-aria-hidden]')))
   let ignoring = false
   const hear = (e: Event) => {
     if (e.type === 'pointerdown') ignoring = isHasty(e as PointerEvent)

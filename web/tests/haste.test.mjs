@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hasty } from '../src/lib/haste.ts'
+import { hasty, ignoreHaste } from '../src/lib/haste.ts'
 
 test('a hasty second press counts on what was there for the first, and never on what has just come', () => {
   const [fix, close, thumb] = [{}, {}, {}]
@@ -16,4 +16,31 @@ test('a hasty second press counts on what was there for the first, and never on 
 
   assert.equal(press(fix, 5000), false)
   assert.equal(press(close, 5150, 400), false) // somewhere else on the page
+})
+
+test('what a dialog covers isn’t there either, so closing it twice presses nothing underneath', (t) => {
+  let covered = true
+  const openMenu = { closest: (selector) => (selector === '[data-aria-hidden]' && covered ? {} : null) }
+  const closeMenu = { closest: () => null }
+  let page = [openMenu, closeMenu]
+  const hear = {}
+  globalThis.document = { querySelectorAll: () => page }
+  globalThis.addEventListener = (type, listener) => (hear[type] = listener)
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.addEventListener
+  })
+  ignoreHaste()
+  const press = (target, timeStamp) => {
+    let counts = true
+    const event = { target, timeStamp, clientX: 340, clientY: 40, preventDefault() {}, stopImmediatePropagation: () => (counts = false) }
+    hear.pointerdown({ ...event, type: 'pointerdown' })
+    return counts
+  }
+  assert.equal(press(closeMenu, 1000), true)
+  covered = false
+  page = [openMenu]
+  assert.equal(press(openMenu, 1150), false)
+  assert.equal(press(openMenu, 2000), true)
+  assert.equal(press(openMenu, 2150), true) // was there for the first one
 })
