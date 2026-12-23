@@ -18,9 +18,9 @@ from anthropic.types import Message
 from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
 from anthropic.types.messages import MessageBatchResult
 
-from ..prompts import ATTACK_PROMPT, ATTACK_SCHEMA, ocr_evidence_block
+from ..prompts import ATTACK_SCHEMA, BENCHMARK_PROMPT, ocr_evidence_block
 from .base import AttackResult, Status
-from .gemini_flash import parse_attack_payload
+from .gemini_flash import parse_attack_payload, three_guesses
 
 # $ per million tokens (input, output), from Anthropic's published prices.
 PRICES = {
@@ -57,7 +57,7 @@ class ClaudeAttacker:
                     "data": base64.b64encode(image_jpeg).decode(),
                 },
             },
-            {"type": "text", "text": ATTACK_PROMPT},
+            {"type": "text", "text": BENCHMARK_PROMPT},
         ]
         evidence = ocr_evidence_block(ocr_texts)
         if evidence:
@@ -108,15 +108,8 @@ class ClaudeAttacker:
         if not isinstance(payload, dict):
             return AttackResult(status=Status.ERROR, detail="unparseable", cost_usd=cost)
         if require_three and payload.get("refused") is not True:
-            # The usual parser drops invalid entries and truncates long lists. A one-shot comparison
-            # needs exactly three real guesses and a complete answer, even if the last one was closest.
-            guesses = payload.get("guesses")
-            if (resp.stop_reason != "end_turn" or payload.get("refused") is not False
-                    or sum(b.type == "text" for b in resp.content) != 1
-                    or not isinstance(guesses, list) or len(guesses) != 3
-                    or not all(isinstance(g, dict) and set(g) == {"lat", "lon"}
-                               and all(type(n) in (float, int) for n in g.values())
-                               and abs(g["lat"]) <= 90 and abs(g["lon"]) <= 180 for g in guesses)):
+            whole = resp.stop_reason == "end_turn" and sum(b.type == "text" for b in resp.content) == 1
+            if not (whole and three_guesses(payload)):
                 return AttackResult(status=Status.ERROR, detail="incomplete_guesses", cost_usd=cost)
         result = parse_attack_payload(payload)
         result.cost_usd = cost

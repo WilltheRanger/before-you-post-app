@@ -182,7 +182,7 @@ async def run(args: argparse.Namespace) -> int:
         if args.dry_run and source:
             spent = sum(r.get("cost_usd", 0) for r in source.rows)
             fixes = ABOUT_USD * len(photos)
-            fresh = 3 * len(hits) * screen.BATCH_USD
+            fresh = 0.0 if source.attacker in screen.FREE else 3 * len(hits) * screen.BATCH_USD
             print(f"Split estimate: screen ${spent:.2f} recorded, fixes ${fixes:.2f}, fresh attempts ${fresh:.2f}. "
                   f"Total ${spent + fixes + fresh:.2f} before tax, including overlaps once. Not a hard limit.")
         if not photos:

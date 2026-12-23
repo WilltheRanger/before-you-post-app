@@ -10,6 +10,7 @@ Attackers (comma-separated):
     search              Gemini searching attacker: Google Search/Maps grounding + OSM tools
     search:<model>      the same with another Gemini model
     gemini:<model>      any Gemini model, e.g. gemini:gemini-3.1-pro-preview
+    opus-plan           Claude Opus 5.6 through Claude Code, on your own Claude plan: costs nothing more
     opus                claude-opus-5-5 (offline only)
     sonnet              claude-sonnet-5-5
     claude:<model>      any Claude model
@@ -29,6 +30,9 @@ usually attacked once and the answer shared ("same_as"). A fresh comparison alwa
 
 --budget-usd is for all attackers together. Every photo gets its first try, in every version, before any
 photo gets its second, so a run that ends early still compares like with like.
+
+An answer on a Claude plan comes from a new Claude that sees one picture and our question, and nothing else
+(byp/providers/claude_code.py). Four at a time, until the plan's limit is reached. The same command goes on later.
 
 --screen asks one attacker about each original once. --placed-by SCREEN.jsonl starts a separate
 run of one fresh attempt per original, blur and fix on the originals placed within three miles.
@@ -64,7 +68,7 @@ from typing import TYPE_CHECKING
 from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M, get_settings
 from byp.geo import valid_lat_lon
 from byp.images import decode_safely, social_compress
-from byp.providers.base import Attacker, AttackResult, Status
+from byp.providers.base import Attacker, AttackResult, NotAsked, Status
 from byp.providers.fake import FakeAttacker, fake_location
 from byp.providers.prices import price_of
 from byp.rules import closest_guess_m
@@ -116,6 +120,10 @@ def make_attacker(spec: str, *, half_price: bool = False) -> Attacker:
 
         model = priced(spec.split(":", 1)[1], price_of)
         return GeminiAttacker(api_key=s.gemini_api_key, model=model, base_url=s.gemini_base_url, flex=half_price)
+    if spec == "opus-plan":
+        from byp.providers.claude_code import ClaudeCodeAttacker, signed_in
+
+        return ClaudeCodeAttacker(signed_in())
     if spec in {"opus", "sonnet"} or spec.startswith("claude:"):
         from byp.providers.claude import PRICES, ClaudeAttacker
 
@@ -232,6 +240,8 @@ class Results:
             "place_type": t.get("place_type", ""),
             "condition": t.get("condition", ""),
         }
+        if res.plan_usd:
+            row["plan_usd"] = round(res.plan_usd, 5)
         if self.tags:
             row |= self.tags | {"n_guesses": len(res.guesses)}
         self._write(row)
@@ -358,7 +368,11 @@ async def run(args: argparse.Namespace) -> int:
             t = truth[attempt[0]]
             fake_location.set((float(t["lat"]), float(t["lon"])))
             t0 = time.perf_counter()
-            res = await attacker.attack(jpeg, ocr_texts=[])
+            try:
+                res = await attacker.attack(jpeg, ocr_texts=[])
+            except NotAsked as why:
+                given_up[attempt[2]] = str(why)
+                return False
             results.add(attempt, res, int((time.perf_counter() - t0) * 1000))
             lost = lost + 1 if res.status is Status.ERROR else 0
             if lost == HOPELESS:
@@ -394,18 +408,23 @@ async def run(args: argparse.Namespace) -> int:
     lanes, wanted = [], []
     at_once = args.concurrency or (4 if args.full_price else 32)
     for spec in attackers:
-        attacker = make_attacker(spec, half_price=not args.full_price)
+        try:
+            attacker = make_attacker(spec, half_price=not args.full_price)
+        except NotAsked as why:
+            print(f"{spec}: {why}", file=sys.stderr)
+            return 2
         attempts = [(p, v, spec, run_i) for p, v, run_i in in_order(pictures.different, args.runs)]
         wanted += attempts
         waiting = deque(a for a in attempts if a not in results.done and a not in still_out)
         if hasattr(attacker, "batched") and not args.full_price:
             lanes.append(Lane(spec, waiting, in_batches(attacker).make, together=True))
         else:
-            lanes.append(Lane(spec, waiting, one_by_one(attacker), at_once))
+            together = (args.concurrency or 4) if spec == "opus-plan" else at_once
+            lanes.append(Lane(spec, waiting, one_by_one(attacker), together))
     print(f"{sum(len(lane.waiting) for lane in lanes)} attempts to run ({len(results.done)} already done)")
     if again := len(versions) - len(pictures.different):
         print(f"{again} versions are the same picture as another of that photo: they get its answers for nothing")
-    if not args.full_price:
+    if not args.full_price and not screen.FREE.issuperset(attackers):
         print(
             f"at half the price: Google takes minutes for an answer, {at_once} at a time, and Anthropic up to an hour "
             "for all of them (--full-price: now)"
@@ -430,6 +449,8 @@ def how_to_go_on(spec: str, lost: str | None, full_price: bool) -> str:
         return ""
     if lost == "http_402":
         return ": the credits on the account are used up. Once there are some, the same command goes on from here"
+    if spec == "opus-plan":
+        return f": {lost}. The same command goes on from here"
     if full_price or lost not in {"http_429", "http_503"}:
         return f": no answers any more ({lost})"
     return (
@@ -525,11 +546,11 @@ def main(argv: list[str] | None = None) -> int:
     if screening:
         if not args.split or args.placed_by == "":
             ap.error("each stage needs --split and its own results file")
-        if args.runs != 1 or args.leak or args.full_price or args.attackers not in ("opus", "fake"):
-            ap.error("use one batched opus attempt (fake offline), without --full-price or --leak")
+        if args.runs != 1 or args.leak or args.full_price or args.attackers not in {"opus"} | screen.FREE:
+            ap.error("use one attempt of opus-plan or batched opus (fake offline), without --full-price or --leak")
         if args.only_versions and set(args.only_versions.split(",")) != ({"original"} if args.screen else set(screen.TRIO)):
             ap.error("--screen uses original only. --placed-by uses original,blur,fix")
-        if args.attackers != "fake" and not (0 < args.budget_usd < math.inf):
+        if args.attackers not in screen.FREE and not (0 < args.budget_usd < math.inf):
             ap.error("a positive finite --budget-usd is required for each paid stage")
     try:
         return asyncio.run(run(args))

@@ -17,6 +17,7 @@ from .make_splits import LOCKED_SOURCES, OURS
 TRIO = ("original", "blur", "fix")
 SEED = 20261224
 BATCH_USD = 0.044  # 2k input and 4k output tokens, $2 and $10 per million. Planning only.
+FREE = {"fake", "opus-plan"}  # attackers that need no budget
 
 
 def require(ok: object, message: str) -> None:

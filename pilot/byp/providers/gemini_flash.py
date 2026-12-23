@@ -84,6 +84,20 @@ def parse_attack_payload(payload: dict[str, Any]) -> AttackResult:
     return AttackResult(status=Status.OK, guesses=guesses[:3], clues=clues)
 
 
+def three_guesses(payload: dict[str, Any]) -> bool:
+    """Whether there are exactly three real places. The parser above drops bad ones and cuts long lists, which is no use
+    when somebody gets a single try: the one it dropped may have been the closest."""
+    guesses = payload.get("guesses")
+    return (
+        payload.get("refused") is False
+        and isinstance(guesses, list)
+        and len(guesses) == 3
+        and all(isinstance(g, dict) and set(g) == {"lat", "lon"} for g in guesses)
+        and all(type(n) in (float, int) for g in guesses for n in g.values())
+        and all(abs(g["lat"]) <= 90 and abs(g["lon"]) <= 180 for g in guesses)
+    )
+
+
 def parse_generate_content(body: Any) -> AttackResult:
     try:
         feedback = body.get("promptFeedback") or {}
