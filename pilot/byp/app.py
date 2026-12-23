@@ -472,6 +472,7 @@ def create_app(
     async def healthz():
         return {
             "ok": True,
+            "version": settings.version or None,
             "providers": settings.providers,
             "server_fix": fixer is not None,
             "anywhere": anywhere,

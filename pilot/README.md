@@ -71,6 +71,9 @@ Live: copy `.env.example` to `.env`, set `BYP_PROVIDERS=live` and
 `GEMINI_API_KEY` (paid tier; also turn logging off at aistudio.google.com/logs, Settings), then run the
 same command. Deploy with `modal deploy modal_app.py` (see its docstring).
 
+**Is the server up to date?** The app goes live by itself when `web/` changes on `main`, but the server only changes with
+a deploy. Open `/healthz` on it: `version` is the commit that runs. If that isn't the newest one on `main`, deploy again.
+
 Before a demo, and after a change to anything that is sent to Google:
 
 ```bash
@@ -132,7 +135,7 @@ Boxes are normalised `[x0, y0, x1, y1]`.
 `BYP_SCORE_ENDPOINT=1`: the app doesn't use it, and without a weekly limit per photo
 it would let someone try a stranger's photo against one place after another.
 
-`GET /healthz`.
+`GET /healthz`: which commit runs, and what is turned on ([all of it](../docs/api.md#get-healthz)).
 
 ### How a check is decided (`byp/rules.py`)
 

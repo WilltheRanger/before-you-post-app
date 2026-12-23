@@ -21,6 +21,8 @@ from pathlib import Path
 
 import modal
 
+from byp.version import commit
+
 
 def prepare_backbone():
     """Cache just the public CLIP files, at build time without any user inputs."""
@@ -61,7 +63,8 @@ if gpu:
         .run_function(prepare_backbone)
         .env({"BYP_GEOCLIP_TRAP": "true", "BYP_CLIP_PATH": "/opt/clip", "HF_HUB_OFFLINE": "1"})
     )
-image = image.add_local_python_source("byp")
+# Last of what is built, because it changes with every commit.
+image = image.env({"BYP_VERSION": commit()}).add_local_python_source("byp")
 if WEB_DIST.is_dir():
     image = image.add_local_dir(WEB_DIST, "/web")
 if SPOT_TEST.is_dir():
