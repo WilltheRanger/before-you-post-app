@@ -242,7 +242,7 @@ async def test_the_last_resort_for_the_user_is_one_colour_not_a_wiped_sign(monke
         return set(), 0.0
 
     async def none(self, *args):
-        return 0.0
+        return False, 0.0
 
     monkeypatch.setattr(EditLoop, "_proofread", leaks)
     monkeypatch.setattr(EditLoop, "_plain_signs", none)

@@ -530,6 +530,63 @@ async def test_a_parking_ban_that_comes_out_wrong_leaves_none_of_it_on_the_sign_
         assert np.abs(photo - 128)[inside(photo, UPPER)].mean() < 8 and [n.box for n in out.not_fixed] == [UPPER]
 
 
+BAN, REAL = Box(0.5, 0.3, 0.64, 0.6), (240, 230, 20)  # in front of the blade's right end, and the colour of its real name
+
+
+class Wrong(FakeReader):
+    """Reads each of these signs wrong the first so many times: the street sign's real name, and only half of the ban."""
+
+    def __init__(self, times):
+        self.times = times
+
+    def says(self, box, text):
+        for sign, said in ((BLADE, "HOLLOWAY RD"), (BAN, "NO")):
+            if share(sign, box) > 0.9 and self.times.get(sign):
+                self.times[sign] -= 1
+                return said
+        return text
+
+    async def read(self, rgb, boxes, expected=()):
+        return Status.OK, [self.says(b, t) for b, (t, _) in zip(boxes, expected)], 0.0
+
+
+@pytest.mark.parametrize("ban_first", [True, False])
+@pytest.mark.parametrize(("street", "ban"), [(0, 0), (1, 0), (9, 0), (1, 1), (9, 1), (0, 9), (1, 9), (9, 9)])
+async def test_no_parking_ban_brings_a_part_of_the_name_behind_it_back(street, ban, ban_first):
+    """However often each of the two comes out wrong. The ban once kept its part of a picture with the real name still
+    on it, and the real ban came with a part of the real blade."""
+    given = pixels(grey(7)).astype(np.uint8)
+    given[inside(given, BLADE)] = REAL
+    buf = io.BytesIO()
+    Image.fromarray(given).save(buf, "JPEG", quality=95)
+    clues = [("community_sign", "NO PARKING THURSDAY", BAN), ("street_sign", "HOLLOWAY RD", BLADE)]
+    looks = [found(*(clues if ban_first else clues[::-1])), FAR_OFF]
+    editor, reader = Tries(FIRST, SECOND, FIRST), Wrong({BLADE: street, BAN: ban})
+    lp, _ = loop(looks, editor=editor, reader=reader, social_long_edge=1200)
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    photo = pixels(out.photo)
+    blade, wrong = inside(photo, BLADE), [REAL, FIRST, SECOND][: 1 + min(street, 2)]
+    assert out.after.verdict.passed and not any(is_(photo, colour)[blade].any() for colour in wrong)
+    assert ("street_sign", "filled" if street == 9 else "swapped") in [(f.kind, f.action) for f in out.fixes]
+    around = inside(photo, BAN) & ~inside(photo, BLADE, pad=1)
+    assert (np.abs(photo - 128)[around].mean() < 8) == (ban == 9) == bool(out.not_fixed)
+
+
+@pytest.mark.parametrize(("times", "became"), [(9, ["filled"] * 2), (0, ["swapped"] * 2)])
+async def test_a_second_try_that_got_one_of_two_right_counts_after_an_unusable_first_one(times, became):
+    """The two touch, so both are made plain. The photo once went back untouched, as if nothing had come at all."""
+
+    class Late(Tries):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            done = await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.ERROR, detail="bad_reply") if len(self.jobs) == 1 else done
+
+    looks = [found(("street_sign", "HOLLOWAY RD", UPPER), ("street_sign", "OAK ST", LOWER)), FAR_OFF]
+    lp, _ = loop(looks, editor=Late(*[SECOND] * 3), reader=Leaks(LOWER, "OAK ST", times), social_long_edge=1200)
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == became and out.after.verdict.passed
+
+
 async def test_a_sign_found_later_goes_from_the_picture_of_the_one_below_it_too():
     class Leaves(Tries):
         async def edit(self, rgb, edits, decoy, letters=()):

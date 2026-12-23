@@ -601,18 +601,18 @@ class EditLoop:
         cast: Cast,
         lat: float | None,
         lon: float | None,
-    ) -> tuple[set[Box], set[Box], float]:
+    ) -> tuple[set[Box], set[Box], bool, float]:
         """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
-        make the rest plain (``flat``). Returns the signs that keep our text, and those that have to stay as they
-        came. ``was``: the photo before this round."""
+        make the rest plain (``flat``). Returns the signs that keep our text, those that have to stay as they
+        came, and whether the image model got anything right. ``was``: the photo before this round."""
         good, cost = await self._proofread(photo, [w for w in letters if w.box in came_back], cast, layers.base, lat, lon)
         answered, good = good is not None, good or set()
         leaked = {w.box for w in letters} - good
-        # (A parking ban stands by itself: a right one stays, and a wrong one goes back as it came, on top of the others.)
+        # (A parking ban that is right can stay: nothing of it lies on the others. See ``Layers``.)
         good = _together(good, [w.box for w in letters if w.box in leaked or not cast.no_parking(w.box)])
         retry = [w for w in letters if w.box not in good]
         if not retry:
-            return good, set(), cost
+            return good, set(), bool(good), cost
         # A late reading can turn a street sign into a notice. Replace its entire first patch,
         # including the extra margin the editor used for the street sign's outline.
         again = [replace(await self._write(sign_of[w.box], cast, again=w.box in leaked), box=w.box) for w in retry]
@@ -624,6 +624,7 @@ class EditLoop:
         )
         cost += redo.cost_usd + read_cost
         answered, kept = answered and kept is not None, kept or set()
+        right = bool(good or kept)  # also if it has to go with the one beside it
         kept = _together(kept, [w.box for w in again if not cast.no_parking(w.box)])
         layers.lettered.update({b: redo.patches[b] for b in kept})
         good |= kept
@@ -635,8 +636,9 @@ class EditLoop:
             # Counted so the owner hears about it.
             layers.lettered[w.box] = flat[w.box]
         if failed and redo.answered and answered:
-            cost += await self._plain_signs(was, failed, layers)
-        return good, real, cost
+            empty, plain_cost = await self._plain_signs(was, failed, layers, real)
+            right, cost = right or empty, cost + plain_cost
+        return good, real, right, cost
 
     async def _old_words(
         self, photo: np.ndarray, boxes: list[Box], read: list[Region] | None, stay: list[Box]
@@ -687,17 +689,21 @@ class EditLoop:
             log.warning("own reader failed=%s", type(exc).__name__)
             return set(signs)
 
-    async def _plain_signs(self, was: np.ndarray, failed: list[Write], layers: Layers) -> float:
+    async def _plain_signs(
+        self, was: np.ndarray, failed: list[Write], layers: Layers, real: set[Box]
+    ) -> tuple[bool, float]:
         """The plain sign our own code painted will do for the check, but these are for somebody to look at:
         the image model takes the writing off the real sign. If anything can still be read on it, it may be
-        the real name, and ours stays. So it does where a sign with our text touches it: ``was`` shows the real one."""
-        alone = _together({w.box for w in failed}, layers.lettered)
+        the real name, and ours stays. So it does where a sign with our text touches it: ``was`` shows the real one.
+        (Nothing changes for those that are ``real``.) Returns whether any came out empty."""
+        others = [b for b in layers.lettered if b not in real]
+        alone = _together({w.box for w in failed}, others)
         blank = await self._edit_crops(
             was, [EditStep(w.kind, w.box, "blank", 1.0) for w in failed if w.box in alone], [], None
         )
         if not blank.patches:
-            return blank.cost_usd
-        boxes = list(blank.patches)
+            return False, blank.cost_usd
+        boxes, empty = list(blank.patches), set()
         bare_signs = {b: layers.beside(p) for b, p in blank.patches.items()}
         trial = await asyncio.to_thread(layers.photo, bare_signs)
         (status, reads, read_cost), lines = await asyncio.gather(
@@ -710,8 +716,8 @@ class EditLoop:
                 for b, got in zip(boxes, reads)
                 if got is not None and not got.strip() and not any(overlap(r, b) > 0.3 for r in left)
             }
-            layers.lettered.update({b: bare_signs[b] for b in _together(empty, layers.lettered)})
-        return blank.cost_usd + read_cost
+            layers.lettered.update({b: bare_signs[b] for b in _together(empty, others)})
+        return bool(empty), blank.cost_usd + read_cost
 
     async def _without_our_text(
         self, signs: dict[Write, Patch], size: tuple[int, int], flat: dict[Box, Patch]
@@ -895,9 +901,9 @@ class EditLoop:
             long_edge=s.export_long_edge,
         )
         hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)
-        layers = Layers(np.asarray(img))
-        photo = twin = layers.base  # what the user gets back, and what the check sees
         cast = Cast(self.check.osm, lat, lon, self._rng)
+        layers = Layers(np.asarray(img), cast.no_parking)
+        photo = twin = layers.base  # what the user gets back, and what the check sees
         cost = 0.0
         stopped = ""
         probes = Probes()  # map and business lookups, shared by every check of this photo
@@ -1213,6 +1219,7 @@ class EditLoop:
                 gone.discard(b)
                 layers.add(layers.beside(main.patches[b]))
             ours |= {w.box: sign_of[w.box] for w in letters}
+            layers.own = {b: e.box for b, e in ours.items()}
             fresh = {w.box: main.patches[w.box] for w in letters if w.box in main.patches}
             came_back = {sign_of[b].box for b in fresh} | {e.box for e in edits}
             fresh = await self._clear(layers, [x for x in await old if came_back.intersection(x.of)], fresh)
@@ -1268,7 +1275,7 @@ class EditLoop:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
                 written = {w: fresh[w.box] for w in letters if w.box in fresh}
                 beside.append(checking := asyncio.create_task(check_twin(written)))
-                good, real, letter_cost = await settle
+                good, real, _, letter_cost = await settle
                 await signs_done([w for w in letters if w.box not in real], sign_of, good)
                 after = await checking
                 put_back(real)
@@ -1277,9 +1284,9 @@ class EditLoop:
                     after = await check_twin({})
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
-                good, real, letter_cost = await settle
+                good, real, right, letter_cost = await settle
                 put_back(real)
-                if all(layers.lettered[w.box] is flat[w.box] for w in letters):
+                if not right:
                     for w in letters:
                         del layers.lettered[w.box], layers.plain[w.box]
                     cost += letter_cost

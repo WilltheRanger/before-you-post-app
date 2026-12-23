@@ -22,7 +22,7 @@ covers the sign in its own colour.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Container, Iterable, Mapping
+from collections.abc import Callable, Collection, Container, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 import cv2
@@ -197,15 +197,15 @@ def _crop_box(at: tuple[int, int, int, int], size: tuple[int, int]) -> Box:
     return Box(at[0] / w, at[1] / h, at[2] / w, at[3] / h)
 
 
-def lay(base: np.ndarray, patches: Iterable[Patch], apart: bool = False) -> np.ndarray:
+def lay(base: np.ndarray, patches: Iterable[Patch], apart: bool = False, there: Iterable[Patch] = ()) -> np.ndarray:
     """``base`` with each patch on top of the ones before it, only where it was meant to change something.
 
-    ``apart``: a patch's soft edge stays out of the boxes laid before it. Two signs on one post are
-    a few pixels apart, and the edge of one crop still shows the other sign as it really was.
+    ``apart``: a patch's soft edge stays out of the boxes laid before it, and of those that are ``there`` already. Two
+    signs on one post are a few pixels apart, and the edge of one crop still shows the other sign as it really was.
     """
     out = base.copy()
     size = h, w = base.shape[:2]
-    before: list[Patch] = []
+    before = list(there)
     for p in patches:
         keep = [b.to_pixels(w, h) for q in before if q.pixels is not p.pixels for b in q.boxes]
         if apart:
@@ -235,8 +235,11 @@ def covered(photo: np.ndarray, boxes: Iterable[Box]) -> np.ndarray:
 
 
 class Layers:
-    def __init__(self, base: np.ndarray) -> None:
+    def __init__(self, base: np.ndarray, ban: Callable[[Box], bool] = lambda box: False) -> None:
         self.base = base
+        self.ban = ban  # whether a sign is a parking ban
+        self.real: set[Box] = set()  # the bans that are as they came
+        self.own: dict[Box, Box] = {}  # where a sign itself is, if its box was drawn larger
         self.scenery: list[Patch] = []  # edits shared by both pictures, in the order they were made
         self.lettered: dict[Box, Patch] = {}  # each sign with our made-up text on it
         self.plain: dict[Box, Patch] = {}  # the same signs with no writing
@@ -370,10 +373,9 @@ class Layers:
         return fresh
 
     def put_back(self, box: Box) -> None:
-        """A sign that has to stay, as it came. It goes on first, because no sign is laid over one before it."""
-        real = {box: self.beside(Patch.real(self.base, box))}
-        self.lettered = real | {b: p for b, p in self.lettered.items() if b != box}
-        self.plain = real | {b: p for b, p in self.plain.items() if b != box}
+        """A parking ban that has to stay, as it came."""
+        self.real.add(box)
+        self.lettered[box] = self.plain[box] = self.beside(Patch.real(self.base, box))
 
     def _scene(self) -> np.ndarray:
         """The photo without any of our signs. It isn't a copy."""
@@ -384,7 +386,18 @@ class Layers:
         return scene
 
     def _with(self, signs: dict[Box, Patch]) -> np.ndarray:
-        return lay(self._scene(), signs.values(), apart=True)
+        """Parking bans go on last and stay off the others, because the picture that one is from can still show what a
+        sign beside it said. The real one stays off the signs themselves. Around them it is on top: there, their picture
+        can have a ban that came out wrong."""
+        bans = {b: p for b, p in signs.items() if b in self.real or self.ban(b)}
+        others = {b: p for b, p in signs.items() if b not in bans}
+        photo = lay(self._scene(), others.values(), apart=True)
+        itself = [replace(p, boxes=(self.own.get(b, b),)) for b, p in others.items()]
+        done: list[Patch] = []
+        for b, ban in bans.items():
+            photo = lay(photo, [ban], there=[*(itself if b in self.real else others.values()), *done])
+            done.append(ban)
+        return photo
 
     def photo(self, signs: dict[Box, Patch] | None = None, without: Container[Box] = ()) -> np.ndarray:
         """What the user gets back. ``signs`` tries out new lettering without keeping it, and ``without`` some signs."""
