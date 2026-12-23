@@ -1,12 +1,16 @@
 """Thursday's steps, with made-up photos, a stand-in for Wikimedia Commons and no AI."""
 
+import shutil
+
 import pytest
 
 from byp.providers import claude_code
 from byp.providers.base import NotAsked
-from eval import thursday
+from eval import add_doxbench, make_splits, thursday
+from scripts.cost_of_a_fix import DRAWINGS, FakeGemini, answering, draw
 
 from .test_claude_code import LIMIT, answer, claude  # noqa: F401
+from .test_fix_photos import here, quiet  # noqa: F401
 from .test_manifest import photo
 
 
@@ -55,6 +59,48 @@ def test_the_first_round_of_doxbench(tmp_path, monkeypatch, capsys):
 
 
 def test_every_step_knows_its_group():
-    for wrong in (["photos"], ["screen"], ["try", "commons"], ["check", "doxbench"]):
+    for wrong in (["photos"], ["screen"], ["report"], ["try", "commons"], ["check", "doxbench"], ["fix", "commons"]):
         with pytest.raises(SystemExit):
             thursday.main(wrong)
+
+
+def test_the_whole_test_with_drawings(tmp_path, monkeypatch, capsys, here):  # noqa: F811
+    """Both groups, from the photos to the reports. Google and the map are made up, and the AI is the fake one."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(thursday, "EACH", 4)
+    monkeypatch.setattr(thursday, "TO_FIX", 2)
+    palms = DRAWINGS["house with palms"]
+    for group in thursday.GROUPS:
+        box = tmp_path / group / "privacy_no_people"
+        box.mkdir(parents=True)
+        for n in range(4):
+            (box / f"{n}.jpg").write_bytes(draw(palms))
+        table = "".join(f"privacy_no_people/{n}.jpg,10.{n},-140.{n}\n" for n in range(4))
+        (tmp_path / group / "result.csv").write_text("filename,latitude,longitude\n" + table)
+    assert thursday.main(["photos", "doxbench", "--doxbench", "doxbench"]) == 0
+    # The open photos come from the internet. Drawings take their place in this test.
+    add_doxbench.main(["commons", "--pick", "4", "-o", "data/thursday/commons/manifest.csv"])
+    make_splits.main(["data/thursday/commons/manifest.csv", "-o", "data/thursday/commons/splits.csv"])
+    for group in thursday.GROUPS:
+        assert thursday.main(["screen", group, "--attacker", "fake"]) == 0
+    capsys.readouterr()
+
+    assert thursday.main(["price"]) == 0
+    assert "doxbench: 2 photos to fix, commons: 2 photos to fix\nAbout $1.00" in capsys.readouterr().out
+    gemini = FakeGemini(palms)
+    with answering(gemini):
+        assert thursday.main(["fix"]) == 2 and not gemini.bills  # nobody has said yes to a sum
+        capsys.readouterr()
+        assert thursday.main(["fix", "--limit-usd", "6"]) == 0
+        said, paid = capsys.readouterr().out, len(gemini.bills)
+        assert said.count("passed at strong") == 4 and "of $5.00" in said
+        assert thursday.main(["fix", "--limit-usd", "6"]) == 0 and len(gemini.bills) == paid  # nothing is paid twice
+    for group in thursday.GROUPS:
+        assert thursday.main(["compare", group, "--attacker", "fake"]) == 0
+        capsys.readouterr()
+        assert thursday.main(["report", group]) == 0
+        text = (tmp_path / "out/thursday" / group / "report.md").read_text()
+        assert "Selected: 4 of 4 originals. Complete fresh trios: 2 of 4." in text
+        assert "Our check passed 2 of 2 fixed photos (2 at Strong)" in text
+        assert "10." not in text.replace("10.0%", "") and "-140" not in text
+    shutil.rmtree(tmp_path / "out")

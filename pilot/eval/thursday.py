@@ -4,9 +4,14 @@
     try               one guess at a made-up photo: does it work, and how much of the plan does it take
     photos GROUP      draw the photos by lot. Publish the hash it prints before the next step
     screen GROUP      one guess at every photo as it is, each by a new Claude. Costs nothing
+    price             how many photos would be fixed, and about what for. Free
+    fix               fix them, with Google. This is the only step that costs money, and it needs --limit-usd, the sum
+                      that the person who pays has said yes to. It stops by itself before that
+    compare GROUP     a new guess at each fixed photo, at its original and at a blurred copy. Costs nothing
+    report GROUP      count it all
 
 GROUP is doxbench or commons. They are two tests with the same rules (docs/thursday.md), each with its own files and
-results. Everything stays in data/ and out/ on this computer, and only the AI that guesses gets a copy of a photo.
+results. Everything stays in data/ and out/ on this computer. Only the AIs that guess and fix get a copy of a photo.
 No step shows a place or a guess.
 
 Usage:
@@ -27,12 +32,17 @@ from pathlib import Path
 from byp.providers.base import NotAsked
 from byp.providers.claude_code import ClaudeCodeAttacker, signed_in
 
-from . import add_commons, add_doxbench, make_splits, make_versions, run_attack, screen
+from . import add_commons, add_doxbench, fix_photos, make_splits, make_versions, report, run_attack, screen
+from .meter import Meter
 
 GROUPS = ("doxbench", "commons")
 EACH = 40  # photos in a group
 NO_PEOPLE = "privacy_no_people"  # the only folder of DoxBench that we use
 SEALED = ["--split", "test", "--lock-run"]
+TO_FIX = 20  # of the photos that the AI has placed in a group, by lot. More than that we can't pay for
+FIX_USD = 0.25  # at Normal, and for about half of them at Strong as well
+SPARE_USD = 1.0  # the stop is that much below the limit, for answers that cost more than any we have seen
+METER = Path("out/thursday/google.sqlite")
 MADE_UP = Path(__file__).parents[2] / "web/src/assets/photos/porch.webp"
 ROOM_GB = 5
 
@@ -111,20 +121,87 @@ def first_round(args: argparse.Namespace) -> int:
     return left
 
 
+def placed(group: str) -> int:
+    """How many photos of a group go on."""
+    data, out = files(group)
+    ids = {p for p, r in screen.manifest(str(data / "splits.csv")).items() if r["split"] == "test"}
+    return min(TO_FIX, len(screen.read(out / "screen.jsonl", ids, "test").selected))
+
+
+def price(args: argparse.Namespace) -> int:
+    n = {group: placed(group) for group in GROUPS}
+    spent = Meter(METER, 0).spent_usd if METER.exists() else 0.0
+    print(", ".join(f"{group}: {k} photos to fix" for group, k in n.items()))
+    print(f"About ${sum(n.values()) * FIX_USD:.2f} at {FIX_USD * 100:.0f} cents each. Paid so far: ${spent:.2f}")
+    return 0
+
+
+def fix(args: argparse.Namespace) -> int:
+    if not args.limit_usd or args.limit_usd <= SPARE_USD:
+        print("say with --limit-usd what the person who pays has said yes to", file=sys.stderr)
+        return 2
+    left = 0
+    # Half of each group first, so if the money runs out both have as many.
+    for first in (TO_FIX // 2, TO_FIX):
+        for group in GROUPS:
+            data, out = files(group)
+            left = fix_photos.main([
+                "--manifest", str(data / "splits.csv"), *SEALED, "--placed-by", str(out / "screen.jsonl"),
+                "--first", str(first), "--then", "strong", "--check", str(out / "check.jsonl"), "-o", str(out / "fixed"),
+                "--meter", str(METER), "--limit-usd", str(args.limit_usd - SPARE_USD),
+                "--budget-usd", str(args.limit_usd - SPARE_USD),
+            ])  # fmt: skip
+            if left == 2:  # no key, no map or no reader
+                return left
+    return left
+
+
+def compare(args: argparse.Namespace) -> int:
+    data, out = files(args.group)
+    make_versions.main([
+        str(data / "splits.csv"), *SEALED, "--boxes", str(out / "fixed/boxes.json"), "--extra", f"fix={out / 'fixed'}",
+        "-o", str(out / "versions"),
+    ])  # fmt: skip
+    return run_attack.main([
+        "--manifest", str(data / "splits.csv"), "--versions", str(out / "versions/versions.csv"), *SEALED,
+        "--attackers", args.attacker, "--placed-by", str(out / "screen.jsonl"), "-o", str(out / "compare.jsonl"),
+    ])  # fmt: skip
+
+
+def count(args: argparse.Namespace) -> int:
+    data, out = files(args.group)
+    return report.main([
+        str(out / "compare.jsonl"), "--manifest", str(data / "splits.csv"), *SEALED,
+        "--placed-by", str(out / "screen.jsonl"), "--versions", str(out / "versions/versions.csv"),
+        "--check", str(out / "check.jsonl"), "-o", str(out / "report.md"),
+    ])  # fmt: skip
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=STEPS)
     ap.add_argument("group", nargs="?", choices=GROUPS)
     ap.add_argument("--doxbench", type=Path, default=Path("data/doxbench"), help="the folder with DoxBench")
     ap.add_argument("--times", type=int, default=1, help="for try: how many guesses, one after the other")
+    ap.add_argument("--limit-usd", type=float, help="for fix: what the person who pays has said yes to, in all")
     ap.add_argument("--attacker", default="opus-plan", choices=sorted(screen.FREE), help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
-    if (args.group is None) != (args.step in {"check", "try"}):
-        ap.error("photos and screen need a group, doxbench or commons. check and try don't")
-    return STEPS[args.step](args)
+    step, needs_group = STEPS[args.step]
+    if needs_group != (args.group is not None):
+        ap.error(f"{args.step} needs a group, doxbench or commons" if needs_group else f"{args.step} takes no group")
+    return step(args)
 
 
-STEPS = {"check": check, "try": one_try, "photos": photos, "screen": first_round}
+STEPS = {  # and whether it is for one group
+    "check": (check, False),
+    "try": (one_try, False),
+    "photos": (photos, True),
+    "screen": (first_round, True),
+    "price": (price, False),
+    "fix": (fix, False),
+    "compare": (compare, True),
+    "report": (count, True),
+}
 
 
 if __name__ == "__main__":
