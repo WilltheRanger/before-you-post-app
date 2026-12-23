@@ -8,6 +8,9 @@ When the answer is there, its real price takes the place of that guess.
 Everything is written down in a small database first. So the limit holds over several runs, side by side or one after
 the other, and over a crash: a request that nobody saw the answer to counts in full.
 
+When Google is busy, a request gets some minutes here before anybody hears of it. The app gives up sooner, because a
+person is waiting. An account that can't pay is a reason to stop, like the limit.
+
     with Meter(Path("out/thursday/google.sqlite"), limit_usd=11).listening():
         check = build_pipeline(settings)
 """
@@ -24,11 +27,15 @@ from pathlib import Path
 import httpx
 
 from byp.limits import Reservation, paying
+from byp.providers.ask import BUSY, TODAY_S, asked_to_wait
 from byp.providers.prices import decision_cost, lost_cost, price_of, reply_cost
 
 PAID = (":generateContent", "/decisions")
 # The most in 430 answers up to Dec 23: 12 cents with a picture, 1.3 in words, 0.3 for a decision.
 MOST_USD = {"picture": 0.25, "words": 0.03, "decision": 0.01}
+BUSY_WAITS_S = (10.0, 30.0, 60.0, 120.0)
+# None of these is about the photo, and the next one would get the same answer.
+ACCOUNT = {401: "Google doesn't take the key", 402: "there are no credits left", 403: "Google doesn't allow this to the key"}
 
 
 def model_of(request: httpx.Request) -> str:
@@ -71,7 +78,8 @@ class Meter:
     def __init__(self, file: Path, limit_usd: float) -> None:
         file.parent.mkdir(parents=True, exist_ok=True)
         self.limit_usd = limit_usd
-        self.stopped: list[Reservation | None] = []  # whose requests weren't sent, because they might not have fitted
+        self.stopped: list[Reservation | None] = []  # whose requests went nowhere: over the limit, or an account that can't pay
+        self.why = ""
         self._out = 0
         self._back = asyncio.Condition()
         self._db = sqlite3.connect(file, isolation_level=None, timeout=60)
@@ -84,6 +92,10 @@ class Meter:
 
     def listening(self):
         return listening(self._reply)
+
+    def _stop(self, why: str) -> None:
+        self.stopped.append(paying.get())
+        self.why = why
 
     def _take(self, model: str, usd: float) -> int | None:
         """Write the request down, if it fits. One run at a time gets to look and write."""
@@ -103,16 +115,24 @@ class Meter:
         async with self._back:
             while (n := self._take(model, usd)) is None:
                 if not self._out:
-                    self.stopped.append(paying.get())
+                    self._stop("the limit is reached")
                     return httpx.Response(402, json={"error": {"message": "this test's limit is reached"}}, request=request)
                 await self._back.wait()  # an answer costs less than was set aside for it, so there may be room then
             self._out += 1
         cost = None  # nobody has seen an answer: it stays at the most
         try:
-            resp = await online()
-            await resp.aread()
-            # Google charges nothing for an error.
+            for wait in (*BUSY_WAITS_S, None):
+                resp = await online()
+                await resp.aread()
+                asked = asked_to_wait(resp) if resp.status_code in BUSY else 0.0
+                if wait is None or resp.status_code not in BUSY or asked > TODAY_S:
+                    break
+                cost = 0.0  # Google charges nothing for an error, and there is nothing on its way now
+                await asyncio.sleep(max(wait, asked))
+                cost = None
             cost = price(model, resp.json(), unknown=usd) if resp.status_code == 200 else 0.0
+            if why := ACCOUNT.get(resp.status_code) or (asked > TODAY_S and "today's quota is used up"):
+                self._stop(why)
             return resp
         except httpx.TransportError as exc:
             cost = lost_cost(exc, usd)

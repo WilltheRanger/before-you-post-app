@@ -302,6 +302,8 @@ python -m eval.thursday report doxbench
 - **`fix` needs the yes of the person who pays**, and `--limit-usd` is the sum that they have said yes to. Every request
   to Google is counted before it leaves (`eval/meter.py`), and what might not fit isn't sent. The stop is a dollar below
   the limit. It holds for both groups together, over a crash as well. The key comes from `GEMINI_API_KEY` or `pilot/.env`.
+- It starts with a made-up photo, so a wrong key or a renamed model shows before the first photo of the test. When the
+  credits run out, it stops. After a top-up the same command goes on, and no photo is lost.
 - `fix` also needs OpenStreetMap, which our cloud containers can't reach. A photo that got no answer stays without a fix,
   and the report counts it. Google has had its try, and a second one would only be for the photos that went wrong.
 - **DoxBench**: an adult reads [its terms](https://arxiv.org/abs/2504.19373) before anybody downloads it. We take 40 photos

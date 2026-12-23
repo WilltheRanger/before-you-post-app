@@ -2,8 +2,10 @@
 
 import shutil
 
+import httpx
 import pytest
 
+from byp.config import Settings
 from byp.osm import OsmClient
 from byp.providers import claude_code
 from byp.providers.base import NotAsked
@@ -40,11 +42,24 @@ def test_the_check_names_what_is_missing(tmp_path, monkeypatch, capsys):
     assert thursday.main(["check", "--doxbench", str(tmp_path)]) == 1
     said = capsys.readouterr().out
     assert "there is no result.csv" in said and "isn't installed here" in said and "not ready to guess" in said
-    assert "OpenStreetMap is missing" in said and "Google's key is missing" in said
-    (tmp_path / ".env").write_text('BYP_PROVIDERS=live\nGEMINI_API_KEY="abc-not-a-key"\n')
-    thursday.main(["check", "--doxbench", str(tmp_path)])
-    said = capsys.readouterr().out
-    assert "Google's key is there" in said and "abc" not in said
+    assert "OpenStreetMap does not answer" in said and "Google's key is missing" in said
+
+
+@pytest.mark.parametrize("written", ['BYP_PROVIDERS=live\nGEMINI_API_KEY="abc-1"\n', "\ufeffabc-1\r\n", "GEMINI_API_KEY = abc-1"])
+def test_the_key_is_found_and_never_shown(tmp_path, monkeypatch, written):
+    monkeypatch.setattr(thursday, "ENV", tmp_path / ".env")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    (tmp_path / ".env").write_text(written, encoding="utf-8")
+    keys = []
+
+    def google(url, headers):
+        keys.append(headers["x-goog-api-key"])
+        return httpx.Response(200 if headers["x-goog-api-key"] == "abc-1" else 400, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(thursday.httpx, "get", google)
+    assert thursday.asked_google(Settings()) == "works" and set(keys) == {"abc-1"}
+    monkeypatch.setenv("GEMINI_API_KEY", "abc-2")  # what is in the environment comes first
+    assert thursday.asked_google(Settings()) == "is there, but Google says HTTP 400"
 
 
 def test_the_first_round_of_doxbench(tmp_path, monkeypatch, capsys):
@@ -99,8 +114,12 @@ def test_the_whole_test_with_drawings(tmp_path, monkeypatch, capsys, here):  # n
     capsys.readouterr()
 
     assert thursday.main(["price"]) == 0
-    assert "doxbench: 2 photos to fix, commons: 2 photos to fix\nAbout $1.00" in capsys.readouterr().out
+    assert "commons: 2 photos to fix, doxbench: 2 photos to fix\nAbout $1.00" in capsys.readouterr().out
     gemini = FakeGemini(palms)
+    with answering(lambda request: httpx.Response(400, json={"error": {"message": "API key not valid"}})):
+        assert thursday.main(["fix", "--limit-usd", "6"]) == 2
+        assert "no photo of the test was started" in capsys.readouterr().err
+        assert not any((thursday.files(group)[1] / "fixed").exists() for group in thursday.GROUPS)
     with answering(gemini):
         assert thursday.main(["fix"]) == 2 and not gemini.bills  # nobody has said yes to a sum
         capsys.readouterr()

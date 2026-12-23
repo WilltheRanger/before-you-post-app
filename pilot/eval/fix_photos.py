@@ -67,6 +67,7 @@ from .run_attack import in_order
 VERSION = "fix"
 ABOUT_USD = 0.12  # a photo at Normal. Live on Dec 22 a porch with four clues cost 11 cents, a busy yard 17
 IN_VAIN = 3  # photos in a row without an answer: then it's the key, the credits or the map, not the photos
+MAP_WAITS_S = (30.0, 60.0, 120.0)
 
 
 def as_sent(row: dict, long_edge: int) -> tuple[bytes, float, float]:
@@ -242,8 +243,10 @@ async def run(args: argparse.Namespace) -> int:
         print("The recorded fixes have used this budget.")
         return 1
 
-    # As the server is deployed (modal_app.py), without the limits that are meant for visitors.
-    settings = replace(settings, providers="live", fix_engine="edit", finders=settings.finders or "text,barcodes")
+    # As the server is deployed (modal_app.py), without the limits that are meant for visitors. Nobody is waiting, so
+    # nothing is asked a second time beside the first, and the map gets three tries at a question.
+    settings = replace(settings, providers="live", fix_engine="edit", finders=settings.finders or "text,barcodes",
+                       ask_again_s=300.0, overpass_url=",".join([settings.overpass_url] * 3))  # fmt: skip
     calls = CallBudget(sys.maxsize)
     with meter.listening() if meter else nullcontext():
         check = build_pipeline(settings, calls, SpendGuard(math.inf))
@@ -251,17 +254,27 @@ async def run(args: argparse.Namespace) -> int:
     if not check.finders:
         print('our own sign reader doesn\'t work here, and the server has one: pip install -e ".[fix]"', file=sys.stderr)
         return 2
-    if not await map_answers(check, settings, [photos[p] for p in waiting]):
-        print("OpenStreetMap doesn't answer from here, and no photo can pass without it", file=sys.stderr)
-        return 2
 
     in_vain = n = 0
     total = len(waiting)
+    ends: list[str] = []  # why no more photos can be fixed now, if so
 
     async def make(group: list[str]) -> bool:
         nonlocal in_vain, n
         (photo_id,) = group
         tab = SpendGuard(math.inf).reserve(0.0)
+        unfit = why = ""
+        try:
+            jpeg, lat, lon = await asyncio.to_thread(as_sent, photos[photo_id], settings.export_long_edge)
+        except ImageRejected as exc:
+            unfit = why = str(exc)
+        else:
+            on_map = await ask_map(check, settings, lat, lon)  # nothing has been paid for this photo yet
+            if on_map is None:
+                ends.append("OpenStreetMap doesn't answer from here, and no photo can pass without it")
+                return False
+            if not on_map:
+                unfit = why = "no_streets_on_the_map"
 
         async def fix(level: str) -> tuple[FixOutcome, list[dict]]:
             found: list[dict] = []
@@ -278,15 +291,13 @@ async def run(args: argparse.Namespace) -> int:
         if staged:
             shelf.folder.mkdir(parents=True, exist_ok=True)
             marker.touch(exist_ok=False)
-        fixed, found, level, unfit = None, [], args.level, False
+        fixed, found, level = None, [], args.level
         earlier: list[dict] = []  # what our check said about the levels before the one that counts
-        for this in levels:
+        for this in () if unfit else levels:
             try:
-                if this == args.level:
-                    jpeg, lat, lon = await asyncio.to_thread(as_sent, photos[photo_id], settings.export_long_edge)
                 outcome, clues = await fix(this)
             except ImageRejected as exc:
-                unfit, why = True, str(exc)
+                unfit = why = str(exc)
                 break
             except Exception as exc:  # noqa: BLE001 - one photo that breaks something must not cost us the others
                 why = f"error_{type(exc).__name__}"
@@ -300,7 +311,8 @@ async def run(args: argparse.Namespace) -> int:
                 break
         purse.pay(VERSION, tab.spent)
         if meter and any(cut is tab for cut in meter.stopped):
-            marker.unlink(missing_ok=True)  # our own stop cut this one off, so it says nothing about the fix
+            marker.unlink(missing_ok=True)  # cut off by our own stop or by the account, so it says nothing about the fix
+            ends.append(meter.why)
             return False
         row = {"photo_id": photo_id, "version": VERSION, "level": level}
         row |= {"cost_usd": round(tab.spent, 5), "ms": int((time.perf_counter() - t0) * 1000)}
@@ -331,15 +343,18 @@ async def run(args: argparse.Namespace) -> int:
         at = f" at {level}" if args.then else ""
         print(f"  {n:>3}/{total}  {photo_id:<12}{row['ms'] / 1000:4.0f} s{100 * tab.spent:6.1f} cents  {word}{at}", flush=True)
         if in_vain == IN_VAIN:
-            print(f"{IN_VAIN} photos in a row got no answer, so it stops here. Are there credits left?")
+            ends.append(f"{IN_VAIN} photos in a row got no answer. Are there credits left?")
         return in_vain < IN_VAIN
 
     await run_lanes([Lane(VERSION, waiting, make, args.concurrency)], purse)
     finished = [row for p in order if (row := shelf.said(p))]
     sum_up(purse, Counter({VERSION: len(order) - len(finished)}), "photos")
     if meter:
-        print(f"on the meter: ${meter.spent_usd:.2f} of ${meter.limit_usd:.2f}" + (". The limit is reached" if meter.stopped else ""))
+        print(f"on the meter: ${meter.spent_usd:.2f} of ${meter.limit_usd:.2f}")
     print(f"{len(finished)} of {len(order)} photos are fixed, and {sum(r['passed'] for r in finished)} of those pass our check")
+    if ends:
+        print(f"It stopped early: {ends[0]}", file=sys.stderr)
+        return 2
     return 0 if len(finished) == len(order) else 1
 
 
@@ -348,17 +363,19 @@ def in_lot(photos: Iterable[str]) -> list[str]:
     return [p for p, _, _ in in_order([{"photo_id": p, "version": VERSION} for p in photos], 1)]
 
 
-async def map_answers(check, settings: Settings, rows: list[dict]) -> bool:
-    """Ask about the first photo's towns, as its check would. The answer is kept, and nothing is paid for yet."""
-    for row in rows:
-        try:
-            _, lat, lon = await asyncio.to_thread(as_sent, row, settings.export_long_edge)
-        except ImageRejected:
-            continue
-        here = round_location(lat, lon, settings.round_location_m)
-        towns, _ = await check.osm.nearby_towns(*here, settings.town_options, settings.town_search_radius_m)
-        return towns is not None
-    return True  # no photo that can be fixed: each will say why
+async def ask_map(check, settings: Settings, lat: float, lon: float) -> bool | None:
+    """Whether the map has the towns and streets that a check needs to choose from. None: it doesn't answer, not even
+    after some minutes. Asking is free, and the check gets the same answers without asking again."""
+    here = round_location(lat, lon, settings.round_location_m)
+    for wait in (*MAP_WAITS_S, None):
+        near, _ = await check.osm.nearby_towns(*here, settings.town_options, settings.town_search_radius_m)
+        named, _ = await check.osm.nearby_streets(*here, settings.street_options, settings.street_search_radius_m)
+        if near is not None and named is not None:
+            towns, _, streets, _ = await check._options(*here)  # looks further away if there are few
+            return bool(towns and streets)
+        if wait:
+            await asyncio.sleep(wait)
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -67,3 +67,5 @@ until there are 20. The extra ones don't count in the comparison above. How it w
 - **Dec 23**, after round one of DoxBench and before any other step: the AI placed more photos than we can pay to fix.
   So only 20 of each group get fixed and go on to round two: the first ones it placed, in the order that the lot gave
   them before round one (`in_order` in [`run_attack.py`](../pilot/eval/run_attack.py)). The others stop after round one.
+  The fixes take turns, five of one group and then five of the other. If the money runs out before the last of them, those
+  stay without a fix, and the report says how many.

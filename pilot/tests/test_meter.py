@@ -6,12 +6,18 @@ import json
 import httpx
 import pytest
 
+from eval import meter as meters
 from eval.meter import MOST_USD, Meter
 
 HOST = "https://generativelanguage.googleapis.com/v1beta"
 PICTURE = f"{HOST}/models/gemini-nano-banana-3:generateContent"
 WORDS = f"{HOST}/models/gemini-3.8-flash:generateContent"
 FOUR_CENTS = {"usageMetadata": {"promptTokenCount": 2000, "candidatesTokenCount": 1120, "thoughtsTokenCount": 453}}
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(meters, "BUSY_WAITS_S", (0.0, 0.0))
 
 
 def client(meter, answer):
@@ -104,6 +110,39 @@ async def test_errors_are_free_and_answers_without_a_price_are_not(tmp_path, ans
     except json.JSONDecodeError:
         pass
     assert meter.spent_usd == pytest.approx(usd)
+
+
+async def test_a_busy_google_gets_some_time(tmp_path, monkeypatch):
+    said = [503, 429, 200]
+    meter = Meter(tmp_path / "m.sqlite", 0.30)
+    c, sent = client(meter, lambda r: ok(r) if (code := said.pop(0)) == 200 else httpx.Response(code, json={"error": {}}))
+    assert (await c.post(PICTURE, json={"a": 1})).status_code == 200
+    assert len(sent) == 3 and {r.content for r in sent} == {b'{"a":1}'}
+    assert meter.spent_usd == pytest.approx(0.04, abs=0.001) and not meter.stopped  # only the answer was paid for
+
+    monkeypatch.setattr(meters, "BUSY_WAITS_S", (60.0,))
+    c, sent = client(meter, lambda r: httpx.Response(503, json={"error": {}}))
+    waiting = asyncio.create_task(c.post(PICTURE, json={}))
+    await asyncio.sleep(0.01)
+    waiting.cancel()  # while nothing is at Google
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+    assert len(sent) == 1 and meter.spent_usd == pytest.approx(0.04, abs=0.001)
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "why"),
+    [
+        (402, {}, "there are no credits left"),
+        (403, {}, "Google doesn't allow this to the key"),
+        (429, {"details": [{"retryDelay": "40000s"}]}, "today's quota is used up"),
+    ],
+)
+async def test_an_account_that_cannot_pay_is_a_reason_to_stop(tmp_path, status, error, why):
+    meter = Meter(tmp_path / "m.sqlite", 1.0)
+    c, sent = client(meter, lambda r: httpx.Response(status, json={"error": error}))
+    assert (await c.post(PICTURE, json={})).status_code == status
+    assert len(sent) == 1 and len(meter.stopped) == 1 and meter.why == why and meter.spent_usd == 0
 
 
 async def test_a_lost_connection_may_have_cost_something(tmp_path):

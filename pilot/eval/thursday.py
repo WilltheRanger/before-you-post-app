@@ -6,8 +6,8 @@
     photos GROUP      draw the photos by lot. Publish the hash it prints before the next step
     screen GROUP      one guess at every photo as it is, each by a new Claude. Costs nothing
     price             how many photos would be fixed, and about what for. Free
-    fix               fix them, with Google. This is the only step that costs money, and it needs --limit-usd, the sum
-                      that the person who pays has said yes to. It stops by itself before that
+    fix               fix them, with Google, after one try at a made-up photo. This is the only step that costs money,
+                      and it needs --limit-usd, the sum that the person who pays has said yes to. It stops before that
     compare GROUP     a new guess at each fixed photo, at its original and at a blurred copy. Costs nothing
     report GROUP      count it all
 
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import csv
 import os
 import shutil
 import subprocess
@@ -30,6 +31,8 @@ import sys
 import time
 from dataclasses import replace
 from pathlib import Path
+
+import httpx
 
 from byp.app import build_pipeline
 from byp.config import Settings
@@ -39,16 +42,17 @@ from byp.providers.claude_code import ClaudeCodeAttacker, signed_in
 from . import add_commons, add_doxbench, fix_photos, make_splits, make_versions, report, run_attack, screen
 from .meter import Meter
 
-GROUPS = ("doxbench", "commons")
+GROUPS = ("commons", "doxbench")
 EACH = 40  # photos in a group
 NO_PEOPLE = "privacy_no_people"  # the only folder of DoxBench that we use
 SEALED = ["--split", "test", "--lock-run"]
 TO_FIX = 20  # of the photos that the AI has placed in a group, by lot. More than that we can't pay for
+IN_TURNS = 5  # of one group, then of the other. So if the money runs out, both have about as many
 FIX_USD = 0.25  # at Normal, and for about half of them at Strong as well
 SPARE_USD = 1.0  # the stop is that much below the limit, for answers that cost more than any we have seen
 METER = Path("out/thursday/google.sqlite")
-SOMEWHERE = 39.0, -98.0  # a field in Kansas, to see whether the map answers
 MADE_UP = Path(__file__).parents[2] / "web/src/assets/photos/porch.webp"
+SOMEWHERE = 39.0, -98.0  # a field in Kansas, for the made-up photo
 ROOM_GB = 5
 KEY, ENV = "GEMINI_API_KEY", Path(__file__).parents[1] / ".env"
 
@@ -76,18 +80,34 @@ def check(args: argparse.Namespace) -> int:
     settings = replace(Settings(), providers="live", finders="text,barcodes", gemini_api_key="for nothing we ask here")
     pipeline = build_pipeline(settings)
     towns, _ = asyncio.run(pipeline.osm.nearby_towns(*SOMEWHERE, settings.town_options, settings.town_search_radius_m))
-    needs = {"OpenStreetMap": towns is not None, "our sign reader": bool(pipeline.finders), "Google's key": google_key()}
-    print("For the fixes: " + ", ".join(f"{what} {'is there' if ok else 'is missing'}" for what, ok in needs.items()))
+    print(f"For the fixes: OpenStreetMap {'answers' if towns is not None else 'does not answer'}, our sign reader "
+          f"{'works' if pipeline.finders else 'is missing'}, Google's key {asked_google(settings)}")
     return 0 if ready else 1
 
 
-def google_key() -> bool:
-    """Take it from pilot/.env, if it isn't in the environment. Never show it."""
-    lines = ENV.read_text(encoding="utf-8-sig").splitlines() if ENV.exists() else ()
-    for name, _, value in (line.partition("=") for line in lines):
-        if name.strip() == KEY and value.strip():
-            os.environ.setdefault(KEY, value.strip().strip("\"'"))
-    return bool(os.getenv(KEY))
+def google_key() -> str | None:
+    """From the environment or from pilot/.env, where it may also stand alone, without its name. Never show it."""
+    if not os.getenv(KEY) and ENV.exists():
+        lines = [line.strip() for line in ENV.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+        named = [value for name, _, value in (line.partition("=") for line in lines) if name.strip() == KEY]
+        alone = [line for line in lines if len(lines) == 1 and "=" not in line]
+        for value in named or alone:
+            os.environ[KEY] = value.strip().strip("\"'")
+    return os.getenv(KEY) or None
+
+
+def asked_google(settings: Settings) -> str:
+    """Whether Google takes the key and has our models. That question is free, and the answer doesn't mention credits."""
+    if not (key := google_key()):
+        return "is missing"
+    try:
+        for model in {settings.spot_model, settings.plan_model, settings.decision_model, settings.edit_model}:
+            httpx.get(f"{settings.gemini_base_url}/models/{model}", headers={"x-goog-api-key": key}).raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        return f"is there, but Google says HTTP {exc.response.status_code}"
+    except httpx.HTTPError:
+        return "is there, but Google doesn't answer"
+    return "works"
 
 
 def plan(used: dict[str, float]) -> str:
@@ -162,20 +182,32 @@ def fix(args: argparse.Namespace) -> int:
     if not args.limit_usd or args.limit_usd <= SPARE_USD:
         print("say with --limit-usd what the person who pays has said yes to", file=sys.stderr)
         return 2
-    left = 0
-    # Half of each group first, so if the money runs out both have as many.
-    for first in (TO_FIX // 2, TO_FIX):
+    stop = str(args.limit_usd - SPARE_USD)
+
+    def some(manifest: Path, out: Path, *which: str) -> int:
+        return fix_photos.main([
+            "--manifest", str(manifest), *which, "--check", str(out / "check.jsonl"), "-o", str(out / "fixed"),
+            "--meter", str(METER), "--limit-usd", stop, "--budget-usd", stop, "--concurrency", "2",
+        ])  # fmt: skip
+
+    # A photo of the test gets one try, so whatever is wrong here has to show before the first of them.
+    trial = METER.parent / "trial"
+    trial.mkdir(parents=True, exist_ok=True)
+    with (trial / "manifest.csv").open("w", newline="") as f:
+        row = {"photo_id": "made-up", "path": MADE_UP, "lat": SOMEWHERE[0], "lon": SOMEWHERE[1], "split": "trial"}
+        csv.DictWriter(f, row).writerows([dict(zip(row, row)), row])
+    if some(trial / "manifest.csv", trial, "--split", "trial"):
+        print("The made-up photo got no answer, so no photo of the test was started", file=sys.stderr)
+        return 2
+    left = {}
+    for first in (*range(IN_TURNS, TO_FIX, IN_TURNS), TO_FIX):
         for group in GROUPS:
             data, out = files(group)
-            left = fix_photos.main([
-                "--manifest", str(data / "splits.csv"), *SEALED, "--placed-by", str(out / "screen.jsonl"),
-                "--first", str(first), "--then", "strong", "--check", str(out / "check.jsonl"), "-o", str(out / "fixed"),
-                "--meter", str(METER), "--limit-usd", str(args.limit_usd - SPARE_USD),
-                "--budget-usd", str(args.limit_usd - SPARE_USD),
-            ])  # fmt: skip
-            if left == 2:  # no key, no map or no reader
-                return left
-    return left
+            left[group] = some(data / "splits.csv", out, *SEALED, "--placed-by", str(out / "screen.jsonl"),
+                               "--first", str(first), "--then", "strong")  # fmt: skip
+            if left[group] == 2:
+                return 2
+    return max(left.values())
 
 
 def compare(args: argparse.Namespace) -> int:
