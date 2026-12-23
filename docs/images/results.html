@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>The main test</title>
+<!--
+  The README's results.jpg: the numbers of docs/thursday.md. To change it, edit this page, open it at 1500 x 1000 px
+  (after npm ci in web/, which brings the font) and take a picture of it.
+-->
+<style>
+  @font-face { font-family: Inter; src: url(../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1500px; height: 1000px; background: #f6f9fc; padding: 60px 60px 0; font-family: Inter, sans-serif; color: #0a2540; -webkit-font-smoothing: antialiased; }
+  h1 { font: 650 54px/64px Inter; letter-spacing: -0.028em; }
+  .sub { margin-top: 14px; font: 450 27px/38px Inter; letter-spacing: -0.012em; color: #425466; }
+  .sub i { display: inline-block; width: 22px; height: 22px; border-radius: 50%; margin: 0 9px 0 0; vertical-align: -2.5px; }
+  .sub b { font-weight: 600; color: #0a2540; white-space: nowrap; }
+  .sub b + b { margin-left: 26px; }
+  .cards { margin-top: 32px; display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .card { background: #fff; border: 1px solid rgb(10 37 64 / 0.1); border-radius: 26px; padding: 34px 36px 14px; }
+  h2 { font: 620 31px/40px Inter; letter-spacing: -0.02em; }
+  .card > p { font: 450 22px/32px Inter; letter-spacing: -0.01em; color: #5a6b7e; }
+  .row { padding: 34px 0 33px; border-top: 1px solid rgb(10 37 64 / 0.1); }
+  .card > p + .row { margin-top: 24px; }
+  .line { display: flex; align-items: baseline; justify-content: space-between; font: 560 26px/34px Inter; letter-spacing: -0.015em; }
+  .line span:last-child { font-weight: 640; }
+  .line em { margin-left: 13px; font: 450 21px/34px Inter; color: #5a6b7e; }
+  .dots { margin-top: 15px; display: flex; gap: 8px; }
+  .dots i { width: 33px; height: 33px; border-radius: 50%; }
+  .found { background: #d9642a; }
+  .lost { background: #3d50aa; }
+  .foot { margin-top: 24px; font: 450 21px/31px Inter; letter-spacing: -0.008em; color: #425466; }
+</style>
+<h1>Our fix hides a place about as well as blur boxes do</h1>
+<p class="sub">Can a strong AI still put the photo within 3 miles of where it was taken? One dot is one photo.<br /><b><i class="found"></i>Still found</b><b><i class="lost"></i>Not found any more</b></p>
+<div class="cards"></div>
+<p class="foot">December 23. In brackets: the 95% interval. Few photos, so 5 against 8 can be luck. They are photos the AI could place to begin with.<br />The rules were written before the first guess: docs/thursday.md in our repository.</p>
+<script>
+  const groups = [
+    ['15 new phone photos', 'From Wikimedia Commons, younger than the AI', 15, [['As taken', 15, '80 to 100%'], ['Blur boxes', 8, '30 to 75%'], ['Our fix', 5, '15 to 58%']]],
+    ['12 photos from DoxBench', 'A public research set from California', 12, [['As taken', 12, '76 to 100%'], ['Blur boxes', 7, '32 to 81%'], ['Our fix', 7, '32 to 81%']]],
+  ]
+  document.querySelector('.cards').innerHTML = groups.map(([name, from, n, rows]) =>
+    `<div class="card"><h2>${name}</h2><p>${from}</p>${rows.map(([what, found, range]) =>
+      `<div class="row"><div class="line"><span>${what}</span><span>${found} of ${n}<em>(${range})</em></span></div><div class="dots">${Array.from({ length: n }, (_, i) => `<i class="${i < found ? 'found' : 'lost'}"></i>`).join('')}</div></div>`).join('')}</div>`).join('')
+</script>

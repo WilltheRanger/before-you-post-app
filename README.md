@@ -81,12 +81,10 @@ AI. It saw only the picture, without a web search, and named three places. The c
 We fixed as many of those as we could pay for, in an order drawn by lot. Then a new copy of the AI looked at each photo
 as it was taken, one more at the same clues under blur boxes, and one more at our fix:
 
-| Placed by the AI (95% interval) | As taken | Blur boxes | Our fix |
-|---|---|---|---|
-| 15 new photos, within 3 miles | 15 (80 to 100%) | 8 (30 to 75%) | **5** (15 to 58%) |
-| 12 from DoxBench, within 3 miles | 12 (76 to 100%) | 7 (32 to 81%) | **7** (32 to 81%) |
-| 15 new photos, within 1,850 feet | 14 (70 to 99%) | 5 (15 to 58%) | **4** (11 to 52%) |
-| 12 from DoxBench, within 1,850 feet | 6 (25 to 75%) | 0 (0 to 24%) | **0** (0 to 24%) |
+![How many photos a strong AI still put within 3 miles of where they were taken. 15 new phone photos: all 15 as taken, 8 with blur boxes, 5 with our fix. 12 photos from DoxBench: all 12 as taken, 7 with blur boxes, 7 with our fix. The 95% intervals are wide: for our fix, 15 to 58% and 32 to 81%.](docs/images/results.jpg)
+
+Within 1,850 feet it was 14 of the 15 new photos as taken, 5 with blur boxes and 4 with our fix. Of the 12 from DoxBench
+it was 6, and then none.
 
 - **Our fix hides a place about as well as blur boxes do.** It isn't shown to be better: 5 against 8 can be luck
   (p = 0.38, exact McNemar test). That it hides the new photos at all isn't luck (p = 0.002). For DoxBench, 12 photos
@@ -100,8 +98,8 @@ as it was taken, one more at the same clues under blur boxes, and one more at ou
   a clock left in the sky after its tower was gone. What caused four of them is repaired since, but only tried on
   drawings. The numbers here are from before.
 
-[The rules](docs/thursday.md) were written before the first guess. They end with everything that changed on the way, and
-the full results.
+[The rules](docs/thursday.md) were written before the first guess. That page also has everything that changed on the way,
+and the full results.
 
 **Smaller tests**
 
