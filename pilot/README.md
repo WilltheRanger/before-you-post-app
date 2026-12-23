@@ -246,8 +246,8 @@ storing a key made from somebody's address. Without those vars all of it is in m
 | the same, if the trees give the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
 | the same with small hills far off instead, that do | 10.6 c | 2 | 10.0 c | 2 | 13.0 c, 11.7 c |
 | those small hills and an unusual house, that gives the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.6 c, 11.9 c |
-| a porch with four signs, an ornament and trees | 11.7 c | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
-| the same, if the trees give the town away | 11.7 c, doesn't pass | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
+| a porch with four signs, an ornament and trees | 11.8 c | 2 | 12.2 c | 2 | 13.9 c, 14.2 c |
+| the same, if the trees give the town away | 11.8 c, doesn't pass | 2 | 12.2 c | 2 | 13.9 c, 14.2 c |
 | a famous mountain, with hills and trees | 0.8 c, doesn't pass | 0 | 6.0 c | 1 | 1.5 c, 7.5 c |
 | one that never passes, whatever is changed | 5.8 c | 1 | 15.2 c | 3 | 7.5 c, 17.7 c |
 | `/v1/check` alone | 0.8 c | 0 | | | 1.6 c |
