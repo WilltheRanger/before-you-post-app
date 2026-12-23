@@ -111,7 +111,7 @@ export function PrivacyLevel({
       // Each label darkens as the knob reaches it, frame by frame (so no colour transition meanwhile).
       const w = clamp(1 - Math.abs(m.p - i), 0, 1)
       b.style.transition = 'none'
-      b.style.color = `color-mix(in oklab, var(--color-ink-1) ${(w * 100).toFixed(1)}%, var(--color-ink-3))`
+      b.style.color = `color-mix(in oklab, var(--color-ink-1) ${(w * 100).toFixed(1)}%, var(--color-ink-2))`
     })
   }, [])
 
@@ -299,7 +299,7 @@ export function PrivacyLevel({
           onClick={() => onChange(level)}
           className={cn(
             'relative h-10 rounded-full text-[15px] font-medium transition-colors duration-200 group-data-[dragging]:cursor-grabbing',
-            i === index ? 'cursor-grab text-ink-1' : 'cursor-pointer text-ink-3 hover:text-ink-2',
+            i === index ? 'cursor-grab text-ink-1' : 'cursor-pointer text-ink-2 hover:text-ink-1',
           )}
         >
           {LEVEL_NAME[level]}
