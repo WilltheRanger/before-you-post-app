@@ -1,9 +1,10 @@
 """Add open photos from Wikimedia Commons to our list, for Thursday's test.
 
 commons_photos.csv says which ones, in the order they were drawn, and draw_commons.py says how. A bigger --pick only
-adds to them. This fetches the photos that aren't here yet, checks that each file is still the one that was drawn, and
-takes the place out of the file itself, as with our own photos. A photo that is gone from Commons is left out, and the
-next one takes its turn. make_splits puts all of them into the sealed test set. This never shows a place.
+adds to them. This fetches the photos that aren't here yet, 3,840 pixels wide or 1,920 if they are narrower: Commons
+asks programs not to take the files themselves, and an AI gets to see less than that anyway. The place is the one that
+the phone wrote into the file. A photo that is gone from Commons, or is another file now, is left out, and the next one
+takes its turn. make_splits puts all of them into the sealed test set. This never shows a place.
 
 People may see these photos, with credits: who took it, the licence, and that we changed it. credits.csv in the photo
 folder has them for spot_the_edit.py.
@@ -16,15 +17,16 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import sys
+import time
 from pathlib import Path
 
 from .draw_commons import ABOUT, LIST, ask, commons, fetch, pages
-from .make_manifest import about, read_list, write_list
+from .make_manifest import read_list, write_list
 from .make_splits import OPEN
 
 AT_ONCE = 25
+PAUSE_S = 6.0  # Commons answers ten times a minute if it doesn't know who is asking
 CREDIT = ("photo_id", "by", "page", "licence", "licence_url")
 
 
@@ -52,20 +54,20 @@ def main(argv: list[str] | None = None) -> int:
                 if len(credits) == args.pick:
                     break
                 p = known.get(row["page"]) or {}
-                file = args.folder / f"{row['page']}.jpg"
-                if not file.exists() and p.get("sha1") == row["sha1"]:
-                    file.write_bytes(fetch(client, p["url"]))
-                data = file.read_bytes() if file.exists() else b""
-                place, _, _ = about(data) if data else (None, 0.0, "")
-                if hashlib.sha1(data).hexdigest() != row["sha1"] or not place or p.get("licence") != row["licence"]:
+                if (p.get("sha1"), p.get("licence")) != (row["sha1"], row["licence"]):
                     gone += 1
                     continue
+                file = args.folder / f"{row['page']}.jpg"
+                if not file.exists():
+                    file.write_bytes(fetch(client, p))
+                    time.sleep(PAUSE_S)
+                lat, lon = (float(x) for x in p["file_place"])
                 photo_id = f"com-{row['page']}"
                 rows[photo_id] = {
                     "photo_id": photo_id,
                     "path": str(file),
-                    "lat": f"{place[0]:.6f}",
-                    "lon": f"{place[1]:.6f}",
+                    "lat": f"{lat:.6f}",
+                    "lon": f"{lon:.6f}",
                     "source": OPEN,
                     "place_type": "public",
                 }

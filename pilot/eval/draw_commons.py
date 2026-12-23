@@ -61,6 +61,7 @@ REASONS = ("home", "person", "no-place")
 SAME_PLACE_M = 200  # how far the page may put a photo from where the phone says it was
 FIELDS = ("page", "sha1", "licence")
 TRIES = 8
+WIDTHS = (3840, 1920, 1280, 960)  # what Commons has ready. It asks programs to take these, and not the files themselves
 MOST = 10_000  # a search shows no more than this, however many there are
 
 # The 48 states as (longitude, latitude): out at sea along the coasts, and a few miles inside the land borders, where
@@ -91,8 +92,18 @@ def in_the_states(lat: float, lon: float) -> bool:
     return inside
 
 
+def wait(r: httpx.Response) -> None:
+    """As long as Commons asks for: whoever comes back too early waits longer."""
+    try:
+        seconds = float(r.headers.get("retry-after") or 20)
+    except ValueError:
+        seconds = 60.0
+    print(f"\nCommons asks us to wait {seconds:.0f} seconds", flush=True)
+    time.sleep(max(1.0, min(1800.0, seconds)) + 1)
+
+
 def ask(client: httpx.Client, params: dict[str, str]) -> dict:
-    """One question to Commons. It says how long to wait when it is busy, and we do."""
+    """One question to Commons."""
     for _ in range(TRIES):
         r = client.get(API, params={"action": "query", "format": "json", "formatversion": "2", "maxlag": "5"} | params)
         if r.status_code not in (429, 503):
@@ -102,7 +113,7 @@ def ask(client: httpx.Client, params: dict[str, str]) -> dict:
                 return said
             if not re.search(r"maxlag|too-busy|ratelimited", said["error"].get("code", "")):
                 raise SystemExit(f"Commons can't answer that: {said['error'].get('code')}")
-        time.sleep(max(1, min(120, int(r.headers.get("retry-after") or 20))) + 1)
+        wait(r)
     raise SystemExit("Commons is too busy. Try again later")
 
 
@@ -115,6 +126,7 @@ ABOUT = {
     "colimit": "500",
     "coprop": "type",
     "iiprop": "timestamp|user|url|size|mime|sha1|extmetadata|commonmetadata",
+    "iiurlwidth": str(WIDTHS[-1]),
 }
 
 
@@ -133,7 +145,7 @@ def pages(said: dict) -> Iterator[dict]:
             "taken": str(file.get("DateTimeOriginal") or "").replace(":", "-", 2),
             "mime": info.get("mime"),
             "size": [info.get("width") or 0, info.get("height") or 0],
-            "url": info.get("url"),
+            "small": info.get("thumburl"),
             "phone": [str(file.get("Make") or ""), str(file.get("Model") or "")],
             "file_place": [file.get("GPSLatitude"), file.get("GPSLongitude")],
             "page_place": [camera.get("lat"), camera.get("lon")],
@@ -227,13 +239,15 @@ def sheets(args: argparse.Namespace) -> int:
     return 0
 
 
-def fetch(client: httpx.Client, url: str) -> bytes:
+def fetch(client: httpx.Client, p: dict) -> bytes:
+    """A photo in the largest size that Commons has ready."""
+    width = next(w for w in WIDTHS if w < p["size"][0])
     for _ in range(TRIES):
-        r = client.get(url)
+        r = client.get(p["small"].replace(f"/{WIDTHS[-1]}px-", f"/{width}px-"))
         if r.status_code not in (429, 503):
             r.raise_for_status()
             return r.content
-        time.sleep(max(1, min(120, int(r.headers.get("retry-after") or 20))) + 1)
+        wait(r)
     raise SystemExit("Commons is too busy. Try again later")
 
 

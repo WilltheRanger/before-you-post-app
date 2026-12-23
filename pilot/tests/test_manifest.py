@@ -55,7 +55,7 @@ def test_the_folders_and_the_files_say_everything(tmp_path, run):
 def test_it_names_the_photos_that_need_a_look_and_never_a_place(tmp_path, run):
     photo(tmp_path / "data/photos/a/public/1.jpg", 36.0)
     photo(tmp_path / "data/photos/a/public/2.jpg", None)
-    photo(tmp_path / "data/photos/a/public/3.jpg", 40.0, off=1400.0)
+    photo(tmp_path / "data/photos/a/public/3.jpg", 40.0, off="2800/2")
     photo(tmp_path / "data/photos/a/home/4.jpg", 36.0)
     code, said = run()
     assert code == 1
