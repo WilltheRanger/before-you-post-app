@@ -13,7 +13,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // disabled reads as "not yet": a plain surface step, not a washed-out green
+        // disabled reads as "not yet": a plain surface step, not a washed-out blue
         primary:
           'bg-brand text-white shadow-[0_1px_2px_var(--shadow-1)] hover:-translate-y-px hover:bg-brand-hover hover:shadow-[0_1px_2px_var(--shadow-1),0_6px_14px_-8px_var(--shadow-3)] disabled:bg-sunken disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
         // white on a colour block, accent text, a faint lift

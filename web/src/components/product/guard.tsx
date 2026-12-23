@@ -159,7 +159,7 @@ export function HoldToSee({
       {...hold}
       className={cn(
         'absolute left-0 top-0 z-10 inline-flex min-h-9 touch-none select-none items-center gap-1.5 px-3 text-[13px] font-semibold leading-[18px] tracking-[-0.005em] [-webkit-touch-callout:none]',
-        'bg-ink-1 text-page outline-none transition-colors duration-[var(--dur-press)] focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]',
+        'bg-ink-1 text-page outline-none transition-colors duration-[var(--dur-press)] focus-visible:shadow-[inset_0_0_0_2px_currentColor]',
         // a finger-sized target without a bigger label: the hit area runs on past the label's edges
         'after:absolute after:-bottom-2 after:-right-2 after:left-0 after:top-0',
         CORNER[radius],
