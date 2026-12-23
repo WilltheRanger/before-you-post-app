@@ -61,7 +61,7 @@ other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ## How it works
 
-![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code takes our lettering off, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo if an original sign can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
+![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code blanks our own signs, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo if an original sign can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
 
 ### Why this isn't a wrapper
 
