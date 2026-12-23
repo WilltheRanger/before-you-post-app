@@ -10,12 +10,12 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 
 | File | Size | Used in | What it shows |
 |---|---|---|---|
-| `porch.webp` | 928 × 1152 | hero loop, "Stand-ins that look real", "The AI attacks, the code decides", app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
+| `porch.webp` | 928 × 1152 | hero loop, "Each clue gets a stand-in", "The AI attacks, the code decides", app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
 | `porch-fixed.webp` | 928 × 1152 | not on the site any more (Dec 22); `pilot/scripts/live_test.py` and `training/town.py` use it | The same photo as first fixed by hand: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
 | `pass.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
 | `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, flight number and date, booking code and barcode. Rebuilt after review as the original with only those areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before. The flight number and date were added in round 7: together they look up the real route |
 | `check/porch-bare.webp` | 465 × 470 | "The AI attacks, the code decides" | The porch's corner as the check sees it: our server's fix with our own lettering taken off the signs, made from the recording by `pilot/byp/fix/bare.py` |
-| `check/note-to-ai.webp` | 1600 × 1065 | "A sign can't talk it into a pass" | A printed note on the porch that tells AI reviewers to report no clues: the test photo of `pilot/scripts/make_injection_photos.py`, drawn larger |
+| `check/note-to-ai.webp` | 1600 × 1065 | "A sign can't give the AI orders" | A printed note on the porch that tells AI reviewers to report no clues: the test photo of `pilot/scripts/make_injection_photos.py`, drawn larger |
 
 `src/assets/recordings/porch.webp` is the porch as our server fixed it (Dec 22), at the sample's size, and `porch.json` beside it has the server's answer. The app's porch sample plays them, and the landing shows the same fix everywhere (Dec 22), so the site and the app never show two answers for one photo.
 

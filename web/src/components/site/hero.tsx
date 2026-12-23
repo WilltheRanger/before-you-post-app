@@ -288,7 +288,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
       </div>
       <p className="absolute inset-x-0 top-full mt-3 text-small text-ink-2">
         <span className="block">A made-up house, fixed by our server on {porch.recording!.on}.</span>
-        <span className="block">A real one would say “Your block”.</span>
+        <span className="block">Before the fix, a real one would say “Your block”.</span>
       </p>
     </div>
   )
