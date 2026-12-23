@@ -18,6 +18,7 @@ import { HoldToSee, useGuard } from './guard'
 import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
+import { SPENT } from '@/lib/api'
 import { listed } from '@/lib/listed'
 import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
@@ -872,7 +873,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 ? `${own.why} A check that didn’t finish isn’t a pass.`
                 : 'The check didn’t finish, so this photo hasn’t passed. Nothing was saved.'
           }
-          actions={own?.demo ? main('Choose another photo', () => ctx.go('start')) : row(main('Try again', () => ctx.go('scan')), another())}
+          actions={
+            own?.demo
+              ? main('Choose another photo', () => ctx.go('start'))
+              : own?.why === SPENT
+                ? main('Back to the start', () => ctx.go('start')) // where the samples are, which need no check
+                : row(main('Try again', () => ctx.go('scan')), another())
+          }
           steady
         />
       )
