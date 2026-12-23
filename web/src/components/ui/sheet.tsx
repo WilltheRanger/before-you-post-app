@@ -69,11 +69,14 @@ export function ResponsiveSheet({
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
-        <Drawer.Content {...focus} className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl bg-surface px-6 pb-8 pt-3 outline-none">
-          <div aria-hidden className="mx-auto mb-5 h-1 w-10 rounded-full bg-sunken" />
-          <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
-          {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
-          <div className="mt-6">{children}</div>
+        <Drawer.Content {...focus} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-24px)] flex-col rounded-t-2xl bg-surface pt-3 outline-none">
+          <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
+          {/* what a small window has no room for scrolls */}
+          <div className="overflow-y-auto px-6 pb-8">
+            <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
+            {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
+            <div className="mt-6">{children}</div>
+          </div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
