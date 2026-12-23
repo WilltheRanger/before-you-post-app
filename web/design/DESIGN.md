@@ -80,6 +80,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 - 4px spacing scale. Generous white space between sections (96 to 128 on the landing).
 - Radius 12 to 16 for cards, panels and photos; 8 for controls and the verdict label on its own. No pills for the verdict: on a photo its label takes the photo's corner, and on an edge-to-edge photo it has no outer radius and rounds only its inner corner (10). The phone frame is a physical object and keeps its own corners.
 - 1px hairline borders (`--hairline`) mark cards on cards.
+- A control known only by its outline, such as a text field, takes `--edge`: at least 3:1 on every surface in both themes (WCAG 2.2, 1.4.11). The hairlines are far below that, so they only divide and trim.
 - Shadows: `--shadow-deep` (two long layers) on the hero photo only; `--shadow-card`, small and neutral, on product cards in the panels and on raised buttons; chips and the slider handle keep their own small two-step shadows; `--shadow-glass` on the nav; `--shadow-float` on dialogs and menus. Panels stay flat.
 - Angled edges: the hero sky's lower edge, the grain band's edges and the closing's top edge run at 6 degrees, drawn with `clip-path` so nothing inside is skewed.
 

@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+// the tokens as globals.css sets them: all of them for light, then what dark changes
+const css = readFileSync(new URL('../src/styles/globals.css', import.meta.url), 'utf8')
+  .replace(/\r/g, '')
+  .replace(/\/\*[^]*?\*\//g, '')
+function tokens(selector) {
+  const from = css.indexOf(`${selector} {`)
+  assert.notEqual(from, -1, selector)
+  return Object.fromEntries([...css.slice(from, css.indexOf('\n}', from)).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => m.slice(1)))
+}
+const light = tokens(':root')
+const dark = { ...light, ...tokens(":root[data-theme='dark'],\n.scheme-night") }
+const THEMES = Object.entries({ light, dark })
+
+// a token, or a colour as it is, as red, green, blue and alpha
+function colour(theme, name) {
+  let value = name.startsWith('--') ? theme[name] : name
+  while (value?.startsWith('var(')) value = theme[value.slice(4, -1)]
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value)
+  if (hex) return [...hex.slice(1).map((v) => parseInt(v, 16)), 1]
+  const rgb = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/.exec(value)
+  assert.ok(rgb, `${name} is ${value}`)
+  return rgb.slice(1).map(Number)
+}
+
+// contrast as WCAG 2.2 defines it, of a colour laid over the one behind it
+const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
+const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+const over = ([r, g, b, a], back) => [r, g, b].map((v, i) => v * a + back[i] * (1 - a))
+function contrast(theme, top, under) {
+  const back = colour(theme, under)
+  const [dim, bright] = [luminance(over(colour(theme, top), back)), luminance(back)].sort((a, b) => a - b)
+  return (bright + 0.05) / (dim + 0.05)
+}
+function atLeast(least, pairs) {
+  for (const [name, theme] of THEMES)
+    for (const [top, ...surfaces] of pairs)
+      for (const under of surfaces) {
+        const got = contrast(theme, top, under)
+        assert.ok(got >= least, `${top} on ${under}, ${name}: ${got.toFixed(2)}, needs ${least}`)
+      }
+}
+
+test('words can be read on every surface that carries them', () => {
+  atLeast(4.5, [
+    ['--ink-1', '--page', '--card-surface', '--raised', '--sunken', '--panel-blue'],
+    ['--ink-2', '--page', '--card-surface', '--raised', '--sunken', '--panel-blue'],
+    ['--ink-3', '--page', '--card-surface', '--raised', '--pill-track'],
+    ['--brand-ink', '--page', '--card-surface'],
+    ['--danger-ink', '--page', '--card-surface'],
+    ['#ffffff', '--brand', '--brand-hover', '--destructive'],
+  ])
+})
+
+test("a field's outline can be seen on every surface", () => {
+  atLeast(3, [['--edge', '--page', '--card-surface', '--raised', '--panel-blue']])
+})

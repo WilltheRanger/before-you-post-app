@@ -23,6 +23,7 @@
   --slot: #cbd5e1;
   --hairline: rgb(10 37 64 / 0.1);
   --hairline-strong: rgb(10 37 64 / 0.18);
+  --edge: rgb(10 37 64 / 0.52); /* the outline that makes a field a field: at least 3:1, where a hairline only divides */
   --ink-1: #0a2540;
   --ink-2: #425466;
   --ink-3: #5a6b7e;
@@ -118,7 +119,7 @@
   /* error words and the edge of a wrong field: the block red on paper, a light red on navy (6:1 on a dark card) */
   --danger-ink: #b3261e;
   --border: var(--hairline);
-  --input: var(--hairline-strong);
+  --input: var(--edge);
   --ring: var(--brand);
   --chart-1: var(--brand);
   --chart-2: var(--band-town-tint);
@@ -155,6 +156,7 @@
   --slot: #24466f;
   --hairline: rgb(246 249 252 / 0.1);
   --hairline-strong: rgb(246 249 252 / 0.2);
+  --edge: rgb(246 249 252 / 0.4);
   --ink-1: #f6f9fc;
   --ink-2: #adbdcc;
   --ink-3: #8fa3b8;
