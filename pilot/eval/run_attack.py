@@ -74,7 +74,7 @@ from byp.providers.prices import price_of
 from byp.rules import closest_guess_m
 
 from . import screen
-from .ledger import HOPELESS, Attempt, Book, Lane, Purse, run_lanes, sum_up
+from .ledger import HOPELESS, UPLOAD, Attempt, Book, Lane, Purse, run_lanes, sum_up
 
 if TYPE_CHECKING:  # needs the anthropic package, which only the Claude attackers do
     from .batches import Batches
@@ -320,6 +320,7 @@ async def run(args: argparse.Namespace) -> int:
     versions, truth = load_versions(args)
     out = Path(args.out)
     book = Book.beside(out)
+    # From a run before the book had uploads in it.
     screen.require(not book.file.with_suffix(".sending").exists(),
                    "a batch upload may have arrived. Reconcile it in the provider console before resuming")
     tags = None
@@ -397,6 +398,8 @@ async def run(args: argparse.Namespace) -> int:
         else:  # maybe a run beside this one is waiting for them
             print(f"{len(sent)} attempts of {spec} are still at Anthropic, for a run with --attackers {spec}", flush=True)
     still_out = {attempt for sent in book.batches().values() for attempt in sent}
+    screen.require(not (tags and any(b.startswith(UPLOAD) for b in book.batches())),
+                   "nothing more is sent before it is clear whether that upload arrived")
     if tags and still_out:
         print("Outstanding batch costs are unknown. No further attempts sent.")
         return 1

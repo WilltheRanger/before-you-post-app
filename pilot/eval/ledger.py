@@ -16,6 +16,7 @@ from typing import Any
 from byp.providers.ask import stopped
 
 Attempt = tuple[str, str, str, int]  # photo, version, attacker, run
+UPLOAD = "upload-"  # how a batch is called in the book until its receipt is back
 
 ENOUGH = 5  # attempts that have to be back before their price says anything about the next
 RECENT = 50
@@ -148,8 +149,8 @@ class Book:
             return {}
         return {batch: [tuple(a) for a in sent] for batch, sent in json.loads(self.file.read_text()).items()}
 
-    def add(self, batch: str, sent: list[Attempt]) -> None:
-        self._write(self.batches() | {batch: sent})
+    def add(self, batch: str, sent: list[Attempt], instead_of: str | None = None) -> None:
+        self._write({b: s for b, s in self.batches().items() if b != instead_of} | {batch: sent})
 
     def drop(self, batch: str) -> None:
         self._write({b: sent for b, sent in self.batches().items() if b != batch})

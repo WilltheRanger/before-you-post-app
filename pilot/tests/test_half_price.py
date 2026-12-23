@@ -217,6 +217,11 @@ def test_our_own_check_is_tested_at_half_the_price_too(tmp_path, monkeypatch, ex
 # Anthropic
 
 
+def number(request):
+    """Which of the attempts in its batch a request is."""
+    return int(request["custom_id"].rpartition("-")[2])
+
+
 class Anthropic:
     """Takes batches, is done with them at the second look, and hands the answers back in reverse."""
 
@@ -235,17 +240,24 @@ class Anthropic:
         }  # fmt: skip
         return {"custom_id": request["custom_id"], "result": {"type": "succeeded", "message": message}}
 
-    def _state(self, batch):
+    def _batch(self, batch):
         ended = self.asked[batch] > self.done_after
-        return httpx2.Response(200, json={
+        n = len(self.batches[batch])
+        return {
             "id": batch, "type": "message_batch", "processing_status": "ended" if ended else "in_progress",
-            "request_counts": {"processing": 0, "succeeded": 0, "errored": 0, "canceled": 0, "expired": 0},
+            "request_counts": {"processing": 0 if ended else n, "succeeded": n if ended else 0, "errored": 0, "canceled": 0, "expired": 0},
             "created_at": "2026-12-22T00:00:00Z", "expires_at": "2026-12-23T00:00:00Z",
             "results_url": f"https://api.anthropic.com/v1/messages/batches/{batch}/results" if ended else None,
-        })  # fmt: skip
+        }  # fmt: skip
+
+    def _state(self, batch):
+        return httpx2.Response(200, json=self._batch(batch))
 
     def __call__(self, req):
         batch = req.url.path.removeprefix("/v1/messages/batches").strip("/").split("/")[0]
+        if req.method == "GET" and not batch:  # the list, the newest first
+            there = [self._batch(b) for b in reversed(self.batches)]
+            return httpx2.Response(200, json={"data": there, "has_more": False, "first_id": None, "last_id": None})
         if req.method == "POST":
             batch = f"msgbatch_{len(self.sizes)}"
             self.batches[batch] = json.loads(req.content)["requests"]
@@ -316,7 +328,7 @@ def test_answers_that_come_back_in_any_order_are_not_mixed_up(attack):
 
         def _answer(self, request):
             answer = super()._answer(request)
-            guess = {"lat": float(request["custom_id"]), "lon": -140.31}
+            guess = {"lat": float(number(request)), "lon": -140.31}
             answer["result"]["message"]["content"][0]["text"] = json.dumps(FOUND_IT | {"guesses": [guess]})
             return answer
 
@@ -439,7 +451,7 @@ def test_an_attempt_without_an_answer_is_free_and_made_again(attack):
     class Flaky(Anthropic):
         def _answer(self, request):
             late = {"custom_id": request["custom_id"], "result": {"type": "expired"}}
-            return late if len(self.sizes) == 1 and int(request["custom_id"]) % 2 else super()._answer(request)
+            return late if len(self.sizes) == 1 and number(request) % 2 else super()._answer(request)
 
     server = Flaky()
     said, rows = attack(server, "--only-versions", "original")
@@ -465,8 +477,111 @@ def test_a_batch_that_may_have_arrived_is_not_sent_twice(attack):
 
     server = Broken()
     said, rows = attack(server, attackers="opus,fake", runs=2)
-    assert server.sizes == [50] and said.count("you may pay for them twice") == 1
+    assert server.sizes == [50] and said.count("may have arrived all the same. Run this again: it looks for them first") == 1
     assert Counter(r["attacker"] for r in rows) == {"fake": 120} and "120 attempts left" in said
+    # Still no connection: nobody knows, so those are left alone.
+    said, rows = attack(server, attackers="opus,fake", runs=2)
+    assert "lost touch with Anthropic" in said and server.sizes == [50, 50]
+    assert len(json.loads(attack.book.read_text())) == 2
+    # With one, both are found and nothing is sent twice.
+    whole = Anthropic()
+    whole.batches, whole.sizes = server.batches, server.sizes
+    said, rows = attack(whole, attackers="opus,fake", runs=2)
+    assert whole.sizes == [50, 50, 20] and Counter(r["attacker"] for r in rows) == {"fake": 120, "opus": 120}
+
+
+class CutOff(Anthropic):
+    """Somebody presses Ctrl-C during the first upload. ``arrives``: all of it was there by then."""
+
+    def __init__(self, arrives, **how):
+        super().__init__(**how)
+        self.arrives, self.cut = arrives, False
+
+    async def __call__(self, req):
+        if req.method != "POST" or self.cut:
+            return super().__call__(req)
+        self.cut = True
+        if self.arrives:
+            super().__call__(req)
+        asyncio.get_running_loop().call_soon(signal.raise_signal, signal.SIGINT)
+        await asyncio.Event().wait()
+
+
+def test_a_batch_that_was_cut_off_by_ctrl_c_is_found_and_not_paid_for_twice(attack):
+    server = CutOff(arrives=True)
+    said, rows = attack(server)
+    assert server.sizes == [50] and not rows and "the same command goes on from here" in said
+    said, rows = attack(server)
+    assert server.sizes == [50, 10] and Counter(r["status"] for r in rows) == {"ok": 60}
+    assert len({(r["photo_id"], r["version"]) for r in rows}) == 60
+    assert not server.batches and json.loads(attack.book.read_text()) == {}
+
+
+def test_an_upload_that_never_arrived_is_made_again(attack):
+    server = CutOff(arrives=False)
+    attack(server)
+    assert not server.sizes and len(json.loads(attack.book.read_text())) == 1
+    said, rows = attack(server)
+    assert "50 attempts never arrived" in said and server.sizes == [50, 10] and len(rows) == 60
+
+
+def test_an_upload_that_was_refused_is_out_of_the_book(attack):
+    class Refusing(Anthropic):
+        def __call__(self, req):
+            if req.method == "POST" and not self.asked["refused"]:
+                self.asked["refused"] += 1
+                error = {"type": "error", "error": {"type": "invalid_request_error", "message": "no"}}
+                return httpx2.Response(400, json=error)
+            return super().__call__(req)
+
+    server = Refusing()
+    said, rows = attack(server)
+    assert "didn't take the attempts (HTTP 400)" in said and json.loads(attack.book.read_text()) == {}
+    _, rows = attack(server)
+    assert server.sizes == [50, 10] and len(rows) == 60
+
+
+def test_batches_of_other_runs_are_left_alone(attack):
+    server = CutOff(arrives=True)
+    question = {"params": {"model": "claude-opus-5-5"}}
+    server.batches["msgbatch_old"] = [question | {"custom_id": str(i)} for i in range(50)]
+    attack(server)
+    server.batches["msgbatch_new"] = [question | {"custom_id": f"upload-0123456789abcdef-{i}"} for i in range(50)]
+    server.batches["msgbatch_few"] = [question | {"custom_id": f"upload-0123456789abcdef-{i}"} for i in range(9)]
+    asked = server.asked
+    _, rows = attack(server)
+    assert server.sizes == [50, 10] and len(rows) == 60
+    assert set(server.batches) == {"msgbatch_old", "msgbatch_new", "msgbatch_few"} and not asked["msgbatch_few"]
+
+
+def test_a_batch_that_another_run_takes_away_in_the_meantime_is_none_of_ours(attack):
+    class Busy(CutOff):
+        """Another run deletes its batch between our look at the list and our question about it."""
+
+        def _state(self, batch):
+            if batch == "msgbatch_new":
+                self.batches.pop(batch, None)
+                error = {"type": "error", "error": {"type": "not_found_error", "message": "no such batch"}}
+                return httpx2.Response(404, json=error)
+            return super()._state(batch)
+
+    server = Busy(arrives=True)
+    attack(server)
+    server.batches["msgbatch_new"] = [{"custom_id": str(i), "params": {"model": "claude-opus-5-5"}} for i in range(50)]
+    _, rows = attack(server)
+    assert server.sizes == [50, 10] and len(rows) == 60
+
+
+def test_attempts_that_another_run_is_sending_are_not_sent(tmp_path, capsys):
+    attempt = ("p", "original", "opus", 0)
+    server, book = Anthropic(), Book(tmp_path / "r.batches.json")
+    book.add("upload-0123456789abcdef", [attempt])
+
+    async def photo(_):
+        return make_jpeg()
+
+    assert asyncio.run(batches.Batches(server.attacker(), book, photo, None).make([attempt])) is False
+    assert not server.sizes and "another run" in capsys.readouterr().out
 
 
 def test_what_was_sent_before_the_connection_broke_is_still_fetched(attack):

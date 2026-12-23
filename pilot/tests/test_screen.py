@@ -14,7 +14,7 @@ from eval.ledger import Book
 from eval.make_splits import assign, sealed_hash
 
 from .test_eval_numbers import BLUE, RED, _files, _row
-from .test_half_price import Anthropic, FOUND_IT
+from .test_half_price import FOUND_IT, Anthropic, CutOff, number
 
 
 def write(path, rows):
@@ -78,7 +78,7 @@ def test_batch_online_shape_only_last_guess_near_and_errors_never_retried(tmp_pa
             assert len(request["params"]["messages"][0]["content"]) == 2
             reply = super()._answer(request)
             message = reply["result"]["message"]
-            i = int(request["custom_id"])
+            i = number(request)
             if len(self.sizes) == 1:
                 guesses = [[far, far, near], [far] * 3, [near], [near] * 4,
                            [near] * 3, [near] * 3, [near] * 3, [far, {"lat": True, "lon": 4}, near]][i]
@@ -222,6 +222,47 @@ def test_lost_batch_receipt_prevents_automatic_resend(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="upload"):
         run_attack.main(args)
     assert server.sizes == [1]
+
+
+def screening(tmp_path, monkeypatch, server):
+    """The command for round one with a pretend batch service, and its results file."""
+    monkeypatch.setattr(batches, "POLL_S", 0)
+    monkeypatch.setattr(run_attack, "make_attacker", lambda *a, **kw: server.attacker())
+    src = tmp_path / "s.jsonl"
+    files = _files(tmp_path, {"a": RED, "b": BLUE}, split="tune")
+    return [*files, "--split", "tune", "--screen", "--budget-usd", "1", "-o", str(src)], src
+
+
+def test_a_screen_that_was_cut_off_finds_its_batch_and_asks_no_photo_twice(tmp_path, monkeypatch):
+    server = CutOff(arrives=True, done_after=0)
+    args, src = screening(tmp_path, monkeypatch, server)
+    assert run_attack.main(args) == 130 and not src.read_text()
+    assert run_attack.main(args) == 0
+    assert server.sizes == [2] and [r["status"] for r in screen.attempts(src)] == ["ok"] * 2
+    assert run_attack.main(args) == 0 and server.sizes == [2]
+
+
+def test_an_upload_that_is_nowhere_is_a_persons_decision(tmp_path, monkeypatch, capsys):
+    server = CutOff(arrives=False, done_after=0)
+    args, src = screening(tmp_path, monkeypatch, server)
+    assert run_attack.main(args) == 130
+    for _ in range(2):
+        with pytest.raises(SystemExit, match="upload"):
+            run_attack.main(args)
+    book = Book.beside(src).file
+    (upload,) = json.loads(book.read_text())
+    assert f"take {upload} out of {book}" in capsys.readouterr().out and not server.sizes
+    book.write_text("{}")
+    assert run_attack.main(args) == 0 and server.sizes == [2]
+
+
+def test_the_marker_that_an_older_run_left_still_stops_everything(tmp_path, monkeypatch):
+    server = Anthropic(done_after=0)
+    args, src = screening(tmp_path, monkeypatch, server)
+    Book.beside(src).file.with_suffix(".sending").touch()
+    with pytest.raises(SystemExit, match="upload"):
+        run_attack.main(args)
+    assert not server.sizes
 
 
 def test_spot_draw_is_global_nested_and_independent_of_placements():
