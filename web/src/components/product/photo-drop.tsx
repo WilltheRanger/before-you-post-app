@@ -15,10 +15,11 @@ const PROBLEM = {
   file picker's button, so there is no second "Choose" button beside it (owner, Dec 20: the big
   zone, "Take a photo" and "Choose from your photos" all did the same job). It is a label round a
   native file input, so Tab reaches it, Enter or Space opens the picker, and the focus ring shows on
-  the whole card. A modest white card with the page's hairline, never a grey slab; while a file is
-  dragged over the page it lights up in the brand blue. Anything that isn't a photo, or is too big,
-  gets one line saying so. Modelled on 21st.dev's File Dropzone (joyco), without an animation
-  library. Choosing a file sends nothing: the next step says what will be sent and asks.
+  the whole card. A modest white card, never a grey slab, with a field's outline: its lower right
+  corner lies past the band, on a page almost as white. While a file is dragged over the page it lights
+  up in the brand blue. Anything that isn't a photo, or is too big, gets one line saying so. Modelled on
+  21st.dev's File Dropzone (joyco), without an animation library. Choosing a file sends nothing: the
+  next step says what will be sent and asks.
 */
 export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => void; className?: string }) {
   const [over, setOver] = React.useState(false)
@@ -80,9 +81,9 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
       className={cn(
         'group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
         // at night the card and the band behind it are two dark blues, so it takes a lighter one
-        '[--drop-edge:var(--hairline)] [--drop:var(--card-surface)] [[data-theme=dark]_&]:[--drop-edge:var(--hairline-strong)] [[data-theme=dark]_&]:[--drop:var(--slot)]',
-        'shadow-[inset_0_0_0_1px_var(--drop-edge),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
-        'hover:shadow-[inset_0_0_0_1px_var(--hairline-strong),var(--shadow-float)]',
+        '[--drop:var(--card-surface)] [[data-theme=dark]_&]:[--drop:var(--slot)]',
+        'shadow-[inset_0_0_0_1px_var(--edge),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
+        'hover:shadow-[inset_0_0_0_1px_var(--ink-2),var(--shadow-float)]',
         // inside the card: a blue ring round it would be lost on the blue band
         'has-[:focus-visible]:shadow-[inset_0_0_0_3px_var(--brand-ink),var(--shadow-card)]',
         'data-[over]:bg-[color-mix(in_oklab,var(--brand)_6%,var(--drop))] data-[over]:shadow-[inset_0_0_0_2px_var(--brand-ink),var(--shadow-float)]',
