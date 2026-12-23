@@ -4,6 +4,8 @@ A photo taken with the phone on its side: turning it used to write the details s
 details that can be read but not written (a maker saved as a number, say) broke that. The same photo held
 upright was checked. And text from the phone nested thousands of lists deep, or with a number thousands of
 digits long. And a PNG with a text field called "photoshop" or "transparency".
+
+Also animated pictures, which used to get an answer about the first of them alone.
 """
 
 import io
@@ -64,6 +66,16 @@ def test_a_text_field_can_have_the_name_of_something_else_in_the_file(name, code
         assert [h["kind"] for h in r.json()["hidden_data"]] == ["comment"]
     else:  # what it stands in for is lost, and with it which parts are see-through
         assert r.json() == {"detail": "not a readable image"}
+
+
+@pytest.mark.parametrize("send", [post, fix])
+@pytest.mark.parametrize("fmt", ["PNG", "WEBP"])
+def test_an_animated_picture_is_refused(fmt, send):
+    # We would look at its first picture only, and whoever gets the file sees them all.
+    first, second = picture(640, 480), picture(640, 480).rotate(180)
+    r = send(client(), saved(first, fmt, save_all=True, append_images=[second]))
+    assert (r.status_code, r.json()) == (400, {"detail": "animated pictures are not supported"})
+    assert send(client(), saved(first, fmt)).status_code == 200
 
 
 @pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "PNG"])

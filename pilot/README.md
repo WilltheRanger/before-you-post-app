@@ -93,7 +93,7 @@ has to be made again when the porch comes out differently.
 
 | Field | Notes |
 |---|---|
-| `image` | the already-fixed photo; JPEG, PNG or WebP, at most 15 MB and 51 MP |
+| `image` | the already-fixed photo; JPEG, PNG or WebP, not animated, at most 15 MB and 51 MP |
 | `lat`, `lon` | phone's live location; the server snaps it to a ~100 m grid |
 | `mode` | `photo` (default) or `screenshot` |
 | `ocr_texts` | optional JSON array of strings from on-device OCR; sent to models only as quoted, untrusted evidence |

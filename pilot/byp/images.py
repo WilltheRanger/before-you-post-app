@@ -89,6 +89,8 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
         with Image.open(io.BytesIO(data)) as probe:
             if probe.format not in ALLOWED_FORMATS:
                 raise ImageRejected("unsupported image format")
+            if probe.format in ("PNG", "WEBP") and probe.is_animated:  # we would look at the first picture only
+                raise ImageRejected("animated pictures are not supported")
             w, h = probe.size
             if w * h > max_pixels or w < 16 or h < 16:
                 raise ImageRejected("image dimensions out of range")

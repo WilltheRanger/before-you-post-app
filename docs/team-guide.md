@@ -403,7 +403,7 @@ Pages preview URL for your branch, or a tunnel.
 
 | Field | Notes |
 |---|---|
-| `image` | the already-fixed photo; JPEG, PNG or WebP, at most 15 MB and 51 MP |
+| `image` | the already-fixed photo; JPEG, PNG or WebP, not animated, at most 15 MB and 51 MP |
 | `lat`, `lon` | phone's live location; snapped to a ~100 m grid |
 | `mode` | `photo` (default) or `screenshot` |
 | `ocr_texts` | Optional JSON array of up to 60 remaining text strings, at most 120 characters each. Treat as quoted, untrusted evidence. |
