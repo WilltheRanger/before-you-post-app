@@ -112,9 +112,9 @@ class Reads:
         return Status.OK, [f"{t} {a}".strip() or self.made_up for t, a in expected], 0.0
 
 
-async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), beside=(), says="WRENFIELD ROWERS"):
+async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), beside=(), says="WRENFIELD ROWERS", editor=None):
     """One sign that is no number or street name, lettered and read back."""
-    s, ed = Settings(providers="fake"), CountingEditor()
+    s, ed = Settings(providers="fake"), editor or CountingEditor()
     check = CheckPipeline(settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=osm)
     lp = EditLoop(
         settings=s,
@@ -266,6 +266,46 @@ async def test_a_family_that_only_shows_beside_our_number_is_looked_up_too(besid
 
     out, lettered = await reworded(Both(""), Map(False), kind="house_number", says="4821")
     assert (len(lettered), [f.action for f in out.fixes]) == ((1, ["swapped"]) if stays else (2, ["filled"]))
+
+
+@pytest.mark.parametrize("beside", ["MAY", "HOLLOWAY RD", "STAIRS"])
+async def test_a_plate_that_turns_out_to_say_more_gets_all_of_it_lettered(beside):
+    """The second time only its digits were changed again, so it ended up blank."""
+
+    class Both(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            only_digits = len(seen) == 1
+            return Status.OK, [f"{t or 4821} {beside}" if only_digits or not t else t for t, _ in expected], 0.0
+
+    class Notes(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            seen.append([w.kind for w in letters])
+            return await super().edit(rgb, edits, decoy, letters)
+
+    seen = []
+    out, _ = await reworded(Both(""), Map(False), kind="house_number", says="4821", editor=Notes())
+    assert (seen, [f.action for f in out.fixes]) == ([["house_number"], ["map_or_address_text"]], ["swapped"])
+
+
+@pytest.mark.parametrize("ours_sees", ["FERNDELL BAKERY", "BAKERY", None])
+@pytest.mark.parametrize(("says", "made_up", "tries"), [
+    ("HOLLOWAY BAKERY", "FERNDELL BAKERY", 1),
+    ("BAKERY", "FERNDELL BAKERY", 1),  # the first look missed the name
+    ("HOLLOWAY BAKERY", "HOLLOWAY BAKERY", 2),
+    ("BAKERY", "HOLLOWAY BAKERY", 2),
+])  # fmt: skip
+async def test_a_shop_may_stay_a_bakery_under_another_name(says, made_up, tries, ours_sees):
+    """It was lettered twice for the one word that we had told the image model to keep, and ended up as OPEN."""
+
+    class Own:
+        name = "own"
+
+        def find(self, rgb):
+            return [] if ours_sees is None or as_it_came(rgb) else [Region("business_name", LABEL, ours_sees)]
+
+    reader = Reads(made_up, said="HOLLOWAY BAKERY")
+    out, lettered = await reworded(reader, Map(False), kind="business_name", says=says, finders=[Own()] if tries == 1 else ())
+    assert (len(lettered), [f.action for f in out.fixes]) == (tries, ["swapped"])
 
 
 async def test_a_number_one_digit_from_ours_is_not_ours_misread():

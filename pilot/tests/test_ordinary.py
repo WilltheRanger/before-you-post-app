@@ -5,7 +5,7 @@ import pytest
 from byp.config import Settings
 from byp.fix.edit_loop import DECOYS, EditLoop
 from byp.images import Box
-from byp.names import names_on, ordinary
+from byp.names import names_on, ordinary, own_names
 from byp.pipeline import CheckPipeline, classify_ocr
 from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, is_everyday, kind_of_writing
 from byp.providers.fake import FakeOsm, FakeScorer, ScriptedAttacker
@@ -56,10 +56,23 @@ def test_names_are_told_from_the_same_words_on_notices(says, names):
     [("MAY 4821", "may"), ("4821 WEST", "west"), ("THE LANE FAMILY 4821", "lane"), ("U.S. MAIL 4821 LI", "li"), ("SWEET 12", "sweet"),
      ("DEER CROSSING 12", "deer"), ("NORTH GATE 12", "gate"), ("BELL 4821 PLEASE RING BELL", "bell"), ("4821 CHURCH ST", "church"),
      ("U.S. MAIL 4821", ""), ("MAIL 4821", ""), ("No. 4821", ""), ("4821 B", ""), ("LEASING OFFICE", ""), ("PLEASE RING BELL", ""),
-     ("4821 NO SOLICITING PLEASE", ""), ("2 HR PARKING 10:30AM TO 4PM", ""), ("4821 DR", "")],
+     ("4821 NO SOLICITING PLEASE", ""), ("2 HR PARKING 10:30AM TO 4PM", ""), ("4821 DR", ""), ("US MAIL MAY 4821", "may"),
+     ("THE MAY RESIDENCE 4821", "may"), ("4821 COURT", "court"), ("4821 HOLLOWAY COURT", "holloway"), ("4821 2ND AVENUE", ""),
+     ("THE TO FAMILY 4821", "to"), ("AN 4821", "an"), ("4821 OPEN 9 TO 5", ""), ("4821 PARKING IN REAR", ""),
+     ("BLDG 4821", ""), ("4821 CUSTOMER PARKING ONLY", ""), ("4821 HOUSE FOR SALE", "")],
 )  # fmt: skip
 def test_almost_any_word_beside_a_number_can_be_a_family(says, names):
     assert set(names_on(says, plate=True)) == set(names.split())
+
+
+@pytest.mark.parametrize(
+    ("says", "names"),
+    [("HOLLOWAY BAKERY OPEN SUNDAYS", "holloway"), ("OLSON FOR SHERIFF", "olson"), ("HOLLOWAY BAPTIST CHURCH", "holloway"),
+     ("CITY OF HOLLOWAY WATER METER", "holloway"), ("KESTREL HILL HIGH SCHOOL", "kestrel hill"), ("CITY PIZZA", ""),
+     ("VILLAGE CROSSING", ""), ("THE GARAGE", ""), ("COMMUNITY BANK", "")],
+)  # fmt: skip
+def test_what_a_shop_is_called_is_told_from_what_it_is(says, names):
+    assert own_names(says) == names.split()
 
 
 @pytest.mark.parametrize(

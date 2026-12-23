@@ -26,6 +26,7 @@ from ..names import (
     close,
     door_numbers,
     names_on,
+    own_names,
     plain_names,
     split_streets,
     street,
@@ -179,12 +180,27 @@ def no_more_than(read: str, text: str) -> bool:
 PLATES = ("house_number", "map_or_address_text")
 
 
-def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, ours: bool = False) -> bool:
+def _doors(numbers: Collection[str]) -> set[str]:
+    """These without the 2 of 4821 APT 2 and the 1 and 2 of 4821 1/2."""
+    return {n for n in numbers if len(n) > 1 or not any(len(other) > 2 for other in numbers)}
+
+
+def renamed(real: str | list[str] | None, *now: str | None) -> bool:
+    """Whether a sign had a name of its own and has one ``now``, whichever it is. ``real`` and ``now`` are readings, and
+    a name in them has four letters or more: fewer may be a misread arrow or logo."""
+    was = real if isinstance(real, list) else [real]
+    return all(any(len(w) > 3 for w in own_names(" ".join(filter(None, texts)))) for texts in (was, now))
+
+
+def lettering_leaks(
+    kind: str, read: str | None, real: str | list[str] | None, ours: bool = False, new_name: bool | None = None
+) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 
     ``read`` is what a reader sees there now and ``real`` what the sign said before ("" if nothing on
     it was legible, None or nothing if nobody looked), or a list of readings that may differ a little.
-    ``ours`` says it reads exactly as the stand-in we asked for.
+    ``ours`` says it reads exactly as the stand-in we asked for. ``new_name``: see ``renamed``, if another
+    reader saw more of the sign.
 
     Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
     nothing could be read back to judge, or any one name or number on the real sign is still there,
@@ -198,26 +214,38 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
         return False  # nothing legible points nowhere; our own text was picked to be unlike the real one
     if not real and real != "":
         return True  # nothing to compare it with, so it could be the real text
+    new_name = renamed(real, read) if new_name is None else new_name
     if isinstance(real, list):
-        return any(lettering_leaks(kind, read, one) for one in real)
+        return any(lettering_leaks(kind, read, one, new_name=new_name) for one in real)
     true = _closed_up(real)
     if not true:
         return False
     if kind == "license_plate":
         # Half a plate and the car's make is plenty.
         return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, (len(true) + 1) // 2))
-    # Beside our own street or number, the words of notices say nothing. On a shop or at a gate they may be the name: THE
-    # GARAGE, VILLAGE CROSSING.
+    # Beside our own street or number, the words of notices say nothing. Nor do BAKERY and FOR SALE beside a new name, and
+    # the image model was told to keep them. Without one they may be the name: THE GARAGE, VILLAGE CROSSING.
     plate = kind in PLATES
     ours_goes_there = plate or kind == "street_sign"
-    says = lambda w, text: not ours_goes_there or w[0].isdigit() or w in names_on(text, plate)  # noqa: E731
-    left, now = ([w for w in telling_words(text) if says(w, text)] for text in (real, read))
+
+    def called(text: str) -> list[str]:
+        return names_on(text, plate) if ours_goes_there or not new_name else own_names(text, people=kind == "yard_sign")
+
+    def may_tell(text: str) -> list[str]:
+        told, names = telling_words(text), called(text)
+        if ours_goes_there:  # PARK and the like are looked at below
+            names = set(names) & set(told)
+        elif not new_name:
+            return told
+        return [w for w in words(text) if w in names or (w in told and w[0].isdigit())]
+
+    left, now = may_tell(real), may_tell(read)
     if kind == "house_number":
         old, new = (re.findall(r"\d+", " ".join(words(t))) for t in (real, read))
         # 482 left of 4821 is as good as the whole number. A number read with a gap (48 21) is still one.
         whole, made = "".join(old) or true, "".join(new) or got
         parts = [whole, *(n for n in old if len(n) > 2)]
-        if set(old) & set(new) or whole == made:
+        if _doors(old) & set(new) or whole == made:
             return True
         if any(len(n) > 1 and _shared_run(n, made) >= max(2, len(n) - 1) for n in parts):
             return True
@@ -226,15 +254,15 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
     if any(_nearly(a, b) for a in left for b in now) or close("".join(left), "".join(now)):
         return True
     digits = lambda numbers: {re.match(r"\d+", n)[0] for n in numbers}  # noqa: E731 - the 12 of 12A
-    there = words(read)
-    if digits(door_numbers(real, every=kind == "map_or_address_text")) & digits(filter(DOOR.fullmatch, there)):
+    there, numbers = words(read), digits(door_numbers(real, every=kind == "map_or_address_text"))
+    if (_doors(numbers) if plate else numbers) & digits(filter(DOOR.fullmatch, there)):
         return True
     # CHURCH ST PARKING has no telling word, nor have PARK CITY, H-E-B and LI.
     names, run = plain_names(read), "".join(there)
     still = lambda name: name in there or (len(name) > 5 and name in run)  # noqa: E731
     if any(still(name) or any(_nearly(name, n) for n in names) for name in plain_names(real)):
         return True
-    was, still_there = names_on(real, plate), names_on(read, plate)
+    was, still_there = called(real), called(read)
     if plate and set(was) & set(still_there):
         return True
     if was == still_there and len("".join(was)) > 1:

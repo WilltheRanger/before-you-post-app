@@ -436,13 +436,27 @@ _ON_NOTICES = (ORDINARY_WORDS | (GENERIC - _LITTLE)) - _ALSO_NAMES - _SMALL | se
 
 # Beside a number any other word can be somebody's name: MAY 4821, THE WEST FAMILY, RED GATE.
 _PLATES = """
-  us mail, mail, letters, newspaper, newspapers, parcels, packages, deliveries, no junk mail, no flyers, no soliciting,
-  no solicitors, no trespassing, no smoking, no parking, no pets, no hunting, beware of dog, beware of the dog, keep out,
-  private, private property, private drive, private road, private residence, private parking, visitor parking, guest parking,
-  resident parking, reserved, please knock, knock, ring bell, please ring bell, doorbell, do not disturb, welcome,
-  home sweet home, merry christmas, open house, for sale, for rent, sold, open, closed, push, pull, entrance, exit, office,
-  garage, front door, side door, back door, rear, upstairs, downstairs, floor, lobby, unit, apt, suite, manager, vacancy, no
+  us mail, mail, mail only, mail slot, mailbox, outgoing mail, incoming mail, approved by the postmaster general,
+  letters, newspaper, newspapers, parcels, parcel box, packages, delivery, deliveries, no junk mail, no flyers,
+  no advertising, no soliciting, no solicitors, no solicitation, no trespassing, no smoking, no pets, no hunting,
+  no outlet, dead end, no turnaround, no turn around, beware of dog, beware of dogs, beware of the dog, keep out,
+  private, private property, private residence, private drive, private driveway, private lane, private road, driveway,
+  do not block, do not enter, no parking, parking, parking only, private parking, visitor parking, guest parking,
+  resident parking, tenant parking, customer parking, reserved parking, reserved, tow away zone, fire lane, hour, hr, hrs,
+  hours, open 24 hours, please, knock, ring bell, ring doorbell, doorbell, do not disturb, use other door,
+  use side door, remove shoes, close gate, gate closed, keep gate closed, welcome, welcome home, home, home sweet home,
+  merry christmas, happy holidays, bless this house, bless this home, thank you, open house, house for sale,
+  house for rent, for sale, for sale by owner, for rent, for lease, now leasing, leasing office, sold, available, open,
+  closed, push, pull, entry, entrance, main entrance, exit, exit only, office, main office, garage, front door,
+  side door, back door, rear, upstairs, downstairs, basement, elevator, floor, first floor, second floor, lobby, unit,
+  units, apt, apts, apartments, suite, building, bldg, residence, store, address, manager, no vacancy, vacancy, warning,
+  caution, danger, security, video surveillance, high voltage, gas meter, water meter, electric meter, meter, fire dept,
+  fdc, sprinkler, hydrant, recycling, only, po box, p o box, enter, visitor, visitors, guests, resident, residents,
+  hidden driveway, shop, stop, smile, alarm, electric, trash, hello, thanks, dog, dogs, come in, our home, emergency,
+  public, happy easter, happy halloween, soliciting, upper, lower, front, no entry, customers only, enter here,
+  do not block driveway, blind driveway, pull to open, push to open, welcome to our home, no
 """
+_NO_FAMILY = _BETWEEN - {"an", "to"} | {"family"}
 _ON_PLATES = re.compile(r"\b(" + "|".join(sorted((p.strip() for p in _PLATES.split(",")), key=len, reverse=True)) + r")\b")
 _SHORT_TYPES = {s for s, full in TYPES.items() if s != full}
 
@@ -450,6 +464,7 @@ _SHORT_TYPES = {s for s, full in TYPES.items() if s != full}
 def _beside_phrases(text: str) -> list[str]:
     """What a plate says apart from NO SOLICITING, U.S. MAIL and the like."""
     said = " ".join(words(re.sub(r"\bu\W{0,2}s\b", "us", text, flags=re.IGNORECASE)))
+    said = re.sub(r"(\d\w*) to (?=\d)", r"\1 ", said)  # 9 TO 5
     return _ON_PLATES.sub(" ", said).split()
 
 
@@ -488,15 +503,62 @@ def names_on(text: str, plate: bool = False) -> list[str]:
     """The words on a sign that may name somebody or some place: DEER PARK, but none of DEER XING, NO OUTLET, US MAIL and
     4821. On a house's ``plate``, DEER is a name in front of XING too, and so is a word that has only a number beside it:
     MAY 4821."""
-    said, left = words(text), _beside_phrases(text) if plate else []
-    says = [w for w, notice in zip(said, _of_notices(said)) if not notice or (w in _ALSO_NAMES and w in left)]
+    said = words(text)
+    left = _beside_phrases(text) if plate else said
+    says = [w for w, notice in zip(said, _of_notices(said)) if w in left and not (notice and not (plate and w in _ALSO_NAMES))]
     number = lambda w: DOOR.fullmatch(w) or _EVERYDAY_NUMBER.fullmatch(w)  # noqa: E731
     names = [w for w in says if not (w in _SMALL or number(w) or (plate and len(w) == 1))]
     if names or not plate:
-        return names
-    alone = [w for w in said if len(w) > 1 and not number(w) and w not in _SHORT_TYPES | {"the", "and", "family"}]
+        # COURT is a name on THE COURT FAMILY 4821, and none on 4821 HOLLOWAY COURT, where ours may have one as well.
+        after = {b for a, b in zip(said, said[1:]) if b in TYPES and (a in names or re.fullmatch(r"\d+(st|nd|rd|th)", a))}
+        return [w for w in names if not (plate and w in after)]
+    alone = [w for w in left if len(w) > 1 and not number(w) and w not in _SHORT_TYPES | _NO_FAMILY]
     alone = [w for w in alone if w not in _DIRECTIONS] or alone
-    return alone if len(alone) == 1 and alone[0] in left else []
+    return alone if len(alone) == 1 else []
+
+
+# What a shop, a school or a campaign says it is, beside its name: HOLLOWAY BAKERY, HOLLOWAY FOR SHERIFF.
+_TRADES = frozenset(
+    "bakery bagels donuts doughnuts coffee roasters espresso tea deli pizza pizzeria pasta grill grille bbq barbecue "
+    "burger burgers tacos taqueria sushi noodles ramen wings steakhouse seafood chicken sandwiches thai chinese mexican "
+    "italian indian kitchen diner eatery buffet catering pub tavern brewery brewing lounge cocktails beer wine wines "
+    "liquor liquors spirits cream yogurt candy chocolate juice smoothies grocery groceries supermarket food foods "
+    "produce meats butcher pharmacy drugs drugstore clinic medical dental dentist dentistry orthodontics doctor doctors "
+    "health healthcare wellness urgent vision optical eyecare chiropractic therapy physical veterinary vet grooming "
+    "salon hair nail nails spa barber barbers barbershop beauty massage tanning tattoo fitness gym yoga dance studio "
+    "studios karate gallery art arts music books bookstore toys gifts florist flowers jewelry jewelers antiques "
+    "furniture mattress carpet flooring lighting hardware lumber paint supply supplies tools rental rentals self "
+    "storage moving movers auto automotive motors tire tires brake brakes repair repairs collision towing wash oil lube "
+    "parts fuel laundry laundromat cleaners dry tailor alterations shoe clothing boutique fashion printing copies "
+    "shipping signs bank banking credit union insurance tax taxes accounting loan loans mortgage financial finance law "
+    "lawyer lawyers attorney attorneys legal notary realty realtor realtors properties management construction "
+    "contractor contractors contracting builders remodeling roofing plumbing plumber heating cooling hvac air "
+    "conditioning electrical electrician painting landscaping lawn pest control fencing windows doors pools solar "
+    "energy power wireless phones computers electronics sports sporting goods travel hotel motel inn suites chapel "
+    "baptist lutheran methodist catholic presbyterian episcopal christian ministries ministry worship bible academy "
+    "college university campus district department council mayor sheriff police commissioner board education senate "
+    "senator congress representative governor president clerk treasurer trustee candidate reelect republican democrat "
+    "class classes seniors graduate graduates graduation congratulations congrats proud student students football "
+    "baseball softball soccer basketball volleyball team lessons daycare childcare kindergarten nursery playground pool "
+    "golf tennis lake beach marina swimming trailhead cemetery funeral parks townhomes condominiums condos business "
+    "shopping farmers historic senior living rules supervised dawn dusk sunrise sunset dark lifeguard duty litter "
+    "cleanup sewer utility utilities waste disposal sanitation hauling hot ashes authority".split()
+)
+
+
+# Somebody on a campaign's or a realtor's sign.
+_SURNAMES = frozenset(
+    "barber beach butcher chapel christian church class close coffee dance flowers free kitchen lake law low may music park "
+    "parks pool power proud self wine".split()
+)
+
+
+def own_names(text: str, people: bool = False) -> list[str]:
+    """What a shop or a place at a gate is called, without the words that say what it is: HOLLOWAY of HOLLOWAY BAKERY OPEN
+    SUNDAYS, and nothing of VILLAGE CROSSING or CITY PIZZA. ``people``: FLOWERS FOR SHERIFF is a name as well."""
+    text = re.sub(r"\breal\s+estate\b", "realty", text, flags=re.IGNORECASE)  # CAMINO REAL is a street
+    names, somebody = names_on(text), _SURNAMES if people else ()
+    return [w for w in words(text) if w in somebody or (w in names and _telling(w) and w not in _TRADES)]
 
 
 _HOURS = frozenset("I II III IIII IV V VI VII VIII IX X XI XII".split())

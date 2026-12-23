@@ -340,7 +340,8 @@ it.
 Street signs, house numbers and plates get made-up text. A plate that names its street, too, gets both from
 us, and the image model is asked to replace all of its lettering: asked for other digits, it would leave the
 street. So it is on a letterbox with a family's name. Only beside fixed phrases like US MAIL does it change the
-digits alone, because almost any other word can be a name there (MAY 4821).
+digits alone, because almost any other word can be a name there (MAY 4821). If a plate turns out to say more than
+its number, the second try letters all of it. The 2 of 4821 APT 2 may stay.
 
 Other signs, such as yard and business signs, get made-up wording, or everyday words (WELCOME) in two cases.
 While the map isn't answering, because it has to say that no such place is near before made-up wording may
@@ -362,8 +363,9 @@ too, in front of a street type (CHURCH ST) and beside another such word (PARK CI
 door there, however short. A number or a name that nobody had seen before, beside our lettering or among the
 words that the image model chose, is looked up in the original. What hangs on doors and beside street signs in
 any town (NO JUNK MAIL, SNOW ROUTE) doesn't count. `names_on` in `names.py` tells the two apart: DEER PARK is a
-name, DEER XING isn't. At a gate, on a shop and beside a house number it is stricter, because VILLAGE CROSSING can be
-a place and WEST a family.
+name, DEER XING isn't. Beside a house number it is stricter, because WEST can be a family. So it is at a gate and
+on a shop without a name of its own, such as VILLAGE CROSSING or THE GARAGE. Once a made-up name has taken the real
+one's place, words like BAKERY, LEASING OFFICE and FOR SHERIFF may stay, as the image model is told.
 
 A rejected decoy is retried once with a shorter name, unless another sign shows that street too, and only then made
 plain. The check runs meanwhile. If it finds something and a sign was changed again after that, it looks once

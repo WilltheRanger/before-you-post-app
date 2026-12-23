@@ -90,7 +90,7 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .layers import Layers, Patch, covered, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
-from .regions import Region, alike, area, overlap, share
+from .regions import Region, alike, area, is_notice, overlap, share
 from .shape import Frame
 from .standins import (
     PLATES,
@@ -99,6 +99,7 @@ from .standins import (
     lettering_leaks,
     no_more_than,
     only_slips,
+    renamed,
     repeats,
     slip_of,
     strange_names,
@@ -542,7 +543,7 @@ class EditLoop:
             here = [r for r in lines if overlap(r.box, w.box) > 0.3]
             return " ".join(r.text for r in in_order(here, rgb.shape[1], rgb.shape[0]) if r.text)
 
-        odd = {}
+        odd, looked = {}, {}
         for w, got in zip(letters, reads):
             known = [w.text, w.also, *cast.readings(w.box), *cast.numbers, *cast.streets, *reading.beside(w.box, harmless=True)]
             new = {x for text in (got or "", ours_say(w)) for x in unheard_of(text, known, w.kind in PLATES)}
@@ -551,6 +552,10 @@ class EditLoop:
         if odd:
             _, before, more = await self.reader.read(original, [w.box for w in odd], [("", "")] * len(odd))
             cost += more
+            looked = {w: was for w, was in zip(odd, before) if was and w.kind != "street_sign"}
+            for w, was in looked.items():
+                if w.kind in PLATES and not is_notice(was):  # more than its number: all of it gets lettered next time
+                    cast.learn(w.kind, w.box, was)
             odd = {
                 w: new
                 for (w, new), was in zip(odd.items(), before)
@@ -560,7 +565,7 @@ class EditLoop:
         async def stays(w: Write, got: str | None) -> bool:
             if w in odd:
                 return False
-            second, real = ours_say(w), cast.readings(w.box)
+            second, real = ours_say(w), [*cast.readings(w.box), *([looked[w]] if w in looked else [])]
             if w.text == NO_PARKING:
                 # A picture of it can show a piece of the sign above. That has our name by now, and a letter alone bans nothing.
                 own, made = words(" ".join([w.text, *real])), words(" ".join([*cast.numbers, *cast.streets]))
@@ -578,7 +583,8 @@ class EditLoop:
                 return False  # nothing of ours is in another script: it was there before, or tells the country
             # Our text was picked to be unlike the signs we could read. One that is only read now may
             # say the very same thing.
-            if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):
+            new_name = renamed(real, got)  # our own reader may see only the BAKERY of it
+            if lettering_leaks(w.kind, got, real, ours and not (w in blind and real), new_name):
                 return False
             here = [r for r in lines if overlap(r.box, w.box) > 0.3]
             # A blank, a translation or a different restriction is not a valid replacement.
@@ -587,7 +593,7 @@ class EditLoop:
             if w.text == NO_PARKING and not banned:
                 return False
             if any(not r.text for r in here) or (
-                real and lettering_leaks(w.kind, second, real, banned or matches(second, w.text, w.also))
+                real and lettering_leaks(w.kind, second, real, banned or matches(second, w.text, w.also), new_name)
             ):
                 return False
             if not ours and any(repeats(text, real) for text in (got or "", second) for real in cast.elsewhere(w.box)):
