@@ -620,13 +620,20 @@ class EditLoop:
             layers.lettered.update({b: blank.patches[b] for b in empty})
         return blank.cost_usd + read_cost
 
-    async def _without_our_text(self, signs: dict[Write, Patch], size: tuple[int, int]) -> dict[Box, Patch]:
+    async def _without_our_text(
+        self, signs: dict[Write, Patch], size: tuple[int, int], flat: dict[Box, Patch]
+    ) -> tuple[dict[Box, Patch], set[Box]]:
         """The signs we lettered with our text taken off again, for the check. The ones that our own reader can't
-        clear, or all of them if this server has none, are left out: they stay covered by one colour."""
+        clear, or all of them if this server has none, are left out: they stay covered by one colour (``flat``).
+
+        Two blades on one post cross. A blade that stays covered gets its colour on the one it crosses, too, or the
+        check would read our text there. Those are the second thing returned: they are only covered rightly while
+        the photo has this very lettering on them."""
         lines = next((f.lines for f in self.finders if hasattr(f, "lines")), None)
         out: dict[Box, Patch] = {}
+        crossing: set[Box] = set()
         if lines is None:
-            return out
+            return out, crossing
         for pixels in {id(p.pixels): p.pixels for p in signs.values()}.values():
             on_it = {p.spot(w.box, size): (w, p) for w, p in signs.items() if p.pixels is pixels}
             try:
@@ -636,8 +643,14 @@ class EditLoop:
             except Exception as exc:  # noqa: BLE001 - it runs other people's code, and the colour will do
                 log.warning("own reader failed=%s", type(exc).__name__)
                 continue
-            out |= {w.box: replace(p, pixels=clear) for spot, (w, p) in on_it.items() if spot in done}
-        return out
+            cleared = {w.box: replace(p, pixels=clear) for spot, (w, p) in on_it.items() if spot in done}
+            for spot, (w, _) in on_it.items():
+                if spot not in done and w.box in flat and any(_boxes_meet(w.box, b) for b in cleared):
+                    x0, y0, x1, y1 = spot.to_pixels(clear.shape[1], clear.shape[0])
+                    clear[y0:y1, x0:x1] = flat[w.box].pixels[0, 0]
+                    crossing.add(w.box)
+            out |= cleared
+        return out, crossing
 
     async def _as_it_came(
         self,
@@ -1041,9 +1054,12 @@ class EditLoop:
                 layers.lettered.setdefault(box, patch)
             ours += sign_of.values()
 
-            async def check_twin(written: dict[Write, Patch]) -> CheckOutcome:
-                nonlocal twin
-                layers.plain.update(await self._without_our_text(written, twin.shape[:2]))
+            crossing: set[Box] = set()  # signs that the check sees covered on another one
+
+            async def check_twin(written: dict[Write, Patch], cover: dict[Box, Patch]) -> CheckOutcome:
+                nonlocal twin, crossing
+                clear, crossing = await self._without_our_text(written, twin.shape[:2], cover)
+                layers.plain.update(clear)
                 twin = await asyncio.to_thread(layers.twin)
                 data = await asyncio.to_thread(encode_jpeg, Image.fromarray(twin), s.fix_jpeg_quality)
                 return await self._recheck(data, lat, lon, mode, lv.deep, probes, score, reading)
@@ -1060,14 +1076,18 @@ class EditLoop:
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
                 written = {w: main.patches[w.box] for w in letters if w.box in main.patches}
-                beside.append(checking := asyncio.create_task(check_twin(written)))
+                beside.append(checking := asyncio.create_task(check_twin(written, flat)))
                 good, real, letter_cost = await settle
                 await signs_done([w for w in letters if w.box not in real], sign_of, good)
                 after = await checking
                 put_back(real)
-                if real:  # that check saw those signs plain, and it is the photo as it goes back that has to pass
+                # That check saw some signs plain that are real, or that were lettered anew since: on a sign that such
+                # a one crosses, the photo still has the first try. It is the photo as it goes back that has to pass.
+                redone = {b for b in crossing if layers.lettered[b] is not main.patches[b]}
+                if real or redone:
                     cost += after.cost_usd
-                    after = await check_twin({})
+                    again = {w: p for w, p in written.items() if w.box not in real} if redone else {}
+                    after = await check_twin(again, {b: p for b, p in flat.items() if b not in redone})
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
                 good, real, letter_cost = await settle
@@ -1079,7 +1099,7 @@ class EditLoop:
                     photo, stopped = was, nothing_came
                     break
                 await signs_done(letters, sign_of, good)
-                after = await check_twin({w: layers.lettered[w.box] for w in letters if w.box in good})
+                after = await check_twin({w: layers.lettered[w.box] for w in letters if w.box in good}, {})
             cost += letter_cost + after.cost_usd
             timings["check"] = timings.get("check", 0) + _ms(t)
             made_plain += len(letters) - len(good)

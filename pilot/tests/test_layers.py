@@ -407,3 +407,65 @@ async def test_a_scene_edit_and_the_sign_in_it_share_one_round_at_strong():
     assert {(f.kind, f.action) for f in out.fixes} == {("house", "swapped"), ("house_number", "swapped")}
     assert out.rounds == 1
     assert [e.kind for es, _ in ed.jobs for e in es if isinstance(e, EditStep)].count("house") == 1
+
+
+BLADE, CROSSING = Box(0.2, 0.3, 0.6, 0.4), Box(0.36, 0.28, 0.44, 0.5)  # two street signs on one post
+
+
+class CannotRead:
+    """Our own reader, which never gets the writing off the small blade."""
+
+    name = "cannot read"
+
+    def lines(self, rgb):
+        return []
+
+    def find(self, rgb):
+        return []
+
+
+def only_the_big_one(pixels, signs, lines):
+    """What bare.py does then: the letters come off the big blade, and the small one in front of it stays as it is."""
+    big = max(signs, key=lambda b: (b.x1 - b.x0) * (b.y1 - b.y0))
+    out, (h, w) = pixels.copy(), pixels.shape[:2]
+    x0, y0, x1, y1 = big.to_pixels(w, h)
+    out[y0:y1, x0:x1] = LETTERED
+    for x0, y0, x1, y1 in (b.to_pixels(w, h) for b in signs if b != big):
+        out[y0:y1, x0:x1] = pixels[y0:y1, x0:x1]
+    return out, {big}
+
+
+async def crossed(monkeypatch, order, reader=None):
+    monkeypatch.setattr("byp.fix.edit_loop.bare", only_the_big_one)
+    clues = {BLADE: "HOLLOWAY RD", CROSSING: "OAK ST"}
+    spy = Spy([found(*(("street_sign", clues[b], b) for b in order)), FAR_OFF])
+    lp, _ = loop([], attacker=spy, editor=Paint(), reader=reader, social_long_edge=1200, social_jpeg_quality=95)
+    lp.finders = [CannotRead()]
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["swapped", "swapped"]
+    return pixels(out.photo), spy.saw[1:]
+
+
+@pytest.mark.parametrize("order", [(BLADE, CROSSING), (CROSSING, BLADE)], ids=["big one first", "small one first"])
+async def test_the_check_reads_our_text_on_neither_of_two_signs_that_cross(order, monkeypatch):
+    photo, (twin,) = await crossed(monkeypatch, order)
+    for blade in order:
+        assert is_(photo, STROKES)[inside(photo, blade)].mean() > 0.05
+        assert is_(twin, STROKES)[inside(twin, blade)].mean() < 0.002
+
+
+async def test_a_crossing_sign_that_was_lettered_anew_is_checked_as_the_photo_shows_it(monkeypatch):
+    """On the big blade the photo still has the first try at the small one, and that said its real name."""
+
+    class RealOnce(FakeReader):
+        asked = 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.asked += 1
+            small = [b.x1 - b.x0 < 0.2 for b in boxes]
+            return Status.OK, ["OAK ST" if s and self.asked == 1 else t for s, (t, _) in zip(small, expected)], 0.0
+
+    photo, saw = await crossed(monkeypatch, (BLADE, CROSSING), RealOnce())
+    both = inside(photo, Box(CROSSING.x0, BLADE.y0, CROSSING.x1, BLADE.y1))
+    assert is_(photo, STROKES)[both].mean() > 0.05
+    assert len(saw) == 2 and is_(saw[-1], STROKES)[both].mean() > 0.05

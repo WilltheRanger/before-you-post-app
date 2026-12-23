@@ -2,6 +2,7 @@
 
 import importlib.util
 import io
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -162,6 +163,16 @@ def test_a_sign_seen_from_the_side_is_read_in_a_wider_picture():
     assert eyes.looks == 3  # once in vain, once wider, and once more to be sure
 
 
+@pytest.mark.parametrize("turned", [False, True])
+def test_the_smaller_of_two_signs_is_cleared_first(turned, monkeypatch):
+    """It stands in front of the big one, whose clearing would take letters off it."""
+    small, order = Box(0.4, 0.3, 0.5, 0.8), []
+    monkeypatch.setattr("byp.fix.bare._wipe", lambda picture, box, *how: order.append(box) or True)
+    signs = [(BLADE, ("River St", "")), (small, ("Grant Ln", ""))]
+    _, done = bare(picture("RIVER ST"), dict(signs[::-1] if turned else signs), Eyes("RIVER ST"))
+    assert order == [small, BLADE] and done == {small, BLADE}
+
+
 # --- in a fix -------------------------------------------------------------------------
 
 
@@ -254,3 +265,18 @@ def test_our_own_reader_finds_our_writing_and_nothing_after(narrow):
     assert done == {BLADE} and np.abs(plate_part(clean) - GREEN).max() <= 12
     # Looking at one sign doesn't change how it reads a whole photo.
     assert [r.text.replace(" ", "") for r in reader.find(picture("RIVER ST"))] == ["RIVERST"]
+
+
+@pytest.mark.skipif(importlib.util.find_spec("rapidocr") is None, reason="needs the fix extra")
+@pytest.mark.parametrize("turned", [False, True])
+def test_two_blades_on_one_post_are_both_cleared(turned):
+    """The two signs of the app's sample photo, as the fix lettered them. They cross. (Recorded again, the sample
+    has other names on them, and those go here.)"""
+    from byp.fix.finders import TextFinder
+
+    recording = Path(__file__).parents[2] / "web/src/assets/recordings/porch.webp"
+    big, small = Box(0.0, 0.1608, 0.4095, 0.2868), Box(0.1425, 0.1786, 0.2445, 0.3837)  # as the clue finder boxes them
+    signs = [(big, ("River St", "")), (small, ("Grant Ln", ""))]
+    photo = np.asarray(Image.open(recording).convert("RGB"))
+    _, done = bare(photo, dict(signs[::-1] if turned else signs), TextFinder().lines)
+    assert done == {big, small}
