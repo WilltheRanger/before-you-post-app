@@ -93,6 +93,22 @@ export async function fixPhoto(
   return readFix(res, onProgress)
 }
 
+const lost = () => new ApiError('We lost the connection to the checker. Try again.', 0)
+
+/* The server is never quiet for more than ten seconds. A phone between two networks isn't always told that its
+   connection is gone, so 45 of them mean it is: nine turns of a clock that stands still while the phone sleeps. */
+function heard<T>(next: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let turns = 9
+    const clock = setInterval(() => {
+      if (--turns) return
+      clearInterval(clock)
+      reject(lost())
+    }, 5000)
+    next.then(resolve, () => reject(lost())).finally(() => clearInterval(clock))
+  })
+}
+
 /* The answer: one JSON object, or a stream with one a line, progress first and the result last. The stream comes as
    events, or from a server that doesn't send those as plain lines. */
 export async function readFix(res: Response, onProgress?: (p: FixProgress) => void): Promise<FixResponse> {
@@ -104,12 +120,7 @@ export async function readFix(res: Response, onProgress?: (p: FixProgress) => vo
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buf = ''
   for (;;) {
-    let chunk: ReadableStreamReadResult<string>
-    try {
-      chunk = await reader.read()
-    } catch {
-      throw new ApiError('We lost the connection to the checker. Try again.', 0)
-    }
+    const chunk = await heard(reader.read())
     if (chunk.done) break
     buf += chunk.value
     let nl: number
@@ -127,7 +138,7 @@ export async function readFix(res: Response, onProgress?: (p: FixProgress) => vo
       onProgress?.(ev)
     }
   }
-  throw new ApiError('We lost the connection to the checker. Try again.', 0)
+  throw lost()
 }
 
 // Confirm the exact bytes that will be saved. A data URL alone says nothing

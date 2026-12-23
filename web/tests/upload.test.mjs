@@ -322,6 +322,28 @@ test('the same lines are read as events, in any pieces, or as plain lines from a
     }
 })
 
+test('a connection that goes quiet counts as lost, and one that is only slow does not', async (t) => {
+  const { readFix } = await import('../src/lib/api.ts')
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let line
+  const body = new ReadableStream({ start: (c) => void (line = (text) => c.enqueue(new TextEncoder().encode(text))) })
+  let ended
+  readFix(new Response(body, { headers: { 'content-type': 'text/event-stream' } })).catch((e) => (ended = e))
+  const pass = async (seconds) => {
+    for (let s = 0; s < seconds; s += 5) t.mock.timers.tick(5000)
+    await new Promise((done) => setTimeout(done, 5))
+  }
+  // the server sends an empty line every ten seconds while the image model works
+  for (let i = 0; i < 12; i++) {
+    line('\n')
+    await pass(20)
+  }
+  assert.equal(ended, undefined)
+  await pass(60)
+  assert.equal(ended?.status, 0)
+  assert.match(ended.message, /lost the connection/)
+})
+
 test('another round of swaps leaves the list of clues as it is', async () => {
   const { track } = await import('../src/lib/api.ts')
   const box = [0.1, 0.1, 0.2, 0.2]
