@@ -10,7 +10,8 @@ attacks the fixed photo again to see whether the fix held.
 *The app's Front porch sample. The house, the streets and the city are made up. The fix is our server's own,
 recorded on December 22.*
 
-**[Open the app](https://before-you-post.pages.dev)** · [Try it in 60 seconds](#try-it-in-60-seconds) ·
+**[Open the app](https://before-you-post.pages.dev)** ·
+**[Watch it fix this porch](https://before-you-post.pages.dev/#/check?sample=porch)** (ten seconds, nothing to upload) ·
 [How it works](#how-it-works) · [What we measured](#what-we-measured) · [What it can't do](#what-it-cant-do) ·
 [Run it yourself](#run-it-yourself)
 
@@ -61,7 +62,7 @@ other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code takes our lettering off, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo with a sign that can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
 
-### Actual AI, not a wrapper
+### Why this isn't a wrapper
 
 A porch with six clues takes 16 requests to three models, and none of them has the last word.
 
