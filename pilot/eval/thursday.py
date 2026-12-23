@@ -1,15 +1,16 @@
 """Thursday's test. Each step is one command, and a step that stopped goes on where it was.
 
-    check     is everything here: the photos, room for them, and Claude Code signed in with a Claude plan
-    try       one guess at a made-up photo: does it work, and how much of the plan does it take
-    photos    draw the photos by lot and seal the list. Publish the hash it prints before the next step
-    screen    one guess at every photo as it is, each by a new Claude. Costs nothing
+    check             is everything here: the photos, room for them, and Claude Code signed in with a Claude plan
+    try               one guess at a made-up photo: does it work, and how much of the plan does it take
+    photos GROUP      draw the photos by lot. Publish the hash it prints before the next step
+    screen GROUP      one guess at every photo as it is, each by a new Claude. Costs nothing
 
-What each photo goes through, and how the answers are counted, is in docs/thursday.md. Everything stays in data/ and
-out/ on this computer. Only the AI that guesses gets a copy of a photo. No step shows a place or a guess.
+GROUP is doxbench or commons. They are two tests with the same rules (docs/thursday.md), each with its own files and
+results. Everything stays in data/ and out/ on this computer, and only the AI that guesses gets a copy of a photo.
+No step shows a place or a guess.
 
 Usage:
-    python -m eval.thursday check --doxbench ~/Downloads/doxbench
+    python -m eval.thursday photos doxbench --doxbench ~/Downloads/doxbench
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ import shutil
 import subprocess
 import sys
 import time
-from collections import Counter
 from pathlib import Path
 
 from byp.providers.base import NotAsked
@@ -29,12 +29,10 @@ from byp.providers.claude_code import ClaudeCodeAttacker, signed_in
 
 from . import add_commons, add_doxbench, make_splits, make_versions, run_attack, screen
 
-EACH = 40  # photos from DoxBench, and as many from Wikimedia Commons
+GROUPS = ("doxbench", "commons")
+EACH = 40  # photos in a group
 NO_PEOPLE = "privacy_no_people"  # the only folder of DoxBench that we use
-GROUPS = {"doxbench": "DoxBench", "commons": "Wikimedia Commons"}
-DATA, OUT = Path("data/thursday"), Path("out/thursday")
-MANIFEST, SPLITS = DATA / "manifest.csv", DATA / "splits.csv"
-SCREEN = OUT / "screen.jsonl"
+SEALED = ["--split", "test", "--lock-run"]
 MADE_UP = Path(__file__).parents[2] / "web/src/assets/photos/porch.webp"
 ROOM_GB = 5
 
@@ -81,51 +79,48 @@ def one_try(args: argparse.Namespace) -> int:
     return 0
 
 
+def files(group: str) -> tuple[Path, Path]:
+    """Where a group has its photos, and where its results go."""
+    return Path("data/thursday") / group, Path("out/thursday") / group
+
+
 def photos(args: argparse.Namespace) -> int:
-    drawn = ["--pick", str(EACH), "-o", str(MANIFEST)]
-    return (
-        add_doxbench.main([str(args.doxbench), "--only", NO_PEOPLE, *drawn])
-        or add_commons.main([str(DATA / "commons"), *drawn])
-        or make_splits.main([str(MANIFEST), "-o", str(SPLITS)])
-    )
+    data, _ = files(args.group)
+    drawn = ["--pick", str(EACH), "-o", str(data / "manifest.csv")]
+    if args.group == "doxbench":
+        failed = add_doxbench.main([str(args.doxbench), "--only", NO_PEOPLE, *drawn])
+    else:
+        failed = add_commons.main([str(data / "photos"), *drawn])
+    return failed or make_splits.main([str(data / "manifest.csv"), "-o", str(data / "splits.csv")])
 
 
 def first_round(args: argparse.Namespace) -> int:
-    versions, sealed = OUT / "originals", ["--split", "test", "--lock-run"]
+    data, out = files(args.group)
+    splits, versions, results = str(data / "splits.csv"), out / "originals", out / "screen.jsonl"
     if not (versions / "versions.csv").exists():
-        make_versions.main([str(SPLITS), *sealed, "-o", str(versions)])
+        make_versions.main([splits, *SEALED, "-o", str(versions)])
     left = run_attack.main([
-        "--manifest", str(SPLITS), "--versions", str(versions / "versions.csv"), *sealed,
-        "--attackers", args.attacker, "--screen", "-o", str(SCREEN),
+        "--manifest", splits, "--versions", str(versions / "versions.csv"), *SEALED,
+        "--attackers", args.attacker, "--screen", "-o", str(results),
     ])  # fmt: skip
-    if SCREEN.exists():
-        print(so_far())
+    if results.exists():
+        rows = screen.attempts(results)
+        placed = sum(r["status"] == "ok" and r["hit_town"] for r in rows)
+        silent = sum(r["status"] != "ok" for r in rows)
+        print(f"{args.group}: {len(rows)} of {EACH} photos asked about, {placed} placed within 3 miles, {silent} without an answer")
     return left
-
-
-def so_far() -> str:
-    """How many photos of each group the AI has placed."""
-    source = {p: r["source"] for p, r in screen.manifest(str(SPLITS)).items()}
-    asked, placed, other = Counter(), Counter(), Counter()
-    for r in screen.attempts(SCREEN):
-        group = source[r["photo_id"]]
-        asked[group] += 1
-        placed[group] += r["status"] == "ok" and r["hit_town"]
-        other[group] += r["status"] != "ok"
-    of = Counter(source.values())
-    return "\n".join(
-        f"{name}: {asked[g]} of {of[g]} asked, {placed[g]} placed within 3 miles, {other[g]} without an answer"
-        for g, name in GROUPS.items()
-    )
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=STEPS)
+    ap.add_argument("group", nargs="?", choices=GROUPS)
     ap.add_argument("--doxbench", type=Path, default=Path("data/doxbench"), help="the folder with DoxBench")
     ap.add_argument("--times", type=int, default=1, help="for try: how many guesses, one after the other")
     ap.add_argument("--attacker", default="opus-plan", choices=sorted(screen.FREE), help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
+    if (args.group is None) != (args.step in {"check", "try"}):
+        ap.error("photos and screen need a group, doxbench or commons. check and try don't")
     return STEPS[args.step](args)
 
 
