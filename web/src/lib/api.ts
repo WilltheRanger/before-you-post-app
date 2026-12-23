@@ -88,7 +88,7 @@ export async function fixPhoto(
 ): Promise<FixResponse> {
   let res: Response
   try {
-    res = await fetch(`${endpoint()}/v1/fix`, {
+    const answer = fetch(`${endpoint()}/v1/fix`, {
       method: 'POST',
       body: fixForm(photo, where, proof, level),
       // as events: the server's host may hold any other kind of line back until the answer is complete
@@ -99,6 +99,7 @@ export async function fixPhoto(
       referrerPolicy: 'no-referrer',
       redirect: 'error',
     })
+    res = await heard(answer, 36) // three minutes: the photo has 90 seconds to arrive, and the server may be waking up
   } catch {
     throw new ApiError('We couldn’t reach the checker. Check your connection and try again.', 0)
   }
@@ -110,9 +111,8 @@ const lost = () => new ApiError('We lost the connection to the checker. Try agai
 
 /* The server is never quiet for more than ten seconds. A phone between two networks isn't always told that its
    connection is gone, so 45 of them mean it is: nine turns of a clock that stands still while the phone sleeps. */
-function heard<T>(next: Promise<T>): Promise<T> {
+function heard<T>(next: Promise<T>, turns = 9): Promise<T> {
   return new Promise((resolve, reject) => {
-    let turns = 9
     const clock = setInterval(() => {
       if (--turns) return
       clearInterval(clock)
