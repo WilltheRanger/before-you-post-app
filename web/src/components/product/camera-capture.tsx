@@ -100,16 +100,17 @@ export function CameraCapture({
         </h1>
         {failure ? <p className="text-body text-ink-2">You can still choose a photo from your library.</p> : null}
       </div>
-      <div ref={barRef} className="sticky bottom-0 mt-auto flex gap-2 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] md:px-12">
-        <Button variant="ghost" size="tall" className="max-[374px]:px-3" onClick={onCancel}>
+      {/* wraps like the check page's own bar: the main button goes on top where the two don't fit side by side */}
+      <div ref={barRef} className="sticky bottom-0 mt-auto flex flex-wrap-reverse gap-x-2 gap-y-1 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] md:px-12">
+        <Button variant="ghost" size="tall" className="grow max-[374px]:px-3" onClick={onCancel}>
           Go back
         </Button>
         {failure ? (
-          <Button size="tall" className="flex-1 max-[374px]:px-3" onClick={onLibrary}>
+          <Button size="tall" className="grow-[99] px-4 max-[374px]:px-3" onClick={onLibrary}>
             Choose from your photos
           </Button>
         ) : (
-          <Button size="tall" className="flex-1" onClick={capture} disabled={!ready}>
+          <Button size="tall" className="grow-[99]" onClick={capture} disabled={!ready}>
             <Camera strokeWidth={1.75} /> Take photo
           </Button>
         )}
