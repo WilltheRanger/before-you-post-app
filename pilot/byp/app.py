@@ -343,13 +343,21 @@ def create_app(
         fixer = build_fixer(settings, pipeline, calls)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
 
+    def client_key(request: Request) -> str:
+        ip = visitor(request, settings.trusted_proxies)
+        return hmac.new(settings.fingerprint_salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
+
     # Before CORS, so that the app can read what these two answer.
-    app.add_middleware(UploadLimit, max_photo=settings.max_upload_bytes)
+    app.add_middleware(UploadLimit, max_photo=settings.max_upload_bytes, who=client_key)
     app.add_middleware(OurFault)
     origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
     if origins:
         app.add_middleware(
-            CORSMiddleware, allow_origins=origins, allow_methods=["POST", "GET"], allow_headers=["*"]
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["POST", "GET"],
+            allow_headers=["*"],
+            expose_headers=["Retry-After"],
         )
 
     working: set[asyncio.Task] = set()  # streamed fixes in progress; the event loop alone may forget a task
@@ -381,10 +389,6 @@ def create_app(
         if request.url.path.startswith("/v1/") or request.url.path == "/healthz":
             response.headers["Cache-Control"] = "private, no-store"
         return response
-
-    def client_key(request: Request) -> str:
-        ip = visitor(request, settings.trusted_proxies)
-        return hmac.new(settings.fingerprint_salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
 
     async def verify_turnstile(token: str | None, request: Request) -> None:
         if not settings.turnstile_secret:

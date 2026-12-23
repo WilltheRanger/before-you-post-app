@@ -297,7 +297,7 @@ server doesn't send either.
 | 404 | Requested edit or server fixer is disabled |
 | 408 | The request took longer than 90 seconds to arrive |
 | 422 | Invalid fields. The error never echoes submitted values. |
-| 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week |
+| 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week. With a `Retry-After` header: four requests from this address are still arriving, so try again in a minute |
 | 500 | Something broke that we didn't expect. Our log has the kind of error and where in our code, never its own words |
 | 502 | Our fault, and worth another try: the bot check, or the count of a photo's weekly results, gave no answer |
 | 503 | Budget exhausted, provider unavailable, or output could not be verified. Keep the local copy without awarding a pass. |

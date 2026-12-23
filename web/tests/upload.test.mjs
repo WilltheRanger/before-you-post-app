@@ -274,6 +274,15 @@ test('a check that breaks ends on "couldn\'t check", and only what the person ca
   assert.equal(afterError(new DOMException('', 'TimeoutError')), 'unknown')
 })
 
+test('too many photos from one network at once is not reported as the hourly limit', async () => {
+  const { refused } = await import('../src/lib/api.ts')
+  const soon = refused(new Response('', { status: 429, headers: { 'Retry-After': '60' } }))
+  assert.match(soon.message, /from your network\. Try again in a minute/)
+  assert.match(refused(new Response('', { status: 429 })).message, /Try again in an hour/)
+  // the header alone doesn't mean it
+  assert.match(refused(new Response('', { status: 503, headers: { 'Retry-After': '60' } })).message, /tomorrow/)
+})
+
 test('a stream that breaks part way is not reported as the daily limit', async () => {
   const { readFix } = await import('../src/lib/api.ts')
   const stream = (...lines) =>

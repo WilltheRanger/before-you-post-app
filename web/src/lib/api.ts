@@ -47,6 +47,15 @@ const SAY: Record<number, string> = {
   503: 'We’ve used up today’s checks. Try again tomorrow.',
 }
 
+/* What a refusal means for the person. The hourly limit comes without this header. */
+export const refused = (res: Response) =>
+  new ApiError(
+    res.status === 429 && res.headers.has('Retry-After')
+      ? 'Too many photos are on their way from your network. Try again in a minute.'
+      : (SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.'),
+    res.status,
+  )
+
 type Place = { lat: number; lon: number }
 
 /* Everything that leaves with a photo. It goes without the file's name, which can say where it was taken. */
@@ -90,7 +99,7 @@ export async function fixPhoto(
   } catch {
     throw new ApiError('We couldn’t reach the checker. Check your connection and try again.', 0)
   }
-  if (!res.ok) throw new ApiError(SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.', res.status)
+  if (!res.ok) throw refused(res)
   return readFix(res, onProgress)
 }
 

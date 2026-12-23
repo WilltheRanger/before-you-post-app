@@ -202,7 +202,8 @@ it's refilled before Gemini is asked.
 ### Limits (`byp/limits.py`)
 
 Per device: 6 checks an hour, counted by the address that connected (an IPv6
-home network counts as one). `X-Forwarded-For` is ignored unless
+home network counts as one), and 4 requests that are still arriving, or one
+device could fill the container's 20 places. `X-Forwarded-For` is ignored unless
 `BYP_TRUSTED_PROXIES` says how many proxies of ours add to it, since anyone can send
 one. Per photo: 2 scored checks a week, keyed by a
 salted HMAC of a perceptual hash. `/v1/fix` uses one up when it has a result to show (a before and after
