@@ -284,7 +284,7 @@ function SwapBand() {
       id="screenshots"
       aria-labelledby="screenshots-title"
       data-nav-dark
-      className="grain relative isolate overflow-hidden py-20 [--grain:0.4] md:py-24"
+      className="grain relative isolate overflow-hidden py-20 [--grain:0.16] md:py-24"
       style={{ backgroundImage: 'var(--start-gradient)' }}
     >
       <div className="relative z-[1] mx-auto grid max-w-[1344px] items-center gap-x-8 gap-y-8 px-6 md:px-12 lg:grid-cols-12">

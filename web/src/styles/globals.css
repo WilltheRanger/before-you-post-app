@@ -74,8 +74,9 @@
   /* the owner's two picks from the background experiments (Dec 20), each with film grain. Dusk, an
      evening sky from navy to an orange horizon (warmed toward orange at the owner's ask): the hero's
      sky and the closing share these stops, drawn parallel to their 6 degree edges (hero.tsx, nav.tsx).
-     It echoes the porch photo, shot at dusk. Grain, navy to the brand blue: the app's start and the
-     "Swapped, not blurred" band */
+     It echoes the porch photo, shot at dusk. Grain, navy to a clean blue that stays darker than the
+     accent, so a button is still the brightest thing on the page: the app's start and the "Screenshots
+     get a decoy town" band */
   --dusk-navy: #0a2540;
   --dusk-blue: #1f3478;
   --dusk-indigo: #3d50aa;
@@ -83,7 +84,7 @@
   --dusk-orange: #f08a52;
   --dusk-amber: #fbb263;
   --dusk-glow: #ffc879;
-  --start-gradient: linear-gradient(160deg, #0a2540 0%, #2a46d8 55%, #3a5bff 100%);
+  --start-gradient: linear-gradient(160deg, #0a2540 0%, #1b3088 52%, #2a3fb6 100%);
 
   /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
      it see-through (Dec 20): at 0.56 the darkest backdrop still leaves ink-1 at 4.6:1 */
@@ -208,9 +209,8 @@
   --dusk-orange: #9a4a3a;
   --dusk-amber: #c4683e;
   --dusk-glow: #e08a4e;
-  /* the grain bands (the app's start, "Swapped, not blurred") go from electric blue to night indigo,
-     so they no longer glow against the night around them (the audit, Dec 20). White words on them
-     only gain contrast */
+  /* the grain bands (the app's start, "Screenshots get a decoy town") go a step deeper, so they don't
+     glow against the night around them (the audit, Dec 20) */
   --start-gradient: linear-gradient(160deg, #030c18 0%, #15276e 58%, #24399e 100%);
 }
 

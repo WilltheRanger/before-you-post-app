@@ -424,7 +424,7 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
 }
 
 /*
-  The start's band, the owner's grain pick (Dec 20): navy to the brand blue at 160 degrees with
+  The start's band, the owner's grain pick (Dec 20): navy to a clean blue at 160 degrees with
   film grain, from the top of the page down to an edge that rises 6 degrees across the page, like
   the landing's bands. The edge crosses the middle of the page 24 px under the drop card, so it
   passes behind the card's lower right corner and stays clear of "Or try a sample" at any width.
@@ -454,7 +454,7 @@ function StartBand() {
     <div
       ref={ref}
       aria-hidden
-      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.3]"
+      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.16]"
       style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 10.51vw), 0 100%)' }}
     />
   )
@@ -917,7 +917,7 @@ export function PanelShell({
         {onBand ? (
           <div
             aria-hidden
-            className="grain pointer-events-none absolute bottom-0 left-[calc(-1*var(--gutter,16px))] right-[calc(-1*var(--gutter,16px))] top-[-240px] -z-10 [--grain:0.3]"
+            className="grain pointer-events-none absolute bottom-0 left-[calc(-1*var(--gutter,16px))] right-[calc(-1*var(--gutter,16px))] top-[-240px] -z-10 [--grain:0.16]"
             style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 41px), 0 100%)' }}
           />
         ) : null}
@@ -932,7 +932,7 @@ export function PanelShell({
           {title}
         </Heading>
         {/* on the band the lead is as light as the heading: the band is brightest at its foot, where
-            the softer ink fell to 3:1 */}
+            the softer ink falls to 4.4:1 */}
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
       {children ? (
