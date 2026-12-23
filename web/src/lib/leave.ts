@@ -35,13 +35,15 @@ export function stay(page: Window, lose: () => string | undefined, tell: (words:
 /* `words` say what leaving this page would lose; undefined when that is nothing. */
 export function useLosable(words: string | undefined) {
   const lose = React.useRef(words)
+  const told = React.useRef(0) // each message has its own name: one on its way out takes the next of its name with it
   const guard = React.useRef<ReturnType<typeof stay>>(undefined)
   React.useEffect(() => {
     lose.current = words
-    return () => toast.dismiss('leaving') // what it said is no longer so
+    return () => toast.dismiss(`leaving-${told.current}`) // what it said is no longer so
   }, [words])
   React.useEffect(() => {
-    guard.current = stay(window, () => lose.current, (what) => toast(`${what} Go back again to leave.`, { id: 'leaving', duration: 6000 }))
+    const tell = (what: string) => toast(`${what} Go back again to leave.`, { id: `leaving-${++told.current}`, duration: 6000 })
+    guard.current = stay(window, () => lose.current, tell)
     return () => guard.current?.stop()
   }, [])
   const some = !!words
