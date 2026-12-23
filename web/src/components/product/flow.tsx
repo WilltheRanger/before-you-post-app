@@ -173,6 +173,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         clear
         from={fromServer(ctx) ? 100 : 0}
         alike={alike}
+        changed={fixed(sample.clues)}
         handle={CompareHandle}
         className="w-full"
         radius="rounded-none"

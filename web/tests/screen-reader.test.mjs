@@ -20,6 +20,34 @@ test('the answers on a photo are read out, each after the copy it is for', async
   }
 })
 
+test('a photo nothing was changed in keeps its own name', async (t) => {
+  const { load, html } = await components(t)
+  const { Stage } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { GuardContext } = await load('components/product/guard.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { PART_OF_VIEW } = await load('lib/api.ts')
+  const porch = getSample('porch')
+  const [sign] = porch.clues
+  const file = { n: 9, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }
+  const off = { on: false, shown: true }
+  const name = (step, clues, guard = off) => {
+    const ctx = staticCtx({ sample: { ...porch, slot: 'Your photo', clues }, step, own: { scored: true, clues: [], shares: false } })
+    return heard(html(GuardContext.Provider, { value: { ...guard, setShown() {} } }, createElement(Stage, { ctx }))).match(/\[(.*?)\]/)[1]
+  }
+  // with screen security on, the copy stands in for the original until that is held
+  const [secure, holding] = [false, true].map((shown) => ({ on: true, shown }))
+  for (const clues of [[], [{ ...sign, fix: PART_OF_VIEW }]]) {
+    for (const step of ['result', 'unscored']) assert.equal(name(step, clues), 'Your photo')
+    assert.equal(name('result', clues, secure), 'Your photo')
+    assert.equal(name('result', clues, holding), 'Original. Your photo')
+  }
+  assert.equal(name('result', [file]), 'Fixed. Your photo')
+  assert.equal(name('result', [sign], secure), 'Fixed. Your photo')
+  // changed, if not enough
+  assert.equal(name('miss', [{ ...sign, fix: 'Changed, but it still gives a clue', still: true }], secure), 'Fixed. Your photo')
+})
+
 test('the work is said as it starts and moves on, and it ends on both answers', async (t) => {
   const { load, html } = await components(t)
   const { spoken } = await load('lib/spoken.ts')

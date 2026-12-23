@@ -46,6 +46,7 @@ export function CompareSlider({
   from,
   wait = false,
   alike = false,
+  changed = true,
   handle: Handle,
   view,
   className,
@@ -68,6 +69,8 @@ export function CompareSlider({
   wait?: boolean
   /** the two copies look the same: only the fixed one is there, with its answer and nothing to drag */
   alike?: boolean
+  /** false: nothing was swapped or removed, so the copy isn't called fixed */
+  changed?: boolean
   /** what the divider is dragged by; the landing page has it only once it is close */
   handle?: typeof CompareHandle
   /** a crop of the photo, the same in both copies (photo-slot.tsx) */
@@ -145,7 +148,7 @@ export function CompareSlider({
       <div ref={rootRef} className={cn('relative select-none', className)}>
         <PhotoSlot
           aspect={sample.aspect}
-          slot={`${held ? 'Original' : 'Fixed'}. ${sample.slot}`}
+          slot={`${held ? 'Original. ' : changed ? 'Fixed. ' : ''}${sample.slot}`}
           photo={sample.photo}
           screen={sample.screen}
           tone={held ? 'original' : 'fixed'}
