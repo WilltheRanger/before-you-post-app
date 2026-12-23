@@ -34,7 +34,7 @@ export function AccountMenu({
       <DropdownMenu.Trigger
         aria-label={`Account, ${session.email}`}
         className={cn(
-          'grid size-11 shrink-0 place-items-center rounded-full outline-none [&:focus-visible>span]:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+          'grid size-11 shrink-0 place-items-center rounded-full outline-none [&:focus-visible>span]:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
           className,
         )}
       >

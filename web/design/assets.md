@@ -76,6 +76,6 @@ The Comma, from the logo thread's set (`/mnt/project-files/logo/`, not in the re
 |---|---|---|
 | Inter Variable | `@fontsource-variable/inter` 5.3.2 (npm) | SIL Open Font License 1.1 |
 | Icons | `lucide-react` 1.94.0 | ISC |
-| Map credit | text "Clues checked against map data © OpenStreetMap contributors" on the result screen, "Map data © OpenStreetMap contributors" in the footer | ODbL attribution |
+| Map credit | text "Map data from © OpenStreetMap contributors and Overture Maps" under what left the device, "Map data © OpenStreetMap contributors, Overture Maps Foundation" in the footer | ODbL attribution, in the words [Overture asks for](https://docs.overturemaps.org/attribution/) |
 
 No illustrations or 3D models are used. The only stock photos are the ten in the curved row.

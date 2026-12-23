@@ -272,7 +272,7 @@ export function SiteFooter() {
           <ThemeSwitch />
         </div>
         <p className="mt-8 max-w-[64rem] pb-12 text-small text-night-ink-2">
-          Built for ForgeHacks 2026. Map data © OpenStreetMap contributors. The sample photos are AI-made, and the places,
+          Built for ForgeHacks 2026. Map data © OpenStreetMap contributors, Overture Maps Foundation. The sample photos are AI-made, and the places,
           names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim
           Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan, with the names on the pass and the
           tickets swapped.
@@ -324,7 +324,7 @@ function ThemeSwitch() {
           value={t}
           className={
             'h-8 rounded-full px-3.5 text-small text-night-ink-2 outline-none transition-colors duration-[var(--dur-press)] ease-[var(--ease)] ' +
-            'hover:text-night-ink-1 focus-visible:shadow-[0_0_0_2px_var(--brand)] data-[state=checked]:bg-[rgb(246_249_252/0.12)] data-[state=checked]:text-night-ink-1'
+            'hover:text-night-ink-1 focus-visible:shadow-[0_0_0_2px_var(--focus)] data-[state=checked]:bg-[rgb(246_249_252/0.12)] data-[state=checked]:text-night-ink-1'
           }
         >
           {THEME_LABEL[t]}

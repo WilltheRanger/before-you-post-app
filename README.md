@@ -69,7 +69,7 @@ A porch with six clues takes 16 requests to three models, and none of them has t
 | Step | What the AI does | What our code does |
 |---|---|---|
 | Find | Gemini Flash boxes and reads the clues, in the whole photo and in four close-ups. Nobody asks it where the photo was taken. | A text reader and a barcode reader on our own server read the photo too. They can add a clue, never remove one. |
-| Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that OpenStreetMap doesn't have within 25 miles. |
+| Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that the [map](pilot/README.md#the-map) doesn't have within 25 miles. |
 | Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only what really changed, with the photo's own colours, sharpness and grain, and reads the new lettering. If the real name shows through, it isn't used. |
 | Attack again | Decision 2 once more: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. Before that it takes our own lettering off the signs, because the rules fail every sign that can be read, ours included. So the photo you get back differs from the one that was checked by the names we made up. |
 | Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). An original street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
@@ -217,10 +217,10 @@ Changing the clues instead of the whole photo isn't a new idea, and neither is a
   an AI look again. [Another project called Before You Post](https://github.com/WhorideChicken/before-you-post), from
   October, blanks or erases them and attacks again. It isn't related to ours.
 
-What we add is the map. When you fix a photo where you took it, every street name we paint in is one that
-OpenStreetMap doesn't have within 25 miles, so the stand-in can be read and still leads nowhere near you. Then the
-verdict takes two kinds of readers, that map and fixed rules instead of one model's word. We looked for a tool that
-does both and didn't find one, but it was a short search.
+What we add is the map: OpenStreetMap's streets, read from [Overture's open files](pilot/README.md#the-map). When you
+fix a photo where you took it, every street name we paint in is one it doesn't have within 25 miles, so the stand-in
+can be read and still leads nowhere near you. Then the verdict takes two kinds of readers, that map and fixed rules
+instead of one model's word. We looked for a tool that does both and didn't find one, but it was a short search.
 
 ## Find your way around
 
