@@ -68,7 +68,7 @@ export function HowItWorks() {
     <section
       id="how"
       aria-labelledby="how-title"
-      className="mx-auto max-w-[1344px] px-6 py-16 max-md:scroll-mt-10 md:px-12 md:py-24"
+      className="mx-auto max-w-[1344px] scroll-mt-4 px-6 py-16 max-md:scroll-mt-10 md:px-12 md:py-24"
     >
       <Reveal data-stagger className="flex flex-col gap-4">
         <h2 id="how-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">

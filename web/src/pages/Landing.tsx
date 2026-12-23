@@ -284,7 +284,8 @@ function SwapBand() {
       id="screenshots"
       aria-labelledby="screenshots-title"
       data-nav-dark
-      className="grain relative isolate overflow-hidden py-20 [--grain:0.16] md:py-24"
+      // enough room above the heading for the bar to float over when the menu leads here
+      className="grain relative isolate overflow-hidden pb-20 pt-28 [--grain:0.16] md:pb-24"
       style={{ backgroundImage: 'var(--start-gradient)' }}
     >
       <div className="relative z-[1] mx-auto grid max-w-[1344px] items-center gap-x-8 gap-y-8 px-6 md:px-12 lg:grid-cols-12">
