@@ -87,7 +87,7 @@ export function SiteNav() {
           onDark && 'scheme-night',
         )}
       >
-        <Link href="/" aria-label="Before You Post, home" className="justify-self-start rounded-md">
+        <Link href="/" aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
