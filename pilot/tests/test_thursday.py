@@ -139,5 +139,6 @@ def test_the_whole_test_with_drawings(tmp_path, monkeypatch, capsys, here):  # n
         assert thursday.main(["report", group]) == 0
         text = (tmp_path / "out/thursday" / group / "report.md").read_text()
         assert "Selected: 4 of 4 originals. Complete fresh trios: 2 of 4." in text
+        assert "Of the 4 placed photos, 2 got no fixed copy. For 0 more" in text and "about the other 2." in text
         assert "Our check passed 2 of 2 fixed photos (2 at Strong)" in text
         assert "10." not in text.replace("10.0%", "") and "-140" not in text

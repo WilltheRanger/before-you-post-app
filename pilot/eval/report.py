@@ -351,7 +351,18 @@ def screened_report(args: argparse.Namespace) -> str:
         complete.intersection_update(answers)
         coverage.append(f"| {version} | {len(answers)} | {len(rows) - len(answers)} | {len(selected) - len(rows)} |")
 
+    fixes = []
+    if args.versions:
+        with open(args.versions, newline="") as f:
+            fixes = [v for v in csv.DictReader(f) if v["version"] == "fix"]
     n = len(selected)
+    left_out = []
+    if out := n - len(complete):
+        why = f"{out} have no fixed copy, or no valid answer about one of the three pictures"
+        if args.versions:
+            bare = len(selected - complete - {v["photo_id"] for v in fixes})
+            why = f"{bare} got no fixed copy. For {out - bare} more, a valid answer about one of the three pictures is missing"
+        left_out = [f"Of the {n} placed photos, {why}. The comparison leaves them out and is about the other {len(complete)}."]
     counts = Counter(r["status"] for r in initial)
     lines = [
         "# Screened subset only · independent comparison", "",
@@ -360,7 +371,7 @@ def screened_report(args: argparse.Namespace) -> str:
         f"({counts['refused']} refused, {counts['blocked']} blocked, {counts['error'] + counts['unknown']} other).",
         f"Placed within 3 miles among valid answers: {wilson(n, counts['ok']).fmt()}.",
         f"Selected: {n} of {len(scope)} originals. Complete fresh trios: {len(complete)} of {n}. "
-        f"Incomplete: {n - len(complete)}.", "",
+        f"Incomplete: {n - len(complete)}.", *left_out, "",
         "Screening determines eligibility only. The following rates apply only to complete trios from that subset. "
         "They cannot estimate performance on all photos. No selection answers or spot-only fixes enter the comparison.",
         "Each fresh attempt uses the closest of three guesses. Missing, refused, blocked or failed answers are inconclusive.",
@@ -381,12 +392,11 @@ def screened_report(args: argparse.Namespace) -> str:
                          f"{wilson(sum(r['hit_block'] for r in group), len(group)).fmt()} | {diff} |")
         lines.append("\nExploratory paired McNemar tests use the new original as the baseline. "
                      "Intervals describe this sample and do not adjust for shared photographers or scenes.")
-        if args.versions:
-            with open(args.versions, newline="") as f:
-                changes = [float(v["pixels_changed"]) for v in csv.DictReader(f)
-                           if v["photo_id"] in complete and v["version"] == "fix" and v.get("pixels_changed")]
-            if len(changes) == len(complete):
-                lines.append(f"Median pixels changed by the fix: {statistics.median(changes):.2%}.")
+        changes = [float(v["pixels_changed"]) for v in fixes if v["photo_id"] in complete and v.get("pixels_changed")]
+        if len(changes) == len(complete):
+            lines.append(f"Median pixels changed by the fix: {statistics.median(changes):.2%}.")
+            if same := changes.count(0):
+                lines.append(f"The fix changed nothing in {same} of these photos.")
     else:
         lines.append("\nNo complete fresh trios. No effect can be estimated.")
 

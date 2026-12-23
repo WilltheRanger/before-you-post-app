@@ -259,6 +259,33 @@ def test_fresh_report_rejects_outsiders_within_the_same_manifest_and_edited_scre
         run_attack.main([*common, "--placed-by", str(src), "-o", str(fresh)])
 
 
+def two_rounds(tmp_path, placed=25, fixed=12):
+    """40 photos as they are after both rounds, when the money ended before the last fix: the report's arguments."""
+    ids = [f"p{i:02}" for i in range(40)]
+    (tmp_path / "m.csv").write_text("photo_id,split,source\n" + "".join(f"{p},tune,ours\n" for p in ids))
+    made = [(p, "original", 0) for p in ids] + [(p, v, 0 if p == "p00" else 0.04) for p in ids[:fixed] for v in ("blur", "fix")]
+    (tmp_path / "v.csv").write_text("photo_id,version,path,pixels_changed\n" + "".join(f"{p},{v},x,{n}\n" for p, v, n in made))
+    src, fresh = tmp_path / "s.jsonl", tmp_path / "r.jsonl"
+    write(src, [_row(p, "original", i < placed) for i, p in enumerate(ids)])
+    tags = screen.read(src, set(ids), "tune").tags | {"n_guesses": 3}
+    rows = [_row(p, v, v == "original") | tags for p in ids[:fixed] for v in screen.TRIO]
+    rows[-1] = _row(ids[fixed - 1], "fix", False, status="refused") | tags | {"n_guesses": 0}
+    write(fresh, rows)
+    return [str(fresh), "--placed-by", str(src), "--manifest", str(tmp_path / "m.csv"), "--split", "tune"]
+
+
+def test_placed_photos_that_stay_out_of_the_comparison_are_counted_in_words(tmp_path, capsys):
+    args = two_rounds(tmp_path)
+    assert report.main([*args, "--versions", str(tmp_path / "v.csv")]) == 0
+    said = capsys.readouterr().out
+    assert "Selected: 25 of 40 originals. Complete fresh trios: 11 of 25. Incomplete: 14." in said
+    assert "Of the 25 placed photos, 13 got no fixed copy. For 1 more, a valid answer about one of the three pictures is missing." in said
+    assert "The comparison leaves them out and is about the other 11." in said
+    assert "The fix changed nothing in 1 of these photos." in said
+    assert report.main(args) == 0  # without the list of versions nobody can say which it was
+    assert "Of the 25 placed photos, 14 have no fixed copy, or no valid answer about one of the three pictures." in capsys.readouterr().out
+
+
 def test_budget_includes_earlier_batches_even_after_restart(tmp_path, monkeypatch):
     server = Anthropic(tokens=(2000, 10000), done_after=0)
     monkeypatch.setattr(run_attack, "make_attacker", lambda *a, **kw: server.attacker())
