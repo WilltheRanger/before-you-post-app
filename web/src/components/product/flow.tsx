@@ -925,6 +925,7 @@ export function PanelShell({
           />
         ) : null}
         <Heading
+          key={title} // a new one, so that the focus moves to it and it is read out
           className={cn(
             'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',

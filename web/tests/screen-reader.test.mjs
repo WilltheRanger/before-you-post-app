@@ -21,8 +21,11 @@ test('the answers on a photo are read out, each after the copy it is for', async
 })
 
 test('the work is said as it starts and moves on, and it ends on both answers', async (t) => {
-  const { load } = await components(t)
+  const { load, html } = await components(t)
   const { spoken } = await load('lib/spoken.ts')
+  const { PART_OF_VIEW } = await load('lib/api.ts')
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
   const { getSample } = await load('lib/samples.ts')
   const porch = getSample('porch')
   const say = (step, more) => spoken({ step, progress: 0, sample: porch, ...more })
@@ -38,6 +41,18 @@ test('the work is said as it starts and moves on, and it ends on both answers', 
   assert.equal(say('result', scored), 'Done. The AI’s answer: your block for the original, far off for the fixed photo.')
   assert.match(say('miss', { ...scored, sample: { ...porch, before: 'block', after: 'town' } }), /your block for the original, your town for the fixed photo/)
   assert.match(say('unscored', { sample: { ...porch, before: undefined, after: undefined }, own }), /no score/)
+  // without a score, what the photo still gives away is said as the headline says it
+  const headline = (ctx) => heard(html(Panel, { ctx: staticCtx(ctx) }))
+  const signs = [{ ...porch.clues[0], fix: 'Changed, but it still gives a clue', still: true }]
+  const house = [{ ...porch.clues[0], type: 'House style', fix: PART_OF_VIEW }]
+  for (const [step, clues, words] of [
+    ['miss', signs, 'still gives the place away'],
+    ['unscored', house, 'The house can still give the place away'],
+  ]) {
+    const ctx = { step, sample: { ...porch, clues, before: undefined, after: undefined }, own }
+    assert.ok(headline(ctx).includes(words), headline(ctx))
+    assert.ok(say(step, ctx).includes(words), say(step, ctx))
+  }
   // a check that broke says why, and never sounds like a pass
   assert.equal(say('unknown', { own: { ...own, why: 'We couldn’t reach the checker.' } }), 'We couldn’t reach the checker. This photo hasn’t passed.')
   assert.match(say('unknown'), /hasn’t passed/)
