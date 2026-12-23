@@ -468,7 +468,8 @@
   Film grain over a gradient: a tiled picture of black and white specks, one speck per device pixel
   at 2x, blended soft-light so it lifts and darkens the colour beneath by about the same amount.
   The element it sits on must be positioned and clip or isolate (the hero band and the start band
-  both have a clip-path). --grain sets how strong.
+  both have a clip-path). --grain sets how strong, as seen at one pixel to a point: there each pixel
+  blends four specks. A sharper screen shows every speck by itself, like video noise, so it gets less.
 */
 .grain::after {
   content: '';
@@ -478,6 +479,11 @@
   background: url('../assets/texture/grain.png') 0 0 / 128px 128px;
   mix-blend-mode: soft-light;
   opacity: var(--grain, 0.3);
+}
+@media (min-resolution: 1.5dppx) {
+  .grain::after {
+    opacity: calc(var(--grain, 0.3) * 0.4);
+  }
 }
 
 /* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
