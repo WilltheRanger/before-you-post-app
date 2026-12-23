@@ -77,3 +77,15 @@ until there are 20. The extra ones don't count in the comparison above. How it w
   ([how](../pilot/README.md#the-map)). For one place we compared both, and they gave the same 50 towns. The files list more
   shops and house numbers, so our check may find a few more names on the map, and pass a few photos less. The AI that
   guesses never sees a map.
+- **Dec 23**, after the fixes and before the first guess of round two: a photo cost 38 cents on average and not 25, so the
+  money was enough for 27: the first 15 from Commons and the first 12 from DoxBench. The other 13 stay without a fix.
+- **Dec 23**, at the same time: while the fixes ran, we found two mistakes in our own check. We left them in until the
+  end, so every photo met the same check. Round two can't be touched by them, because the AI that guesses never sees our
+  check. But a photo may have gone on to Strong, or failed, for a wrong reason.
+  - Where two street signs cross, it could take a name that we had painted for the real one.
+  - It asks which of the 50 towns nearby a photo shows, and called more than twice blind chance a leak. An AI gives the
+    biggest town more than that without any clue: a plain grey picture failed in 11 of 12 places.
+- **Dec 23**, at the same time: one photo from DoxBench passed without any change, because our check found nothing in it,
+  although the AI had placed it in round one. It stays in the comparison as it is. That's a miss of our check, not a fix.
+- **Dec 23**, at the same time: for the test with people, that leaves 15 photos from Commons and not 20. There is no money to
+  fix five more for it.
