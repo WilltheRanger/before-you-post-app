@@ -10,7 +10,7 @@ They are drawn by lot, the same ones each time, and a bigger --pick only adds to
 into the sealed test set. This never shows a place, only how many photos have one.
 
 Usage:
-    python -m eval.add_doxbench data/doxbench --pick 80 -o data/manifest.csv
+    python -m eval.add_doxbench data/doxbench --only privacy_no_people --pick 40 -o data/manifest.csv
 """
 
 from __future__ import annotations
@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", type=Path, help=f"DoxBench as it was downloaded: {PLACES} and the folders with the photos")
     ap.add_argument("--pick", type=int, required=True, help="how many photos")
+    ap.add_argument("--only", metavar="FOLDER", help="draw from the folder with this name alone")
     ap.add_argument("-o", "--out", type=Path, required=True, help="the manifest, for make_splits")
     args = ap.parse_args(argv)
     if args.pick <= 0:
@@ -76,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyError as exc:
         print(f"{PLACES} has no column {exc}, so the photos have no places", file=sys.stderr)
         return 2
+    if args.only:
+        photos = {p: place for p, place in photos.items() if p.parent.name.lower() == args.only.lower()}
     if len(photos) < args.pick:
         print(f"only {len(photos)} photos have a place in {PLACES}, and you want {args.pick}", file=sys.stderr)
         return 2
