@@ -95,7 +95,7 @@ python training/verified.py --split audit --wasm --model training/town.onnx
 
 ## What was measured
 
-The baseline is the model and phone logic from `93aaade`. We ran both versions using ONNX Runtime WebAssembly and the corresponding TypeScript filter. The new graph, thresholds, masks and paint logic were frozen at `9db8487` before running the audits. Only development data informed the model and filter. The angled text reader is a separate OCR feature and gets no credit here.
+The baseline is the model and phone logic from the merge of pull request 15 (Dec 20). We ran both versions using ONNX Runtime WebAssembly and the corresponding TypeScript filter. The new graph, thresholds, masks and paint logic were frozen before running the audits, in the commit "Review faint bins, tiny signs and unresolved lamps without editing" (Dec 20). Only development data informed the model and filter. The angled text reader is a separate OCR feature and gets no credit here.
 
 ### Street photos
 
