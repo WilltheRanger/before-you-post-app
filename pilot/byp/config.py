@@ -193,8 +193,9 @@ class Settings:
     fingerprint_salt: str = field(
         default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
     )
-    # Supabase keeps the weekly photo limit and daily band counts (see byp/store.py). Both empty:
-    # the in-memory limiter, no counts. The key is the project's secret (service_role) key.
+    # Supabase keeps the weekly photo limit, daily band counts and the day's calls and dollars (see
+    # byp/store.py). Both empty: all limits in memory, no counts. The key is the project's secret
+    # (service_role) key.
     supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
     supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
     # Logging in with an emailed code (accounts.py). It also needs the two above, the login_limits migration,

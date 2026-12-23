@@ -18,7 +18,7 @@ Last updated Dec 23.
 | Research: techniques that lower AI geolocation, plan improvements | starting | product lead | findings will feed `decisions.md` once the owner accepts them |
 | Repo layout | settled | all | `web/` (app), `pilot/` (server and eval), `training/` (town detector). See the README |
 | Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web, server and detector suites and the build |
-| Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit and daily band counts (`pilot/byp/store.py`), in-memory limiter when unset |
+| Supabase counts + 7-day photo fingerprints (SQL) | applied to the team Supabase project, checked live | attack and rules owner | `pilot/supabase/migrations/`; Modal secret `byp-supabase` holds `SUPABASE_URL` and `SUPABASE_SECRET_KEY`; the server uses it for the weekly photo limit, daily band counts and the day's calls and dollars (`pilot/byp/store.py`), in-memory limiter when unset |
 | Mon Dec 21 target for one photo end to end | local test complete | attack and rules + on-device ML | The whole flow in Chrome with fake providers. The separate real-export trial awaits a consented original, available Gemini credit and confirmation that request logging is off. |
 
 **Live Supabase project.** On Dec 22 the owner confirmed all three scripts were applied by
@@ -28,6 +28,12 @@ The owner verified row-level security on the tables and that the anonymous role 
 - `20261220120000_counts_and_fingerprints`
 - `20261222020000_spot_the_edit`
 - `20261222060000_login_limits` (from PR #61)
+
+**Not applied yet:** `20261223060000_daily_use`. Paste it into the SQL Editor and run it once. The server notices within
+a minute, without a new deploy, and writes its first row with the next photo. Until then the daily budget starts again
+with every new container, as it always has, and the server's log says `the daily budget is in memory only`.
+**Decide the numbers for the judging days first**: from then on the limit really holds, and 500 calls or $5 are
+about 20 to 30 fixes a day for everybody together (`BYP_GEMINI_DAILY_MAX`, `BYP_DAILY_SPEND_LIMIT_USD`).
 
 **Dec 22 rollout.** Cloudflare Pages published the web updates from PRs #60 and #61. Login stays off
 until the email sender and templates are ready. The Modal owner handles the separate backend deploy

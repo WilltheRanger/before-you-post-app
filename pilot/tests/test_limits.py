@@ -218,8 +218,8 @@ class SlowEditor(FakeEditor):
         return out
 
 
-def fix_app(editor):
-    app = create_app(Settings(providers="fake", server_fix=True, fix_engine="edit"))
+def fix_app(editor, store=None, **settings):
+    app = create_app(Settings(providers="fake", server_fix=True, fix_engine="edit", **settings), store=store)
     # The app's own budgeted editor, around ours.
     fixer = next(c.cell_contents for r in app.routes if getattr(r, "path", "") == "/v1/fix"
                  for c in r.endpoint.__closure__ if hasattr(c.cell_contents, "editor"))  # fmt: skip

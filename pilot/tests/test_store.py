@@ -1,10 +1,15 @@
-"""Supabase store: weekly photo limit and daily counts, offline with a mock PostgREST."""
+"""Supabase store: weekly photo limit, daily counts and totals, offline with a mock PostgREST."""
 
 import json
+import re
+from datetime import date
+from pathlib import Path
+from uuid import UUID
 
 import httpx
 from fastapi.testclient import TestClient
 
+from byp.accounts import SupabaseAccounts
 from byp.app import create_app
 from byp.config import Settings
 from byp.store import SupabaseStore
@@ -13,16 +18,19 @@ from .conftest import make_jpeg
 
 FORM = {"lat": "10.0001", "lon": "-140.3102", "consent": "true", "age_18_plus": "true"}
 FP = "a" * 64
+MIGRATIONS = sorted((Path(__file__).resolve().parents[1] / "supabase" / "migrations").glob("*.sql"))
 
 
 class FakeRest:
-    """Behaves like take_photo_slot/count_check over PostgREST."""
+    """Behaves like take_photo_slot/count_check/note_daily_use over PostgREST. Without ``daily_use``: a
+    database that the last of them hasn't been added to yet."""
 
-    def __init__(self, down: bool = False):
+    def __init__(self, down: bool = False, daily_use: bool = True):
         self.slots: dict[str, int] = {}
         self.counts: dict[tuple, int] = {}
+        self.use: dict[tuple[str, str], tuple[int, float]] = {}  # (day, run): calls and dollars
         self.calls: list[tuple[str, dict, dict]] = []
-        self.down = down
+        self.down, self.daily_use = down, daily_use
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         if self.down:
@@ -40,6 +48,10 @@ class FakeRest:
             key = (body["p_band"], body["p_passed"], body["p_after_fix"])
             self.counts[key] = self.counts.get(key, 0) + 1
             return httpx.Response(204)
+        if fn == "note_daily_use" and self.daily_use:
+            self.use[body["p_day"], body["p_run"]] = body["p_calls"], body["p_usd"]
+            others = [v for (day, run), v in self.use.items() if day == body["p_day"] and run != body["p_run"]]
+            return httpx.Response(200, json=[{"calls": sum(c for c, _ in others), "usd": sum(u for _, u in others)}])
         return httpx.Response(404)
 
 
@@ -98,9 +110,14 @@ def test_check_uses_supabase_for_the_photo_limit_and_counts():
     assert post(c, img).status_code == 200
     assert post(c, img).status_code == 429
     assert sum(rest.counts.values()) == 2
-    # Only the fingerprint and counts go out: no photo, location or model text.
+    # Only the fingerprint, counts and the day's totals go out: no photo, location or model text.
     sent = json.dumps([b for _, b, _ in rest.calls])
-    assert "10.0001" not in sent and "140.31" not in sent and set(json.loads(sent)[0]) == {"p_fp", "p_limit"}
+    assert "10.0001" not in sent and "140.31" not in sent
+    assert {fn: set(body) for fn, body, _ in rest.calls} == {
+        "note_daily_use": {"p_day", "p_run", "p_calls", "p_usd"},
+        "take_photo_slot": {"p_fp", "p_limit"},
+        "count_check": {"p_band", "p_passed", "p_after_fix"},
+    }
 
 
 def test_check_is_refused_when_the_limit_cannot_be_checked():
@@ -116,3 +133,32 @@ def test_settings_turn_supabase_on_only_with_both_vars(monkeypatch):
     c = TestClient(create_app(s))
     img = make_jpeg((20, 40, 220))
     assert [post(c, img).status_code for _ in range(3)] == [200, 200, 429]  # in-memory limiter
+
+
+# No database runs in the tests, so these two read the migrations.
+
+
+async def test_every_call_gives_what_its_function_in_the_migrations_takes():
+    sql = "\n".join(p.read_text(encoding="utf-8") for p in MIGRATIONS)
+    takes = {fn: set(re.findall(r"\bp_\w+", args)) for fn, args in re.findall(r"create function public\.(\w+)\((.*)\)\n", sql)}
+    rest = FakeRest()
+    st, http = store(rest), httpx.AsyncClient(transport=httpx.MockTransport(rest))
+    await st.take(FP, 1)
+    await st.count("far", True, False)
+    await st.note_daily_use(UUID(int=1), date(2026, 12, 28), 6, 0.05)
+    await st.save_picks(UUID(int=1), [])
+    try:
+        await SupabaseAccounts(url="https://proj.supabase.test", key="sk", client=http).take_slot("key", 5, 3600)
+    except Exception:  # noqa: BLE001 - this stand-in has no login limits; only what was asked matters
+        pass
+    assert {fn: set(body) for fn, body, _ in rest.calls} == takes
+
+
+def test_only_the_server_can_use_what_the_migrations_make():
+    for path in MIGRATIONS:
+        sql = path.read_text(encoding="utf-8")
+        for table in re.findall(r"create table (public\.\w+)", sql):
+            assert f"alter table {table} enable row level security" in sql and f"revoke all on table {table} from anon, authenticated" in sql
+        for fn in re.findall(r"create function (public\.\w+)\(", sql):
+            assert re.search(rf"revoke execute on function {fn}\(.*\) from public, anon, authenticated;", sql), fn
+            assert re.search(rf"grant execute on function {fn}\(.*\) to service_role;", sql), fn

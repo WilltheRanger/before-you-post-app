@@ -12,8 +12,8 @@ location prompt shows). Build it first, pointed at its own address:
 
     (cd ../web && npm ci && VITE_API_BASE_URL=/ npm run build)
 
-Capped at one container: the weekly photo limit lives in Supabase, but the
-per-device limit and spend guard are still in memory and hold per process, and it bounds cost (Modal's Starter plan has no budget cap).
+Capped at one container: the weekly photo limit and the day's budget live in Supabase, but the
+per-device limit is in memory and holds per process, and it bounds cost (Modal's Starter plan has no budget cap).
 """
 
 import os
@@ -77,7 +77,7 @@ app = modal.App("byp-pilot")
 
 @app.function(
     image=image,
-    # byp-supabase holds SUPABASE_URL and SUPABASE_SECRET_KEY (weekly photo limit + counts).
+    # byp-supabase holds SUPABASE_URL and SUPABASE_SECRET_KEY (weekly photo limit, counts and the day's budget).
     secrets=[modal.Secret.from_name("byp-pilot"), modal.Secret.from_name("byp-supabase")],
     gpu=gpu,
     volumes=volumes,

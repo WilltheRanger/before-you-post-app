@@ -350,7 +350,8 @@ def test_it_is_neither_stored_nor_counted_as_a_failed_check(caplog):
     c = TestClient(create_app(Settings(providers="fake"), store=store(rest)))
     caplog.set_level(logging.INFO)
     assert send(c, make_jpeg(RED, seed=19)).status_code == 200
-    assert rest.calls == [] and "unscored=no_location" in caplog.text
+    # the database hears of the day's calls and dollars, and of nothing else
+    assert {fn for fn, *_ in rest.calls} == {"note_daily_use"} and "unscored=no_location" in caplog.text
     assert post(c, make_jpeg(RED, seed=20)).status_code == 200
     assert rest.counts == {("far", True, True): 1} and "unscored=-" in caplog.text
 

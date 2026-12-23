@@ -1,14 +1,22 @@
-"""Abuse and spend limits, in memory.
+"""Abuse and spend limits, and where each one is kept.
 
-These hold per process. On Modal the check function is capped at one
-container for the pilot. When SUPABASE_URL and SUPABASE_SECRET_KEY are set,
-the weekly photo limit lives in Supabase instead (salted fingerprints only,
-kept 7 days; see ``store.py``), and the in-memory one is the fallback for
-local runs.
+On Modal the server runs in one container, which stops after a quiet minute.
+What is only in memory starts again with the next one.
+
+- The day's paid calls and dollars: here, and as plain totals in Supabase when
+  SUPABASE_URL and SUPABASE_SECRET_KEY are set (``DailyBudget``), so a new
+  container counts on from where the last one stopped.
+- The weekly photo limit: in Supabase then (salted fingerprints only, kept 7
+  days; see ``store.py``), and in memory for local runs.
+- The hourly limit per device: only ever in memory. Keeping it would mean
+  storing a key made from somebody's address. It slows one visitor down while
+  the server is awake; the two daily totals are what bounds the cost.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import math
 import time
 from collections import defaultdict, deque
@@ -16,8 +24,16 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Protocol
+from uuid import UUID, uuid4
+
+log = logging.getLogger("byp")
 
 WEEK_S = 7 * 24 * 3600
+WAIT_S = 2.0  # the longest that one visitor waits for the day's totals
+REST_S = 60.0  # how long an answer about them is good for, and how long nobody waits after getting none
+KEEP_S = 5.0  # between two updates of them while requests run
 
 
 @dataclass
@@ -67,19 +83,22 @@ class CallBudget:
 
     daily_limit: int
     clock: Callable[[], float] = time.time
+    others: int = 0  # made today by other runs of the server (``DailyBudget``)
     _day: int = -1
     _used: int = 0
 
     def left(self) -> int:
         day = int(self.clock() // 86400)
         if day != self._day:
-            self._day, self._used = day, 0
-        return self.daily_limit - self._used
+            self._day, self._used, self.others = day, 0, 0
+        return self.daily_limit - self._used - self.others
 
     def take(self, calls: int = 1) -> bool:
         if self.left() < calls:
             return False
         self._used += calls
+        if tab := paying.get():
+            tab.calls = max(0, tab.calls - calls)
         return True
 
 
@@ -89,20 +108,21 @@ class SpendGuard:
 
     daily_limit_usd: float
     clock: Callable[[], float] = time.time
+    others: float = 0.0  # spent today by other runs of the server (``DailyBudget``)
     _day: int = -1
     _spent: float = 0.0
 
     def _roll(self) -> None:
         day = int(self.clock() // 86400)
         if day != self._day:
-            self._day, self._spent = day, 0.0
+            self._day, self._spent, self.others = day, 0.0, 0.0
 
     def can_spend(self, estimate_usd: float = 0.0) -> bool:
         self._roll()
         return (
             math.isfinite(estimate_usd)
             and estimate_usd >= 0
-            and self._spent + estimate_usd <= self.daily_limit_usd
+            and self._spent + self.others + estimate_usd <= self.daily_limit_usd
         )
 
     def record(self, usd: float) -> None:
@@ -119,7 +139,7 @@ class SpendGuard:
     @property
     def spent_today(self) -> float:
         self._roll()
-        return self._spent
+        return self._spent + self.others
 
 
 @dataclass
@@ -130,6 +150,7 @@ class Reservation:
     day: int
     estimate: float
     spent: float = 0.0
+    calls: int = 0  # paid calls it is expected to make, less those it has made
 
     def draw(self, usd: float) -> bool:
         """Right before a paid call: pay for it from what was set aside, or set more aside.
@@ -172,3 +193,103 @@ def paid_from(reservation: Reservation) -> Iterator[None]:
     finally:
         paying.reset(token)
         reservation.settle()
+
+
+class Unanswered(Exception):
+    """The database didn't answer, or not with something we can use. The message is for the log."""
+
+
+class DailyUse(Protocol):
+    async def note_daily_use(self, run: UUID, day: date, calls: int, usd: float) -> tuple[int, float]:
+        """Keep what this run of the server has used that day. Returns what its other runs have, or
+        raises ``Unanswered``."""
+
+
+class DailyBudget:
+    """The day's two limits together, and their totals in the database.
+
+    What a request usually takes is set aside and written down before its first paid call, and the answer says
+    what the server's other runs have used. The rest follows every few seconds while requests run, without
+    anybody waiting. Every run writes its own totals so far, so one that is written twice counts once.
+
+    Without an answer this process counts alone, from its own start, and says so in the log once.
+    """
+
+    def __init__(self, calls: CallBudget, spend: SpendGuard, store: DailyUse | None = None) -> None:
+        self.calls, self.spend, self._store = calls, spend, store
+        self._run = uuid4()
+        self._open: list[Reservation] = []
+        self._told: tuple[int, int, float] | None = None
+        self._told_at = self._rest_until = -math.inf
+        self._alone = False
+        self._telling = asyncio.Lock()
+        self._keeper: asyncio.Task | None = None
+
+    def has(self, usd: float, calls: int) -> bool:
+        """Whether the day still has this much, besides what is set aside."""
+        room = self.spend.can_spend(usd) and self.calls.left() - self._expected() >= calls
+        if not room:
+            self._keep()  # another run may have given something back since we last heard
+        return room
+
+    async def reserve(self, usd: float, calls: int) -> Reservation | None:
+        """Set aside what a request usually takes. None: the day doesn't have that much any more."""
+        if not self.has(usd, calls) or (pending := self.spend.reserve(usd)) is None:
+            return None
+        pending.calls = calls
+        self._open.append(pending)
+        try:
+            await self._tell()
+        except BaseException:  # the request was called off
+            pending.settle()
+            raise
+        self._keep()
+        if self.has(0.0, 0):  # also with what the others used, if this is the first we hear of it
+            return pending
+        pending.settle()
+        return None
+
+    def _expected(self) -> int:
+        """Paid calls that the requests now running have yet to make."""
+        self.spend._roll()
+        self._open = [r for r in self._open if r.day >= 0]  # a settled one has no day
+        return sum(r.calls for r in self._open if r.day == self.spend._day)
+
+    def _total(self) -> tuple[int, int, float]:
+        """The day, and what this process has used of it or set aside."""
+        expected = self._expected()
+        self.calls.left()  # past midnight it starts again
+        return self.spend._day, self.calls._used + expected, round(self.spend._spent, 4)
+
+    async def _tell(self) -> bool:
+        """Write down our totals and hear the others'. False: the database can't say."""
+        if self._store is None or self.spend.clock() < self._rest_until:
+            return False
+        try:
+            async with asyncio.timeout(WAIT_S), self._telling:
+                now = self._total()
+                if now == self._told and self.spend.clock() < self._told_at + REST_S:
+                    return True  # somebody who was here before us has done it
+                day = date(1970, 1, 1) + timedelta(days=now[0])
+                calls, usd = await self._store.note_daily_use(self._run, day, *now[1:])
+        except (Unanswered, TimeoutError) as exc:
+            self._rest_until = self.spend.clock() + REST_S
+            if not self._alone:
+                log.warning("the daily budget is in memory only: %s", str(exc) or f"no answer in {WAIT_S:g} s")
+            self._alone = True
+            return False
+        self._told, self._told_at, self._alone = now, self.spend.clock(), False
+        if self._total()[0] == now[0]:
+            self.calls.others, self.spend.others = calls, usd
+        return True
+
+    def _keep(self) -> None:
+        if self._store is not None and (self._keeper is None or self._keeper.done()):
+            self._keeper = asyncio.create_task(self._keep_telling())
+
+    async def _keep_telling(self) -> None:
+        """Until no request runs and all is written down, or the database stops answering."""
+        while True:
+            await asyncio.sleep(KEEP_S)
+            if not await self._tell() or (not self._open and self._total() == self._told):
+                return

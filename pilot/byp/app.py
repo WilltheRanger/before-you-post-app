@@ -44,7 +44,7 @@ from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
-from .limits import CallBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
+from .limits import CallBudget, DailyBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
 from .metadata import scan_hidden_data
 from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
 from .osm import EitherMap, Map, OsmClient
@@ -353,6 +353,7 @@ def create_app(
     # The weekly photo limit lives in Supabase when it's set up, else in this process's memory.
     photo_slots = store or MemoryPhotoSlots(per_photo)
     counts = store or NoCounts()
+    budget = DailyBudget(calls, spend, store)
     app.state.settings = settings
     app.state.pipeline = pipeline
     app.state.spend = spend
@@ -441,14 +442,13 @@ def create_app(
         await admit(request, turnstile_token)
         check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
         estimate = check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
-        if not spend.can_spend(estimate):
-            raise HTTPException(503, TRY_LATER)
         # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
-        if calls.left() < (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
+        paid_calls = (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0)
+        if not budget.has(estimate, paid_calls):
             raise HTTPException(503, TRY_LATER)
         fp = await asyncio.to_thread(fingerprint, image_bytes)
         # The money first: a check that can't be paid for must not use up one of the photo's results.
-        reservation = spend.reserve(estimate)
+        reservation = await budget.reserve(estimate, paid_calls)
         if reservation is None:
             raise HTTPException(503, TRY_LATER)
         try:
@@ -529,13 +529,14 @@ def create_app(
         estimate = (settings.edit_cost_usd if nano and live else 0) + (settings.trap_cost_usd if geo else 0)
         if (nano and live and settings.edit_cost_usd <= 0) or (geo and settings.trap_cost_usd <= 0):
             raise HTTPException(503, TRY_LATER)
-        # A flat reservation for this one non-scoring edit. Keep the charge
+        paid_calls = 1 if nano and live else 0
+        pending = await budget.reserve(estimate, paid_calls)
+        if pending is None:
+            raise HTTPException(503, TRY_LATER)
+        # A flat price for this one non-scoring edit. Keep the charge
         # if the provider times out or the returned image fails verification.
-        if not spend.can_spend(estimate):
-            raise HTTPException(503, TRY_LATER)
-        if nano and live and not calls.take():
-            raise HTTPException(503, TRY_LATER)
-        spend.record(estimate)
+        pending.settle(estimate)
+        calls.take(paid_calls)
         try:
             # The original baseline for the trap is the exact on-phone export,
             # unless Nano Banana has already produced a different candidate.
@@ -782,7 +783,8 @@ def create_app(
         texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
         data = await image.read(settings.max_upload_bytes + 1)
         await admit(request, turnstile_token)
-        if calls.left() < 1 or (pending := spend.reserve(0.001)) is None:
+        pending = await budget.reserve(0.001, 1)
+        if pending is None:
             raise HTTPException(503, TRY_LATER)
         with paid_from(pending):
             result, _ = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)

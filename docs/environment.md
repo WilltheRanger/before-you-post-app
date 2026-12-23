@@ -37,14 +37,15 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
 | Google AI Studio (paid tier) | Flash, Decision 2, searcher, Gemini Pro/4 eval rungs | logging off in AI Studio settings; `store=false` in code |
 | Anthropic Console | Opus 5.5 / Sonnet 5.5 eval attackers | eval only, never in the app |
 | Modal | server, deep fix, GeoCLIP, learned layer | Starter plan has no budget cap: server is capped at one container |
-| Supabase | counts table | free tier |
+| Supabase | counts, the weekly photo limit, the day's calls and dollars | free tier |
 | Cloudflare Pages | the app | headers in `web/public/_headers`; `.github/workflows/deploy-site.yml` publishes `main`, with a Pages-only token in the repository's secrets |
 | 21st.dev | UI components | `API_KEY_21ST` as an environment secret |
 
 ## Cost guards
 
 - Server: `BYP_DAILY_SPEND_LIMIT_USD` (default $5) kill switch and `BYP_GEMINI_DAILY_MAX` (500 calls), whichever
-  comes first: about 25 to 35 fixes a day. No further round once a photo has cost `BYP_FIX_MAX_USD` ($0.40).
+  comes first: about 20 to 30 fixes a day. Both totals are kept in Supabase, so they hold when the container stops;
+  the day starts at midnight UTC. No further round once a photo has cost `BYP_FIX_MAX_USD` ($0.40).
   Per-device and per-photo limits. What things cost: [the server's README](../pilot/README.md#what-a-photo-costs).
 - Eval: always pass `--budget-usd`; keep `--runs` small while testing.
 - Live tests on made-up photos: go through `pilot/scripts/replay.py`, and a request that was made before is free.

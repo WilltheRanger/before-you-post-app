@@ -282,7 +282,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
 | **Image quality** | SSIM in the offline eval. LPIPS is planned. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
-| **Counts** | Supabase: counts and bands, plus salted fingerprints kept 7 days. While the spot-the-edit test runs, also what people picked in it, with nothing about them. With accounts on, also each account's email address (Supabase Auth, until the person deletes it) and salted keys for the login limits, kept a day. Nothing else. |
+| **Counts** | Supabase: counts and bands, the day's paid calls and dollars, plus salted fingerprints kept 7 days. While the spot-the-edit test runs, also what people picked in it, with nothing about them. With accounts on, also each account's email address (Supabase Auth, until the person deletes it) and salted keys for the login limits, kept a day. Nothing else. |
 | **Privacy signal** | c2patool / c2pa library signs a credential with `cawg.ai_inference`; PixelSeal watermark on the server. |
 | **UI kit** | shadcn/ui, 21st.dev components (compare slider), MapLibre, Inter, lucide icons. See [SKILLS.md](../SKILLS.md). |
 

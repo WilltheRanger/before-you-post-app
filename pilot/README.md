@@ -221,8 +221,15 @@ tomorrow, and a check caught halfway is `unknown`, never a pass. With
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
 if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and
 `/v1/check` refuses for now. The server also adds each result to Supabase's daily band counts
-(no per-check rows). Without those vars, and for the other limits, everything
-is in memory in one Modal container.
+(no per-check rows).
+
+The day's paid calls and dollars are kept there too, as plain totals, because a container stops after a quiet
+minute and the day (UTC) goes on. What a request usually takes is written down before its first paid call, so it
+counts even if the container dies; what it really took follows within seconds. If Supabase doesn't answer within
+2 seconds, or doesn't have the migration `20261223060000_daily_use` yet, the container goes by what it has used
+itself, says so once in the log, and tries again a minute later at the earliest. The hourly limit per device is only
+ever in memory, so it starts again with the container: keeping it would mean storing a key made from somebody's
+address. Without those vars all of it is in memory.
 
 ### What a photo costs
 
