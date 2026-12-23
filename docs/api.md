@@ -211,8 +211,9 @@ nearby match. `business_lookup_unknown` means the name checks were inconclusive,
 `name_lookup_unknown` that the map couldn't be asked about a name in the photo. `own_reader_unanswered`
 means that the sign reader on our own server gave no answer. `readable_code` is a
 number plate, pole tag, ticket or QR code that can still be read. None of these
-reasons permits a pass. Neither does `erased_in_file`: the picture has see-through parts that still have colours,
-so what was erased there may not be gone. Flatten it (a JPEG has no see-through parts) and check that file. Missing
+reasons permits a pass. Neither does `erased_in_file`: the picture has parts that nobody can see, see-through or nearly,
+and they still have colours, so what was erased there may not be gone. Compression leaves colours there in every lossy
+WebP. Flatten it (a JPEG has no see-through parts) and check that file. Missing
 guesses, incomplete town or street distributions
 (`town_score_*`, `street_score_*`) and partial
 checklists cannot pass either. See [business checks](photo-fixer.md#business-names).

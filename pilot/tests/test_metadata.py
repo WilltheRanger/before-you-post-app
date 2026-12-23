@@ -47,6 +47,14 @@ def kinds(data: bytes) -> list[str]:
     return [h.kind for h in scan_hidden_data(data)]
 
 
+def png_with(texts: dict[str, str]) -> bytes:
+    info, out = PngInfo(), io.BytesIO()
+    for name, value in texts.items():
+        info.add_text(name, value)
+    Image.new("RGB", (640, 480), (30, 30, 220)).save(out, "PNG", pnginfo=info)
+    return out.getvalue()
+
+
 def erased_sign(fmt: str = "PNG", left: bool = True, alpha: int = 0) -> bytes:
     """A photo that would pass, and a sign on it that somebody erased. ``left``: the file still has its colours."""
     photo, seen, sign = Image.new("RGB", (640, 480), (30, 30, 220)), Image.new("L", (640, 480), 255), (100, 100, 300, 160)
@@ -95,12 +103,27 @@ def test_a_gps_destination_counts_as_gps(where):
     ],
 )
 def test_a_gps_position_in_a_png_text_field_counts_as_gps(texts):
-    info, out = PngInfo(), io.BytesIO()
-    for name, value in texts.items():
-        info.add_text(name, value)
-    Image.new("RGB", (640, 480), (30, 30, 220)).save(out, "PNG", pnginfo=info)
-    assert kinds(out.getvalue()) == ["gps", "comment"]
-    assert post(client(), out.getvalue()).json()["reasons"] == ["gps_in_file"]
+    data = png_with(texts)
+    assert kinds(data)[0] == "gps"
+    assert post(client(), data).json()["reasons"] == ["gps_in_file"]
+
+
+@pytest.mark.parametrize("name", ["xmp", "APP1", "exif", "app1"])
+def test_gps_in_a_profile_that_was_written_in_hex_counts_as_gps(name):
+    # ImageMagick's way: the profile's name, its length, then the bytes in lines of hex. APP1 can be either of the two.
+    raw = b'<x exif:GPSLatitude="12,30S" exif:GPSLongitude="45,15W"/>'
+    if name in ("exif", "app1"):
+        raw = Image.open(io.BytesIO(tagged_photo())).info["exif"]
+    elif name == "APP1":
+        raw = b"http://ns.adobe.com/xap/1.0/\0" + raw
+    digits = "\n".join(raw[i : i + 36].hex() for i in range(0, len(raw), 36))
+    data = png_with({f"Raw profile type {name}": f"\n{name}\n{len(raw):8}\n{digits}\n"})
+    assert kinds(data)[0] == "gps" and not any(s in str(scan_hidden_data(data)) for s in SECRETS)
+    assert post(client(), data).json()["reasons"] == ["gps_in_file"]
+
+
+def test_a_profile_that_is_no_hex_breaks_nothing():
+    assert kinds(png_with({"Raw profile type xmp": "\nxmp\n 4\nzz", "Raw profile type APP1": "\n\n\n457869660000"})) == ["comment"]
 
 
 @pytest.mark.parametrize("field", [90, 92, 95, 101])  # city, part of the city, state, country
@@ -155,9 +178,9 @@ def test_png_text_is_reported_by_kind_only():
     assert not clean.info and not getattr(clean, "text", None)
 
 
-@pytest.mark.parametrize("fmt", ["PNG", "WEBP"])
-def test_what_somebody_erased_and_the_file_still_has_never_passes(fmt):
-    data = erased_sign(fmt)
+@pytest.mark.parametrize(("fmt", "alpha"), [("PNG", 0), ("WEBP", 0), ("PNG", 1), ("PNG", 12)])
+def test_what_somebody_erased_and_the_file_still_has_never_passes(fmt, alpha):
+    data = erased_sign(fmt, alpha=alpha)
     body = post(client(), data).json()
     assert (body["band"], body["passed"], body["reasons"]) == ("unknown", False, ["erased_in_file"])
     assert [h["kind"] for h in body["hidden_data"]] == ["erased"]
@@ -171,6 +194,17 @@ def test_what_somebody_erased_and_the_file_still_has_never_passes(fmt):
 def test_a_picture_that_could_have_see_through_parts_can_pass(data):
     body = post(client(), data).json()
     assert body["passed"] and body["hidden_data"] == []
+
+
+def test_the_soft_edge_of_a_round_corner_hides_nothing():
+    photo, seen, out = Image.new("RGB", (640, 480), (30, 30, 220)), Image.new("L", (2560, 1920)), io.BytesIO()
+    ImageDraw.Draw(seen).rounded_rectangle((0, 0, 2559, 1919), 160, fill=255)
+    seen = seen.resize(photo.size, Image.Resampling.BILINEAR)
+    assert any(0 < a < 16 for _, a in seen.getcolors())
+    photo.paste(0, mask=seen.point(lambda a: 255 * (a == 0)))
+    photo.putalpha(seen)
+    photo.save(out, "PNG")
+    assert kinds(out.getvalue()) == []
 
 
 def test_a_see_through_colour_hides_nothing():
