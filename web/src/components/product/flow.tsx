@@ -113,6 +113,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const screenshot = sample.mode === 'screenshot'
   // every ending with a fixed copy compares the two: with a score, without one, and when it wasn't enough
   const compared = step === 'result' || step === 'unscored' || step === 'miss'
+  const alike = !sample.clues.some((c) => c.rect && !kept(c)) // nothing in the picture was changed
   /*
     On a phone the photo leaves room for what has to show with it: the header, the headline with three lines
     and the buttons take 296 px (svh: with the browser's bars showing), and a drawn phone leaves it the same.
@@ -131,7 +132,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const answer: ChipState = step === 'unknown' ? 'unknown' : step === 'miss' && !ctx.own ? 'town' : (sample.after ?? 'unscored')
   const label = isEnding(step) ? (
     swappedOut ? null : (
-      <Label state={answer} corner="br" boxed={screenshot} big={big} />
+      <Label state={answer} corner={compared && !alike ? 'br' : 'bl'} boxed={screenshot} big={big} />
     )
   ) : step === 'consent' ? null : (
     <Label
@@ -161,6 +162,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
         }
         initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
         from={fromServer(ctx) ? 100 : 0}
+        alike={alike}
         className="w-full"
         radius="rounded-none"
         eager

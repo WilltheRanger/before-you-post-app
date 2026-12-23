@@ -22,6 +22,7 @@ export function CompareSlider({
   initial = 50,
   from,
   wait = false,
+  alike = false,
   view,
   className,
   radius = 'rounded-xl',
@@ -39,6 +40,8 @@ export function CompareSlider({
   from: number
   /** the glide holds back while this is true, and the divider stays out of sight */
   wait?: boolean
+  /** the two copies look the same: only the fixed one is there, with its answer and nothing to drag */
+  alike?: boolean
   /** a crop of the photo, the same in both copies (photo-slot.tsx) */
   view?: React.ComponentProps<typeof PhotoSlot>['view']
   className?: string
@@ -93,24 +96,25 @@ export function CompareSlider({
   const guard = useGuard()
   // With screen security on there is no divider to drag: the fixed copy fills the frame and the
   // original replaces it whole while the corner button is held (guard.tsx).
-  if (guard.on)
+  const held = guard.on && guard.shown
+  if (guard.on || alike)
     return (
       <div ref={rootRef} className={cn('relative select-none', className)}>
         <PhotoSlot
           aspect={sample.aspect}
-          slot={`${guard.shown ? 'Original' : 'Fixed'}. ${sample.slot}`}
+          slot={`${held ? 'Original' : 'Fixed'}. ${sample.slot}`}
           photo={sample.photo}
           screen={sample.screen}
-          tone={guard.shown ? 'original' : 'fixed'}
+          tone={held ? 'original' : 'fixed'}
           view={view}
           radius={radius}
           eager={eager}
         >
-          {!guard.shown && showChanges
+          {!held && showChanges
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
             : null}
           {over}
-          {guard.shown ? before : after}
+          {held ? before : after}
         </PhotoSlot>
         <HoldToSee radius={radius === 'rounded-none' ? 'none' : 'xl'} />
       </div>
