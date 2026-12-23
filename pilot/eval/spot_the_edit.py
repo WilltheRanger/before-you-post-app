@@ -40,7 +40,7 @@ from byp.images import decode_safely, encode_jpeg, social_compress
 
 from .metrics import pixels_changed, shared, wilson
 from .report import load_checked
-from .screen import SEED, TRIO, lot, manifest, public_ours, require
+from .screen import SEED, TRIO, lot, manifest, may_show, require
 
 PAGE = Path(__file__).with_name("spot_page")
 EACH, CHECKS = 10, 2  # what one person sees: pairs with our fix, and blurred ones
@@ -70,7 +70,7 @@ def as_posted(path: str, settings: Settings) -> bytes:
 
 def build(args: argparse.Namespace) -> int:
     people = manifest(args.manifest)
-    public = {p for p, row in people.items() if public_ours(row)}
+    public = {p for p, row in people.items() if may_show(row)}
     paths: dict[str, dict[str, str]] = defaultdict(dict)
     unchanged = set()
     owners: dict[Path, str] = {}
