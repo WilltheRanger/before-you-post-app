@@ -127,6 +127,7 @@ class Reading:
         self.finders, self.planner = finders, planner
         self._leads: list[Box] = []  # where the planner said that the writing leads somewhere
         self._harmless: list[Box] | None = None  # and where it said that it doesn't; None: not asked yet
+        self.first: list[Region] | None = None  # every line and code in the photo itself, whether it counts or not
         self.cost_usd = 0.0
 
     async def look(self, photo: np.ndarray | bytes) -> list[Read] | None:
@@ -135,9 +136,11 @@ class Reading:
             return []
         if isinstance(photo, bytes):
             photo = await asyncio.to_thread(_pixels, photo)
-        read = await read_signs(self.finders, photo)
-        if read is None:
+        lines = await read_lines(self.finders, photo)
+        if lines is None:
             return None
+        self.first = lines if self.first is None else self.first
+        read = signs_from(lines, photo.shape[1], photo.shape[0])
         if self._harmless is None:
             await self._judge(photo, [r for r in read if not r.sure])
         on = lambda r, boxes: any(overlap(r.box, b) > 0.5 for b in boxes or [])  # noqa: E731

@@ -4,9 +4,9 @@ photo stays the photo's own."""
 import numpy as np
 import pytest
 from byp.fix.layers import Layers, Patch, lay
-from byp.fix.seams import Compared
+from byp.fix.seams import Compared, likeness
 from byp.images import Box
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 800, 600
 WHOLE = (0, 0, W, H)
@@ -204,3 +204,25 @@ def test_a_tiny_or_unchanged_crop_is_no_trouble():
     p = Patch.of((10, 10, 15, 13), [Box(10 / W, 10 / H, 15 / W, 13 / H)], small, small.copy(), (H, W), [Box(10 / W, 10 / H, 15 / W, 13 / H)])
     assert (lay(sky(), [p]) == sky()).all()
     assert (pasted(with_tree(sky()), with_tree(sky()), TREE) == with_tree(sky())).all()
+
+
+def written(words: str, ink, wall, at=(20, 10)) -> np.ndarray:
+    out = Image.new("RGB", (240, 60), wall)
+    ImageDraw.Draw(out).text(at, words, fill=ink, font=ImageFont.load_default(36))
+    return np.asarray(out)
+
+
+def test_the_same_words_are_known_again_on_another_wall_and_nothing_else_is():
+    """Only what is really gone may be left alone. A name that is still there on the new wall has to change."""
+    everywhere = np.ones((60, 240), bool)
+    old = written("HOLLOWAY", (40, 30, 25), (150, 130, 105))
+
+    def like(new):
+        return likeness(old, redrawn(new), everywhere)
+
+    assert like(old) > 0.95
+    assert like(written("HOLLOWAY", (35, 30, 30), (190, 195, 200))) > 0.9  # another wall
+    assert like(written("HOLLOWAY", (235, 235, 230), (60, 60, 75))) > 0.9  # light on dark instead
+    assert like(written("HOLLOWAY", (150, 150, 155), (190, 195, 200), at=(23, 12))) > 0.8  # faint, and moved a little
+    assert like(sky()[:60, :240]) < 0.4
+    assert like(with_tree(sky(), Box(0, 0, 1, 1))[:60, :240]) < 0.4

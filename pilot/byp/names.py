@@ -284,6 +284,15 @@ def ordinary(text: str | None) -> bool:
     return bool(parts) and fits[-1]
 
 
+_HOURS = frozenset("I II III IIII IV V VI VII VIII IX X XI XII".split())
+
+
+def clock_hours(text: str | None) -> bool:
+    """Whether this is only the hours on the face of a clock. On a house it could still be its number."""
+    parts = [b for b in (_bare(w) for w in (text or "").split()) if b]
+    return bool(parts) and all(b in _HOURS for b in parts)
+
+
 # --- the map server's coarse filter ---------------------------------------------
 
 _ACCENTED = {"a": "áàâäãåā", "e": "éèêëē", "i": "íìîïī", "o": "óòôöõøō", "u": "úùûüū", "n": "ñ", "c": "ç", "y": "ýÿ", "s": "š", "z": "ž"}

@@ -359,6 +359,10 @@ where it was taken.
 The image model re-letters the original sign in the same edit that fixes the rest, so the plate,
 light and typeface stay the photo's own. Every edit is kept on its own layer (`fix/layers.py`):
 scenery first, signs on top, so a sign in front of repainted trees no longer undoes them.
+Each edit of a round starts from the same picture, so an edit gives way to a larger one next to it, and what was
+on something larger goes with it: a name on a wall that was taken out comes back as `filled`, not `swapped`.
+Old letters that outlast their edit, above a new sign or at the end of a line, are covered with a piece of the wall
+beside them (`fix/traces.py`). Our own reader says where they were, so this needs `BYP_FINDERS=text`.
 Because the rules fail any readable sign, ours included, the check runs on a
 twin of the photo in which our lettering is taken off those signs again (`fix/bare.py`). The photo handed back differs from the checked
 twin only by made-up text that points nowhere: random house numbers, and street names the map

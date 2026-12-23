@@ -134,6 +134,13 @@ def shared(a: Region, b: Region) -> float:
     return abs(_surface(_common(one, two))) / small if small > 0 else 0.0
 
 
+def part_in(r: Region, box: Box) -> float:
+    """How much of a line lies in a box, by the line's real corners."""
+    line = corners(r)
+    size = abs(_surface(line))
+    return abs(_surface(_common(line, corners(Region("", box))))) / size if size > 0 else 0.0
+
+
 def _rank(r: Region) -> tuple[bool, bool, bool, bool]:
     return r.kind not in HARD_TEXT_CLUES, r.kind in NOT_EDITED, r.kind == "business_name", r.text is None
 

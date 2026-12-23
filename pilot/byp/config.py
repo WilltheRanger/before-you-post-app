@@ -255,6 +255,8 @@ class Settings:
     # stand-ins (the owner wants decoys, not blanks, Dec 20). Street names must be absent within
     # 25 miles on the map, or the sign stays blank.
     edit_standins: bool = field(default_factory=lambda: _bool("BYP_EDIT_STANDINS", True))
+    # Our own code takes off what an edit leaves of the old words (fix/traces.py). Needs our own reader (finders).
+    edit_traces: bool = field(default_factory=lambda: _bool("BYP_EDIT_TRACES", True))
     # Decoy styles must be at least this far from the user.
     edit_decoy_min_km: float = field(default_factory=lambda: _float("BYP_EDIT_DECOY_MIN_KM", 1500.0))
     # Comma-separated: text, barcodes, plates, or fake. Each needs the "fix" extra.
