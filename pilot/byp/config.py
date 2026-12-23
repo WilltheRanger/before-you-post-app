@@ -48,6 +48,8 @@ def _bool(name: str, default: bool) -> bool:
 class Settings:
     # "live" calls Gemini / OSM; "fake" runs the whole pipeline offline.
     providers: str = field(default_factory=lambda: _env("BYP_PROVIDERS", "fake"))
+    # The commit that was deployed (modal_app.py fills it in). /healthz says it.
+    version: str = field(default_factory=lambda: _env("BYP_VERSION", ""))
 
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""), repr=False)
     # Enable additional paid providers only on an owner-configured paid deployment.

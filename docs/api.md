@@ -26,7 +26,8 @@ Send the same photo again to see the screen for a photo that has had both (`no_c
 
 ## `GET /healthz`
 
-Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
+Returns `ok`, `version` (the commit that was deployed, like `1a2b3c4`, with a `+` if files were changed since; `null` on your
+own machine), `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
 takes a photo without a location), `nano`, `geo`, `deep`, `turnstile` and `own_reader` (our own sign reader
 works beside Google's). Only offer available features; a missing flag means no. Fake mode never earns a live verdict.
 With the [bot check](photo-fixer.md#bot-check) on, every photo needs its own proof. API replies use `Cache-Control: private, no-store`.
