@@ -239,7 +239,7 @@ _NAMES_TOO = frozenset(
     "highway parkway avenue boulevard crescent alley".split()
 )
 _BEHIND_NORTH = _NAMES_TOO | {"end", "side"}
-_NO_NAMES = (GENERIC - _DIRECTIONS - _NAMES_TOO) | set(
+_NO_NAMES = (GENERIC - _DIRECTIONS - _NAMES_TOO - {"public", "office", "shop"}) | set(
     "my us is it up go so be we if as hi ok wrong right left turn through thru traffic before icy hidden bike bicycle "
     "truck foot".split()
 )
@@ -256,13 +256,16 @@ def _names_street(word: str, kind: str) -> bool:
 
 def plain_names(text: str) -> set[str]:
     """The names on a sign that may have no telling word: the CHURCH of CHURCH ST, the 2ND of 2ND AVE, and SOUTH STATION,
-    closed up."""
+    PARK CITY and AVENUE A, closed up."""
     out, toks = set(), _street_words(text)
+    everyday = not any(map(_telling, toks))  # HILLCREST HIGH SCHOOL has a name of its own
     for a, b in zip(toks, toks[1:]):
         if b in TYPES and b not in _LEADING:
             if _names_street(a, b):
                 out.add(a)
-        elif a in _DIRECTIONS and b in _BEHIND_NORTH:
+        elif (a in _DIRECTIONS and b in _BEHIND_NORTH) or (everyday and a in _NAMES_TOO and b in _NAMES_TOO):
+            out.add(a + b)
+        elif a == "avenue" and len(b) == 1 and b.isalpha():
             out.add(a + b)
     return out
 
@@ -276,6 +279,7 @@ _COUNTED = frozenset(
 )
 _UP_TO = frozenset("limit speed to thru through till until zone exit route".split())
 _NO_ADDRESS = {"in", "ins", "up", "thru", "through"}  # WALK IN, DRIVE THRU
+_ROADS = _LEADING | set("route rte rt highway hwy us i sr cr fm".split())  # HWY 12, CR 26, CALLE 8
 _COMPOUND = re.compile(r".{3,}(strasse|str|gasse|straat|laan|plein|platz|allee|weg)")
 
 
@@ -306,15 +310,24 @@ def address_numbers(text: str) -> set[str]:
 
 
 def door_numbers(text: str, every: bool = False) -> set[str]:
-    """Those, and one that a sign begins with (12 KESTREL BAKERY). ``every``: all that aren't the hours or the like."""
+    """Those, a road's (CR 26), and one that a sign begins with (12 KESTREL BAKERY). ``every``: all that aren't the hours
+    or the like."""
     said = words(text)
     first = len(said) > 1 and not said[1][0].isdigit()
-    return address_numbers(text) | {said[i] for i in _doors(said) if every or (i == 0 and first)}
+    roads = re.findall(r"\b(?:co|county|state) (?:rd|road) (\d+[a-z]?)\b", " ".join(said))
+    roads += [n for i, n in enumerate(said) if i and said[i - 1] in _ROADS and _number(said, i)]
+    return {*roads} | address_numbers(text) | {said[i] for i in _doors(said) if every or (i == 0 and first)}
 
 
 def _doors(said: list[str]) -> list[int]:
-    then, before = [*said[1:], ""], ["", *said]
-    return [i for i, w in enumerate(said) if DOOR.fullmatch(w) and then[i] not in _COUNTED and before[i] not in _UP_TO]
+    return [i for i in range(len(said)) if _number(said, i) and not (i and said[i - 1] in _UP_TO)]
+
+
+def _number(said: list[str], i: int) -> bool:
+    """Whether this is a number that counts nothing: not 2 HOUR PARKING, but 48 BATH AVE and 12 FT GREENE PL."""
+    then = [*said[i + 1 :], "", "", ""]
+    counts = then[0] in _COUNTED and then[2 if then[0] == "ft" else 1] not in TYPES
+    return bool(DOOR.fullmatch(said[i])) and not counts
 
 
 # --- words found in every town ----------------------------------------------------
@@ -368,6 +381,90 @@ def ordinary(text: str | None) -> bool:
             fits[start] and _ordinary_phrase("".join(parts[start:end])) for start in range(max(0, end - _LONGEST), end)
         )
     return bool(parts) and fits[-1]
+
+
+# --- what plates, doors and letterboxes say in any town ---------------------------
+
+# These are names as well: BELL, DEER PARK, PARK CITY. In front of some words and behind others, they aren't: DEER XING,
+# OPEN HOUSE.
+_ALSO_NAMES = _NAMES_TOO - ORDINARY_WORDS | set(
+    "bell love merry good best block cross rock bridge deer duck horse golf snow hidden light van sharp law hunting "
+    "spring summer autumn fall winter".split()
+)
+_BEHIND = frozenset(
+    "ring no not dont open happy hello falling fallen red flashing traffic low narrow lane slow bus police fire free for "
+    "by state".split()
+)
+_IN_FRONT_OF = frozenset(
+    "xing crossing route emergency removal cart carts driveway entrance ahead accessible traffic ice ices icy may out "
+    "closed curve curves turn turns enforced zone bus speed children voltage watch limit limits ends christmas birthday "
+    "new luck wishes you day".split()
+)
+_FAMILIES = frozenset("sweet ring low fine guest free sale speed cash grass".split())  # on a letterbox
+_BETWEEN = frozenset("the of a an and or to at in on by for from with".split())
+_SMALL = _BETWEEN | _DIRECTIONS | _ROADS | (set(TYPES) - _NAMES_TOO) | {"family"}
+# NO OUTLET hangs under a street's name, NO SOLICITING and US MAIL beside a number, anywhere: our lettering may have them
+# beside it. (The check is stricter. For it, only the ORDINARY phrases say nothing.)
+_ON_NOTICES = (ORDINARY_WORDS | (GENERIC - _LITTLE)) - _ALSO_NAMES - _SMALL | set(
+    "outlet thru through traffic must signal merge bump bumps hump humps dip ends begin clear driveway bike bikes "
+    "bicycle bicycles truck trucks buses carts route roundabout cul sac crossing xing ped pedestrian pedestrians "
+    "child children kids play playing deaf blind handicap handicapped accessible reserved area ducks horses ice icy ices "
+    "evacuation narrow narrows pavement loose gravel falling fallen rocks flooded weight tons low clearance height "
+    "railroad radar photo enforced checked cleaning crime drug gun smoke tobacco free littering loitering dumping fine "
+    "adopt local over under before after when are is does will be may my it us if up both either around turns turnaround "
+    "present like live here there stand share twenty plenty steep grade curve curves rough soft shoulder corner "
+    "violators unauthorized towed owner owners expense person persons suspicious activity reported neighbor call dig "
+    "curb clean leash premises grass posted animals cat cats armed response mail letters newspaper newspapers parcels "
+    "packages deliveries delivery leave front rear approved postmaster general flyers junk solicitors doorbell letterbox "
+    "mailbox door gate garage reception stairs upstairs downstairs elevator lobby unit apt suite leasing manager tenant "
+    "vacancy appointment use other closing recycle recycling garbage trash meter water gas electric voltage sprinkler "
+    "dept connection standpipe ft cash atm masks shoes remove wifi protected recording smile bless blessed sundays sign "
+    "sides full were tsunami hurricane flashing cart removal limits trespassers prosecuted youre allowed pick step "
+    "crosswalk authorized motor motorized overnight prohibited own risk parallel pay reduce reduced carefully safely "
+    "slowly progress residence members employees staff restroom turning passing care calming press button now apartments "
+    "room help wanted hiring menus advertising advertisements religion politics agents peddlers callers disturb quiet "
+    "wipe feet incoming outgoing slot parcel package letter box return sender within vaping wheelchair ramp mind ceiling "
+    "hats seasons greetings polling skateboarding".split()
+)
+
+
+def _of_notices(said: list[str]) -> list[bool]:
+    """Which of these words belong to a notice: all of FIRE LANE, SLOW DEER XING and NO OUTLET, none of DEER PARK and
+    FRONT ST."""
+    out = [w in _ON_NOTICES for w in said]
+    for i, (before, w, then) in enumerate(zip(["", *said], said, [*said[1:], ""])):
+        if w in _ALSO_NAMES:
+            place = then in TYPES or then in _NAMES_TOO
+            out[i] = not place and (before in _BEHIND or then in _IN_FRONT_OF)
+        elif w in TYPES:
+            out[i] = i > 0 and out[i - 1]
+        elif out[i] and then in TYPES and then not in _LEADING:
+            out[i] = not _names_street(w, then)
+    return out
+
+
+def only_notices(text: str) -> bool:
+    """Whether a letterbox or a plate has only words that no family is called, and numbers: U.S. MAIL 4821."""
+    said = words(re.sub(r"\bu\W{0,2}s\b", "us", text, flags=re.IGNORECASE))
+    return all((w in _ON_NOTICES or w in _BETWEEN or DOOR.fullmatch(w)) and w not in _FAMILIES for w in said)
+
+
+def without_notices(text: str) -> str:
+    """HOLLOWAY RD of HOLLOWAY RD NO PARKING 8AM TO 6PM. A sign that says nothing else keeps its words."""
+    said = words(text)
+    left = [w for w, notice in zip(said, _of_notices(said)) if not notice]
+    if len(left) < len(said):
+        hour = lambda w: _EVERYDAY_NUMBER.fullmatch(w) and w[-2:] not in {"st", "nd", "rd", "th"}  # noqa: E731
+        left = [w for w in left if not (w in _BETWEEN or hour(w))]
+    return " ".join(left or said)
+
+
+def names_on(text: str) -> list[str]:
+    """The words on a sign that may name somebody or some place: DEER PARK, but none of DEER XING, NO OUTLET, US MAIL and
+    4821."""
+    said = words(text)
+    number = lambda w: DOOR.fullmatch(w) or _EVERYDAY_NUMBER.fullmatch(w)  # noqa: E731
+    return [w for w, notice in zip(said, _of_notices(said)) if not (notice or w in _SMALL or number(w))]
 
 
 _HOURS = frozenset("I II III IIII IV V VI VII VIII IX X XI XII".split())

@@ -5,7 +5,7 @@ import pytest
 from byp.config import Settings
 from byp.fix.edit_loop import DECOYS, EditLoop
 from byp.images import Box
-from byp.names import ordinary
+from byp.names import names_on, ordinary
 from byp.pipeline import CheckPipeline, classify_ocr
 from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, is_everyday, kind_of_writing
 from byp.providers.fake import FakeOsm, FakeScorer, ScriptedAttacker
@@ -38,6 +38,17 @@ def test_words_found_in_every_town_are_ordinary(text):
 )  # fmt: skip
 def test_names_trades_listings_other_languages_and_bare_numbers_are_not(text):
     assert not ordinary(text)
+
+
+@pytest.mark.parametrize(
+    ("says", "names"),
+    [("NO OUTLET", ""), ("SLOW DEER XING", ""), ("DEER PARK", "deer park"), ("OPEN HOUSE", ""), ("SPRING HOUSE", "spring house"),
+     ("ONE LANE BRIDGE", ""), ("BRIDGE CITY", "bridge city"), ("DRUG FREE SCHOOL ZONE", ""), ("NO PARKING COURT ST", "court"),
+     ("PLEASE RING BELL", ""), ("US MAIL BELL 4821", "bell"), ("SNOW U.S. MAIL", "snow"), ("SNOW ROUTE", ""), ("LI 4821", "li"),
+     ("FRONT ST", "front"), ("USE FRONT DOOR", ""), ("SMILE YOU'RE ON CAMERA", ""), ("NO OVERNIGHT PARKING", "")],
+)  # fmt: skip
+def test_names_are_told_from_the_same_words_on_notices(says, names):
+    assert names_on(says) == names.split()
 
 
 @pytest.mark.parametrize(

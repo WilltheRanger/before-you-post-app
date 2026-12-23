@@ -536,11 +536,11 @@ BAN, REAL = Box(0.5, 0.3, 0.64, 0.6), (240, 230, 20)  # in front of the blade's 
 class Wrong(FakeReader):
     """Reads each of these signs wrong the first so many times: the street sign's real name, and only half of the ban."""
 
-    def __init__(self, times):
-        self.times = times
+    def __init__(self, times, name):
+        self.times, self.name = times, name
 
     def says(self, box, text):
-        for sign, said in ((BLADE, "HOLLOWAY RD"), (BAN, "NO")):
+        for sign, said in ((BLADE, self.name), (BAN, "NO")):
             if share(sign, box) > 0.9 and self.times.get(sign):
                 self.times[sign] -= 1
                 return said
@@ -550,18 +550,19 @@ class Wrong(FakeReader):
         return Status.OK, [self.says(b, t) for b, (t, _) in zip(boxes, expected)], 0.0
 
 
+@pytest.mark.parametrize("name", ["HOLLOWAY RD", "BROADWAY"])
 @pytest.mark.parametrize("ban_first", [True, False])
 @pytest.mark.parametrize(("street", "ban"), [(0, 0), (1, 0), (9, 0), (1, 1), (9, 1), (0, 9), (1, 9), (9, 9)])
-async def test_no_parking_ban_brings_a_part_of_the_name_behind_it_back(street, ban, ban_first):
+async def test_no_parking_ban_brings_a_part_of_the_name_behind_it_back(street, ban, ban_first, name):
     """However often each of the two comes out wrong. The ban once kept its part of a picture with the real name still
     on it, and the real ban came with a part of the real blade."""
     given = pixels(grey(7)).astype(np.uint8)
     given[inside(given, BLADE)] = REAL
     buf = io.BytesIO()
     Image.fromarray(given).save(buf, "JPEG", quality=95)
-    clues = [("community_sign", "NO PARKING THURSDAY", BAN), ("street_sign", "HOLLOWAY RD", BLADE)]
+    clues = [("community_sign", "NO PARKING THURSDAY", BAN), ("street_sign", name, BLADE)]
     looks = [found(*(clues if ban_first else clues[::-1])), FAR_OFF]
-    editor, reader = Tries(FIRST, SECOND, FIRST), Wrong({BLADE: street, BAN: ban})
+    editor, reader = Tries(FIRST, SECOND, FIRST), Wrong({BLADE: street, BAN: ban}, name)
     lp, _ = loop(looks, editor=editor, reader=reader, social_long_edge=1200)
     out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
     photo = pixels(out.photo)

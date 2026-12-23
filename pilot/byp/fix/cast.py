@@ -23,7 +23,17 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from ..images import Box
-from ..names import DOOR, close, foreign_letters, ordinary, street, streets_in, telling_words, words
+from ..names import (
+    DOOR,
+    close,
+    foreign_letters,
+    only_notices,
+    ordinary,
+    street,
+    streets_in,
+    telling_words,
+    words,
+)
 from ..providers.base import OSM_CHECKABLE, ClueFinding
 from ..providers.planner import Decoy
 from .regions import alike, classify_text, is_notice, overlap, share
@@ -37,7 +47,6 @@ from .standins import (
     lettering_leaks,
     no_street_words,
     plate_for,
-    unheard_of,
 )
 
 # Second tries use short names: they letter more cleanly on a small sign.
@@ -57,6 +66,7 @@ class Cast:
         self._streets: list[tuple[Any, str]] = []  # the real street (or a sign's box), and its stand-in
         self._numbers: dict[Any, str] = {}
         self._plates: dict[Any, str] = {}
+        self.own: dict[Box, Box] = {}  # the box a street's blade is lettered in, and the sign's own
 
     # --- what the photo really says -------------------------------------------------
 
@@ -103,6 +113,7 @@ class Cast:
     def _itself(self, box: Box, order: Callable[[str], object]) -> list[str]:
         """What is read here, but for what is on another sign that this one overlaps: a name behind an ``order``, or an
         order that hangs in front of a name. (Whoever boxed this very sign read only one of them.)"""
+        box = self.own.get(box, box)
         here = [(kind, text) for kind, b, text in self._signs if text and alike(b, box)]
         if any(order(text) for _, text in here):
             return [text for _, b, text in self._signs if text and share(b, box) >= 0.5]
@@ -111,8 +122,8 @@ class Cast:
         return [text for text in self.readings(box) if not (named and order(text))]
 
     def only_a_number(self, box: Box) -> bool:
-        """Whether nothing else on the plate of a house could point somewhere. 4821 HOLLOWAY RD says more."""
-        return all(DOOR.fullmatch(w) for text in self.readings(box) for w in unheard_of(text))
+        """Whether the plate of a house names nobody and no place: US MAIL 4821, but not LI 4821 or 4821 HOLLOWAY RD."""
+        return all(map(only_notices, self.readings(box)))
 
     def _real(self, box: Box) -> str:
         """All of them, one per line."""
@@ -157,7 +168,7 @@ class Cast:
                 return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name
             if self._lat is None or not named:
                 return self._number(box), ""
-            return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
+            return self._capitals(box, f"{self._number(box)} {await self._street(named, shorten=again)}"), ""
         if kind == "license_plate":
             return self._plate(box), ""
         if kind == "street_sign":

@@ -154,6 +154,7 @@ async def test_a_name_among_the_models_words_is_looked_up_in_the_original(said, 
         "35A EXAMPLE ROAD",
         "FOR SALE 12 CHURCH CLOSE",
         "FOR SALE 12 MARKET SQUARE",
+        "FOR SALE 12 PUBLIC SQUARE",
         "SE VENDE CALLE EJEMPLO 8",
         "GARDENERS XX9 9XX",
         "GARDENERS CALL 555-010-0199",
@@ -239,7 +240,10 @@ async def test_our_own_house_number_makes_an_address_with_a_street_of_the_models
     assert tries.count(False) == 2  # the plate, and the yard sign once more in our words
 
 
-@pytest.mark.parametrize("beside", ["4821", "48", "HOLLOWAY RD", "CHURCH CLOSE", "2ND AVE", "DUNMORE BAKERY"])
+BESIDE = "4821,48,HOLLOWAY RD,CHURCH CLOSE,2ND AVE,DUNMORE BAKERY,DEER PARK,BRIDGE CITY,BELL,WU 48,CR 26,AVENUE A,48 BATH AVE"
+
+
+@pytest.mark.parametrize("beside", BESIDE.split(","))
 @pytest.mark.parametrize(("it_was", "stays"), [("{} OAK ST", False), ("OAK ST {}.", False), (None, False), ("OAK ST", True)])
 async def test_what_only_shows_beside_our_street_name_is_looked_up_in_the_original(beside, it_was, stays):
     """Neither of the first looks had found it, and the map doesn't know every street. The photo once passed with it,
@@ -268,19 +272,24 @@ async def test_a_number_one_digit_from_ours_is_not_ours_misread():
 
 ANY_TOWN = "NO OUTLET,DEAD END,DO NOT ENTER,ONE WAY,STOP 4-WAY,BIKE LANE,SPEED LIMIT 25,SNOW ROUTE,DEER CROSSING"
 ANY_TOWN += ",DRUG FREE ZONE,NARROW BRIDGE,WEIGHT LIMIT 10 TONS,BRIDGE ICES BEFORE ROAD,SLOW CHILDREN AT PLAY,STREET CLEANING"
+ANY_TOWN += ",NO TURN AROUND,SPEED HUMPS AHEAD,NO THRU TRUCKS,VIOLATORS WILL BE TOWED,PRIVATE ROAD,2 HOUR PARKING 8AM TO 6PM"
 ANY_DOOR = "PUSH,DOORBELL,NO SOLICITING,NO JUNK MAIL,BEWARE OF DOG,PARCELS,US MAIL,SMILE YOU ARE ON CAMERA,MERRY CHRISTMAS"
+ANY_DOOR += ",PLEASE KNOCK,LEASING OFFICE,PLEASE REMOVE SHOES,ARMED RESPONSE,PLEASE RING BELL"
 
 
+@pytest.mark.parametrize("together", [False, True])
 @pytest.mark.parametrize(
     ("kind", "says", "plate"),
     [("street_sign", "OAK ST", p) for p in ANY_TOWN.split(",")] + [("house_number", "4821", p) for p in ANY_DOOR.split(",")],
 )
-async def test_what_hangs_beside_such_signs_in_any_town_does_not_empty_one(kind, says, plate):
+async def test_what_hangs_beside_such_signs_in_any_town_does_not_empty_one(kind, says, plate, together):
+    """Whether or not the first look read the two together."""
+
     class Both(Reads):
         async def read(self, rgb, boxes, expected=()):
             return Status.OK, [f"{plate} {t or says}" for t, _ in expected], 0.0
 
-    out, lettered = await reworded(Both(""), Map(False), kind=kind, says=says)
+    out, lettered = await reworded(Both(""), Map(False), kind=kind, says=f"{says} {plate}" if together else says)
     assert (len(lettered), [f.action for f in out.fixes]) == (1, ["swapped"])
 
 

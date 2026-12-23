@@ -136,9 +136,11 @@ async def test_editor_refusal_or_block_stops_and_never_passes(answer, calls):
     assert np.abs(before - after).mean() < 3.0
 
 
+@pytest.mark.parametrize(("kind", "read"), [("street_sign", ""), ("community_sign", "OPEN HOUSE")])
 @pytest.mark.parametrize(("lazy", "plain", "pictures"), [(1, 0, 2), (9, 1, 3)], ids=["once", "always"])
-async def test_a_sign_that_comes_back_as_it_was_is_not_swapped_because_nobody_can_read_it(lazy, plain, pictures):
-    """A small or half hidden sign: the readers saw nothing on it, so the real one went out as "swapped"."""
+async def test_a_sign_that_comes_back_as_it_was_is_not_swapped(lazy, plain, pictures, kind, read):
+    """Small or half hidden: the readers saw nothing on it. Or only words that name nobody. The real one went out as
+    "swapped"."""
 
     class Lazy(CountingEditor):
         async def edit(self, rgb, edits, decoy, letters=()):
@@ -147,10 +149,10 @@ async def test_a_sign_that_comes_back_as_it_was_is_not_swapped_because_nobody_ca
 
     class Blind:
         async def read(self, rgb, boxes, expected):
-            return Status.OK, [""] * len(boxes), 0.0
+            return Status.OK, [read] * len(boxes), 0.0
 
-    photo = make_jpeg(seed=1)
-    lp, ed = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], editor=Lazy(), reader=Blind())
+    photo, seen = make_jpeg(seed=1), AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding(kind, read or "OAK ST", SIGN)])
+    lp, ed = loop([seen, AttackResult(Status.OK, guesses=FAR)], editor=Lazy(), reader=Blind())
     out = await lp.run(photo, lat=LAT, lon=LON)
     assert (ed.calls, out.made_plain) == (pictures, plain)
     assert not _unchanged(photo, out.photo, SIGN)
@@ -688,6 +690,19 @@ async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypat
     assert len(ed.letters) == 1 and out.made_plain == 0 and not out.not_fixed
 
 
+async def test_king_is_a_name_and_no_piece_of_a_parking_ban(monkeypatch):
+    from byp.fix.regions import Region
+
+    async def own_reader(finders, rgb):
+        return [Region("street_sign", SIGN, "KING")]
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    clues = [ClueFinding("street_sign", "OAK ST", SIGN), ClueFinding("yard_sign", "KING", SIGN)]
+    lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)])
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert len(ed.letters) == 2 and out.made_plain == 1  # KING was still there both times
+
+
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
     lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], Unreachable(set()))
     out = await lp.run(make_jpeg(seed=19), lat=LAT, lon=LON)
@@ -813,6 +828,12 @@ def test_edit_prompt_letters_only_our_text():
         ("4821", "digits"),
         ("No. 4821", "digits"),
         ("WELCOME 4821", "digits"),
+        ("U.S. MAIL 4821", "digits"),
+        ("4821 NO SOLICITING", "digits"),
+        ("345 PARK", "lettering"),
+        ("LI 4821", "lettering"),
+        ("US MAIL BELL 4821", "lettering"),
+        ("LANE 4821", "lettering"),
         ("4821 OAK ST", "lettering"),
         ("THE HOLLOWAYS 4821", "lettering"),
     ],
@@ -878,6 +899,23 @@ async def test_a_lettered_sign_still_flagged_is_not_bought_again():
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     assert _box_std(handed_back, SIGN) > _box_std(spy.images[-1], SIGN) + 5.0  # our lettering stays
+
+
+@pytest.mark.parametrize(("times", "letters", "action"), [(1, 2, "swapped"), (9, 3, "filled")])
+async def test_what_the_check_reads_beside_our_own_name_goes_in_another_round(times, letters, action):
+    """DEAD END may hang under any name, but the check took it for a clue. The photo failed, and nothing more was tried."""
+
+    class Both:
+        asked = 0
+
+        async def read(self, rgb, boxes, expected):
+            self.asked += 1
+            return Status.OK, [f"{t} DEAD END" if self.asked <= times else t for t, _ in expected], 0.0
+
+    clue = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", "DEAD END", SIGN)])
+    lp, ed = loop([sign_attack(), clue, AttackResult(Status.OK, guesses=FAR)], reader=Both())
+    out = await lp.run(make_jpeg(seed=27), lat=LAT, lon=LON)
+    assert len(ed.letters) == letters and [f.action for f in out.fixes] == [action] and out.after.verdict.passed
 
 
 async def test_max_edits_every_clue_the_attacker_pointed_at():

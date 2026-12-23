@@ -241,6 +241,8 @@ async def test_a_second_try_uses_a_short_name():
         first, _ = await c.write("street_sign", A)
         second, _ = await c.write("street_sign", A, again=True)
         assert len(second) <= SHORT_NAME and (second == first or len(first) > SHORT_NAME)
+        address, _ = await cast(("house_number", "4821 OAK ST", A), decoy=SPAIN, seed=seed).write("house_number", A, again=True)
+        assert len(address.partition(" ")[2]) <= SHORT_NAME
 
 
 def test_a_made_up_number_is_never_near_the_real_one():
@@ -305,6 +307,16 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("business_name", "2ND ST MARKET", "2ND ST MARKET", True),
         ("community_sign", "SOUTH STATION", "SOUTH STATION", True),
         ("community_sign", "PRIVATE DRIVE ONE WAY FIRE LANE", "PRIVATE DRIVE ONE WAY FIRE LANE", False),
+        ("community_sign", "WELCOME TO PARK CITY", "WELCOME TO PARK CITY", True),
+        ("business_name", "H-E-B", "H-E-B", True),
+        ("map_or_address_text", "LI 9916", "LI 4821", True),
+        ("map_or_address_text", "US MAIL 9916", "US MAIL 4821", False),
+        # NO OUTLET hangs under a street's name anywhere. It once made a sign blank that was right.
+        ("street_sign", "LOCUST ST NO OUTLET", "HOLLOWAY RD NO OUTLET", False),
+        ("street_sign", "LOCUST ST DEER XING", "HOLLOWAY RD DEER XING", False),
+        ("street_sign", "LOCUST ST DEER PARK", "HOLLOWAY RD DEER PARK", True),
+        ("street_sign", "LOCUST ST AVENUE A", "HOLLOWAY RD AVENUE A", True),
+        ("street_sign", "LOCUST ST CR 26", "HOLLOWAY RD CR 26", True),
         # A plate that says more than its number.
         ("house_number", "9916 HOLLOWAY RD", "4821 HOLLOWAY RD", True),
         ("house_number", "9916 CHURCH ST", "4821 CHURCH ST", True),
@@ -314,6 +326,8 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("map_or_address_text", "7 LOCUST ST", "7 HOLLOWAY RD", True),
         ("map_or_address_text", "12 LOCUST ST", "12A HOLLOWAY RD", True),
         ("street_sign", "48 LOCUST ST", "48 HOLLOWAY RD", True),
+        ("map_or_address_text", "48 LOCUST ST", "48 BATH AVE", True),
+        ("map_or_address_text", "12 LOCUST ST", "12 FT GREENE PL", True),
         ("yard_sign", "2 HOUR PARKING 8AM TO 6PM", "2 HOUR PARKING 8AM TO 6PM", False),
         ("community_sign", "SPEED LIMIT 25 ONE WAY", "SPEED LIMIT 25 ONE WAY", False),
         # Nobody could read the real one: only our own text is known to be fine.

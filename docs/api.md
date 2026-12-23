@@ -339,7 +339,7 @@ it.
 
 Street signs, house numbers and plates get made-up text. A plate that names its street, too, gets both from
 us, and the image model is asked to replace all of its lettering: asked for other digits, it would leave the
-street.
+street. So it is on a letterbox with a family's name. Only beside words like US MAIL does it change the digits alone.
 
 Other signs, such as yard and business signs, get made-up wording, or everyday words (WELCOME) in two cases.
 While the map isn't answering, because it has to say that no such place is near before made-up wording may
@@ -357,13 +357,16 @@ another script than ours on it, when it is unreadable to judge, when a code on i
 signs) when it names a street that exists within 25 miles.
 
 Words are compared one by one, and one letter in four may differ. What stands on signs everywhere is a name,
-too, in front of a street type (CHURCH ST), and a number is somebody's door there, however short. A number or
-a name that nobody had seen before, beside our lettering or among the words that the image model chose, is
-looked up in the original. What hangs on doors and beside street signs in any town (NO JUNK MAIL, SNOW ROUTE)
-doesn't count.
+too, in front of a street type (CHURCH ST) and beside another such word (PARK CITY), and a number is somebody's
+door there, however short. A number or a name that nobody had seen before, beside our lettering or among the
+words that the image model chose, is looked up in the original. What hangs on doors and beside street signs in
+any town (NO JUNK MAIL, SNOW ROUTE) doesn't count. `names_on` in `names.py` tells the two apart: DEER PARK is a
+name, DEER XING isn't.
 
 A rejected decoy is retried once with a shorter name, and only then made plain. The check runs meanwhile. If
 it finds something and a sign was changed again after that, it looks once more, at the photo as it goes back.
+The check is stricter about notices. If it takes a DEAD END under our lettering for a clue, the sign is lettered
+once more, and made plain if the words are still there.
 Signs that touch, such as two blades on one post, share a picture, so they are lettered again, or made plain,
 together. A parking ban is laid on after the other signs and stays off them, because its picture, like the
 real one, can still show what they said.

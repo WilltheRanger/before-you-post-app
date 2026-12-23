@@ -487,6 +487,7 @@ class EditLoop:
         # NO PARKING THURSDAY is no street's name. It keeps its sign and doesn't become a green blade.
         kind = "community_sign" if e.kind == "street_sign" and (cast.notice(e.box) or cast.no_parking(e.box)) else e.kind
         box = _blade_box(e.box) if kind == "street_sign" else e.box
+        cast.own[box] = e.box
         text = await cast.write(kind, e.box, again)
         if kind == "house_number" and not (text[0].isdigit() and cast.only_a_number(e.box)):
             kind = "map_or_address_text"  # asked for other digits only, the model would leave the street on the plate
@@ -564,9 +565,11 @@ class EditLoop:
                 own, made = words(" ".join([w.text, *real])), words(" ".join([*cast.numbers, *cast.streets]))
                 stray = lambda x: x not in own and (len(x) == 1 or any(x in m for m in made))  # noqa: E731
                 got, second = (t and " ".join(x for x in words(t) if not stray(x)) for t in (got, second))
-            else:  # what our reader made of a ban in front of it (NO PARKI) is no name that it had
-                real = [t for t in real if not no_more_than(t, NO_PARKING)] or real
+            else:  # what our reader made of a ban in front of it (NO PARKI, but not KING) is no name that it had
+                real = [t for t in real if len("".join(words(t))) < 5 or not no_more_than(t, NO_PARKING)] or real
             ours = matches(got, w.text, w.also)
+            if w.box in same and not (ours or matches(second, w.text, w.also)):
+                return False  # the real sign, also if nobody can make it out or its name is one of everyday words
             # We may only have learned what the original said while proofreading this edit.
             if w in blind and cast.no_parking(w.box) and w.text != NO_PARKING:
                 return False
@@ -593,8 +596,7 @@ class EditLoop:
             if wording and any(leads_to_somebody(text, w.text, cast.numbers) for text in (got or "", second)):
                 return False
             if ours or not (got or "").strip():
-                # Nobody can make it out. If nothing has changed there, it is the real sign, only small or half hidden.
-                return ours or w.box not in same or matches(second, w.text, w.also)
+                return True
             if w.kind in ("street_sign", "map_or_address_text"):
                 # Garbled into something else: it must not be a real street near the user either.
                 strange = strange_names(got, w.text, w.also)
@@ -1138,10 +1140,16 @@ class EditLoop:
                 is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
                 hung = _holds(e, ours.values())
-                if is_sign and any(share(e.box, b) > 0.5 for b in layers.plain):
+                on = next((b for b in layers.plain if share(e.box, b) > 0.5), None)
+                if is_sign and on is not None:
                     # It carries our stand-in, and no sign is plainer than the one the check saw. Or it is a parking ban
-                    # that no edit got right.
-                    pass
+                    # that no edit got right. Only what the check could read beside our words has to go (DEAD END).
+                    swapped = any(f.action == "swapped" and alike(b, on) for b, f in done.items())
+                    made = set(words(" ".join([*cast.streets, *cast.numbers])))
+                    others = (set(words(c.text)) - made for c in writing if c.text and share(c.box, on) > 0.5)
+                    if on in ours and on not in sign_of and swapped and any(others):
+                        letters.append(replace(await self._write(ours[on], cast), box=on))
+                        sign_of[on] = ours[on]
                 elif hung and not any(c.text and share(c.box, e.box) > 0.5 for c in (*clues, *missed)):
                     pass  # a whole post, and nothing on it can be read: the signs are ours
                 elif area(e.box) > max_area:
