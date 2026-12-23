@@ -23,7 +23,8 @@ export const server = { address: '' }
 // the browser's storage, as far as the app uses it: localStorage, and one IndexedDB store for the files
 export const kept = new Map()
 export const files = new Map()
-export const trouble = { full: false, stuck: false } // localStorage takes nothing more; IndexedDB does nothing
+// localStorage takes nothing more; IndexedDB does nothing; the browser has closed it, and it must be opened again
+export const trouble = { full: false, stuck: false, closed: false }
 
 const set = (name, value) => Object.defineProperty(globalThis, name, { configurable: true, value })
 set('localStorage', {
@@ -37,6 +38,7 @@ set('localStorage', {
 const db = {
   createObjectStore() {},
   transaction() {
+    if (trouble.closed) throw new DOMException('The database connection is closing.', 'InvalidStateError')
     const tx = {}
     const work = []
     const ask = (run) => {
@@ -59,6 +61,7 @@ const db = {
 }
 set('indexedDB', {
   open() {
+    trouble.closed = false
     const request = { result: db }
     queueMicrotask(() => {
       request.onupgradeneeded()

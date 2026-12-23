@@ -44,6 +44,15 @@ test("a photo whose file can't be deleted stays in the list, where it can be tri
   assert.equal(listed().length + files.size, 0)
 })
 
+test('a photo is still kept after the browser has closed the store, as it does when a site’s data is cleared', async () => {
+  await createAccount('ed@example.com')
+  await savePhoto(own())
+  trouble.closed = true
+  const { id } = await savePhoto(own())
+  assert.ok(files.has(id))
+  await deleteAllSaved()
+})
+
 test("a photo this browser can't keep isn't called saved, and leaves nothing behind", async (t) => {
   t.after(() => Object.assign(trouble, { full: false, stuck: false }))
   await createAccount('di@example.com')

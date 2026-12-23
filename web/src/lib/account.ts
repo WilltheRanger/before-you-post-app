@@ -255,7 +255,11 @@ const files = (() => {
       }
     }))
   const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void) => {
-    const tx = (await db()).transaction('photos', mode)
+    const begin = async () => (await db()).transaction('photos', mode)
+    const tx = await begin().catch(() => {
+      opening = null // the browser may have closed the store since: opened again, it takes the next one
+      return begin()
+    })
     const req = work(tx.objectStore('photos'))
     return new Promise<T | undefined>((resolve, reject) => {
       tx.oncomplete = () => resolve(req ? req.result : undefined)
