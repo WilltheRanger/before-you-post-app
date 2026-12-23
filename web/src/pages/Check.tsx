@@ -283,12 +283,16 @@ export default function Check() {
     server.current = capabilities()
     server.current.catch(() => {})
     const s = uploadSample(photo.url, photo.size, !!position)
-    setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
-    setCapturing(false)
-    setAgreed(false)
-    setCopy(null)
-    setSample(s)
-    go('consent')
+    // in one step, or the start shows for a moment behind the camera
+    softly(() => {
+      setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
+      setCapturing(false)
+      setAgreed(false)
+      setCopy(null)
+      setSample(s)
+      setStep('consent')
+      window.scrollTo({ top: 0 })
+    })
   }
 
   // a phone opens its share sheet, which can also save the photo; a computer downloads it
