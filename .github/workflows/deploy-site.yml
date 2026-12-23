@@ -7,6 +7,9 @@ name: Deploy the site
 #   CLOUDFLARE_API_TOKEN   a token that can only edit Cloudflare Pages, on that one account
 #   CLOUDFLARE_ACCOUNT_ID  the account's ID
 # Without them the site is built and tested, and nothing is published.
+#
+# And a repository variable, which can wait until the bot check is turned on (docs/photo-fixer.md):
+#   VITE_TURNSTILE_SITE_KEY  the check's public key
 
 on:
   push:
@@ -46,6 +49,7 @@ jobs:
           # The server must list the site in BYP_ALLOWED_ORIGINS.
           VITE_API_BASE_URL: https://connorgong0306--byp-pilot-web.us-east.modal.run
           VITE_SITE_URL: https://before-you-post.pages.dev
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       # Only this step sees the token.
       - name: Publish to Cloudflare Pages
         env:

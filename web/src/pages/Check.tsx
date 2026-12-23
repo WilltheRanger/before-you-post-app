@@ -25,7 +25,7 @@ import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/ph
 import { paced } from '@/lib/pace'
 import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
-import { capabilities, type Capabilities } from '@/lib/server'
+import { capabilities, closed, type Capabilities } from '@/lib/server'
 import { spoken } from '@/lib/spoken'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
@@ -210,7 +210,8 @@ export default function Check() {
       const can = await (server.current ?? capabilities()).catch(capabilities)
       server.current = null
       if (signal.aborted) return
-      if (!can.fixes) throw new ApiError('Our photo fixer is switched off right now.', 0)
+      const shut = closed(can)
+      if (shut) throw new ApiError(shut, 0)
       const proof = can.turnstile ? await challenge(bot.current, signal) : null
       if (signal.aborted) return
       if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)

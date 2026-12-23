@@ -12,6 +12,8 @@ location prompt shows). Build it first, pointed at its own address:
 
     (cd ../web && npm ci && VITE_API_BASE_URL=/ npm run build)
 
+With the bot check on (TURNSTILE_SECRET), add VITE_TURNSTILE_SITE_KEY=... to that build, or it can't send a photo.
+
 Capped at one container: the weekly photo limit and the day's budget live in Supabase, but the
 per-device limit is in memory and holds per process, and it bounds cost (Modal's Starter plan has no budget cap).
 """

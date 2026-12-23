@@ -355,7 +355,7 @@ Key settings (all env vars, see `.env.example`):
 | `BYP_ROUND_LOCATION_M` | `100` | how coarsely the location is rounded, in metres |
 | `BYP_DAILY_SPEND_LIMIT_USD` | `5` | kill switch |
 | `BYP_FINGERPRINT_SALT` | | random, secret, per deployment. Left out, the live server makes one from `SUPABASE_SECRET_KEY` |
-| `TURNSTILE_SECRET` | | set before any public link goes out |
+| `TURNSTILE_SECRET` | | the [bot check](photo-fixer.md#bot-check). The site needs its key first |
 | `BYP_ALLOWED_ORIGINS` | `http://localhost:5173` | CORS for the app |
 
 Live model IDs confirmed on Dec 20: `gemini-3.8-flash`, `gemini-decision-2`. Known quirks: the

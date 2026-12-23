@@ -3,6 +3,9 @@
 // VITE_API_BASE_URL at build time: the server's address, or "/" when the server also serves this app.
 export const configured = import.meta.env?.VITE_API_BASE_URL?.trim() || ''
 
+// VITE_TURNSTILE_SITE_KEY at build time: public, and only used with a server that has the bot check on.
+export const siteKey = import.meta.env?.VITE_TURNSTILE_SITE_KEY?.trim() || ''
+
 export function endpoint(address = configured, origin = location.origin) {
   if (!address) throw new Error('endpoint')
   const base = new URL(address, origin)
@@ -19,6 +22,14 @@ export type Capabilities = {
   fixes: boolean
   anywhere: boolean // also fixes a photo sent without a location, and gives it no score
 }
+
+/* Why no photo can go from this site to that server, if none can. */
+export const closed = (can: Capabilities, key = siteKey) =>
+  !can.fixes
+    ? 'Our photo fixer is switched off right now.'
+    : can.turnstile && !key
+      ? 'Our bot check isn’t set up on this site, so we can’t take photos right now.'
+      : undefined
 
 export async function capabilities(): Promise<Capabilities> {
   const response = await fetch(endpoint() + '/healthz', {

@@ -63,7 +63,7 @@ To run both from one address, as the deployed server does, run `VITE_API_BASE_UR
 
 ## Optional services
 
-All additions default off or unconfigured. Keep keys on the adult-owned server. Never put keys into the web build. The public Turnstile site key is `VITE_TURNSTILE_SITE_KEY`. With `TURNSTILE_SECRET` set, each POST needs a fresh proof.
+All additions default off or unconfigured. Keep keys on the adult-owned server. The only one that belongs in the web build is the public key of the [bot check](#bot-check).
 
 | Setting | Effect |
 |---|---|
@@ -77,6 +77,25 @@ All additions default off or unconfigured. Keep keys on the adult-owned server. 
 | `BYP_OVERTURE_INDEX` | Absolute path to a local, read-only Places index. An existing Modal volume can be mounted at `/overture` via `BYP_OVERTURE_VOLUME` at build time. |
 | `GOOGLE_PLACES_API_KEY` | Enables [Places Text Search](https://developers.google.com/maps/documentation/places/web-service/text-search). Matches need the same normalized name and a returned point within the check radius. |
 | `GEMINI_API_KEY`, `BYP_MAPS_MODEL` | Enable the [Maps-grounded probe](https://ai.google.dev/gemini-api/docs/maps-grounding). Only the quoted business name is sent as evidence. No photo or coordinates accompany the query. Only structured Maps citations count. |
+
+### Bot check
+
+Cloudflare Turnstile. With `TURNSTILE_SECRET` set, the server takes no photo without a fresh proof, and the site can only get one with the public key that belongs to that secret. So the site goes first:
+
+1. The adult who owns the Cloudflare account opens Turnstile in its dashboard and adds a widget: mode Managed, for the hostname `before-you-post.pages.dev`, and the server's own address if people use the copy of the site there. It comes with a site key, which is public, and a secret key.
+2. On GitHub, add the site key as `VITE_TURNSTILE_SITE_KEY` under Settings > Secrets and variables > Actions > Variables. Then run "Deploy the site" by hand, because a new variable doesn't start it. Visitors notice nothing yet.
+3. The Modal owner builds the server's copy of the site with the same key ([how](../pilot/modal_app.py)), adds the secret key to `byp-pilot` as `TURNSTILE_SECRET` and deploys the server.
+4. `turnstile` in `/healthz` is now `true`. Fix a photo on the site to see that it works.
+
+To turn it off, remove `TURNSTILE_SECRET` and deploy the server. The key in the site does no harm.
+
+| Server | Site | A photo |
+|---|---|---|
+| no secret | with or without a key | needs no proof |
+| the secret | its key | needs one. Most people see nothing, some get a box to tick |
+| the secret | no key, or a page opened before it had one | isn't sent: the app says that the bot check isn't set up |
+| the secret | another widget's key | is refused: "We couldn't verify this browser" |
+| a wrong secret | any key | is refused: "Something went wrong on our side". The server's log says `the bot check gave no answer: invalid-input-secret` |
 
 ### Business names
 
