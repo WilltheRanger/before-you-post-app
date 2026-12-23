@@ -125,9 +125,12 @@ class Moves(FakePlanner):
         return Plan(status=Status.OK, edits=[], decoy=self.decoy)
 
 
-@pytest.mark.parametrize(("decoy", "changed"), [("uk", [CORNER]), ("spain_med", [STOP, CORNER])])
-async def test_the_fix_leaves_a_stop_sign_alone_unless_the_photo_moves_abroad(decoy, changed):
-    clues = [ClueFinding("other", "STOP", STOP), ClueFinding("street_sign", "EXAMPLE ST", CORNER)]
+@pytest.mark.parametrize(
+    ("text", "decoy", "changed"),
+    [("STOP", "uk", [CORNER]), ("STOP", "spain_med", [STOP, CORNER]), ("XII", "spain_med", [CORNER])],
+)
+async def test_the_fix_leaves_an_everyday_sign_alone_unless_it_says_something_else_abroad(text, decoy, changed):
+    clues = [ClueFinding("other", text, STOP), ClueFinding("street_sign", "EXAMPLE ST", CORNER)]
     planner, editor = Moves(decoy), CountingEditor()
     lp = EditLoop(settings=Settings(providers="fake"), check=check([]), planner=planner, editor=editor, spotter=FakeSpotter(clues))
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON, level="max")

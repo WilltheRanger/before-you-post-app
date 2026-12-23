@@ -70,7 +70,7 @@ from ..config import Settings
 from ..geo import Band, haversine_m, round_location
 from ..images import Box, decode_safely, encode_jpeg
 from ..metadata import scan_hidden_data
-from ..names import foreign_letters, words
+from ..names import clock_hours, foreign_letters, words
 from ..pipeline import CheckOutcome, CheckPipeline, Probes
 from ..providers.again import DAILY_LIMIT
 from ..providers.base import OSM_CHECKABLE, AttackResult, ClueFinding, Status, is_everyday
@@ -1080,7 +1080,8 @@ class EditLoop:
             # Where the scene changes whatever the check says, signs and plates come from its new place. Where it may
             # stay, they come from the place it looks like.
             cast.settle((plan.scene if lv.every_clue else None) or plan.decoy, plan.scene)
-            signs = [c for c in writing if cast.abroad or not is_everyday(c)]
+            # (Everyday signs are in another language there. The hours on a clock are the same in every town.)
+            signs = [c for c in writing if not is_everyday(c) or (cast.abroad and not clock_hours(c.text))]
 
             edits: list[EditStep] = []
             letters: list[Write] = []
