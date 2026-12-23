@@ -104,6 +104,7 @@ export default function Check() {
   const [again, setAgain] = React.useState(false) // it is swapping what its last attack still found
   const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
   const [kept, setKept] = React.useState<File | null>(null) // the same one, once they have it
+  const [saved, setSaved] = React.useState<File | null>(null) // and once it is in their account
   const [why, setWhy] = React.useState('')
   const [demo, setDemo] = React.useState(false)
   const [sent, setSent] = React.useState<Sent>()
@@ -347,7 +348,11 @@ export default function Check() {
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
-    onSaved: () => setKept(copy),
+    saved: !!copy && copy === saved,
+    onSaved: () => {
+      setKept(copy)
+      setSaved(copy)
+    },
   }
 
   return (

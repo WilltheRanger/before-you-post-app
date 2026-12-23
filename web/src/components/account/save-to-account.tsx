@@ -4,7 +4,7 @@ import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/sheet'
-import { savePhoto, useSession, type SavedPhoto } from '@/lib/account'
+import { savePhoto, useSession } from '@/lib/account'
 import { cn } from '@/lib/utils'
 import { useAuthFlow, type AuthMode, type AuthStep } from './auth'
 
@@ -18,24 +18,26 @@ type SaveInput = Parameters<typeof savePhoto>[0]
 */
 export function SaveToAccount({
   input,
+  already = false,
   onSaved,
   className,
 }: {
   input: () => Promise<SaveInput> | SaveInput
+  already?: boolean // saved before, and back here because a stronger level didn't work
   onSaved?: () => void
   className?: string
 }) {
   const session = useSession()
-  const [saved, setSaved] = React.useState<SavedPhoto | null>(null)
+  const [saved, setSaved] = React.useState(already)
   const [asking, setAsking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
 
   async function save() {
     setBusy(true)
     try {
-      const item = await savePhoto(await input())
+      await savePhoto(await input())
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
-      setSaved(item)
+      setSaved(true)
       onSaved?.()
     } catch {
       toast('We couldn’t save this photo. Try again.')
