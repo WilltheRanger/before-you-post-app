@@ -42,10 +42,11 @@ type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean; sa
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
   photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
-  simply change step.
+  simply change step. With `more`, the step stays and gets more in it: the words that were there don't dim.
 */
-function softly(update: () => void) {
+function softly(update: () => void, more = false) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
+  document.documentElement.classList.toggle('same-step', more)
   // a change that comes before the last one has settled skips it, which is fine and not an error
   document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }
@@ -158,7 +159,7 @@ export default function Check() {
       setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
       if (p.type === 'again' || p.type === 'checking') setAgain(p.type === 'again')
     }
-    if (p.type === 'found') softly(show) // the list of clues moves the words
+    if (p.type === 'found') softly(show, true) // the list of clues moves the words
     else show()
   }
   const lastTick = async () => {

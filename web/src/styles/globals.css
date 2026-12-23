@@ -657,6 +657,20 @@
     transform: translateY(10px);
   }
 }
+/* the same step with more in it: old and new add up, so the words that stay keep their full colour */
+html.same-step::view-transition-old(flow-panel),
+html.same-step::view-transition-new(flow-panel) {
+  animation: vt-fade 300ms var(--ease) both;
+  mix-blend-mode: plus-lighter;
+}
+html.same-step::view-transition-new(flow-panel) {
+  animation-name: overlay-in;
+}
+@keyframes vt-fade {
+  to {
+    opacity: 0;
+  }
+}
 
 /* 6 · theme switch: the new theme opens as a circle from the switch you pressed */
 html.theme-swap::view-transition-old(root) {
