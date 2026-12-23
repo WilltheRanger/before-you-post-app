@@ -1,13 +1,15 @@
 """Hidden data in the upload: reported by kind only, and gone from our copy."""
 
+import asyncio
 import importlib.util
 import io
 import json
+import random
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from PIL.PngImagePlugin import PngInfo
 
 from byp.app import create_app
@@ -205,6 +207,39 @@ def test_the_soft_edge_of_a_round_corner_hides_nothing():
     photo.putalpha(seen)
     photo.save(out, "PNG")
     assert kinds(out.getvalue()) == []
+
+
+def test_erased_parts_are_told_from_a_soft_edge_wherever_they_are():
+    """The same answers as with Pillow's own filter, which kept every other photo on the server waiting."""
+    rng, told = random.Random(3), []
+    for _ in range(60):
+        photo, seen = Image.effect_noise((40, 30), 90).convert("RGB"), Image.new("L", (40, 30), 255)
+        for _ in range(rng.randint(1, 3)):
+            x, y, wide, high = rng.randint(-3, 38), rng.randint(-3, 28), rng.randint(1, 9), rng.randint(1, 9)
+            ImageDraw.Draw(seen).rectangle((x, y, x + wide, y + high), fill=rng.choice((0, 1, 12, 15, 16)))
+        photo.paste(0, mask=seen.point(lambda a: 255 * (a == 0)))
+        photo.putalpha(seen)
+        inside = seen.point(lambda a: 255 * (a < 16)).filter(ImageFilter.MinFilter(5))
+        count, out = photo.histogram(ImageChops.lighter(inside, seen.point(lambda a: 255 * (a == 0)))), io.BytesIO()
+        photo.save(out, "PNG")
+        told.append(any(sum(n > 0 for n in count[band : band + 256]) > 1 for band in (0, 256, 512)))
+        assert kinds(out.getvalue()) == ["erased"] * told[-1]
+    assert 10 < sum(told) < 50
+
+
+@pytest.mark.parametrize(("path", "engine"), [("check", "fill"), ("fix", "fill"), ("fix", "edit")])
+def test_nobody_waits_for_the_scan_of_another_photo(path, engine, monkeypatch):
+    beside = []
+
+    def scan(data):
+        beside.append(asyncio._get_running_loop() is None)  # in a thread of its own
+        return scan_hidden_data(data)
+
+    for user in ("pipeline", "fix.flow", "fix.edit_loop"):
+        monkeypatch.setattr(f"byp.{user}.scan_hidden_data", scan)
+    form = {**FORM, "consent_original": "true"}
+    sent = client(fix_engine=engine).post(f"/v1/{path}", files={"image": tagged_photo()}, data=form)
+    assert sent.status_code == 200 and beside and all(beside)
 
 
 def test_a_see_through_colour_hides_nothing():

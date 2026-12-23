@@ -183,7 +183,7 @@ class FixPipeline:
             max_pixels=s.max_pixels,
             long_edge=s.export_long_edge,
         )
-        hidden = scan_hidden_data(image_bytes)
+        hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)
         original = np.asarray(img)
         cost = 0.0
         probes = Probes()

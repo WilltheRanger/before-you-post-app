@@ -13,7 +13,9 @@ from __future__ import annotations
 import io
 from dataclasses import dataclass
 
-from PIL import ExifTags, Image, ImageChops, ImageFilter
+import cv2
+import numpy as np
+from PIL import ExifTags, Image, ImageChops
 
 MESSAGES = {
     "gps": "Your photo has its exact GPS location saved in it.",
@@ -146,7 +148,8 @@ def _still_there(img: Image.Image) -> bool:
     if alpha.getextrema()[0] >= _UNSEEN:
         return False
     # The soft edge around a cut-out has a faint pixel or two as well. They hide nothing.
-    faint = alpha.point(lambda a: 255 * (a < _UNSEEN)).filter(ImageFilter.MinFilter(5))
+    # (Pillow has a filter for this too, but no other photo on the server gets anywhere while that one works.)
+    faint = Image.fromarray(cv2.erode(np.asarray(alpha.point(lambda a: 255 * (a < _UNSEEN))), np.ones((5, 5), np.uint8)))
     count = img.histogram(ImageChops.lighter(faint, alpha.point(lambda a: 255 * (a == 0))))
     return any(sum(n > 0 for n in count[band : band + 256]) > 1 for band in (0, 256, 512))
 
