@@ -63,6 +63,13 @@ test("a field's outline and the focus ring can be seen on every surface", () => 
   ])
 })
 
+test("the results' dots can be seen on their cards", () => {
+  atLeast(3, [
+    ['--found', '--card-surface'],
+    ['--change', '--card-surface'],
+  ])
+})
+
 test('a focus ring takes --focus, because the accent is too dark for one in dark mode', () => {
   const src = join(import.meta.dirname, '../src')
   const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.tsx'))
