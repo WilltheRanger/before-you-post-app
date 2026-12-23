@@ -12,6 +12,7 @@ import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
 import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
 import { LoginError } from '@/lib/login'
+import { share } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -226,13 +227,8 @@ export function ViewerBody({
     }
   }, [item, file])
   const canShare = !!copy && !!navigator.canShare?.({ files: [copy] })
-  async function share() {
-    if (!copy) return
-    try {
-      await navigator.share({ files: [copy] })
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) toast('Couldn’t share. Download the copy instead.')
-    }
+  async function shareCopy() {
+    if (copy && (await share(copy)) === 'refused') toast('Couldn’t share. Download the copy instead.')
   }
 
   const r = ratio(item)
@@ -275,7 +271,7 @@ export function ViewerBody({
   ) : (
     <div className="flex gap-2">
       {canShare ? (
-        <Button size="tall" variant="secondary" className="flex-1" onClick={share}>
+        <Button size="tall" variant="secondary" className="flex-1" onClick={shareCopy}>
           <Share2 strokeWidth={1.5} /> Share
         </Button>
       ) : null}

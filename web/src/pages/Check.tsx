@@ -26,6 +26,7 @@ import { paced } from '@/lib/pace'
 import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
 import { capabilities, closed, type Capabilities } from '@/lib/server'
+import { download, share } from '@/lib/share'
 import { spoken } from '@/lib/spoken'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
@@ -284,18 +285,14 @@ export default function Check() {
     if (!copy) return
     // the better the fix, the easier it is to post the wrong one later
     const remind = (which: string) => toast(`${which} The original looks the same.`, { duration: 8000 })
-    if (shares)
-      return void navigator.share({ files: [copy] }).then(
-        () => remind('If you saved it, it’s the newest of your photos.'),
-        (e: unknown) => {
-          if (!(e instanceof DOMException && e.name === 'AbortError')) toast('We couldn’t open the share sheet. Try again.')
-        },
-      )
-    const a = document.createElement('a')
-    a.href = sample.photo!.fixed
-    a.download = copy.name
-    a.click()
-    remind(`Look for ${copy.name}.`)
+    const save = () => {
+      if (download(sample.photo!.fixed, copy.name)) remind(`Look for ${copy.name}.`)
+    }
+    if (!shares) return save()
+    void share(copy).then((how) => {
+      if (how === 'shared') remind('If you saved it, it’s the newest of your photos.')
+      if (how === 'refused') save()
+    })
   }
 
   const ctx: FlowCtx = {
