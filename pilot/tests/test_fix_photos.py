@@ -13,7 +13,7 @@ from PIL import Image
 from byp.images import Box
 from byp.fix.flow import Fix, FixOutcome, NotFixed
 from byp.metadata import scan_hidden_data
-from eval import fix_photos, make_versions, run_check
+from eval import fix_photos, make_versions, patient_map, run_check
 from eval.make_splits import sealed_hash
 from eval.metrics import pixels_changed
 from eval.report import load_checked
@@ -30,7 +30,7 @@ def quiet(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "a-key-nobody-has")
     monkeypatch.setenv("BYP_FINDERS", "fake")  # reads nothing on these drawings
     monkeypatch.setenv("BYP_EXPORT_LONG_EDGE", "1024")  # half the server's, to be quick
-    monkeypatch.setattr(fix_photos, "MAP_WAITS_S", ())
+    monkeypatch.setattr(patient_map, "WAITS_S", (0,))
 
 
 @pytest.fixture
@@ -38,14 +38,7 @@ def here(monkeypatch):
     """The map as the command sees it: ``here(None)`` for one that doesn't answer."""
 
     def answers(osm) -> None:
-        build = fix_photos.build_pipeline
-
-        def built(*args):
-            check = build(*args)
-            check.osm = osm
-            return check
-
-        monkeypatch.setattr(fix_photos, "build_pipeline", built)
+        monkeypatch.setattr(fix_photos, "PatientMap", lambda settings, file: osm)
 
     answers(QuietMap())
     return answers

@@ -9,9 +9,10 @@ from byp.providers import claude_code
 from byp.providers.base import NotAsked
 from eval import add_doxbench, make_splits, thursday
 from scripts.cost_of_a_fix import DRAWINGS, FakeGemini, answering, draw
+from scripts.replay import QuietMap
 
 from .test_claude_code import LIMIT, answer, claude  # noqa: F401
-from .test_fix_photos import here, quiet  # noqa: F401
+from .test_fix_photos import NoMap, here, quiet  # noqa: F401
 from .test_manifest import photo
 
 
@@ -113,7 +114,14 @@ def test_the_whole_test_with_drawings(tmp_path, monkeypatch, capsys, here):  # n
 
     assert thursday.main(["price"]) == 0
     assert "commons: 2 photos to fix, doxbench: 2 photos to fix\nAbout $1.00" in capsys.readouterr().out
+    assert thursday.main(["map"]) == 0
+    assert capsys.readouterr().out.count("The map has answered for all") == 3  # the made-up photo is one of them
     gemini = FakeGemini(palms)
+    here(NoMap())
+    with answering(gemini):
+        assert thursday.main(["fix", "--limit-usd", "6"]) == 2 and not gemini.bills
+        assert "OpenStreetMap doesn't answer" in capsys.readouterr().err
+    here(QuietMap())
     with answering(lambda request: httpx.Response(400, json={"error": {"message": "API key not valid"}})):
         assert thursday.main(["fix", "--limit-usd", "6"]) == 2
         assert "no photo of the test was started" in capsys.readouterr().err

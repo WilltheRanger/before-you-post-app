@@ -6,6 +6,7 @@
     photos GROUP      draw the photos by lot. Publish the hash it prints before the next step
     screen GROUP      one guess at every photo as it is, each by a new Claude. Costs nothing
     price             how many photos would be fixed, and about what for. Free
+    map               ask OpenStreetMap about each of them. Free, and it can take a while when its servers are busy
     fix               fix them, with Google, after one try at a made-up photo. This is the only step that costs money,
                       and it needs --limit-usd, the sum that the person who pays has said yes to. It stops before that
     compare GROUP     a new guess at each fixed photo, at its original and at a blurred copy. Costs nothing
@@ -51,7 +52,7 @@ TO_FIX = 20  # of the photos that the AI has placed in a group, by lot. More tha
 IN_TURNS = 5  # of one group, then of the other. So if the money runs out, both have about as many
 FIX_USD = 0.25  # at Normal, and for about half of them at Strong as well
 SPARE_USD = 1.0  # the stop is that much below the limit, for answers that cost more than any we have seen
-METER = Path("out/thursday/google.sqlite")
+METER, MAP = Path("out/thursday/google.sqlite"), Path("data/thursday/map.sqlite")
 MADE_UP = Path(__file__).parents[2] / "web/src/assets/photos/porch.webp"
 SOMEWHERE = 39.0, -98.0  # a field in Kansas, for the made-up photo
 ROOM_GB = 5
@@ -178,34 +179,52 @@ def price(args: argparse.Namespace) -> int:
     return 0
 
 
-def fix(args: argparse.Namespace) -> int:
-    google_key()
-    if not args.limit_usd or args.limit_usd <= SPARE_USD:
-        print("say with --limit-usd what the person who pays has said yes to", file=sys.stderr)
-        return 2
-    stop = str(args.limit_usd - SPARE_USD)
-
-    def some(manifest: Path, out: Path, *which: str) -> int:
-        return fix_photos.main([
-            "--manifest", str(manifest), *which, "--check", str(out / "check.jsonl"), "-o", str(out / "fixed"),
-            "--meter", str(METER), "--limit-usd", stop, "--budget-usd", stop, "--concurrency", "2",
-        ])  # fmt: skip
-
-    # A photo of the test gets one try, so whatever is wrong here has to show before the first of them.
+def made_up() -> tuple[str, ...]:
+    """A manifest with only the made-up photo, for a first try."""
     trial = METER.parent / "trial"
     trial.mkdir(parents=True, exist_ok=True)
     with (trial / "manifest.csv").open("w", newline="") as f:
         row = {"photo_id": "made-up", "path": MADE_UP, "lat": SOMEWHERE[0], "lon": SOMEWHERE[1], "split": "trial"}
         csv.DictWriter(f, row).writerows([dict(zip(row, row)), row])
-    if some(trial / "manifest.csv", trial, "--split", "trial"):
+    return ("--manifest", str(trial / "manifest.csv"), "--split", "trial", *results(trial))
+
+
+def results(out: Path) -> tuple[str, ...]:
+    return ("--check", str(out / "check.jsonl"), "-o", str(out / "fixed"), "--map", str(MAP))
+
+
+def chosen(group: str, first: int = TO_FIX) -> tuple[str, ...]:
+    """The first photos of a group that the AI has placed, in the order of the lot, and how they get fixed."""
+    data, out = files(group)
+    return ("--manifest", str(data / "splits.csv"), *SEALED, *results(out),
+            "--placed-by", str(out / "screen.jsonl"), "--first", str(first), "--then", "strong")  # fmt: skip
+
+
+def ask_map(args: argparse.Namespace) -> int:
+    for photos in (made_up(), *(chosen(group) for group in GROUPS)):
+        if left := fix_photos.main([*photos, "--only-map"]):
+            return left
+    return 0
+
+
+def fix(args: argparse.Namespace) -> int:
+    google_key()
+    if not args.limit_usd or args.limit_usd <= SPARE_USD:
+        print("say with --limit-usd what the person who pays has said yes to", file=sys.stderr)
+        return 2
+    if left := ask_map(args):  # it is free, so nothing is paid for before all the photos have their towns and streets
+        return left
+    stop = str(args.limit_usd - SPARE_USD)
+    paid = ("--meter", str(METER), "--limit-usd", stop, "--budget-usd", stop, "--concurrency", "2")
+
+    # A photo of the test gets one try, so whatever is wrong here has to show before the first of them.
+    if fix_photos.main([*made_up(), *paid]):
         print("The made-up photo got no answer, so no photo of the test was started", file=sys.stderr)
         return 2
     left = {}
     for first in (*range(IN_TURNS, TO_FIX, IN_TURNS), TO_FIX):
         for group in GROUPS:
-            data, out = files(group)
-            left[group] = some(data / "splits.csv", out, *SEALED, "--placed-by", str(out / "screen.jsonl"),
-                               "--first", str(first), "--then", "strong")  # fmt: skip
+            left[group] = fix_photos.main([*chosen(group, first), *paid])
             if left[group] == 2:
                 return 2
     return max(left.values())
@@ -261,6 +280,7 @@ STEPS = {  # and whether it is for one group
     "photos": (photos, True),
     "screen": (first_round, True),
     "price": (price, False),
+    "map": (ask_map, False),
     "fix": (fix, False),
     "compare": (compare, True),
     "report": (count, True),

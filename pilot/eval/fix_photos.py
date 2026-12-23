@@ -22,6 +22,9 @@ a person. The last copy that the check had an answer for counts.
 
 --limit-usd with --meter FILE is a stop that no request gets past (meter.py). Runs that name the same file share it.
 
+--only-map with --map FILE asks OpenStreetMap about the towns and streets around every photo, and fixes none. That is
+free. The answers stay in the file, so a run that names it later doesn't wait for a busy map before each photo.
+
 This is the real thing: it needs GEMINI_API_KEY, pip install -e ".[eval,fix]", and OpenStreetMap, which our cloud
 containers can't reach, so run it on your own computer. Allow about 12 cents per fix. --budget-usd starts no photo
 that may take the run past it, which is an estimate. Get approval before paying for any stage.
@@ -61,13 +64,14 @@ from . import screen
 from .ledger import Lane, Purse, run_lanes, sum_up
 from .make_splits import sealed_hash
 from .meter import Meter
+from .patient_map import PatientMap
 from .report import load_checked
 from .run_attack import in_order
 
 VERSION = "fix"
 ABOUT_USD = 0.12  # a photo at Normal. Live on Dec 22 a porch with four clues cost 11 cents, a busy yard 17
 IN_VAIN = 3  # photos in a row without an answer: then it's the key, the credits or the map, not the photos
-MAP_WAITS_S = (30.0, 60.0, 120.0)
+NO_MAP = "OpenStreetMap doesn't answer from here, and no photo can pass without it"
 
 
 def as_sent(row: dict, long_edge: int) -> tuple[bytes, float, float]:
@@ -236,20 +240,24 @@ async def run(args: argparse.Namespace) -> int:
         return dry_run({p: photos[p] for p in waiting}, settings.export_long_edge)
     if not waiting:
         return 0 if len(done) == len(order) else 1
+    # As the server is deployed (modal_app.py), without the limits that are meant for visitors. Nobody is waiting, so
+    # nothing is asked a second time beside the first, and the map gets all the time it needs.
+    settings = replace(settings, providers="live", fix_engine="edit", finders=settings.finders or "text,barcodes",
+                       ask_again_s=300.0)  # fmt: skip
+    if args.only_map:
+        check = build_pipeline(replace(settings, gemini_api_key="for nothing we ask here"))
+        check.osm = PatientMap(settings, args.map)
+        return await only_map(check, settings, {p: photos[p] for p in waiting})
     if not settings.gemini_api_key:
         print("GEMINI_API_KEY is not set", file=sys.stderr)
         return 2
     if purse.spent >= purse.limit:
         print("The recorded fixes have used this budget.")
         return 1
-
-    # As the server is deployed (modal_app.py), without the limits that are meant for visitors. Nobody is waiting, so
-    # nothing is asked a second time beside the first, and the map gets three tries at a question.
-    settings = replace(settings, providers="live", fix_engine="edit", finders=settings.finders or "text,barcodes",
-                       ask_again_s=300.0, overpass_url=",".join([settings.overpass_url] * 3))  # fmt: skip
     calls = CallBudget(sys.maxsize)
     with meter.listening() if meter else nullcontext():
         check = build_pipeline(settings, calls, SpendGuard(math.inf))
+        check.osm = PatientMap(settings, args.map)
         fixer = build_fixer(settings, check, calls)
     if not check.finders:
         print('our own sign reader doesn\'t work here, and the server has one: pip install -e ".[fix]"', file=sys.stderr)
@@ -271,7 +279,7 @@ async def run(args: argparse.Namespace) -> int:
         else:
             on_map = await ask_map(check, settings, lat, lon)  # nothing has been paid for this photo yet
             if on_map is None:
-                ends.append("OpenStreetMap doesn't answer from here, and no photo can pass without it")
+                ends.append(NO_MAP)
                 return False
             if not on_map:
                 unfit = why = "no_streets_on_the_map"
@@ -364,18 +372,33 @@ def in_lot(photos: Iterable[str]) -> list[str]:
 
 
 async def ask_map(check, settings: Settings, lat: float, lon: float) -> bool | None:
-    """Whether the map has the towns and streets that a check needs to choose from. None: it doesn't answer, not even
-    after some minutes. Asking is free, and the check gets the same answers without asking again."""
+    """Whether the map has the towns and streets that a check needs to choose from. None: it doesn't answer. Asking is
+    free, and the check gets the same answers without asking again."""
     here = round_location(lat, lon, settings.round_location_m)
-    for wait in (*MAP_WAITS_S, None):
-        near, _ = await check.osm.nearby_towns(*here, settings.town_options, settings.town_search_radius_m)
-        named, _ = await check.osm.nearby_streets(*here, settings.street_options, settings.street_search_radius_m)
-        if near is not None and named is not None:
-            towns, _, streets, _ = await check._options(*here)  # looks further away if there are few
-            return bool(towns and streets)
-        if wait:
-            await asyncio.sleep(wait)
-    return None
+    near, _ = await check.osm.nearby_towns(*here, settings.town_options, settings.town_search_radius_m)
+    named, _ = await check.osm.nearby_streets(*here, settings.street_options, settings.street_search_radius_m)
+    if near is None or named is None:
+        return None
+    towns, _, streets, _ = await check._options(*here)  # looks further away if there are few
+    return bool(towns and streets)
+
+
+async def only_map(check, settings: Settings, photos: dict[str, dict]) -> int:
+    """Two photos at a time, as many as the free servers allow one visitor."""
+    left, said = deque(photos.values()), Counter()
+
+    async def ask() -> None:
+        while left and not said[None]:
+            _, lat, lon = await asyncio.to_thread(as_sent, left.popleft(), settings.export_long_edge)
+            said[await ask_map(check, settings, lat, lon)] += 1
+            print(f"  the map knows {said[True] + said[False]} of {len(photos)} photos", flush=True)
+
+    await asyncio.gather(ask(), ask())
+    if said[None]:
+        print(f"It stopped early: {NO_MAP}", file=sys.stderr)
+        return 2
+    print(f"The map has answered for all {len(photos)} photos. {said[False]} are too far from any street to be checked")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -397,6 +420,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--limit-usd", type=float, help="with --meter: send Google nothing that might go past this")
     ap.add_argument("--meter", type=Path, metavar="FILE", help="where every request to Google is counted")
+    ap.add_argument("--map", type=Path, metavar="FILE", help="where the answers of the map are kept, in data/")
+    ap.add_argument("--only-map", action="store_true", help="ask the map about every photo, for free, and fix none")
     ap.add_argument("--check", help="where our check's answers go, the same file as run_check's -o")
     ap.add_argument("-o", "--out", help="folder for the fixed photos and boxes.json")
     args = ap.parse_args(argv)
@@ -412,7 +437,9 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--first takes a positive number of the photos that --placed-by selects")
     if args.concurrency < 1:
         ap.error("--concurrency must be positive")
-    if not args.dry_run and not (args.budget_usd and args.check and args.out):
+    if args.only_map and not (args.map and args.check and args.out):
+        ap.error("--only-map needs --map, --check and -o")
+    if not (args.dry_run or args.only_map) and not (args.budget_usd and args.check and args.out):
         ap.error("--budget-usd, --check and -o are needed (or --dry-run)")
     try:
         return asyncio.run(run(args))
