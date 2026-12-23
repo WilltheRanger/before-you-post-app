@@ -128,6 +128,8 @@ class Cast:
         if kind == "street_sign":
             return await self._corner(box, again)
         if kind == "map_or_address_text" and (named := self._address(box)):
+            if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
+                return everyday_words(kind, self._language, self._rng), ""  # as for a house number above
             if self._lat is None:
                 return self._number(box), ""
             return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""

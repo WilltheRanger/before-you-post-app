@@ -117,15 +117,21 @@ _PLATE_FORMATS = {
     "za": "CA DDD-DDD",
     "uk": "LLDD LLL",
 }
+PLATE_TRIES = 100  # before the letters a format has on every plate change too; most plates need one or two
 
 
 def plate_for(fmt: str, original: str | list[str], rng: random.Random) -> str:
     """A made-up plate number in a decoy place's format, nothing like the real one."""
     pick = {"L": _PLATE_LETTERS, "D": "0123456789"}
+    shape, tries = _PLATE_FORMATS[fmt], 0
     while True:
-        out = "".join(rng.choice(pick.get(c, c)) for c in _PLATE_FORMATS[fmt])
+        out = "".join(rng.choice(pick.get(c, c)) for c in shape)
         if not lettering_leaks("license_plate", out, original or ""):
             return out
+        tries += 1
+        if tries == PLATE_TRIES:
+            # A plate read only as far as "CA 12" is like every plate that begins with CA, so those letters go too.
+            shape = "".join(c if c in pick or not c.isalpha() else "L" for c in shape)
 
 
 def _closed_up(text: str) -> str:
