@@ -28,6 +28,11 @@ export function viewLeft(clues: Clue[]): 'The house' | 'The landmark' | 'The vie
 }
 export const VIEW_LEAD = 'Normal keeps it. Strong changes it.'
 
+/* What can still give a photo away that the check missed or didn't score: the view, or whatever had to stay where
+   nothing could be swapped. "We found nothing to swap" is for a photo without a clue. */
+export const leftIn = (clues: Clue[]) =>
+  viewLeft(clues) ?? (clues.length && clues.every(kept) ? 'What we left in' : undefined)
+
 /* The same, where nothing else still shows: then it is the whole reason. */
 const onlyView = (clues: Clue[]) => {
   const still = clues.filter((c) => c.rect && showing(c))

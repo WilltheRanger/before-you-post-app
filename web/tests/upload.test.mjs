@@ -353,6 +353,18 @@ test('a fix that was not enough offers the next level, and only the last one giv
   )
 })
 
+test('a photo where every clue had to stay is not one without a clue', async () => {
+  const { leftIn } = await import('../src/lib/outcome.ts')
+  const { PART_OF_VIEW } = await import('../src/lib/api.ts')
+  const stayed = { n: 1, type: 'Street sign', group: '', fix: 'Kept: it still gives a clue' }
+  const swapped = { n: 2, type: 'House number', group: '', fix: 'A made-up number' }
+  const hills = { n: 3, type: 'Skyline', group: '', fix: PART_OF_VIEW }
+  assert.equal(leftIn([]), undefined)
+  assert.equal(leftIn([stayed]), 'What we left in')
+  assert.equal(leftIn([stayed, swapped]), undefined) // the list says it, beside what was swapped
+  assert.equal(leftIn([stayed, hills]), 'The view')
+})
+
 test('what Normal left in because it is the view is named, and blamed only if nothing else still shows', async () => {
   const { resultSample, uploadSample } = await import('../src/lib/api.ts')
   const { missLead, missTitle, viewLeft } = await import('../src/lib/outcome.ts')
