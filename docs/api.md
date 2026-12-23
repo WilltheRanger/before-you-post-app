@@ -327,7 +327,7 @@ place is near before made-up wording may stay. Wording with an address, a phone 
 Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
-only rejected when either of our two readers sees the real text, any one name of it or something close to
+only rejected when either of our two readers sees the real text, any one name or number of it or something close to
 it, when it is unreadable to judge, when a code on it still scans, or (for street signs) when it names a street
 that exists within 25 miles. A rejected one is retried once
 with a shorter name, and only then made plain. When a reader gives no answer, nobody could judge other

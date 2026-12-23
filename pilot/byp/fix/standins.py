@@ -12,6 +12,7 @@ is no map to ask, so its signs get one of seven names that thousands of towns ha
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Iterable
 from difflib import SequenceMatcher
 
@@ -151,7 +152,7 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
 
     Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
     nothing could be read back to judge, or any one name or number on the real sign is still there,
-    whole, in part or nearly. One name at a time: on a two-sign corner, one right one hides the other.
+    whole, in part or nearly. One at a time: on a two-sign corner, one right one hides the other.
     """
     if read is None:
         return True
@@ -165,14 +166,17 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
     true = _closed_up(real)
     if not true:
         return False
-    if kind in ("house_number", "license_plate"):
-        if kind == "house_number":
-            digits = "".join(c for c in true if c.isdigit())
-            true, got = digits or true, "".join(c for c in got if c.isdigit()) or got
-            enough = len(true) - 1  # 482 left of 4821 is as good as the whole number
-        else:
-            enough = (len(true) + 1) // 2  # half a plate and the car's make is plenty
-        return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, enough))
+    if kind == "license_plate":
+        # Half a plate and the car's make is plenty.
+        return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, (len(true) + 1) // 2))
+    if kind == "house_number":
+        left, now = (re.findall(r"\d+", " ".join(words(t))) for t in (real, read))
+        if set(left) & set(now):
+            return True
+        # 482 left of 4821 is as good as the whole number. A number read with a gap (48 21) is still one.
+        true, got = "".join(left) or true, "".join(now) or got
+        parts = [true, *(n for n in left if len(n) > 2)]
+        return got == true or any(len(n) > 1 and _shared_run(n, got) >= max(2, len(n) - 1) for n in parts)
     left, now = telling_words(real), telling_words(read)
     if set(left) & set(now) or close("".join(left), "".join(now)):
         return True

@@ -221,6 +221,12 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("house_number", "482", "4821", True),
         ("house_number", "14821", "4821", True),
         ("house_number", "4377", "4821", False),
+        # Two doors in one box are two numbers. Behind one new number, the other went unseen.
+        ("house_number", "7350 4823", "4821 4823", True),
+        ("house_number", "4821", "4821 4823", True),
+        ("house_number", "7350 482", "4821 4823", True),
+        ("house_number", "7350 6118", "4821 4823", False),
+        ("house_number", "48 21", "4821", True),
         ("license_plate", "7ABC", "7ABC123", True),
         ("license_plate", "3XKD902", "7ABC123", False),
         # Words found on signs everywhere are nobody's secret: these used to end up blank.
