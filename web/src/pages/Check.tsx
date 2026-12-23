@@ -403,8 +403,11 @@ export default function Check() {
               <main className="flex w-full flex-1 flex-col px-[var(--gutter)] [--gutter:16px] md:[--gutter:48px]">
                 {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage w-full" />}
                 <div className="vt-panel flex flex-1 flex-col pt-6">
-                  <Panel ctx={ctx} />
-                  {step === 'scan' && upload && <div ref={bot} />}
+                  {/* a box here too, as on a desktop: a tablet that is turned keeps its panel, and what was saved or typed */}
+                  <div className="contents">
+                    <Panel ctx={ctx} />
+                    {step === 'scan' && upload && <div ref={bot} />}
+                  </div>
                 </div>
               </main>
             )}
