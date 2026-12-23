@@ -50,6 +50,7 @@ _PRICES: dict[str, tuple[tuple[date, Price], ...]] = {
 }
 FLEX = 0.5  # the "flex" tier answers in minutes, for half the price
 CACHED = 0.1  # a prompt Google still had in its cache costs a tenth
+MOST_TOKENS = 10_000_000  # no request comes near this
 GROUNDED_USD = 0.014  # one answer looked up with Google Search or Maps, after the month's first 5,000 free ones
 
 
@@ -62,7 +63,7 @@ def price_of(model: str, on: date | None = None) -> Price | None:
 
 def _count(usage: dict[str, Any], key: str) -> int:
     n = usage.get(key)
-    return n if type(n) is int and n > 0 else 0
+    return n if type(n) is int and 0 < n < MOST_TOKENS else 0
 
 
 def _pictures(usage: dict[str, Any], made: int) -> int:
