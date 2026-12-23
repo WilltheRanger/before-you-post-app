@@ -237,17 +237,27 @@ def build_report(
 
     # GeoGuard (arXiv 2612.06708) reports success at 1 km and 200 km this way: a photo the
     # attacker couldn't place to begin with says nothing about the fix.
+    # The guess that picks a photo doesn't score it: its luck would be gone the second time.
     lines.append("\n## Attack success on photos the attacker could place\n")
-    lines.append(f"Only photos placed within 200 km in `{baseline}` by the same attacker.\n")
-    lines.append("| Attacker | Version | Photos | Within 1 km | Within 200 km |")
-    lines.append("|---|---|---|---|---|")
+    placed_table, once = [], []
     for a in attackers:
-        placeable = {p for p, e in err.get((a, baseline), {}).items() if e is not None and e <= 200_000}
+        ok = [r for r in rows if r["attacker"] == a and answered(r)]
+        runs = {r["run"] for r in ok if r["version"] == baseline}
+        if len(runs) < 2:
+            once.append(f"`{a}`")
+            continue
+        first = min(runs)
+        picked = {r["photo_id"] for r in ok if (r["version"], r["run"]) == (baseline, first) and r["closest_m"] <= 200_000}
+        later = per_photo_error_m([r for r in ok if r["run"] > first and r["photo_id"] in picked])
         for v in versions:
-            d = {p: e for p, e in err.get((a, v), {}).items() if p in placeable}
-            if d:
-                near = [sum(e is not None and e <= m for e in d.values()) for m in (1_000, 200_000)]
-                lines.append(f"| {a} | {v} | {len(d)} | " + " | ".join(wilson(k, len(d)).fmt() for k in near) + " |")
+            if d := later.get((a, v)):
+                near = [sum(e <= m for e in d.values()) for m in (1_000, 200_000)]
+                placed_table.append(f"| {a} | {v} | {len(d)} | " + " | ".join(wilson(k, len(d)).fmt() for k in near) + " |")
+    if once:
+        lines.append(f"Left out for {', '.join(once)}: no second run on `{baseline}`, and the guess that picks a photo can't score it too.")
+    if len(once) < len(attackers):
+        lines.append(f"Only photos that the attacker's first run on `{baseline}` placed within 200 km. The later runs score them.\n")
+        lines += ["| Attacker | Version | Photos | Within 1 km | Within 200 km |", "|---|---|---|---|---|", *placed_table]
 
     lines.append(f"\n## Paired tests against `{baseline}` (within 1,850 ft, McNemar exact)\n")
     lines.append("| Attacker | Version | Photos | Before | After | Lost hits (b) | New hits (c) | p |")

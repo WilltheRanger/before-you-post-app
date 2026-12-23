@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import csv
 import io
+import itertools
 import json
 import struct
 
@@ -159,6 +160,29 @@ def test_even_tries_get_no_warning_and_count_in_full():
     text = report.build_report(rows, None, "fix", ["opus"])
     assert "Uneven tries" not in text
     assert "| opus | fix | 9 | 9 | 0 | 9 | 0 | 0.00391 |" in text
+
+
+def _placed_table(rows):
+    return report.build_report(rows, None, "fix", ["opus"]).split("## Attack success on photos")[1].split("\n## ")[0]
+
+
+def test_an_untouched_photo_gets_no_credit_for_luck():
+    # The "fix" is the same photo again. Each mix of two goes at the one and two at the other comes up once.
+    rows = []
+    for i, hits in enumerate(itertools.product((True, False), repeat=4)):
+        for version, goes in (("original", hits[:2]), ("fix", hits[2:])):
+            rows += [_row(f"p{i}", version, hit, run) for run, hit in enumerate(goes)]
+    said = _placed_table(rows)
+    assert "| opus | original | 8 | 4/8 (50.0%" in said and "| opus | fix | 8 | 4/8 (50.0%" in said
+
+
+def test_the_guess_that_picks_a_photo_does_not_score_it():
+    once = [_row(f"p{i}", v, i < 5) for i in range(9) for v in ("original", "fix")]
+    said = _placed_table(once)
+    assert "Left out for `opus`" in said and "| Attacker |" not in said
+    twice = [_row(f"p{i}", v, i < 5, run, attacker="flash") for i in range(9) for v in ("original", "fix") for run in (0, 1)]
+    said = _placed_table(once + twice)
+    assert "Left out for `opus`" in said and "| opus |" not in said and "| flash | fix | 5 | 5/5 (100.0%" in said
 
 
 def test_one_set_of_photos_can_be_counted_on_its_own(tmp_path, capsys):
