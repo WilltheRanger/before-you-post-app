@@ -2,7 +2,9 @@
 printed on Dec 23 (2.1.356) to a stand-in of the API."""
 
 import json
+import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -137,16 +139,29 @@ async def test_nothing_is_billed_past_the_plan(claude):
     assert not attacker.closed
 
 
-def test_who_can_ask(claude, monkeypatch):
-    assert signed_in(claude(answer()))
-    with pytest.raises(NotAsked, match="claude update"):
-        signed_in(claude(answer(), version="2.1.299 (Claude Code)"))
+def test_who_can_ask(claude, monkeypatch, tmp_path):
+    old = [sys.executable, "-c", "print('2.1.316 (Claude Code)')"]
+    new = claude(answer())
+    assert signed_in([old, new]) == new  # an old one may come first on the PATH
+    with pytest.raises(NotAsked, match="2.1.316 doesn't have claude-opus-5-6 yet. Run: claude update"):
+        signed_in([old])
     for how in ("none", "api_key", "console"):
         with pytest.raises(NotAsked, match="Claude plan"):
-            signed_in(claude(answer(), how=how))
-    monkeypatch.setattr(claude_code.shutil, "which", lambda name: None)
+            signed_in([claude(answer(), how=how)])
+    monkeypatch.setattr(claude_code, "installed", lambda: [])
     with pytest.raises(NotAsked, match="isn't installed"):
         signed_in()
+
+
+def test_every_claude_on_the_computer_is_found(tmp_path, monkeypatch):
+    files = []
+    for folder in ("npm", "native", "app"):
+        (tmp_path / folder).mkdir()
+        files.append(tmp_path / folder / ("claude.exe" if os.name == "nt" else "claude"))
+        files[-1].touch(mode=0o755)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(tmp_path / "npm"), str(tmp_path), str(tmp_path / "native")]))
+    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", str(files[2]))
+    assert [Path(c[0].lower()) for c in claude_code.installed()] == [Path(str(f).lower()) for f in (files[2], files[0], files[1])]
 
 
 def test_a_run_stops_at_the_limit_and_goes_on_later(claude, tmp_path, monkeypatch, capsys):

@@ -54,20 +54,30 @@ def surroundings() -> dict[str, str]:
     return env | {"CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK": "1"}
 
 
-def signed_in(command: list[str] | None = None) -> list[str]:
-    """How to start Claude Code, once it is there, new enough and signed in with a plan. Asks nothing."""
-    claude = command or [shutil.which("claude") or ""]
-    if not claude[0]:
+def installed() -> list[list[str]]:
+    """Every Claude Code on this computer. There may be several, and an old one may come first."""
+    runs_this = os.getenv("CLAUDE_CODE_EXECPATH")  # in a command that Claude Code itself has started
+    found = [runs_this, *(shutil.which("claude", path=folder) for folder in os.get_exec_path())]
+    return [[file] for file in dict.fromkeys(found) if file]
+
+
+def signed_in(commands: list[list[str]] | None = None) -> list[str]:
+    """How to start a Claude Code that is new enough and signed in with a plan. Asks nothing."""
+
+    def say(claude: list[str], *words: str) -> str:
+        return subprocess.run([*claude, *words], capture_output=True, encoding="utf-8", env=surroundings()).stdout or ""
+
+    commands = installed() if commands is None else commands
+    if not commands:
         raise NotAsked("Claude Code isn't installed here: https://code.claude.com/docs/en/setup")
-
-    def say(*words: str) -> str:
-        return subprocess.run([*claude, *words], capture_output=True, encoding="utf-8", env=surroundings()).stdout
-
-    version = say("--version").split(" ")[0].strip()
-    if tuple(int(n) for n in version.split(".") if n.isdigit()) < SINCE:
+    for claude in commands:
+        version = say(claude, "--version").split(" ")[0].strip()
+        if tuple(int(n) for n in version.split(".") if n.isdigit()) >= SINCE:
+            break
+    else:
         raise NotAsked(f"Claude Code {version} doesn't have {MODEL} yet. Run: claude update")
     try:
-        how = json.loads(say("auth", "status")).get("authMethod")
+        how = json.loads(say(claude, "auth", "status")).get("authMethod")
     except (ValueError, AttributeError):
         how = None
     if how not in ("claude.ai", "oauth_token"):  # the others are billed for each answer
