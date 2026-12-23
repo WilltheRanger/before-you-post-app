@@ -62,6 +62,7 @@ import random
 import time
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import combinations
 from typing import TypeVar
 
 import numpy as np
@@ -1612,25 +1613,38 @@ def crop_jobs(
     def around(group: list[Box]) -> Box:
         return _crop_for(w, h, group, 0.05, 0) if apart else _crop_for(w, h, group)
 
+    crops = [around(g) for g in groups]
     changed = True
     while changed:
         changed = False
-        for i in range(len(groups)):
-            for j in range(i + 1, len(groups)):
-                if _boxes_meet(around(groups[i]), around(groups[j])):
-                    groups[i] += groups.pop(j)
-                    changed = True
-                    break
-            if changed:
+        for i, j in combinations(range(len(groups)), 2):
+            if _boxes_meet(crops[i], crops[j]):
+                groups[i] += groups.pop(j)
+                crops[i] = around(groups[i])
+                del crops[j]
+                changed = True
                 break
-    while len(groups) > max_calls:
-        best = min(
-            ((i, j) for i in range(len(groups)) for j in range(i + 1, len(groups))),
-            key=lambda ij: area(_crop_for(w, h, groups[ij[0]] + groups[ij[1]])),
-        )
-        i, j = best
-        groups[i] += groups.pop(j)
-    return [(_crop_for(w, h, g), g) for g in groups]
+
+    # How large a crop each two would share, worked out again only for the group that grew: a street map has a hundred
+    # signs, and everybody else waits meanwhile.
+    shared = np.full((len(groups), len(groups)), np.inf)
+
+    def compare(i: int, j: int) -> None:
+        shared[i, j] = area(_crop_for(w, h, groups[i] + groups[j]))
+
+    left = list(range(len(groups)))
+    if len(left) > max_calls:
+        for i, j in combinations(left, 2):
+            compare(i, j)
+    while len(left) > max_calls:
+        i, j = divmod(int(shared.argmin()), len(groups))
+        groups[i] += groups[j]
+        left.remove(j)
+        shared[j], shared[:, j] = np.inf, np.inf
+        for k in left:
+            if k != i:
+                compare(min(i, k), max(i, k))
+    return [(_crop_for(w, h, groups[i]), groups[i]) for i in left]
 
 
 def _ms(t: float) -> int:

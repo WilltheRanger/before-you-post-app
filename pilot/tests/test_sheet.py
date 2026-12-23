@@ -13,6 +13,7 @@ import pytest
 from PIL import Image
 
 from byp.config import Settings
+from byp.fix import edit_loop
 from byp.fix.edit_loop import EditLoop, crop_jobs
 from byp.images import Box
 from byp.pipeline import CheckPipeline
@@ -96,6 +97,15 @@ def test_each_sign_gets_a_cell_unless_it_touches_another():
     six = [Box(0.1 + 0.15 * i, 0.5, 0.15 + 0.15 * i, 0.53) for i in range(6)]
     jobs = crop_jobs(2048, 1536, six, max_calls=MAX_CELLS, apart=True)
     assert len(jobs) == MAX_CELLS and sorted(b.x0 for _, bs in jobs for b in bs) == [b.x0 for b in six]
+
+
+def test_a_map_full_of_signs_holds_nobody_up(monkeypatch):
+    """The server does nothing else meanwhile, and all pairs were compared again after each step: 5 seconds for 200."""
+    asked, real = [], edit_loop._crop_for
+    monkeypatch.setattr(edit_loop, "_crop_for", lambda *a: asked.append(a) or real(*a))
+    signs = [Box(x / 10, y / 10, x / 10 + 0.03, y / 10 + 0.01) for x in range(10) for y in range(10)]
+    assert len(crop_jobs(2048, 1536, signs, max_calls=MAX_CELLS, apart=True)) == MAX_CELLS
+    assert len(asked) < 2 * len(signs) ** 2
 
 
 # --- the request ------------------------------------------------------------------------
