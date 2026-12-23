@@ -237,7 +237,7 @@ export function ViewerBody({
 
   const r = ratio(item)
   const answer = item.after ? (
-    <VerdictChip state={item.after} size={compact ? 'app' : 'hero'} corner="bl" radius="none" className="pointer-events-none absolute bottom-0 left-0" />
+    <VerdictChip state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0" />
   ) : null
   const picture = (
     <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
@@ -246,11 +246,11 @@ export function ViewerBody({
   )
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
   const photo = compact ? (
-    <div className={cn('relative flex justify-center bg-sunken', drawn(item) && 'py-5')}>
-      <div className={cn('w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
+    <div className={cn('flex justify-center bg-sunken', drawn(item) && 'py-5')}>
+      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
         {picture}
+        {answer}
       </div>
-      {answer}
     </div>
   ) : (
     <div
@@ -258,12 +258,12 @@ export function ViewerBody({
       style={{ width: `min(62vw, calc((100dvh - 64px) * ${drawn(item) ? 0.8 : r}))` }}
     >
       <div
-        className={cn('w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
+        className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
         style={drawn(item) ? { maxWidth: `calc((100dvh - 64px) * 0.88 * ${r})` } : undefined}
       >
         {picture}
+        {answer}
       </div>
-      {answer}
     </div>
   )
 
