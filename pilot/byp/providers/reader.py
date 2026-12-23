@@ -18,13 +18,13 @@ import asyncio
 import base64
 import io
 import json
-import re
 from typing import Any, Protocol
 
 import httpx
 import numpy as np
 from PIL import Image
 
+from ..names import words
 from .ask import ask, json_of
 from .base import Status
 from .prices import lost_cost, reply_cost
@@ -55,7 +55,7 @@ READ_PROMPT = (
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"[^0-9A-Z]", "", text.upper())
+    return "".join(words(text))
 
 
 def matches(read: str | None, expected: str, also: str = "") -> bool:

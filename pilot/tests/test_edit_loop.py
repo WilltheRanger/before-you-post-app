@@ -697,6 +697,14 @@ def test_reader_matches_only_exactly_our_text():
     assert not matches("LARKSPUR DR OAK", "Larkspur Dr") and not matches("", "4615") and not matches(None, "4615")
 
 
+@pytest.mark.parametrize("read", ["OAK ST 例街", "ПРИМЕР OAK ST", "ΠΑΡΑΔΕΙΓΜΑ OAK ST"])
+def test_a_name_in_another_script_beside_ours_is_not_ours(read):
+    from byp.providers.reader import matches
+
+    assert not matches(read, "Oak St") and not matches("OAK ST " + read, "Oak St", "Oak St")
+    assert matches("CALLE JOSE", "Calle José") and matches("CALLE JOSÉ", "Calle Jose")
+
+
 def test_reader_request_sends_crops_only_and_store_false():
     from byp.providers.reader import GeminiReader
 
