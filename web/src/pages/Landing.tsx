@@ -335,6 +335,7 @@ function PhonePair() {
   const fixed: Pose = { x: w * (narrow ? 0.74 : 0.7), y: cy, z: -30 * s, rx: -5, ry: -24, rz: 2, s }
   const cam = { cx: w / 2, cy: h / 2, d: ph * 3.4 }
   const under = (p: Pose) => project(p, cam, BODY_W / 2, BODY_H, 0)
+  const foot = Math.max(under(orig).y, under(fixed).y) + 20
   return (
     <div ref={ref} className="w-full">
       {w ? (
@@ -345,12 +346,14 @@ function PhonePair() {
           <Phone3D pose={fixed} label="Ride app screenshot, fixed">
             <RideScreen version="fixed" />
           </Phone3D>
-          <p aria-hidden className="absolute -translate-x-1/2 text-small text-[#c9d6ff]" style={{ left: under(orig).x, top: under(orig).y + 20 }}>
-            Original
-          </p>
-          <p aria-hidden className="absolute -translate-x-1/2 text-small font-medium text-white" style={{ left: under(fixed).x, top: under(fixed).y + 20 }}>
-            Fixed
-          </p>
+          {[
+            { name: 'Original', x: under(orig).x },
+            { name: 'Fixed', x: under(fixed).x },
+          ].map(({ name, x }) => (
+            <p key={name} aria-hidden className="absolute -translate-x-1/2 text-body font-medium text-white" style={{ left: x, top: foot }}>
+              {name}
+            </p>
+          ))}
         </Stage3D>
       ) : null}
     </div>
