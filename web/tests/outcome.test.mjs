@@ -56,3 +56,24 @@ test('two clues of one kind that still show are named once, with a verb to match
   assert.equal(lead(plants), 'The trees or plants still give your town away, and painting them out would show.')
   assert.match(lead([still('yard_decor', [0.3, 0.8, 0.4, 0.9])]), /^The yard decorations still give /)
 })
+
+const left = (type) => ({ ...sign, n: 9, type, fix: 'Kept: it still gives a clue' })
+
+test('what still shows beside a swapped clue of its kind is another one', () => {
+  const lead = (type) => missLead([{ ...sign, type }, left(type)], 'town', 'strong')
+  assert.equal(lead('Street sign'), 'We swapped the street sign. Another street sign still shows. Strong changes more of the photo.')
+  // several things by their name, and one that can't be counted
+  assert.match(lead('Trees or plants'), /^We swapped the trees or plants\. Other trees or plants still show\. /)
+  assert.match(lead('Yard decorations'), /\. Other yard decorations still show\. /)
+  assert.match(lead('Address text'), /\. Other address text still shows\. /)
+  assert.equal(
+    missLead([sign, left('Skyline'), left('Street sign')], 'town'),
+    'We swapped the street sign. The skyline and another street sign still give your town away, and painting them out would show.',
+  )
+})
+
+test('a clue’s name keeps its capitals within a sentence, save the first', () => {
+  const lead = (type) => missLead([left(type)], 'town', 'strong')
+  assert.match(lead('Note aimed at AI checkers'), /^The note aimed at AI checkers still shows\. /)
+  assert.match(lead('QR code'), /^The QR code still shows\. /)
+})

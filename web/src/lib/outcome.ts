@@ -58,6 +58,16 @@ const onlyView = (clues: Clue[]) => {
 
 const list = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
 
+/* A kind within a sentence: only its first letter goes small, and not the one of "QR code". */
+const small = (type: string) => (/^[A-Z]{2}/.test(type) ? type : type[0].toLowerCase() + type.slice(1))
+
+/* Clues within a sentence, two of one kind named once. Beside a `gone` one of its kind, a clue is another one. */
+const named = (clues: Clue[], gone: Clue[] = []) => {
+  const the = (type: string) =>
+    !gone.some((c) => c.type === type) ? 'the' : / (plants|decorations|text|paint)$/.test(type) ? 'other' : 'another'
+  return list([...new Set(clues.map(({ type }) => `${the(type)} ${small(type)}`))])
+}
+
 const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town' ? 'your town' : 'the place')
 
 /*
@@ -72,19 +82,18 @@ export function missLead(clues: Clue[], band?: Band, next?: Level, over?: string
   const seen = clues.filter((c) => c.rect)
   const swapped = seen.filter((c) => !showing(c))
   const still = seen.filter(showing)
-  // two of one kind are named once, and some kinds are several things by their name
+  // some kinds are several things by their name
   const many = new Set(still.map((c) => c.type)).size > 1 || / (plants|decorations)$/.test(still[0]?.type)
-  const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
-  const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
-  const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''
+  const what = named(still, swapped).replace(/^./, (c) => c.toUpperCase())
+  const did = swapped.length ? `We swapped ${named(swapped)}. ` : ''
   if (next && onlyView(clues)) return viewLead(over)
   if (next) {
-    const left = still.length ? `${Names(still)} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
+    const left = still.length ? `${what} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
     const more = next === 'max' ? 'Max changes more of the photo. It may look edited.' : 'Strong changes more of the photo.'
     return `${did}${left} ${over ?? more}`
   }
   if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
-  return `${did}${Names(still)} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
+  return `${did}${what} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
 }
 
 export type Sent = {

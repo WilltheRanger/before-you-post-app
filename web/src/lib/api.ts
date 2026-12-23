@@ -54,7 +54,7 @@ export const refused = (res: Response) =>
   new ApiError(
     res.status === 429 && res.headers.has('Retry-After')
       ? 'Too many photos are on their way from your network. Try again in a minute.'
-      : (SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.'),
+      : (SAY[res.status] ?? 'Something went wrong on our side. Try again in a few minutes.'),
     res.status,
     res.status === 404 || res.status === 503,
   )

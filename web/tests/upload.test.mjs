@@ -285,6 +285,12 @@ test('too many photos from one network at once is not reported as the hourly lim
   assert.match(refused(new Response('', { status: 503, headers: { 'Retry-After': '60' } })).message, /tomorrow/)
 })
 
+test('a server that breaks says when to try again, and nothing about what is saved', async () => {
+  const { refused } = await import('../src/lib/api.ts')
+  // an earlier answer can stand beside it, with "Saved to your account"
+  assert.equal(refused(new Response('', { status: 500 })).message, 'Something went wrong on our side. Try again in a few minutes.')
+})
+
 test('a stream that breaks part way is not reported as the daily limit', async () => {
   const { readFix } = await import('../src/lib/api.ts')
   const stream = (...lines) =>
