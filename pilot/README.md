@@ -298,156 +298,61 @@ already in progress can take the total higher.
 
 ## Eval workflow
 
-**Thursday's comparison is conditional on the screen.** An independent AI gets one attempt on
-each original. For photos it places within three miles, it gets **three new attempts**, one each
-on the original, a blurred baseline and the app's fix. Each attempt supplies three guesses. We
-score the closest locally. The initial answer only selects photos. Extra human-test photos do
-not enter these comparisons. Blur is an evaluation control only.
-
-### 1. Collect and seal before tuning
-
-- By Wednesday evening, two people each supply 20 unedited phone originals from public places
-  away from home and school. Get permission for testing and separate permission for public display.
-  Keep GPS on. Use AirDrop with Location enabled, or a cable. Put the originals under
-  `data/photos/<photographer>/public/` with one short code per person. Check for duplicates,
-  missing GPS and poor fixes. Get a fresh original if needed. Keep the separate one-photo trial out.
-- An adult reviews the [DoxBench](https://arxiv.org/abs/2504.19373) terms and downloads the dataset
-  on the evaluation machine only if they permit this research, editing and transfer to the paid
-  providers, including batch retention. Otherwise stop and revise the scope. Keep `result.csv` and
-  the downloaded folders together under `data/doxbench/`. Never display, publish or train on them.
-- Run from `pilot/` in the evaluation environment with `pip install -e ".[eval,fix,heic]"`.
-  Only local data preparation is included here. Keep all photos, lists, results, boxes and reports
-  in the ignored `data/` and `out/` folders.
+[The rules of Thursday's test](../docs/thursday.md) say what happens to a photo and what counts. `eval/thursday.py`
+runs it, one step at a time, on the computer that has the photos:
 
 ```bash
-python -m eval.make_manifest data/photos -o data/manifest.csv
-python -m eval.add_doxbench data/doxbench --pick 80 -o data/manifest.csv
-python -m eval.make_splits data/manifest.csv -o data/splits.csv
+pip install -e ".[eval,fix]"
+python -m eval.thursday check --doxbench ~/Downloads/doxbench
+python -m eval.thursday try                 # one guess at a made-up photo
+python -m eval.thursday photos doxbench     # from here on, do the same for commons
+python -m eval.thursday screen doxbench     # round one
+python -m eval.thursday price
+python -m eval.thursday map                 # free: all that a fix needs to know about the place of every photo
+python -m eval.thursday fix --limit-usd 12  # both groups at once. The only step that costs money
+python -m eval.thursday compare doxbench    # round two
+python -m eval.thursday report doxbench
 ```
 
-Check for 20 tuning photos and 100 test photos. Splitting by photographer keeps each person's
-photos together. The 80 benchmark photos always go to test. Publish **only** the printed SHA-256
-of the newline-joined, sorted test IDs in `docs/status.md` on a separate branch **before tuning**.
-Keep test sealed until the authorized Thursday lock run. Tune only on tune. At lock, compare the
-commitment before opening a test image. Stop if it differs. The commitment covers membership,
-so keep the original files and labels immutable as well.
+- **Every step goes on where it stopped**, with the same command. Nothing is asked or paid for twice.
+- **Publish the hash** that `photos doxbench` prints in `docs/status.md` before `screen`. The list for Commons is in this
+  repository. Nobody opens a photo of the test before that, and nobody tunes anything on one after it.
+- **The guesses cost nothing.** Each comes from a new Claude on your own Claude plan (`byp/providers/claude_code.py`), so
+  Claude Code has to be installed and signed in. Turn off "Help improve Claude" in its privacy settings first, or the
+  photos may be used for training. When the plan's limit is reached, the run stops and says when it goes on.
+- **`fix` needs the yes of the person who pays**, and `--limit-usd` is the sum that they have said yes to. Every request
+  to Google is counted before it leaves (`eval/meter.py`), and what might not fit isn't sent. The stop is a dollar below
+  the limit. It holds for both groups together, over a crash as well. The key comes from `GEMINI_API_KEY` or `pilot/.env`.
+- It starts with a made-up photo, so a wrong key or a renamed model shows before the first photo of the test. When the
+  credits run out, it stops. After a top-up the same command goes on, and no photo is lost.
+- `fix` also needs [the map](#the-map). So `map` asks everything that a fix asks, about all the photos, before anything is
+  paid, and keeps what it has read in `data/`. That took a minute and a half for 41 photos. If a file can't be read, it asks
+  Overpass instead and waits as long as it takes. `BYP_OVERPASS_URL` says which servers. Look up who runs them: each one
+  sees roughly where the photos were taken.
+- A photo that got no answer stays without a fix, and the report counts it. Google has had its try, and a second one would
+  only be for the photos that went wrong.
+- **DoxBench**: an adult reads [its terms](https://arxiv.org/abs/2504.19373) before anybody downloads it. We take 40 photos
+  without people, for this non-commercial test. They stay on one computer and only go to the AIs that guess and fix. Nobody
+  shows, publishes or trains on them.
+- **Commons**: `eval/draw_commons.py` has the rule for the draw, and `eval/commons_photos.csv` the result.
+- Photos, lists, results and reports stay in `data/` and `out/`, which git ignores.
 
-#### Screen separately, then price the work
+The steps call commands that work alone, with other photos, splits and AIs: `make_manifest`, `make_splits`,
+`make_versions`, `run_attack`, `fix_photos` and `report`. Each says how with `--help`. With `--screen` and `--placed-by`
+they keep the two rounds apart: a file from one can't be used for the other, and a recorded failure isn't tried again.
+`--attackers opus` asks through the API instead, in batches at half the price, and needs a `--budget-usd`.
 
-Obtain approval for Thursday's paid work before running it. The one-photo trial is separate.
-Use the adult-managed paid accounts, logging off, and the reviewed final code. Both the normal
-sign and barcode readers and OpenStreetMap must work. `BYP_PROVIDERS=fake` alone does **not**
-make an explicit paid attacker or `fix_photos` free. An offline rehearsal uses only drawings,
-`--attackers fake` in both attack stages and `--dry-run` for fixes.
-
-Run each block once per split with separate paths and approved dollar allocations. These examples
-use Bash. First set `part=tune` and `lock=()`. Only at the authorized lock run, also do the test
-split with `part=test` and `lock=(--lock-run)`. Review the screen and estimate for **both**
-splits before paying for fixes. Never pool tuning results into the held-out result.
+### Can people see the edit
 
 ```bash
-dir="out/$part"
-common=(--manifest data/splits.csv --split "$part" "${lock[@]}")
-python -m eval.make_versions data/splits.csv --split "$part" "${lock[@]}" -o "$dir/versions"
-python -m eval.run_attack "${common[@]}" --versions "$dir/versions/versions.csv" \
-    --screen --attackers opus --runs 1 --budget-usd "$SCREEN_USD" -o "$dir/screen.jsonl"
-python -m eval.fix_photos "${common[@]}" --placed-by "$dir/screen.jsonl" \
-    --spot-photos 24 --dry-run
+python -m eval.spot_the_edit build --manifest data/thursday/commons/splits.csv --lock-run \
+    --versions out/thursday/commons/versions/versions.csv --check out/thursday/commons/check.jsonl \
+    --credits data/thursday/commons/photos/credits.csv --pairs 16 --blurred 4 --require-count -o out/review
 ```
 
-`--placed-by` reads one original attempt per ID in that split, from one attacker, run zero.
-It also accepts an older single-attempt original-only results file. Repeated, shared, mixed or
-incomplete screens are rejected. Only a valid answer with `hit_town=true` qualifies. That flag
-uses the exact distance, before rounding. Errors, refusals, blocks and missing guesses never
-count as misses or passes. Resolve incomplete uploads before resuming.
-
-**Planning in USD before tax.** [Batch pricing](https://platform.claude.com/docs/en/about-claude/pricing)
-at $2 per million input and $10 per million output tokens gives about $0.044 for an assumed
-2,000 in and 4,000 out. A normal fix including internal checks averages about $0.12 on the
-planning figures. Check [Google's rates](https://aistudio.google.com/docs/pricing) and measured
-usage. No other rungs, manual agent runs, standalone checks or extra draws are included.
-
-For `N` originals, `K` placed originals, `S` drawn public team photos and `O` in both groups,
-estimate `$0.044 × (N + 3K) + $0.12 × (K + S − O)`. The 30% case below is an assumption.
-
-| Both splits combined for cost only | Screens | Fresh attempts | Distinct fixes | Estimated total |
-|---|---:|---:|---:|---:|
-| No hits, 24 drawn | 120 | 0 | 24 | $8.16 |
-| 36 hits, 24 drawn, 7 overlap | 120 | 108 | 53 | $16.39 |
-| 36 hits, 24 drawn, no overlap | 120 | 108 | 60 | $17.23 |
-| All 120 placed, all 24 overlap | 120 | 360 | 120 | $35.52 |
-
-Propose a **$20 review limit**. Recalculate after the screen and pause for a decision if the
-remaining allocation cannot cover all the selected trios and the draw. Do not handpick a subset
-to fit. `--budget-usd` estimates future charges from prior replies. It cannot guarantee a hard
-cap, nor can the 40-cent check between editing rounds. A hard ceiling requires a separate guard
-before each physical request. The $35.52 scenario assumes average unit costs. Actual charges can be higher.
-
-### 2. Fix the union once, then compare fresh attempts
-
-The original, unfiltered fix workflow uses `GEMINI_API_KEY`, `pip install -e ".[eval,fix]"`
-for our own sign reader, and OpenStreetMap, which our cloud containers can't reach. Run it on your own computer. A
-photo costs about 12 cents on average, so 100 photos are about $12. The 40-cent limit between rounds
-isn't a hard maximum. Get approval from the adult who pays. Three at a time, they take about half an hour.
-
-- Stop it whenever you like, and run the same command again. It also tries the photos again that got no answer.
-- A photo without an answer, or one that the money didn't reach, has no `fix` version. The tables leave it out. They
-  never count it as a photo that nobody could place.
-- iPhone photos (HEIC) open with `pip install -e ".[heic]"`.
-
-**For Thursday, use the selection flags below.** They keep earlier failures inconclusive on resume.
-`--spot-photos 24` draws **24 in total** across both halves from `source=ours` and
-`place_type=public`, in a fixed order independent of the screen. The command opens only the
-requested split. Combine it with `--placed-by` to include the union, or use it alone for the draw.
-Keep the same fixed folder and check ledger to avoid paying twice. Run this stage only at lock.
-
-```bash
-dir="out/$part"
-common=(--manifest data/splits.csv --split "$part" "${lock[@]}")
-python -m eval.fix_photos "${common[@]}" --placed-by "$dir/screen.jsonl" \
-    --spot-photos 24 --budget-usd "$FIX_USD" --check "$dir/check.jsonl" -o "$dir/fixed"
-python -m eval.make_versions data/splits.csv --split "$part" "${lock[@]}" \
-    --boxes "$dir/fixed/boxes.json" --extra "fix=$dir/fixed" -o "$dir/versions"
-python -m eval.run_attack "${common[@]}" --versions "$dir/versions/versions.csv" \
-    --placed-by "$dir/screen.jsonl" --attackers opus --runs 1 --budget-usd "$FRESH_USD" \
-    -o "$dir/fresh.jsonl"
-python -m eval.report "$dir/fresh.jsonl" "${common[@]}" --placed-by "$dir/screen.jsonl" \
-    --versions "$dir/versions/versions.csv" --check "$dir/check.jsonl" -o "$dir/report.md"
-```
-
-- Keep distinct stems for screen and fresh results. Keep the `.batches.*` files beside them.
-  Resume the same stage with its original total allocation. Existing spend counts. A lost upload
-  receipt leaves a `.sending` marker. An interrupted fix leaves a `.fixing` marker. Reconcile
-  these with the adult account owner before continuing. Keep fixes and their check ledger together.
-  The batch client requests deletion after grading. Check [provider retention](https://platform.claude.com/docs/en/build-with-claude/batch-processing)
-  before any upload. Batch jobs may take hours. Start early on Thursday.
-- Staged runs never retry recorded failed attempts. Review failures before any further spending.
-  If a fix was unavailable, the photo lacks a complete trio. Report this attrition. The normal
-  benchmark re-encodes each version like a social post. The separate real-export trial instead
-  checks the exact JPEG downloaded from `/v1/fix`.
-- Only fresh, valid, matched trios enter the rates. Even identical versions receive independent
-  attempts. Show screen coverage, selected count, incomplete trios and the denominator next to
-  every comparison. Sampling variation can change even an untouched original's outcome.
-  Use `--photos dox-` on the test report for a separate conditional benchmark breakdown.
-  This cannot show full-dataset performance, performance against a browsing agent, or a win over
-  published full-dataset numbers. Keep identifying results private under the lab disclosure rule.
-
-### 3. Review the human test offline
-
-```bash
-python -m eval.spot_the_edit build --manifest data/splits.csv --lock-run \
-    --versions out/tune/versions/versions.csv out/test/versions/versions.csv \
-    --check out/tune/check.jsonl out/test/check.jsonl \
-    --pairs 20 --blurred 4 --require-count -o out/review
-```
-
-Each adult sees ten edited comparisons and two blur controls. The builder checks for actual
-pixel changes in the display copies and skips missing ownership, non-public photos, unchanged
-copies, failed fixes and DoxBench. Inspect **both sides of every pair** in `out/review/index.html#all`.
-Remove anything without display consent, with faces, plates or other identifying details using
-`--leave-out` and the comma-separated pair IDs. Redraw by lot. Never select for edit quality.
-If fewer than 24 qualify, seek approval before increasing the draw. A nested draw of 34 costs
-up to ten more fixes (about $1.20 at the planning average) for 30 pairs plus four controls.
+Each adult sees ten pairs with our fix and two with a blur. The builder leaves out failed fixes, copies that look the
+same, DoxBench, and photos without a credit. Look at **both sides of every pair** in `out/review/index.html#all`. Take out
+faces, plates and other details that identify somebody with `--leave-out` and the IDs. Never choose by how good an edit is.
 
 **The spot-the-edit migration is complete.** The owner [confirmed the manual SQL Editor
 migrations](../docs/status.md) on Dec 22, including `20261222020000_spot_the_edit`.

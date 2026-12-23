@@ -75,9 +75,5 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
 
 ## Attacker benchmark (Thursday Dec 24)
 
-The [planned two-stage comparison](../pilot/README.md#eval-workflow) needs budget approval.
-Screen originals once, then independently compare the original, blur and fix only for those placed
-within three miles. Show screening coverage, incomplete cases and the fresh matched denominator.
-Keep the 20 tuning photos separate from the 100 sealed photos. Count a refusal or timeout as
-inconclusive. Report only aggregate findings under the lab disclosure rule. This comparison
-cannot establish results for all photos or for an agent with a browser.
+[Its rules](thursday.md), and [how to run it](../pilot/README.md#eval-workflow). The attacker there sees one picture and
+has no browser, so it says nothing about an agent that searches.

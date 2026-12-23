@@ -70,7 +70,7 @@ async def keep_asking(
             resp = await send()
             if resp.status_code not in BUSY:
                 return resp
-            asked = _asked_to_wait(resp)
+            asked = asked_to_wait(resp)
             if asked > TODAY_S:
                 return resp
             wait = min(longest, max(wait, asked))
@@ -95,7 +95,7 @@ async def _waited(seconds: float, stop: asyncio.Event | None) -> bool:
     return not stop.is_set()
 
 
-def _asked_to_wait(resp: httpx.Response) -> float:
+def asked_to_wait(resp: httpx.Response) -> float:
     """How many seconds the service asks for: in a header, or where Google puts it, ``"retryDelay": "31s"``
     among the details of the error."""
     error = (json_of(resp) or {}).get("error")

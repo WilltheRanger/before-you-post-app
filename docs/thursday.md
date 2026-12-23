@@ -60,13 +60,20 @@ got no fixed copy. The report says how many there were.
 
 Only with the photos from Commons, with credits. If fewer than 20 of them went on to round two, more get fixed, by lot,
 until there are 20. The extra ones don't count in the comparison above. How it works:
-[pilot/README.md](../pilot/README.md#3-review-the-human-test-offline).
+[pilot/README.md](../pilot/README.md#can-people-see-the-edit).
 
 ## What has changed since
 
 - **Dec 23**, after round one of DoxBench and before any other step: the AI placed more photos than we can pay to fix.
   So only 20 of each group get fixed and go on to round two: the first ones it placed, in the order that the lot gave
   them before round one (`in_order` in [`run_attack.py`](../pilot/eval/run_attack.py)). The others stop after round one.
+  The fixes take turns, five of one group and then five of the other. If the money runs out before the last of them, those
+  stay without a fix, and the report says how many.
 - **Dec 23**, before anybody had looked at a photo from Commons and before its round one: we take these photos 3,840
   pixels wide (1,920 if they are narrower), and not the files themselves, because Commons asks programs to. Nothing in
   the test uses more: the fix works on 2,048 px and the AI sees 1,080 px. The place still comes from the photo's file.
+- **Dec 23**, after round one and before the first fix: the free map servers that our check asks were overloaded, and without
+  a map it can't pass a photo. So the fixes ask Overture's open map files, with the same questions
+  ([how](../pilot/README.md#the-map)). For one place we compared both, and they gave the same 50 towns. The files list more
+  shops and house numbers, so our check may find a few more names on the map, and pass a few photos less. The AI that
+  guesses never sees a map.

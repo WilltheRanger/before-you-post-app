@@ -335,3 +335,37 @@ def test_locked_spot_requires_explicit_access_and_duplicate_sources_rejected(tmp
         csv.DictWriter(f, rows[0]).writerow(rows[0] | {"source": "doxbench"})
     with pytest.raises(SystemExit, match="unique"):
         build(folder, out, "--lock-run")
+
+
+def test_open_photos_are_shown_with_their_credits_or_not_at_all(tmp_path, capsys):
+    folder, out = tmp_path / "input", tmp_path / "page"
+    photos(folder)
+    manifest = folder / "splits.csv"
+    with manifest.open(newline="") as f:
+        rows = [r | {"source": "commons"} for r in csv.DictReader(f)]
+    with manifest.open("w", newline="") as f:
+        w = csv.DictWriter(f, rows[0])
+        w.writeheader()
+        w.writerows(rows)
+    with pytest.raises(SystemExit, match="only shown with --credits"):
+        build(folder, out)
+    assert not list(tmp_path.glob("page/*.jpg"))
+
+    def credits(licence_url="http://creativecommons.org/licenses/by-sa/4.0/", by="Ann <b>& Co"):
+        with (folder / "credits.csv").open("w", newline="") as f:
+            w = csv.DictWriter(f, ["photo_id", "by", "page", "licence", "licence_url"])
+            w.writeheader()
+            for n, r in enumerate(rows):
+                page = f"https://commons.wikimedia.org/?curid={n}"
+                w.writerow({"photo_id": r["photo_id"], "by": by, "page": page, "licence": "CC BY-SA 4.0", "licence_url": licence_url})
+        return ["--credits", str(folder / "credits.csv")]
+
+    assert build(folder, out, *credits()) == 0
+    pairs = shown(out)["pairs"]
+    assert all(p["credit"]["by"] == "Ann <b>& Co" for p in pairs)
+    assert pairs[0]["credit"]["licence_url"] == "https://creativecommons.org/licenses/by-sa/4.0/"
+    page = (out / "credits.html").read_text()
+    assert page.count("Ann &lt;b&gt;&amp; Co</a>, <a href=") == len(pairs) and "<b>" not in page
+    for wrong in (credits(licence_url="javascript:alert(1)"), credits(by="")):
+        with pytest.raises(SystemExit, match="without its credit"):
+            build(folder, out, *wrong)
