@@ -135,7 +135,8 @@ Include:
 | `pilot/byp/` | FastAPI check server on Modal | Attack and rules owner |
 | `pilot/byp/rules.py` | the band and pass rules; code decides, not the AI | Attack and rules owner |
 | `pilot/byp/providers/` | model clients (Decision 2, Flash, searcher, Claude for eval) + fakes | Attack and rules owner |
-| `pilot/byp/osm.py` | Overpass/Nominatim lookups, cached, 1 req/s | Attack and rules owner |
+| `pilot/byp/osm.py` | the questions about a place, and Overpass, the spare map (cached, 1 req/s) | Attack and rules owner |
+| `pilot/byp/open_map.py` | the map: Overture's open files, read in pieces from a public bucket | Attack and rules owner |
 | `pilot/byp/limits.py`, `store.py` | rate limits, fingerprints, spend guard; counts in Supabase | Attack and rules owner |
 | `pilot/supabase/` | database migrations | Attack and rules owner |
 | `pilot/eval/` | splits, versions, attack runs, statistics, report | Evaluation owner |
@@ -166,8 +167,8 @@ BYP_PROVIDERS=fake uvicorn byp.app:app --reload
 - After a change to anything sent to Google, get spending approval before running
   `python scripts/live_test.py --rehearse`. It sends real Decisions requests that can be billed.
   Without `--rehearse` it fixes the app's sample photos for real, for about $1.
-- `overpass-api.de` connections are cut from the cloud container; use fixed town lists
-  (`scripts/live_check.py --towns`) or the cache there.
+- `overpass-api.de` connections are cut from the cloud container. The open map files (`byp/open_map.py`) can be read
+  there, so a live check has a real map. For a made-up place use a fixed town list (`scripts/live_check.py --towns`).
 
 ### App (Node 24)
 

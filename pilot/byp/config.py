@@ -278,7 +278,10 @@ class Settings:
     # per photo, so it would let someone try a stranger's photo against one place after another.
     score_endpoint: bool = field(default_factory=lambda: _bool("BYP_SCORE_ENDPOINT", False))
 
-    # OpenStreetMap. private.coffee welcomes any project; overpass-api.de asks apps to stay away, so it's
+    # Which map the check asks. "first": Overture's open map files (byp/open_map.py), and Overpass for what they can't
+    # say. "spare": the other way round. "off": Overpass alone.
+    open_map: str = field(default_factory=lambda: _env("BYP_OPEN_MAP", "first"))
+    # Overpass. private.coffee welcomes any project; overpass-api.de asks apps to stay away, so it's
     # only the spare (https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances).
     overpass_url: str = field(
         default_factory=lambda: _env(

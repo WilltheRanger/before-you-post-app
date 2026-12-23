@@ -11,6 +11,7 @@ dependencies = [
   "pillow>=10.4",
   "numpy>=1.26",
   "opencv-python-headless>=4.9",
+  "pyarrow>=21",  # reads the open map files (byp/open_map.py)
 ]
 
 [project.optional-dependencies]

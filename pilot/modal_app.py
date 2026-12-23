@@ -46,6 +46,7 @@ image = (
     .pip_install(
         "fastapi>=0.115", "python-multipart>=0.0.9", "httpx>=0.27", "pillow>=10.4", "numpy>=1.26",
         "opencv-python-headless>=4.9",
+        "pyarrow>=21",  # reads the open map files (byp/open_map.py)
         "pi-heif>=1.4",  # iPhone HEIC photos; LGPL decoder
     )
     # Our own sign reader (byp/fix/own_reader.py). Its models are inside the packages, so nothing is downloaded

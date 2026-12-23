@@ -83,7 +83,146 @@ def _around(radius_m: float, lat: float, lon: float) -> str:
     return f"(around:{radius_m:.0f},{lat:.6f},{lon:.6f})"
 
 
-class OsmClient:
+def square_around(lat: float, lon: float, radius_m: float) -> tuple[float, float, float, float] | None:
+    """West, south, east and north of a square that holds the whole circle. None near the poles and at the date line."""
+    dlat = radius_m / 110_000.0
+    dlon = dlat / max(0.01, math.cos(math.radians(min(89.0, abs(lat) + dlat))))
+    if abs(lat) + dlat < 85 and abs(lon) + dlon < 180:
+        return lon - dlon, lat - dlat, lon + dlon, lat + dlat
+    return None
+
+
+class Map:
+    """The questions about a place, whichever map answers them.
+
+    A map has four things to say: the towns around a point, the streets around it, what the signs near it say, and
+    which streets a whole area has. None always means that it couldn't say, never that nothing is there.
+    """
+
+    async def _towns(self, lat: float, lon: float, radius_m: float) -> list[dict[str, Any]] | None:
+        """The towns within the radius as OSM nodes, and as areas the ones that the point is in."""
+        raise NotImplementedError
+
+    async def _streets(self, lat: float, lon: float, radius_m: float) -> list[dict[str, Any]] | None:
+        """The named streets within the radius as OSM ways with their geometry."""
+        raise NotImplementedError
+
+    async def _signs(
+        self, lat: float, lon: float, numbers_m: float | None, names_m: float, pattern: str | None
+    ) -> tuple[set[str], set[str]] | None:
+        """The house numbers within ``numbers_m`` and the names within ``names_m`` that fit the pattern."""
+        raise NotImplementedError
+
+    async def _street_names(self, pattern: str, lat: float, lon: float, radius_m: float) -> set[str] | None:
+        """The names of streets that fit the pattern, in a square that holds the whole circle."""
+        raise NotImplementedError
+
+    async def nearby_towns(
+        self, lat: float, lon: float, n: int, radius_m: float
+    ) -> tuple[list[Option] | None, str | None]:
+        """Up to ``n`` towns, nearest first, and which one the user is in. None: couldn't ask."""
+        elements = await self._towns(lat, lon, radius_m)
+        return (None, None) if elements is None else pick_towns(elements, lat, lon, n)
+
+    async def nearby_streets(
+        self, lat: float, lon: float, n: int, radius_m: float
+    ) -> tuple[list[Option] | None, str | None]:
+        elements = await self._streets(lat, lon, radius_m)
+        return (None, None) if elements is None else pick_streets(elements, lat, lon, n)
+
+    async def confirm_clue(
+        self, kind: str, text: str, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0
+    ) -> bool | None:
+        """True if the map has this clue near the user; None if it couldn't say."""
+        found = await self.confirm_clues([(kind, text)], lat, lon, radius_m, block_radius_m)
+        return found[(kind, text)]
+
+    async def confirm_clues(
+        self,
+        clues: Iterable[tuple[str, str]],
+        lat: float,
+        lon: float,
+        radius_m: float,
+        block_radius_m: float = 564.0,
+    ) -> dict[tuple[str, str], bool | None]:
+        """The same for every sign in the photo, in one request instead of one each."""
+        clues = list(clues)
+        numbers = {c: _house_number(c[1]) for c in clues if c[0] == "house_number"}
+        names = [c for c in clues if c[0] in OSM_CHECKABLE and words(c[1])]
+        streets = coarse_filter((t for k, t in names if k in _STREET_KINDS), streets=True)
+        places = coarse_filter(t for k, t in names if k not in _STREET_KINDS)
+        # Long names together, so a sign read as a shop still finds the street it names.
+        both = "|".join(p for p in (streets, places) if p) or None
+        block = block_radius_m if any(numbers.values()) else None
+        got = await self._signs(lat, lon, block, radius_m, both) if block or both else (set(), set())
+        if got is None:
+            # Not asked: what we would have looked up stays unknown.
+            return {c: None if c in names or numbers.get(c) else False for c in clues}
+        on_street, near = got
+        out: dict[tuple[str, str], bool | None] = {}
+        for c in clues:
+            kind, text = c
+            if kind == "house_number":
+                out[c] = bool(numbers[c]) and _has_number(numbers[c], on_street)
+            elif c in names:
+                out[c] = any(same_place(text, n) for n in near) or (
+                    kind in _STREET_KINDS and street_on_map(text, near)
+                )
+            else:
+                out[c] = False
+        return out
+
+    async def streets_near(self, names: Iterable[str], lat: float, lon: float, radius_m: float) -> set[str] | None:
+        """Every street within the radius that shares a name word with ``names``, however it ends.
+
+        One request for a whole list of possible stand-ins. None if the map couldn't answer.
+        """
+        names = list(names)
+        # Allowing for accents makes the pattern several times longer: skipped only for a long list
+        # of names that have none ("Oak", "Maple"...).
+        accents = len(names) <= 20 or not all(n.isascii() for n in names)
+        rx = coarse_filter(names, streets=True, accents=accents)
+        if not rx:
+            return None
+        return await self._street_names(rx, lat, lon, radius_m)
+
+    async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
+        """True if no street has this name within the radius; None if the map couldn't say."""
+        if not street(name).core:
+            return False
+        near = await self.streets_near([name], lat, lon, radius_m)
+        return None if near is None else not street_on_map(name, near)
+
+
+class EitherMap(Map):
+    """Several maps. The next one is asked what the one before it couldn't say."""
+
+    def __init__(self, *maps: Map) -> None:
+        self.maps = maps
+
+    async def _first(self, question: str, *a) -> Any:
+        for m in self.maps:
+            said = await getattr(m, question)(*a)
+            if said is not None:
+                return said
+        return None
+
+    async def _towns(self, *a):
+        return await self._first("_towns", *a)
+
+    async def _streets(self, *a):
+        return await self._first("_streets", *a)
+
+    async def _signs(self, *a):
+        return await self._first("_signs", *a)
+
+    async def _street_names(self, *a):
+        return await self._first("_street_names", *a)
+
+
+class OsmClient(Map):
+    """OpenStreetMap, asked through Overpass."""
+
     def __init__(
         self,
         *,
@@ -198,11 +337,8 @@ class OsmClient:
             for i in range(len(wanted))
         ]
 
-    async def nearby_towns(
-        self, lat: float, lon: float, n: int, radius_m: float
-    ) -> tuple[list[Option] | None, str | None]:
-        """Up to ``n`` towns, nearest first, and which one the user is in. None: couldn't ask."""
-        ql = (
+    async def _towns(self, lat: float, lon: float, radius_m: float) -> list[dict[str, Any]] | None:
+        return await self._query(
             "[out:json][timeout:25];"
             f"is_in({lat:.6f},{lon:.6f})->.a;"
             'area.a["boundary"="administrative"]["admin_level"="8"]->.city;'
@@ -210,95 +346,34 @@ class OsmClient:
             f'node["place"~"{TOWN_PLACE_RE}"]["name"]{_around(radius_m, lat, lon)};'
             "out body;"
         )
-        elements = await self._query(ql)
-        return (None, None) if elements is None else pick_towns(elements, lat, lon, n)
 
-    async def nearby_streets(
-        self, lat: float, lon: float, n: int, radius_m: float
-    ) -> tuple[list[Option] | None, str | None]:
-        ql = (
+    async def _streets(self, lat: float, lon: float, radius_m: float) -> list[dict[str, Any]] | None:
+        return await self._query(
             "[out:json][timeout:25];"
             f'way["highway"]["name"]{_around(radius_m, lat, lon)};'
             "out tags geom;"
         )
-        elements = await self._query(ql)
-        return (None, None) if elements is None else pick_streets(elements, lat, lon, n)
 
-    async def confirm_clue(
-        self, kind: str, text: str, lat: float, lon: float, radius_m: float, block_radius_m: float = 564.0
-    ) -> bool | None:
-        """True if OSM has this clue near the user; None if OSM is unreachable."""
-        found = await self.confirm_clues([(kind, text)], lat, lon, radius_m, block_radius_m)
-        return found[(kind, text)]
-
-    async def confirm_clues(
-        self,
-        clues: Iterable[tuple[str, str]],
-        lat: float,
-        lon: float,
-        radius_m: float,
-        block_radius_m: float = 564.0,
-    ) -> dict[tuple[str, str], bool | None]:
-        """The same for every sign in the photo, in one request instead of one each."""
-        clues = list(clues)
-        numbers = {c: _house_number(c[1]) for c in clues if c[0] == "house_number"}
-        names = [c for c in clues if c[0] in OSM_CHECKABLE and words(c[1])]
-        streets = coarse_filter((t for k, t in names if k in _STREET_KINDS), streets=True)
-        places = coarse_filter(t for k, t in names if k not in _STREET_KINDS)
+    async def _signs(
+        self, lat: float, lon: float, numbers_m: float | None, names_m: float, pattern: str | None
+    ) -> tuple[set[str], set[str]] | None:
+        """In one request, not one for each sign."""
         wanted: list[tuple[str, tuple[str, ...]]] = []
-        if any(numbers.values()):
-            wanted.append((f'nwr["addr:housenumber"]{_around(block_radius_m, lat, lon)}', ("addr:housenumber",)))
-        # Long names together, so a sign read as a shop still finds the street it names.
-        both = "|".join(p for p in (streets, places) if p)
-        if both:
-            wanted.append((f'nwr[~"{NAME_KEYS_RE}"~"{both}",i]{_around(radius_m, lat, lon)}', NAME_KEYS))
-        got = await self._values(wanted) if wanted else []
+        if numbers_m:
+            wanted.append((f'nwr["addr:housenumber"]{_around(numbers_m, lat, lon)}', ("addr:housenumber",)))
+        if pattern:
+            wanted.append((f'nwr[~"{NAME_KEYS_RE}"~"{pattern}",i]{_around(names_m, lat, lon)}', NAME_KEYS))
+        got = await self._values(wanted)
         if got is None:
-            # Not asked: what we would have looked up stays unknown.
-            return {c: None if c in names or numbers.get(c) else False for c in clues}
-        on_street = got.pop(0) if any(numbers.values()) else set()
-        near = got.pop(0) if got else set()
-        out: dict[tuple[str, str], bool | None] = {}
-        for c in clues:
-            kind, text = c
-            if kind == "house_number":
-                out[c] = bool(numbers[c]) and _has_number(numbers[c], on_street)
-            elif c in names:
-                out[c] = any(same_place(text, n) for n in near) or (
-                    kind in _STREET_KINDS and street_on_map(text, near)
-                )
-            else:
-                out[c] = False
-        return out
-
-    async def streets_near(self, names: Iterable[str], lat: float, lon: float, radius_m: float) -> set[str] | None:
-        """Every street within the radius that shares a name word with ``names``, however it ends.
-
-        One request for a whole list of possible stand-ins. None if the map couldn't answer.
-        """
-        names = list(names)
-        # Allowing for accents makes the pattern several times longer: skipped only for a long list
-        # of names that have none ("Oak", "Maple"...).
-        accents = len(names) <= 20 or not all(n.isascii() for n in names)
-        rx = coarse_filter(names, streets=True, accents=accents)
-        if not rx:
             return None
-        # A square that holds the whole circle is much quicker to search than a circle this big.
-        dlat = radius_m / 110_000.0
-        dlon = dlat / max(0.01, math.cos(math.radians(min(89.0, abs(lat) + dlat))))
-        if abs(lat) + dlat < 85 and abs(lon) + dlon < 180:
-            where = f"({lat - dlat:.4f},{lon - dlon:.4f},{lat + dlat:.4f},{lon + dlon:.4f})"
-        else:
-            where = _around(radius_m, lat, lon)
-        got = await self._values([(f'way["highway"]["name"~"{rx}",i]{where}', ("name",))], timeout_s=40)
-        return None if got is None else got[0]
+        return (got[0] if numbers_m else set()), (got[-1] if pattern else set())
 
-    async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
-        """True if no street has this name within the radius; None if OSM is unreachable."""
-        if not street(name).core:
-            return False
-        near = await self.streets_near([name], lat, lon, radius_m)
-        return None if near is None else not street_on_map(name, near)
+    async def _street_names(self, pattern: str, lat: float, lon: float, radius_m: float) -> set[str] | None:
+        # A square that holds the whole circle is much quicker to search than a circle this big.
+        square = square_around(lat, lon, radius_m)
+        where = "({1:.4f},{0:.4f},{3:.4f},{2:.4f})".format(*square) if square else _around(radius_m, lat, lon)
+        got = await self._values([(f'way["highway"]["name"~"{pattern}",i]{where}', ("name",))], timeout_s=40)
+        return None if got is None else got[0]
 
 
 def pick_towns(

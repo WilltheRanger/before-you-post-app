@@ -9,13 +9,13 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
   `GEMINI_API_KEY=dummy` (any placeholder) so the client starts; never paste, print or commit the
   real key. If calls start failing with auth errors, tell the adult account owner; they re-save the
   secret or top up prepaid credit.
-- **Overpass is blocked from the cloud.** Connections to `overpass-api.de` get cut, and Nominatim
-  isn't on the allowlist. In cloud sessions:
-  - run the pilot's live check with fixed town lists: `python scripts/live_check.py --towns ...`;
-  - set `BYP_SEARCH_OSM_TOOLS=0` for the searcher;
-  - rely on cached OSM results, or run OSM-dependent tests on a laptop.
-  The deployed Modal server is not behind this proxy and can reach OSM normally (respect 1 req/s
-  and a real User-Agent).
+- **The map works from the cloud.** The server reads Overture's open map files from a public bucket
+  (`pilot/byp/open_map.py`), and cloud sessions can read it too (tried Dec 23). A live check there needs no list of
+  towns any more.
+- **Overpass is blocked from the cloud**, the map that the server asks when a file can't be read. Connections to
+  `overpass-api.de` get cut, and Nominatim isn't on the allowlist. So set `BYP_SEARCH_OSM_TOOLS=0` for the searcher in
+  a cloud session. The deployed Modal server is not behind this proxy and can reach both normally (respect 1 req/s and
+  a real User-Agent).
 - `signal.org` is on the allowed hosts list (for design reference captures).
 - Chromium and Playwright are preinstalled in cloud containers; don't reinstall Playwright.
 - Cloud containers are temporary. Commit and push anything worth keeping.

@@ -169,6 +169,26 @@ it would let someone try a stranger's photo against one place after another.
   street choices are each asked twice with shuffled option order and averaged. If
   fewer than 10 options are nearby, the search widens once.
 
+### The map
+
+A check asks the map four things (`Map` in `byp/osm.py`): which towns and which streets are near, whether the names and
+numbers on the signs are there, and which street names nobody within 25 miles has. Without an answer it can't pass a photo.
+
+- **Overture's open map files come first** (`byp/open_map.py`, `BYP_OPEN_MAP=first`). They hold OpenStreetMap's streets
+  and towns, and more shops and house numbers than OpenStreetMap has, in a public bucket. We read small pieces of a few
+  files: 1 to 43 MB and 0.1 to 3 seconds a question (five places, Dec 23). No key, no account, and no server that can be
+  too busy.
+- **Overpass is the spare**, for when a file can't be read. On the evening of Dec 22 it couldn't be more than that: of the
+  three free servers that we tried, one answered 3 of 45 requests, and each of the other two answered 2 of our 4 questions,
+  in up to a minute. `BYP_OPEN_MAP=spare` turns the order around, and `off` leaves only Overpass.
+- Both maps gave the same 50 towns in the same order for a public building in Denver.
+- The bucket sees which blocks we read, and no location. A block holds some 20,000 pieces of street. Overpass gets the
+  location, rounded to 100 m.
+- **Overture deletes a release after 60 days** ([calendar](https://docs.overturemaps.org/release-calendar/)). Ours,
+  2026-12-16.0, is there until the middle of February. `python scripts/open_map_files.py` lists the files of the newest
+  one, in half a minute. Without that, the server goes back to Overpass by itself.
+- Some countries, Britain for one, have no open house numbers. A readable house number fails the check anyway.
+
 ### Trying a free model first
 
 `BYP_LOCAL_ATTACKER=geoclip` runs GeoCLIP on the server before `/v1/check`
@@ -651,8 +671,8 @@ Street View isn't wired in yet: it needs a Maps Platform key.
   fixes without a location, and the question what a number is written on. `scripts/live_test.py` tries them all.
 - **What we count as spent** comes from the token counts in each reply. Google's prices
   were read on Dec 21; compare a day's `usd=` figures in the log with the bill once.
-- **OSM:** the true town is the admin_level 8 boundary containing the point,
-  falling back to the nearest place node. The true street is the nearest named
-  way. Both are approximations to check on local photos.
+- **The map:** the true town is the one whose border the point lies in (on Overpass
+  the admin_level 8 boundary), or else the nearest. The true street is the nearest
+  named way, which can be a footpath. Both are approximations to check on local photos.
 - **Thresholds** (2x chance, 0.5 checklist cutoff, 3-mile margin) are
   placeholders until the pilot sets them from Decision 2's own outputs.
