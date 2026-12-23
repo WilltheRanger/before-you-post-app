@@ -159,8 +159,15 @@ async function finish() {
     : "Your picks are saved, thank you. Everyone counts once, so there's no second go."
 }
 
+function link(href, words) {
+  const a = document.createElement('a')
+  a.href = href
+  a.textContent = words
+  return a
+}
+
 /** A pair with its answer, and what this person said (nothing, when the team looks through all of them). */
-function answer({ id, files, edited, blurred, changed }, picked) {
+function answer({ id, files, edited, blurred, changed, credit }, picked) {
   const letter = 'AB'[edited]
   const what = blurred ? 'Blurred, to see who was looking' : `We changed the ${new Intl.ListFormat('en').format(changed)}`
   const said = document.createElement('p')
@@ -181,6 +188,12 @@ function answer({ id, files, edited, blurred, changed }, picked) {
   })
   const item = document.createElement('li')
   item.append(said, two)
+  if (credit) {
+    const by = document.createElement('p')
+    by.className = 'small'
+    by.append('Photo: ', link(credit.page, credit.by), ', ', link(credit.licence_url, credit.licence), '. Our copy has the same licence.')
+    item.append(by)
+  }
   return item
 }
 
@@ -214,6 +227,7 @@ $('again').addEventListener('click', show)
 ;[...$('picks').children].forEach((button, i) => button.addEventListener('click', () => pick(i)))
 addEventListener('resize', () => $('pair').hidden || arrange())
 $('app').href = test.app
+$('credits').hidden = !test.pairs.some((p) => p.credit)
 $('how-many').textContent = test.each + test.checks
 $('copy').addEventListener('click', async () => {
   await navigator.clipboard.writeText(asText())

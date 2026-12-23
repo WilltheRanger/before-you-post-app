@@ -12,11 +12,12 @@ from pathlib import Path
 from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M
 from byp.geo import EARTH_RADIUS_M
 
-from .make_splits import LOCKED_SOURCES, OURS
+from .make_splits import LOCKED_SOURCES, OPEN, OURS
 
 TRIO = ("original", "blur", "fix")
 SEED = 20261224
 BATCH_USD = 0.044  # 2k input and 4k output tokens, $2 and $10 per million. Planning only.
+FREE = {"fake", "opus-plan"}  # attackers that need no budget
 
 
 def require(ok: object, message: str) -> None:
@@ -50,8 +51,9 @@ def require_open(rows: list[dict], split: str | None, lock_run: bool) -> None:
             require(split == "test" and lock_run, "sealed test: specify --split test --lock-run")
 
 
-def public_ours(row: dict) -> bool:
-    return ((row.get("source") or "").strip().lower() == OURS
+def may_show(row: dict) -> bool:
+    """Photos that people may see in the spot-the-edit test: our own of public places, and open ones from Commons."""
+    return ((row.get("source") or "").strip().lower() in {OURS, OPEN}
             and (row.get("place_type") or "").strip().lower() == "public"
             and not row["photo_id"].lower().startswith("dox-"))
 
@@ -62,8 +64,8 @@ def lot(seed: int, *what: str) -> str:
 
 
 def spot_draw(photos: dict[str, dict], count: int) -> set[str]:
-    eligible = [p for p, r in photos.items() if r.get("split") in {"test", "tune"} and public_ours(r)]
-    require(0 < count <= len(eligible), f"--spot-photos needs 1 to {len(eligible)} public team photos")
+    eligible = [p for p, r in photos.items() if r.get("split") in {"test", "tune"} and may_show(r)]
+    require(0 < count <= len(eligible), f"--spot-photos needs 1 to {len(eligible)} public photos of our own or from Commons")
     return set(sorted(eligible, key=lambda p: lot(SEED, p))[:count])
 
 

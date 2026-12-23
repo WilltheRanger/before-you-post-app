@@ -78,8 +78,8 @@ took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up). 
 with nothing to hide, 6 with one house number and 12 with six clues
 ([how we know](../pilot/README.md#what-a-photo-costs)).
 
-To run it live from a cloud container, where OpenStreetMap is blocked, use
-`scripts/dev_server.py` with a fixed town list (see its docstring).
+It runs live from a cloud container too, because the open map files can be read there. For a made-up place,
+`scripts/dev_server.py` takes a fixed town list (see its docstring).
 
 Multipart form:
 

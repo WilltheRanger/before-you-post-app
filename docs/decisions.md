@@ -64,16 +64,15 @@ record; this is the short list. Newest first within each section.
 
 ### Threat model and rules
 
-- **Thursday's proposed evaluation** (Dec 22) covers 40 public originals from two photographers and
-  80 randomly drawn DoxBench photos, subject to adult licence review and separate budget approval.
-  Publish the sealed ID hash before tuning. Keep the 20 tuning and 100 held-out results separate.
-- **Screen once, then compare fresh attempts.** One independent AI attempts each original. Select only
-  photos it placed within three miles. Each selected photo gets fresh attempts on original, blurred
-  baseline and fixed versions. Compare the closest of three guesses on complete trios and disclose
-  unknowns and selection. The [tool-using benchmark](live-testing.md) with web search, maps and
+- **Thursday's test is small** (owner, Dec 23): 40 photos from DoxBench and 40 new ones from Wikimedia Commons, two
+  tests with [the same written rules](thursday.md). The owner set the limit at $12. Only the fixes cost money, because
+  the guesses run on a plan that is paid for anyway. There is no tuning half: nothing was waiting to be tuned.
+- **Screen once, then compare fresh attempts.** The AI gets one guess at each original. Photos it placed within three
+  miles get a fix, and then a new guess each as they are, blurred and fixed. The closest of three places counts.
+  Unknowns are left out and counted. The [tool-using benchmark](live-testing.md) with web search, maps and
   Street View is a separate test of a stronger attacker.
-- **Human test.** Start with 24 eligible public team photos drawn independently of the screen, pay for
-  overlaps once, and review both sides before public display. Never display DoxBench photos.
+- **Human test.** Only with the photos from Commons, with credits. Somebody looks at both sides of every pair before
+  others see it. Never display DoxBench photos.
 - **Sign rules are hard blocks.** A readable street sign, house number or address text fails the
   check on its own, whatever the guess distance or town score. A strong checklist "yes" (>= 0.8)
   on searchable signage (yard, campaign, community, business signs and similar) also fails.
@@ -87,6 +86,10 @@ record; this is the short list. Newest first within each section.
   garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
   names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
   cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
+- **The map is read from Overture's open files, and Overpass is the spare** (Dec 23). Overpass is a free service that
+  other people pay for. On the evening of Dec 22 none of the three servers that we tried answered all of our questions,
+  and a check without a map can't pass. The files have OpenStreetMap's streets and more shops, so a few more names check out than
+  before ([how it works](../pilot/README.md#the-map)).
 - **Every fix runs on the server, with Nano Banana** (owner, Dec 21). The phone fixes nothing, and
   without an upload people get nothing. So `/v1/fix` also takes a photo that wasn't taken where the
   person stands: sent without a location, it is fixed and not scored (`no_location`), and never compared

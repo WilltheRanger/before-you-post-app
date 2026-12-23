@@ -93,9 +93,11 @@ the exact JPEG the app exports. An error or refusal leaves the result unknown.
 | The made-up porch, fixed live twice | "far off" after the fix, in 48 and 51 seconds ([PR 14](https://github.com/WilltheRanger/forgehacks-screener/pull/14)) | Dec&nbsp;21 |
 | [What a photo costs us](pilot/README.md#what-a-photo-costs) | 1 cent with nothing to hide, 6 with a house number, 12 for the porch | Dec&nbsp;22 |
 
-**The main test is still to come.** On December 24 we attack photos we took ourselves, each one as it was
-taken, with blur boxes and with our fix. The strongest attacker's hit rate goes here with its 95% interval,
-misses included.
+**The main test is still running.** A strong AI gets one guess at 80 photos: 40 from
+[DoxBench](https://arxiv.org/abs/2504.19373), and 40 new ones from Wikimedia Commons, which are younger than the AI.
+Photos it places within 3 miles go on, up to 20 from each group. It then gets a new guess at each of those as it was
+taken, with blur boxes and with our fix. [The rules](docs/thursday.md) were written before the first guess. The
+numbers go here with their 95% intervals, misses included.
 
 **How to read these honestly**
 
@@ -118,7 +120,7 @@ misses included.
   in everything its image model paints, and anybody can [test a photo for it](https://support.google.com/gemini/answer/16722517).
   Google says small edits may go unnoticed. We haven't measured it for ours.
 - **It only looks at the photo.** The caption, a geotag or your last ten posts can still give the place away.
-- **Nearly all our test photos are from California,** and nothing works without our server.
+- **We only test photos from the United States,** half of them from California, and nothing works without our server.
 
 ## Could it help somebody find a person?
 
@@ -182,7 +184,7 @@ the app says that the answers were examples. Running it live and deploying it ar
 | What a photo costs, and the 16 requests | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
 | 73% of the matching points | `cd pilot && python -m eval.match_views --manifest eval/samples/splits.csv --versions eval/samples/versions.csv` (offline) |
 | Signs that give orders | `cd pilot && python scripts/make_injection_photos.py`, then `python scripts/injection_probe.py` (live, about $1) |
-| Planned independent comparison | [Screen originals, then compare three fresh attempts on the selected subset](pilot/README.md#eval-workflow). Paid runs need approval. |
+| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses on your own Claude plan, about 25 cents a fix) |
 | What was built when | `python docs/built_when.py` |
 
 ## What was built when

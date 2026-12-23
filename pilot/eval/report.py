@@ -385,13 +385,18 @@ def screened_report(args: argparse.Namespace) -> str:
         known = {p: checks[p, "fix"] for p in matched if (p, "fix") in checks
                  and checks[p, "fix"].get("band") in {"far", "town", "block"}
                  and type(checks[p, "fix"].get("passed")) is bool}
-        passed = sum(r["passed"] and r["band"] == "far" and not by_version["fix"][p]["hit_town"]
-                     for p, r in known.items())
-        lines.append(f"\nOur check passed and the fresh attacker missed by over 3 miles on {passed} of "
-                     f"{len(known)} trios with a known internal result. {len(matched) - len(known)} lacked one.")
+        passed = {p for p, r in known.items() if r["passed"] and r["band"] == "far"}
+        found = sum(by_version["fix"][p]["hit_town"] for p in passed)
+        levels = Counter(known[p].get("level", "normal") for p in passed)
+        at = ", ".join(f"{n} at {level.capitalize()}" for level, n in sorted(levels.items()))
+        lines += ["", f"Our check passed {len(passed)} of {len(known)} fixed photos{f' ({at})' if at else ''}. "
+                  f"The fresh attacker still placed {found} of those within 3 miles. "
+                  f"{len(matched) - len(known)} trios have no answer from our check."]
     costs = [sum(r.get("cost_usd", 0) for r in rows) for rows in (source.rows, fresh)]
     lines.append(f"\nRecorded attack costs across this split: screen ${costs[0]:.2f}, fresh ${costs[1]:.2f}, "
                  f"total ${sum(costs):.2f}. Add the separate fix ledger once, including spot-only work.")
+    if plan := sum(r.get("plan_usd", 0) for r in [*source.rows, *fresh]):
+        lines.append(f"The guesses ran on a Claude plan. The API would have charged ${plan:.2f} for them.")
     return "\n".join(lines) + "\n"
 
 

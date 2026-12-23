@@ -7,8 +7,9 @@
   mostly leave one of the two empty.
 - Run it again when there are more photos: a photographer who already has a
   side in SPLITS stays on it.
-- Locked sources (DoxBench, VLM-GeoPrivacyBench, Im2GPS3k, YFCC4k, the pilot)
-  always go to test and are never used for training or distillation.
+- Locked sources (DoxBench, Wikimedia Commons, VLM-GeoPrivacyBench, Im2GPS3k,
+  YFCC4k, the pilot) always go to test and are never used for training or
+  distillation.
 - The test split's sorted ids are hashed; publish the hash before the build
   and open the test set only for the lock run.
 
@@ -29,8 +30,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-OURS = "ours"
-LOCKED_SOURCES = {"doxbench", "vlm-geoprivacybench", "im2gps3k", "yfcc4k", "pilot"}
+OURS, OPEN = "ours", "commons"
+LOCKED_SOURCES = {"doxbench", OPEN, "vlm-geoprivacybench", "im2gps3k", "yfcc4k", "pilot"}
 # Shares for unlocked photographer groups.
 DEFAULT_SHARES = (("train", 0.5), ("calib", 0.2), ("tune", 0.15), ("test", 0.15))
 

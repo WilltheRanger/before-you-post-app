@@ -9,12 +9,16 @@ public places, because the page shows the untouched photos too. Open OUT/index.h
 the link goes out. A server that is deployed with the page in pilot/out/spot shows it at /spot, and keeps the picks
 in Supabase (byp/spot.py).
 
+Photos from Wikimedia Commons need --credits, the file that add_commons.py wrote. Their licences ask us to say who took
+them, which licence it is and that we changed them. The page says it under each pair on the last screen, and for all of
+them on credits.html, which the first screen links to.
+
 "report" adds the picks up. It reads the table spot_picks, exported as CSV, and text files with the picks that
 didn't reach the server: their page asks people to copy a word that starts with BYP and to send it to us.
 
 Usage:
     python -m eval.spot_the_edit build --manifest data/splits.csv --versions out/versions/versions.csv \
-        --check out/check.jsonl -o out/spot [--leave-out 3f9a1c,07be42]
+        --check out/check.jsonl -o out/spot [--credits data/commons/credits.csv] [--leave-out 3f9a1c,07be42]
     python -m eval.spot_the_edit report spot_picks.csv [sent.txt] --test out/spot/pairs.json
 """
 
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import html
 import io
 import json
 import re
@@ -38,9 +43,10 @@ from byp.config import Settings
 from byp.fix.edit_loop import SCENE_KINDS
 from byp.images import decode_safely, encode_jpeg, social_compress
 
+from .make_splits import OPEN
 from .metrics import pixels_changed, shared, wilson
 from .report import load_checked
-from .screen import SEED, TRIO, lot, manifest, public_ours, require
+from .screen import SEED, TRIO, lot, manifest, may_show, require
 
 PAGE = Path(__file__).with_name("spot_page")
 EACH, CHECKS = 10, 2  # what one person sees: pairs with our fix, and blurred ones
@@ -68,9 +74,32 @@ def as_posted(path: str, settings: Settings) -> bytes:
     return social_compress(again, long_edge=settings.social_long_edge, quality=settings.social_jpeg_quality)
 
 
+def read_credits(files: list[str]) -> dict[str, dict[str, str]]:
+    """Who took each open photo, and under which licence they gave it to everybody."""
+    credits = {}
+    for file in files:
+        with open(file, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                r["licence_url"] = r["licence_url"].replace("http://", "https://", 1)
+                right = r["by"] and r["licence"] and r["page"].startswith("https://commons.wikimedia.org/")
+                require(right and r["licence_url"].startswith("https://creativecommons.org/"), "a photo without its credit")
+                credits[r.pop("photo_id")] = r
+    return credits
+
+
+def credits_page(credits: list[dict[str, str]]) -> str:
+    """By name, so it doesn't say which photo comes when."""
+    links = [
+        "<li>{}, {}</li>".format(*(f'<a href="{html.escape(url)}">{html.escape(words)}</a>' for url, words in both))
+        for both in (((c["page"], c["by"]), (c["licence_url"], c["licence"])) for c in sorted(credits, key=lambda c: c["by"]))
+    ]
+    return (PAGE / "credits.html").read_text(encoding="utf-8").replace("<li></li>", "\n        ".join(links))
+
+
 def build(args: argparse.Namespace) -> int:
     people = manifest(args.manifest)
-    public = {p for p, row in people.items() if public_ours(row)}
+    credits = read_credits(args.credits)
+    public = {p for p, row in people.items() if may_show(row)}
     paths: dict[str, dict[str, str]] = defaultdict(dict)
     unchanged = set()
     owners: dict[Path, str] = {}
@@ -118,6 +147,8 @@ def build(args: argparse.Namespace) -> int:
         return 1
 
     require(len({lot(args.seed, p)[:6] for p in queue}) == len(queue), "duplicate pair IDs. Use another seed")
+    open_photos = {p for p in queue if people[p]["source"].strip().lower() == OPEN}
+    require(open_photos <= credits.keys(), "photos from Wikimedia Commons are only shown with --credits")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "pairs.json").exists():  # what an earlier draw showed, or it would stay online
@@ -136,6 +167,8 @@ def build(args: argparse.Namespace) -> int:
         shown.append({"id": lot(args.seed, photo_id)[:6], **files, "blurred": version == "blur", "changed": words})
         if kinds:
             shown[-1]["scenery"] = not SCENERY.isdisjoint(kinds)
+        if photo_id in credits:
+            shown[-1]["credit"] = credits[photo_id]
         print(f"  {shown[-1]['id']}  {photo_id}{'  (blurred)' if version == 'blur' else ''}")
 
     test = {
@@ -148,6 +181,8 @@ def build(args: argparse.Namespace) -> int:
     }
     for name in ("spot.css", "spot.js"):
         shutil.copy(PAGE / name, out / name)
+    if thanks := [p["credit"] for p in shown if "credit" in p]:
+        (out / "credits.html").write_text(credits_page(thanks), encoding="utf-8")
     data = json.dumps(test).replace("</", "<\\/")
     (out / "index.html").write_text((PAGE / "index.html").read_text().replace('id="test">{}<', f'id="test">{data}<'))
     (out / "pairs.json").write_text(data)
@@ -227,6 +262,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--manifest", required=True, help="splits.csv, with place_type")
     b.add_argument("--versions", required=True, nargs="+", help="versions.csv from make_versions, one or more, with the versions fix and blur")
     b.add_argument("--check", nargs="+", default=[], help="what fix_photos wrote, one file or more: what was changed in each photo")
+    b.add_argument("--credits", nargs="+", default=[], help="credits.csv from add_commons, for photos from Wikimedia Commons")
     b.add_argument("--pairs", type=int, default=30)
     b.add_argument("--blurred", type=int, default=4, help="photos to blur, besides the pairs")
     b.add_argument("--leave-out", default="", metavar="IDS", help="pairs that shouldn't be shown, with commas between them")

@@ -47,7 +47,7 @@ from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprin
 from .limits import CallBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
 from .metadata import scan_hidden_data
 from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
-from .osm import OsmClient
+from .osm import EitherMap, Map, OsmClient
 from .pipeline import CheckOutcome, CheckPipeline
 from .providers.base import HARD_TEXT_CLUES
 from .providers.budget import (
@@ -119,6 +119,16 @@ def build_spotter(settings: Settings, calls: CallBudget) -> Spotter:
     return ZoomSpotter(look(SPOT_PROMPT), look(CLOSE_UP_PROMPT), settings.zoom)
 
 
+def build_map(settings: Settings, overpass: Map, folder: Path | None = None) -> Map:
+    """The map that the check asks: Overture's open files, Overpass, or one for what the other can't say."""
+    if settings.open_map == "off":
+        return overpass
+    from .open_map import OpenMap
+
+    files = OpenMap(folder=folder)
+    return EitherMap(files, overpass) if settings.open_map == "first" else EitherMap(overpass, files)
+
+
 def build_pipeline(
     settings: Settings,
     calls: CallBudget | None = None,
@@ -185,7 +195,7 @@ def build_pipeline(
             settings=settings,
             attacker=attacker,
             scorer=BudgetedScorer(scorer, calls, settings.ask_again_s),
-            osm=osm,
+            osm=build_map(settings, osm),
             searcher=searcher,
             local=local,
             business=BusinessChecks(settings, calls, spend or SpendGuard(settings.daily_spend_limit_usd)),

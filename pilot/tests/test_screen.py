@@ -2,6 +2,7 @@
 
 import csv
 import json
+import os
 from collections import Counter
 
 import httpx2
@@ -179,7 +180,7 @@ def test_no_reuse_through_alias_relabeling_or_state_file(tmp_path):
     run_attack.main([*args, "--screen", "-o", str(src)])
     saved = src.read_bytes()
     alias = tmp_path / "alias.jsonl"
-    alias.symlink_to(src)
+    (alias.hardlink_to if os.name == "nt" else alias.symlink_to)(src)  # Windows lets only some people make the other
     for out in (src, alias, src.with_suffix(".log"), Book.beside(src).file):
         with pytest.raises(SystemExit):
             run_attack.main([*args, "--placed-by", str(src), "-o", str(out)])

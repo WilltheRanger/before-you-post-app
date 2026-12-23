@@ -91,6 +91,11 @@ class AttackResult:
     clues: list[ClueFinding] = field(default_factory=list)
     detail: str = ""  # provider error code only; never model prose
     cost_usd: float = 0.0
+    plan_usd: float = 0.0  # what an answer on a Claude plan would have cost at the API's prices
+
+
+class NotAsked(Exception):
+    """Nobody has looked at the picture, and the message says why: there is no attempt to count, and none to pay for."""
 
 
 class Attacker(Protocol):

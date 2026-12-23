@@ -107,7 +107,7 @@ winners beat a baseline on real data and showed where they lost. We do both, and
    ◄────────── each one as it is swapped
                         then attack the fixed copy:
                           Decision 2: searchable from the clues? + leak score + checklist
-                          OpenStreetMap: confirm each named clue near the user
+                          the map: confirm each named clue near the user
                           rules.py: band + pass/fail
                           still leaking? round again, at most twice more
                                    │
@@ -278,7 +278,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Stand-ins** | Lettered in the same edit: made-up numbers, street names checked absent nearby, and one look-alike place per photo so the clues agree. |
 | **Attacker (in app)** | Gemini Decision 2 judges whether the place is searchable from the clues. Gemini Flash only boxes and reads them. Refusal = unknown. |
 | **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |
-| **Clue checks** | OpenStreetMap and [bounded business probes](photo-fixer.md#business-names) using Overture, Places and Maps. |
+| **Clue checks** | [Overture's open map files](../pilot/README.md#the-map) with OpenStreetMap's streets, Overpass as the spare, and [bounded business probes](photo-fixer.md#business-names) using Overture, Places and Maps. |
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
 | **Image quality** | SSIM in the offline eval. LPIPS is planned. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
@@ -366,8 +366,7 @@ Key settings (all env vars, see `.env.example`):
 
 Live model IDs confirmed on Dec 20: `gemini-3.8-flash`, `gemini-decision-2`. Known quirks: the
 Decisions API rejects a top-level `store` field (the scorer retries without it), and
-`overpass-api.de` connections get cut from the cloud container (use `scripts/live_check.py --towns`
-there).
+`overpass-api.de` connections get cut from the cloud container (the open map files can be read there).
 
 ### Deploy the server
 
@@ -444,28 +443,14 @@ Every claim in the writeup comes with a number, including the misses.
 
 | Set | What's in it | What it shows |
 |---|---|---|
-| A. DoxBench | 80 of 500 photos drawn by lot after adult licence review | conditional comparison on a held-out benchmark |
-| B. Our photos | 20 public originals from each of two photographers | 20 for tuning and 20 for the held-out comparison, plus the pool for D |
-| C. Boarding passes | 20 fake passes, half printed, half on a phone | barcode reads as fake data after the fix |
-| D. [Spot the edit](../pilot/README.md#eval-workflow) | 20 edited pairs and four blur controls drawn from eligible team photos | each adult judges ten edited pairs and two controls |
+| A. DoxBench | 40 photos without people, drawn by lot | does our fix beat the attack, on photos that other studies use |
+| B. Open photos | 40 new phone photos from Wikimedia Commons, drawn by lot | the same, on photos that are younger than the AI and that we may show |
+| [Spot the edit](../pilot/README.md#can-people-see-the-edit) | pairs from B with our fix, and a few with a blur | can people see the edit |
 | Real users | adults' checks, counts only | how often real photos leak, how many fixes pass |
 
-Publish the SHA-256 of the sorted test IDs before tuning. Keep the 20 held-out team photos and
-all 80 benchmark photos sealed until Thursday's authorized lock run. Never tune on these 100.
-Keep the 20 tuning results separate. An adult must verify that the licence allows this use,
-editing and transfer to the providers before handling DoxBench. Do not show its photos.
-
-Thursday's proposed [evaluation workflow and cost check](../pilot/README.md#eval-workflow)
-needs budget approval. Give one independent AI one attempt per original. For originals it places
-within three miles, compare new attempts on the original, blurred baseline and fixed versions.
-Score the closest of three guesses locally on each attempt. Draw 24 eligible team photos separately
-for the human experiment and pay for overlaps once. The product lead reviews both sides for consent
-and identifying details before display.
-
-Report screening coverage, how many qualified and how many matched trios are complete. Unknowns
-are inconclusive. Give 95% Wilson intervals and paired McNemar results on the complete fresh trios.
-The estimates apply to that selected group only. A general claim about all photos or a browsing
-agent needs a separate evaluation. Follow the lab disclosure rules for all public reporting.
+[Thursday's rules](thursday.md) say what happens to a photo and what counts. They were written before the first guess, and
+A and B are never added up. [How to run it](../pilot/README.md#eval-workflow). Only the fixes cost money, and they need
+the yes of the person who pays. Results for a single AI model go to its maker first.
 
 ---
 
@@ -619,6 +604,6 @@ The plan docs are private to the team; ask the product lead for access.
 | **Pre-screen** | The fast in-app check (Flash + Decision 2 + rules) |
 | **Searching attacker** | A tool-using Gemini agent; opt-in deep check and eval only, too slow for the fast path |
 | **Leak-through** | Photos we passed that a stronger attacker still placed |
-| **Set A/B/C/D** | DoxBench / our photos / boarding passes / spot-the-edit |
-| **Sealed test set** | Half of our photos and all of DoxBench. Hashed before any tuning, opened only for the lock run |
+| **Set A/B** | DoxBench / open photos from Wikimedia Commons |
+| **Sealed test set** | The photos of [Thursday's test](thursday.md). The list is fixed and published before the first guess |
 | **Kickoff tag** | Git tag on the first build-week commit, to prove what was built during the hackathon |

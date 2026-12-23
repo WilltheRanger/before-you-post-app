@@ -1,7 +1,6 @@
-"""Run the check server for local testing where OpenStreetMap can't be reached.
+"""Run the check server for local testing without a real map.
 
-Same app as ``byp.app``, except nearby towns come from a fixed list instead of
-Overpass (whose connections are cut from the cloud container), streets are
+Same app as ``byp.app``, except nearby towns come from a fixed list, streets are
 placeholders and names can't be confirmed on the map (so read signs count as
 "couldn't check", which still fails them). For development only: real
 deployments run ``byp.app:app``.

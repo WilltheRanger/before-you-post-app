@@ -1,6 +1,7 @@
 """The list of our own test photos, and how it is split."""
 
 import csv
+import io
 import shutil
 from pathlib import Path
 
@@ -18,6 +19,16 @@ def photo(path: Path, seconds: float | None, off=5.0, when="2026:12:22 10:00:00"
         exif.get_ifd(ExifTags.IFD.GPSInfo).update({1: "N", 2: (10.0, 0.0, seconds), 3: "W", 4: (140.0, 0.0, 0.0), 31: off})
     exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = when
     Image.new("RGB", (64, 48), (90, 120, 90)).save(path, "JPEG", exif=exif)
+
+
+def test_a_phone_may_write_as_text_how_far_off_it_was():
+    exif, out = Image.Exif(), io.BytesIO()
+    place = {1: "N", 2: (10.0, 0.0, 0.0), 3: "W", 4: (140.0, 0.0, 0.0)}
+    exif.get_ifd(ExifTags.IFD.GPSInfo).update(place | {29: "19929/1847"})
+    Image.new("RGB", (8, 8)).save(out, "JPEG", exif=exif)
+    # Pillow writes no text as number 31, how far off the phone was. So write a date, number 29, and rename it.
+    data = out.getvalue().replace(b"\x1d\x00\x02\x00", b"\x1f\x00\x02\x00")
+    assert make_manifest.about(data)[1] == pytest.approx(10.79, abs=0.01)
 
 
 def listed(tmp_path) -> dict[str, dict]:
@@ -46,7 +57,7 @@ def test_the_folders_and_the_files_say_everything(tmp_path, run):
     assert "A: 1 public, 1 home, 0 plain\nB: 0 public, 0 home, 1 plain\n3 photos, 3 of them with a place" in said
     rows = listed(tmp_path)
     assert rows["a-img-0001"] == {
-        "photo_id": "a-img-0001", "path": "data/photos/A/public/IMG_0001.JPG", "lat": "10.010000", "lon": "-140.000000",
+        "photo_id": "a-img-0001", "path": str(Path("data/photos/A/public/IMG_0001.JPG")), "lat": "10.010000", "lon": "-140.000000",
         "source": "ours", "photographer": "A", "place_type": "public", "condition": "",
     }  # fmt: skip
     assert set(rows) == {"a-img-0001", "a-img-0002", "b-img-0001"}
@@ -87,7 +98,7 @@ def test_more_photos_later_change_nothing_about_the_first(tmp_path, run):
     now = listed(tmp_path)
     assert code == 0 and "Please look" not in said
     assert now["a-1"] == rows["a-1"] and now["dox1"] == dox
-    assert now["a-1-2"]["path"] == "data/photos/a/home/1.jpg"
+    assert now["a-1-2"]["path"] == str(Path("data/photos/a/home/1.jpg"))
     assert (now["a-2"]["place_type"], now["a-2"]["lat"]) == ("public", "11.6")  # it only moved
     assert run()[0] == 0 and listed(tmp_path) == now
 
@@ -100,7 +111,7 @@ def test_a_photo_in_the_wrong_folder_stops_it(tmp_path, run):
     for wrong in ("data/photos/a/2.jpg", "data/photos/a/garden/2.jpg"):
         photo(tmp_path / wrong, 36.0)
         code, said = run()
-        assert code == 2 and "1 photos aren't in a folder like <who>/public" in said and wrong in said
+        assert code == 2 and "1 photos aren't in a folder like <who>/public" in said and str(Path(wrong)) in said
         (tmp_path / wrong).unlink()
     assert not (tmp_path / "data/manifest.csv").exists()
 

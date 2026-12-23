@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+from urllib.parse import parse_qs
 
 import httpx
 import numpy as np
@@ -12,7 +13,7 @@ from PIL import Image
 from byp.images import Box
 from byp.fix.flow import Fix, FixOutcome, NotFixed
 from byp.metadata import scan_hidden_data
-from eval import fix_photos, make_versions, run_check
+from eval import fix_photos, make_versions, patient_map, run_check
 from eval.make_splits import sealed_hash
 from eval.metrics import pixels_changed
 from eval.report import load_checked
@@ -29,6 +30,7 @@ def quiet(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "a-key-nobody-has")
     monkeypatch.setenv("BYP_FINDERS", "fake")  # reads nothing on these drawings
     monkeypatch.setenv("BYP_EXPORT_LONG_EDGE", "1024")  # half the server's, to be quick
+    monkeypatch.setattr(patient_map, "WAITS_S", (0,))
 
 
 @pytest.fixture
@@ -36,14 +38,7 @@ def here(monkeypatch):
     """The map as the command sees it: ``here(None)`` for one that doesn't answer."""
 
     def answers(osm) -> None:
-        build = fix_photos.build_pipeline
-
-        def built(*args):
-            check = build(*args)
-            check.osm = osm
-            return check
-
-        monkeypatch.setattr(fix_photos, "build_pipeline", built)
+        monkeypatch.setattr(fix_photos, "map_of_a_test", lambda settings, file: osm)
 
     answers(QuietMap())
     return answers
@@ -241,9 +236,9 @@ def test_it_stops_at_the_budget_and_goes_on_from_there(tmp_path, here, capsys):
 def test_without_credits_it_gives_up_soon_and_keeps_nothing_as_fixed(tmp_path, here, capsys):
     photos = Photos(tmp_path, {f"p{i}": draw(HOUSE) for i in range(6)})
     broke = lambda request: httpx.Response(402, json={"error": {"message": "Your credits are used up."}})  # noqa: E731
-    assert photos.fix("--concurrency", "1", gemini=broke) == 1
-    said = capsys.readouterr().out
-    assert said.count("no answer:") == 3 and "Are there credits left?" in said and "0 of 6 photos are fixed" in said
+    assert photos.fix("--concurrency", "1", gemini=broke) == 2
+    said = capsys.readouterr()
+    assert said.out.count("no answer:") == 3 and "0 of 6 photos are fixed" in said.out and "Are there credits left?" in said.err
     assert not photos.fixed.exists() or not list(photos.fixed.iterdir())
     assert photos.fix() == 0  # and now with credits
 
@@ -302,8 +297,46 @@ def test_nothing_is_paid_for_without_a_map_our_reader_or_a_key(tmp_path, here, c
         assert "sign reader" in capsys.readouterr().err
     here(NoMap())
     assert photos.fix(gemini=gemini) == 2
-    assert "OpenStreetMap" in capsys.readouterr().err
+    assert "the map doesn't answer" in capsys.readouterr().err
     assert gemini.bills == [] and not photos.fixed.exists()
+
+
+def test_the_map_is_asked_before_google_and_once_for_each_question(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BYP_OVERPASS_URL", "https://map.example")
+    monkeypatch.setenv("BYP_OSM_MIN_INTERVAL_S", "0")
+    asked, streets = [], 12
+
+    def overpass(request):
+        ql = parse_qs(request.content.decode())["data"][0]
+        asked.append(ql)
+        if len(asked) == 1:
+            return httpx.Response(200, json={"elements": [], "remark": "runtime error: Query timed out"})
+        there = [{"lat": 10.0 + n / 50, "lon": -140.3, "tags": {"name": f"Name {n}"}} for n in range(12)]
+        if "is_in" in ql:
+            found = [{"type": "node"} | t for t in there]
+        elif "make found0" in ql:
+            found = [{"type": f"found{n}", "tags": {}} for n in range(2)]
+        else:
+            found = [{"type": "way", "tags": t["tags"], "geometry": [t]} for t in there[:streets]]
+        return httpx.Response(200, json={"elements": found})
+
+    def online(request):
+        if request.url.host == "map.example":
+            return overpass(request)
+        assert len(asked) >= 3  # the towns twice, because the first answer was none, and the streets
+        return gemini(request)
+
+    gemini = FakeGemini(DRAWINGS["never passes"])
+    photos = Photos(tmp_path, {"p1": draw(DRAWINGS["never passes"])})
+    assert photos.fix(gemini=online) == 0 and gemini.bills
+    assert asked[0] == asked[1] and len(asked) == 1 + len(set(asked))
+
+    streets = 0  # in the middle of nowhere no check has an answer, so there is nothing to pay for
+    gemini.bills.clear()
+    photos.rows[0] |= {"photo_id": "p2", "lat": "11.0"}
+    photos.write()
+    assert photos.fix(gemini=online) == 1 and not gemini.bills
+    assert "no answer: no_streets_on_the_map" in capsys.readouterr().out
 
 
 def test_a_budget_and_places_for_the_results_are_needed(tmp_path, capsys):
@@ -395,3 +428,132 @@ def test_lost_fix_receipts_block_repurchase(tmp_path, here):
     with pytest.raises(SystemExit, match="per split"):
         photos.fix(*args, gemini=gemini)
     assert not gemini.bills
+
+
+# --- Normal, then Strong ----------------------------------------------------------------
+
+
+def test_what_fails_at_normal_gets_one_more_fix_at_strong(tmp_path, here, capsys):
+    palms = DRAWINGS["house with palms"]  # Normal keeps large trees, and they give this one away
+    photos = Photos(tmp_path, {"palms": draw(palms)})
+    alone = FakeGemini(palms)
+    photos.fix(gemini=alone)
+    normal = load_checked(photos.check)["palms", "fix"]
+    assert not normal["passed"] and "earlier" not in normal
+    for used in (photos.check, photos.fixed / "palms.jpg", photos.fixed / "boxes.json"):
+        used.unlink()
+
+    both = FakeGemini(palms)
+    assert photos.fix("--then", "strong", gemini=both) == 0
+    row = load_checked(photos.check)["palms", "fix"]
+    assert row["passed"] and row["level"] == "strong" and "passed at strong" in capsys.readouterr().out
+    assert row["earlier"] == [{"level": "normal", "band": normal["band"], "reasons": normal["reasons"]}]
+    assert row["cost_usd"] == pytest.approx(sum(usd for _, usd in both.bills), abs=1e-4) and row["cost_usd"] > normal["cost_usd"]
+    kinds = {b["kind"] for b in json.loads((photos.fixed / "boxes.json").read_text())["palms"]}
+    assert "vegetation" in kinds  # the blurred version covers what the last fix changed
+
+
+def test_a_photo_that_passes_at_normal_stays_there_and_one_that_never_passes_is_kept(tmp_path, here):
+    for name, level, passed in (("one house number", "normal", True), ("never passes", "strong", False)):
+        photos = Photos(tmp_path, {"p": draw(DRAWINGS[name])})
+        photos.fix("--then", "strong", gemini=FakeGemini(DRAWINGS[name]))
+        row = load_checked(photos.check)["p", "fix"]
+        assert (row["level"], row["passed"], "earlier" in row) == (level, passed, level == "strong")
+        assert (photos.fixed / "p.jpg").exists()
+        photos.check.unlink()
+
+
+def test_when_strong_gets_no_answer_the_photo_from_normal_counts(tmp_path, here, monkeypatch):
+    palms = DRAWINGS["house with palms"]
+    photos = Photos(tmp_path, {"p": draw(palms)})
+    build = fix_photos.build_fixer
+
+    def built(*args):
+        fixer = build(*args)
+        run = fixer.run
+
+        async def not_at_strong(*args, level, **kwargs):
+            if level == "strong":
+                raise TimeoutError
+            return await run(*args, level=level, **kwargs)
+
+        fixer.run = not_at_strong
+        return fixer
+
+    monkeypatch.setattr(fix_photos, "build_fixer", built)
+    photos.fix("--then", "strong", gemini=FakeGemini(palms))
+    row = load_checked(photos.check)["p", "fix"]
+    assert row["level"] == "normal" and row["band"] == "town" and (photos.fixed / "p.jpg").exists()
+
+
+# --- the stop ---------------------------------------------------------------------------
+
+
+def test_the_stop_holds_and_a_photo_it_cut_off_starts_again(tmp_path, here, capsys):
+    photos = Photos(tmp_path, {f"p{i}": draw(HOUSE) for i in range(4)})
+    meter = tmp_path / "google.sqlite"
+    stop = ["--meter", str(meter), "--concurrency", "1", "--limit-usd"]
+    gemini = FakeGemini(HOUSE)
+    assert photos.fix(*stop, "0.36", gemini=gemini) == 2
+    said = capsys.readouterr()
+    paid = sum(usd for _, usd in gemini.bills)
+    assert "the limit is reached" in said.err and f"on the meter: ${paid:.2f} of $0.36" in said.out and paid < 0.36
+    rows = load_checked(photos.check)
+    done = len(rows)
+    assert 0 < done < 4 and all(r["passed"] for r in rows.values())  # none that the stop has cut off
+    assert not list(photos.fixed.glob("*.fixing"))
+    assert photos.fix(*stop, "5", gemini=gemini) == 0
+    assert f"{4 - done} photos to fix ({done} already done)" in capsys.readouterr().out
+    assert sum(usd for _, usd in gemini.bills) < 0.6
+
+
+def test_no_photo_is_lost_when_the_credits_run_out(tmp_path, here, capsys):
+    photos = _screened(tmp_path, {f"p{i}": True for i in range(3)})
+    args = ["--placed-by", str(tmp_path / "screen.jsonl"), "--meter", str(tmp_path / "google.sqlite"), "--limit-usd", "5"]
+    google = FakeGemini(HOUSE)
+
+    def broke_soon(request):
+        return google(request) if len(google.bills) < 8 else httpx.Response(402, json={"error": {}})
+
+    assert photos.fix(*args, "--concurrency", "1", gemini=broke_soon) == 2
+    assert "no credits left" in capsys.readouterr().err
+    first = load_checked(photos.check)
+    assert 0 < len(first) < 3 and all(r["passed"] for r in first.values()) and not list(photos.fixed.glob("*.fixing"))
+    assert photos.fix(*args, gemini=google) == 0  # topped up
+    assert len(load_checked(photos.check)) == 3
+
+
+def test_an_interrupted_fix_starts_again_when_a_meter_has_counted_it(tmp_path, here):
+    photos = _screened(tmp_path, {"p0": True, "p1": True})
+    args = ["--placed-by", str(tmp_path / "screen.jsonl"), "--meter", str(tmp_path / "google.sqlite"), "--limit-usd", "5"]
+    assert photos.fix(*args) == 0
+    lines = photos.check.read_text().splitlines()
+    photos.check.write_text(lines[0] + "\n")  # stopped before the second one's line was written
+    lost = json.loads(lines[1])["photo_id"]
+    (photos.fixed / f"{lost}.fixing").touch()
+    gemini = FakeGemini(HOUSE)
+    assert photos.fix(*args, gemini=gemini) == 0 and gemini.bills
+    assert load_checked(photos.check).keys() == {("p0", "fix"), ("p1", "fix")}
+
+
+def test_only_the_first_ones_of_the_lot_are_fixed(tmp_path, here, capsys):
+    photos = _screened(tmp_path, {f"p{i}": i != 2 for i in range(6)})
+    args = ["--placed-by", str(tmp_path / "screen.jsonl"), "--first"]
+    assert photos.fix(*args, "2") == 0
+    two = {p for p, _ in load_checked(photos.check)}
+    assert photos.fix(*args, "4") == 0  # more only adds to them
+    four = {p for p, _ in load_checked(photos.check)}
+    assert len(two) == 2 and len(four) == 4 and two < four and "p2" not in four
+    assert two == set(fix_photos.in_lot({"p0", "p1", "p3", "p4", "p5"})[:2])
+
+
+def _screened(tmp_path, placed: dict[str, bool]) -> Photos:
+    """Photos that an AI has had one guess at, and whether it placed them."""
+    photos = Photos(tmp_path, {p: draw(HOUSE) for p in placed})
+    rows = [
+        {"photo_id": p, "version": "original", "attacker": "fake", "run": 0, "status": "ok", "n_guesses": 3, "cost_usd": 0,
+         "closest_m": 100.0 if hit else 90000.0, "hit_town": hit, "stage": "screen", "split": "tune"}
+        for p, hit in placed.items()
+    ]  # fmt: skip
+    (tmp_path / "screen.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return photos
