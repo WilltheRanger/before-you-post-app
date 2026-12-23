@@ -88,3 +88,9 @@ test('the keyboard can be seen on what is already chosen', () => {
   assert.match(source('components/account/settings.tsx'), /focus-visible:data-\[state=checked\]:shadow-\[[^\]]*var\(--focus\)/)
   assert.match(source('components/account/saved.tsx'), /i\.id === item\.id\s*\? '[^']* focus-visible:shadow-\[[^\]]*var\(--focus\)/)
 })
+
+test("Windows' high contrast mode, which drops fills and shadows, still shows the controls", () => {
+  const forced = css.split('@media (forced-colors: active)')[1] ?? ''
+  for (const what of ['input', "[role='switch'] > span", "[aria-checked='true']", '[aria-current]', ':focus-visible'])
+    assert.ok(forced.includes(`  ${what}`), `nothing for ${what}`)
+})

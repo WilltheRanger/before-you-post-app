@@ -34,6 +34,7 @@ The working rules for anyone adding screens. Values live in `src/styles/globals.
 - The footer ends on the name, set as wide as the page in Inter 600 at -0.045em, white at 20% fading to nothing into the navy. It is a picture of the name, not a lockup (no Comma), so the logo's lockup rules don't apply to it. The footer no longer repeats the name in small type above its credits.
 - The hero's words, the grain bands and the closing use the same dark tokens inside a light page (`.scheme-night`).
 - Every token has a dark value in the same file. Use tokens, never raw colours, so new screens get dark mode for free.
+- Windows' high contrast mode drops fills and shadows, which draw most of our controls. The last rules in `globals.css` give them outlines there, and mark what is chosen and where the keyboard is in the system's own highlight colour. A new control that says something with a fill or a shadow alone needs a line there too.
 
 ## Type
 

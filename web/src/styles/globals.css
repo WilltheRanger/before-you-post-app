@@ -779,3 +779,39 @@ html.theme-swap::view-transition-new(root) {
     animation: none;
   }
 }
+
+/* Windows' high contrast mode drops fills and shadows, and with them the edges of controls, what is chosen
+   and where the keyboard is. They come back as outlines, in the colours the reader picked. */
+@media (forced-colors: active) {
+  input,
+  [role='radio'],
+  [role='switch'],
+  [role='checkbox'],
+  [aria-haspopup='menu'],
+  :where(.inline-flex).rounded-md /* Button */ {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  [aria-current] {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+  [aria-checked='true'],
+  [aria-checked='true'] * {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+  }
+  [role='switch'] > span {
+    background: ButtonText;
+  }
+  [role='switch'][aria-checked='true'] > span {
+    background: HighlightText;
+  }
+  :focus-visible,
+  label:has(> [type='file']:focus-visible) {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
