@@ -74,6 +74,7 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
     Broken metadata is skipped, never raised.
     """
     kinds: set[str] = set()
+    info: dict = {}
     text: dict[str, str] = {}
     try:
         with Image.open(io.BytesIO(data)) as img:
@@ -86,8 +87,8 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
                 text = dict(img.text)  # reads to the end: text may follow the pixels
             if _still_there(img):
                 kinds.add("erased")
-    except (OSError, ValueError, SyntaxError):
-        return []
+    except (OSError, ValueError, SyntaxError, TypeError):
+        pass  # what was found by then still counts
 
     xmp = info.get("xmp") or text.get("XML:com.adobe.xmp")
     if xmp:

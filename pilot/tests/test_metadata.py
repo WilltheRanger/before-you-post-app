@@ -189,6 +189,15 @@ def test_iphone_heic_is_read_and_cleaned():
     assert post(client(), data).json()["reasons"] == ["gps_in_file"]
 
 
+def test_what_was_found_still_counts_when_the_rest_cannot_be_read():
+    # Pillow takes this text for the picture's see-through colour, and the look for erased parts breaks off.
+    info, out = PngInfo(), io.BytesIO()
+    info.add_text("transparency", "words")
+    exif = Image.open(io.BytesIO(tagged_photo())).getexif()
+    Image.new("RGB", (64, 64)).save(out, "PNG", exif=exif, pnginfo=info)
+    assert {"gps", "device", "time", "owner"} <= set(kinds(out.getvalue()))
+
+
 def test_clean_or_broken_files_report_nothing():
     assert kinds(make_jpeg()) == []
     assert kinds(b"not an image") == []
