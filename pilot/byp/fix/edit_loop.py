@@ -85,7 +85,7 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .layers import Layers, Patch, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
-from .regions import area, overlap
+from .regions import area, classify_text, overlap
 from .shape import Frame
 from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, slip_of, strange_names
 
@@ -545,6 +545,8 @@ class EditLoop:
                 return False
             if ours or not (got or "").strip():
                 return True
+            if w.generic and classify_text(got) == "map_or_address_text":
+                return False  # an address, a phone number or a website leads to somebody, near or far
             if w.kind in ("street_sign", "map_or_address_text"):
                 # Garbled into something else: it must not be a real street near the user either.
                 strange = strange_names(got, w.text, w.also)

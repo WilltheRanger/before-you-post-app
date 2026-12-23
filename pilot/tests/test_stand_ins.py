@@ -77,25 +77,36 @@ class Reads:
         return Status.OK, [f"{t} {a}".strip() or self.made_up for t, a in expected], 0.0
 
 
-@pytest.mark.parametrize(("found", "ours"), [(False, False), (True, True), (None, True)], ids=["absent", "near", "map down"])
-async def test_wording_the_image_model_made_up_stays_only_if_the_map_says_no_such_place_is_near(found, ours):
-    s = Settings(providers="fake")
-    check = CheckPipeline(
-        settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=Map(found)
-    )
-    ed = CountingEditor()
+async def worded(made_up, osm, lat=LAT, lon=LON, kind="yard_sign"):
+    """Who chose the words each time a sign was lettered: the image model (True), which wrote ``made_up``, or us."""
+    s, ed = Settings(providers="fake"), CountingEditor()
+    check = CheckPipeline(settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=osm)
     lp = EditLoop(
         settings=s,
         check=check,
         planner=FakePlanner(),
         editor=ed,
-        spotter=FakeSpotter([ClueFinding("yard_sign", "WRENFIELD ROWERS", LABEL)]),
-        reader=Reads("OAKDALE GARDENERS"),
+        spotter=FakeSpotter([ClueFinding(kind, "WRENFIELD ROWERS", LABEL)]),
+        reader=Reads(made_up),
         rng=random.Random(3),
     )
-    await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    await lp.run(make_jpeg(seed=1), lat=lat, lon=lon)
+    return [w.generic for w in ed.letters]
+
+
+@pytest.mark.parametrize(("found", "ours"), [(False, False), (True, True), (None, True)], ids=["absent", "near", "map down"])
+async def test_wording_the_image_model_made_up_stays_only_if_the_map_says_no_such_place_is_near(found, ours):
     # Lettered once in the model's own words and, unless the map vouches for them, once more in everyday ones of ours.
-    assert [w.generic for w in ed.letters] == ([True, False] if ours else [True])
+    assert await worded("OAKDALE GARDENERS", Map(found)) == ([True, False] if ours else [True])
+
+
+@pytest.mark.parametrize("wording", ["YARD SALE 350 EXAMPLE ST", "GARDENERS CALL 555-010-0199", "OAKDALE.COM"])
+async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(wording):
+    # The check doesn't see what we put on a sign, and these lead to somebody, wherever that is.
+    for kind in ("yard_sign", "map_or_address_text"):
+        assert await worded(wording, Map(False), kind=kind) == [True, False]
+        assert await worded(wording, Map(False), None, None, kind) == [True, False]
+    assert await worded("OAKDALE GARDENERS", Map(False), None, None) == [True]
 
 
 class Down(RealMap):

@@ -317,7 +317,7 @@ that counts looks at the photo with the real sign in it. The rest of the photo i
 
 Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
 signs, get made-up wording, or everyday words (WELCOME) while the map isn't answering: it has to say that no such
-place is near before made-up wording may stay.
+place is near before made-up wording may stay. Wording with an address, a phone number or a website in it never does.
 Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
