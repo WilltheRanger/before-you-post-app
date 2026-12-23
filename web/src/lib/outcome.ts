@@ -46,9 +46,9 @@ export function viewLeft(clues: Clue[]): 'The house' | 'The landmark' | 'The vie
 export const viewLead = (over?: string) => `Normal keeps it. ${over ?? 'Strong changes it.'}`
 
 /* What can still give a photo away that the check missed or didn't score: the view, or whatever had to stay where
-   nothing could be swapped. "We found nothing to swap" is for a photo without a clue. */
+   nothing in the picture could be swapped. "We found nothing to swap" is for a photo without a clue. */
 export const leftIn = (clues: Clue[]) =>
-  viewLeft(clues) ?? (clues.length && clues.every(kept) ? 'What we left in' : undefined)
+  viewLeft(clues) ?? (clues.some((c) => c.rect) && alike(clues) ? 'What we left in' : undefined)
 
 /* The same, where nothing else still shows: then it is the whole reason. */
 const onlyView = (clues: Clue[]) => {
