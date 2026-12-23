@@ -41,7 +41,7 @@ export function SettingsScreen(s: SettingsState) {
   const [asking, setAsking] = React.useState<'photos' | 'account' | null>(null)
   const ids = React.useId()
   const count = s.saved.length
-  // the question keeps its number while the photos go: the list is empty before their files are deleted
+  // the question keeps its number while it closes: the list is empty by then
   const asked = React.useRef(count)
   if (count) asked.current = count
   return (
@@ -168,8 +168,12 @@ export function SettingsScreen(s: SettingsState) {
         action="Delete photos"
         onAction={async () => {
           if (s.board) return
-          await deleteAllSaved()
-          toast('Saved photos deleted')
+          try {
+            await deleteAllSaved()
+            toast('Saved photos deleted')
+          } catch {
+            toast('We couldn’t delete these photos. Try again.')
+          }
         }}
       />
       <Confirm

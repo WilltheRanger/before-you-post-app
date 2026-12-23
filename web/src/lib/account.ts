@@ -119,7 +119,9 @@ export async function deleteAccount() {
   if (!current) return
   // the server first: if it can't, the person still has their account and their photos
   if (!ACCOUNT_PREVIEW) await removeAccount(current.session ?? '')
-  await deleteAllSaved()
+  await deleteAllSaved().catch(() => {
+    throw new LoginError('Your account is gone, but we couldn’t delete the photos in this browser. Try again.')
+  })
   accounts.write(accounts.read().filter((e) => e !== current.email))
   session.write(null)
 }
@@ -134,6 +136,11 @@ export function useSaved(): SavedPhoto[] {
   const current = useSession()
   const all = library.use()
   return (current && all[current.email]) || EMPTY
+}
+
+function mine(): SavedPhoto[] {
+  const current = session.read()
+  return (current && library.read()[current.email]) || EMPTY
 }
 
 function setList(change: (list: SavedPhoto[]) => SavedPhoto[]) {
@@ -170,18 +177,15 @@ export async function savePhoto(input: {
   return item
 }
 
-export async function deleteSaved(id: string) {
-  setList((list) => list.filter((p) => p.id !== id))
-  await files.remove([id]).catch(() => {})
+/* The files go first: a photo whose file can't be deleted stays in the list, where it can be tried again. */
+async function remove(photos: SavedPhoto[]) {
+  const own = photos.filter((p) => !p.sample).map((p) => p.id) // a sample has no file here
+  if (own.length) await files.remove(own)
+  setList((list) => list.filter((p) => !photos.some((gone) => gone.id === p.id)))
 }
 
-export async function deleteAllSaved() {
-  const current = session.read()
-  if (!current) return
-  const ids = (library.read()[current.email] ?? []).map((p) => p.id)
-  setList(() => [])
-  await files.remove(ids).catch(() => {})
-}
+export const deleteSaved = (id: string) => remove(mine().filter((p) => p.id === id))
+export const deleteAllSaved = () => remove(mine())
 
 export const savedName = (p: SavedPhoto) => (p.sample ? getSample(p.sample).name : p.kind === 'screenshot' ? 'Your screenshot' : 'Your photo')
 

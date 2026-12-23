@@ -1,35 +1,21 @@
 import assert from 'node:assert/strict'
-import { registerHooks } from 'node:module'
 import test from 'node:test'
+import { files, kept, trouble } from './browser-storage.mjs'
 
-// lib/account.ts names its neighbours without ".ts" and the samples name their pictures by an alias, as the
-// build allows. Here a neighbour gets its ".ts" back, and a picture is its own address.
-const sources = new URL('../src/', import.meta.url).href
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith('@/assets/'))
-      return { url: `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify(specifier)}`)}`, shortCircuit: true }
-    const neighbour = specifier.startsWith('.') && !/\.\w+$/.test(specifier) && context.parentURL?.startsWith(sources)
-    return nextResolve(neighbour ? `${specifier}.ts` : specifier, context)
-  },
-})
-
-// the browser's storage, as far as the app uses it. Built without a server, an account lives in it alone.
-const kept = new Map()
-Object.defineProperty(globalThis, 'localStorage', {
-  configurable: true,
-  value: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, String(value)) },
-})
-
-const { createAccount, deleteAccount, deleteSaved, savePhoto } = await import('../src/lib/account.ts')
+// built without a server, an account lives in this browser alone
+const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savePhoto } = await import('../src/lib/account.ts')
 const fixed = { kind: 'photo', aspect: '4 / 5', after: 'far', sample: 'porch' }
+const own = () => ({ kind: 'photo', aspect: '4 / 5', after: 'far', file: new Blob(['a photo']) })
+const listed = () => Object.values(JSON.parse(kept.get('byp-saved') ?? '{}')).flat()
 
 test('deleting the account leaves nothing of it in this browser', async () => {
   await createAccount('ana@example.com')
   await savePhoto(fixed)
+  await savePhoto(own())
   assert.match(kept.get('byp-saved'), /ana@example\.com/)
   await deleteAccount()
   for (const [key, value] of kept) assert.doesNotMatch(value, /ana@example\.com/, key)
+  assert.equal(files.size, 0)
 })
 
 test('an address is no longer kept with the saved photos once its last one is deleted', async () => {
@@ -38,4 +24,22 @@ test('an address is no longer kept with the saved photos once its last one is de
   assert.match(kept.get('byp-saved'), /ben@example\.com/)
   await deleteSaved(id)
   assert.doesNotMatch(kept.get('byp-saved'), /ben@example\.com/)
+})
+
+test("a photo whose file can't be deleted stays in the list, where it can be tried again", async (t) => {
+  t.after(() => (trouble.stuck = false))
+  await createAccount('cy@example.com')
+  const { id } = await savePhoto(own())
+  const sample = await savePhoto(fixed)
+  trouble.stuck = true
+  await assert.rejects(deleteSaved(id))
+  await assert.rejects(deleteAllSaved())
+  await assert.rejects(deleteAccount())
+  assert.deepEqual(listed().map((p) => p.id), [sample.id, id])
+  assert.match(kept.get('byp-session'), /cy@example\.com/)
+  await deleteSaved(sample.id) // it has no file of its own
+  assert.deepEqual(listed().map((p) => p.id), [id])
+  trouble.stuck = false
+  await deleteSaved(id)
+  assert.equal(listed().length + files.size, 0)
 })

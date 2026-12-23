@@ -179,9 +179,13 @@ export function SavedViewer({
         action="Delete photo"
         onAction={async () => {
           if (!item) return
-          await deleteSaved(item.id)
-          onClose()
-          toast('Photo deleted')
+          try {
+            await deleteSaved(item.id)
+            onClose()
+            toast('Photo deleted')
+          } catch {
+            toast('We couldn’t delete this photo. Try again.')
+          }
         }}
       />
     </>
