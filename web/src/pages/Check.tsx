@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { FIX_STEPS, LIVE_STEPS, SCAN_STEPS, getSample, type Clue, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
-import { isLevel, type Level } from '@/components/product/privacy-level'
+import { LEVEL_NAME, isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
 import { afterError, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
@@ -106,6 +106,7 @@ export default function Check() {
   const [why, setWhy] = React.useState('')
   const [demo, setDemo] = React.useState(false)
   const [sent, setSent] = React.useState<Sent>()
+  const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
   const lose = upload && step === 'scan' ? 'Your photo is still being fixed.' : copy && copy !== kept ? 'Your fixed photo isn’t saved.' : undefined
   useLosable(lose)
   const server = React.useRef<Promise<Capabilities> | null>(null)
@@ -192,6 +193,7 @@ export default function Check() {
       if (at) setLevel(at)
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan') {
+        had.current = at && { sample, step, why, level }
         if (step === 'consent') setAgreed(true) // "Agree and fix"
         setClues([])
         setAgain(false)
@@ -233,6 +235,7 @@ export default function Check() {
       if (signal.aborted) return
       await lastTick()
       if (signal.aborted) return
+      if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
       setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
@@ -243,9 +246,14 @@ export default function Check() {
     fix(upload).catch((e: unknown) => {
       if (signal.aborted) return
       const reason = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
-      const next = afterError(e)
-      go(next)
-      if (next === 'consent') toast(reason)
+      const last = had.current
+      const next = afterError(e, last?.step)
+      go(next, last?.level)
+      if (last) {
+        setSample(last.sample)
+        setWhy(last.why)
+        toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { duration: 8000 })
+      } else if (next === 'consent') toast(reason)
       else setWhy(reason)
     })
     // leaving the step (Close, another photo) drops the answer

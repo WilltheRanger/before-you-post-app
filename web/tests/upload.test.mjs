@@ -272,6 +272,8 @@ test('a check that breaks ends on "couldn\'t check", and only what the person ca
   // the server can't be reached: fetch throws a TypeError, a slow one a TimeoutError
   assert.equal(afterError(new TypeError('Failed to fetch')), 'unknown')
   assert.equal(afterError(new DOMException('', 'TimeoutError')), 'unknown')
+  // a stronger level that breaks leaves the answer there was, and the copy it is about
+  for (const status of [0, 429, 503]) assert.equal(afterError(new ApiError('', status), 'miss'), 'miss')
 })
 
 test('too many photos from one network at once is not reported as the hourly limit', async () => {

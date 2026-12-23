@@ -2,15 +2,17 @@ import type { Band } from '@/components/brand/band'
 import { ApiError, PART_OF_VIEW } from './api.ts'
 import { AI_DAYS } from './keeps.ts'
 import type { Clue } from './samples'
+import type { StepId } from '@/components/product/flow'
 import type { Level } from '@/components/product/privacy-level'
 
 /*
   Where a check that broke sends the person. What they can fix themselves (the photo's type, the 18+
   or browser check, the hourly limit) goes back to the start. Everything else, a server nobody can
-  reach included, is "couldn't check": unknown is never a pass, and never a quiet return.
+  reach included, is "couldn't check": unknown is never a pass, and never a quiet return. A stronger level that
+  breaks leaves the person on the answer they had, with its copy.
 */
-export const afterError = (e: unknown): 'consent' | 'unknown' =>
-  e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown'
+export const afterError = (e: unknown, had?: StepId): StepId =>
+  had ?? (e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown')
 
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
