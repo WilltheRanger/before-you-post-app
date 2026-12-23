@@ -52,6 +52,10 @@ record; this is the short list. Newest first within each section.
 - **The answer names what was left in** (owner's example, Dec 22), also where the check got nowhere with it: another
   AI may get further. If the check does find the place, that is a fail, and the app says the view did it and offers
   Strong.
+- **No picture is painted for nothing** (owner, Dec 23). Normal keeps the view, so where the view gives the town away
+  Normal can't win. Before it paints parts of the scene in another round, Decision 2 is shown a copy with all of them
+  covered, for 0.03 cents and without a place. If it can still find the town, only what can be read changes. Strong
+  changes the scene in two rounds instead of three: of 15 test photos 11 got a third, and none of those passed.
 - **One photo can't eat the day's money** (review, Dec 21): no further round once it has cost 40 cents at
   Normal, 60 at Strong or 80 at Max. It goes back with the last check's verdict, never as a pass.
 - **The image model thinks as little as it can** (owner, Dec 22). Left to itself it thought for up to 11,000

@@ -19,7 +19,9 @@ model (Nano Banana) is the hands.
 
 An image edit costs ten times what any other call does, so none is made for nothing. A photo without
 any writing that already passes goes back as it came (Normal). A part that was repainted is repainted
-once more at most, and harder if the first try barely showed. And one photo can only cost so much
+once more at most, and harder if the first try barely showed. The scene isn't painted another time where
+that can't help: at Normal once what it leaves in gives the town away (``_view_tells``), at Strong after
+the second round. What can still be read changes in every round. And one photo can only cost so much
 (``fix_max_usd``); after that it goes back with the last check's verdict, never as a pass.
 
 Normal keeps the view. It changes signs, plates, codes, road paint and small things; a hill, a wood, a
@@ -79,12 +81,12 @@ from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, P
 from ..providers.reader import FakeReader, Reader, matches
 from ..providers.sheet import MAX_CELLS
 from ..providers.spotter import Spotter
-from ..rules import NO_ANSWER, OWN_READER_FAILED
+from ..rules import NO_ANSWER, OWN_READER_FAILED, view_tells
 from .bare import bare
 from .cast import NO_PARKING, Cast
 from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
-from .layers import Layers, Patch, misaligned, within
+from .layers import Layers, Patch, covered, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
 from .regions import Region, area, classify_text, overlap
 from .shape import Frame
@@ -111,6 +113,7 @@ class Level:
     grid_cutoff: float | None = None
     max_area: float | None = None
     extra_rounds: int | None = None
+    scene_rounds: int | None = None  # how many rounds may change the scene. Later ones are for what can be read
     deep: bool = False  # also beat the searching attacker, where the server runs one
     every_clue: bool = False  # edit everything the attacker pointed at, whatever the leak score
     money: float = 1.0  # how many times ``fix_max_usd`` one photo may cost
@@ -131,8 +134,9 @@ class Level:
 LEVELS = {
     "normal": Level(),
     # Strong also changes the scene: everything the clue finder pointed at (regional trees, hills,
-    # towers, distinctive houses, yard decorations), and grid parts Decisions is less sure of.
-    "strong": Level(grid=4, grid_cutoff=0.4, max_area=0.45, every_clue=True, money=1.5),
+    # towers, distinctive houses, yard decorations), and grid parts Decisions is less sure of. It does so twice: of
+    # 15 test photos 11 were painted a third time, and none of those passed (Dec 23).
+    "strong": Level(grid=4, grid_cutoff=0.4, max_area=0.45, scene_rounds=2, every_clue=True, money=1.5),
     "max": Level(grid=4, grid_cutoff=0.35, max_area=0.6, extra_rounds=3, deep=True, every_clue=True, money=2.0),
 }
 
@@ -719,6 +723,22 @@ class EditLoop:
             out |= cleared
         return out, crossing
 
+    async def _view_tells(self, seen: np.ndarray, boxes: list[Box], mode: str) -> tuple[bool, float]:
+        """Whether the town can still be found with all of ``boxes`` covered, and what asking has cost. Painting them
+        can't get such a photo past the check. ``seen``: the photo as the check sees it."""
+        if self.settings.view_tells_cutoff <= 0 or not self.check.searchable:
+            return False, 0.0
+
+        def copy() -> bytes:
+            return encode_jpeg(Image.fromarray(covered(seen, boxes)), self.settings.fix_jpeg_quality)
+
+        token = fake_fixed.set(True)  # only the offline fakes read this
+        try:
+            said = await self.check.ask_about(await asyncio.to_thread(copy), mode)
+        finally:
+            fake_fixed.reset(token)
+        return view_tells(said, self.settings.view_tells_cutoff), said.cost_usd if said else 0.0
+
     async def _as_it_came(
         self,
         photo: np.ndarray,
@@ -791,9 +811,12 @@ class EditLoop:
         level: str = "normal",
         on_event: Callable[[dict], Awaitable[None]] | None = None,
         claim: Claim | None = None,
+        give_up: bool = False,
     ) -> FixOutcome:
         """``on_event`` gets progress as it happens: kinds and boxes only, never text or guesses.
-        Without ``claim`` every result is shown: for scripts and tests, never for the app."""
+        Without ``claim`` every result is shown: for scripts and tests, never for the app.
+        ``give_up`` is for a caller that goes on to Strong anyway. Once it is clear that a photo can't pass at Normal,
+        nothing more is painted, not even its signs: usually it goes back as it came (``stopped`` is ``VIEW_TELLS``)."""
         beside: list[asyncio.Task] = []
         try:
             return await self._run(
@@ -806,6 +829,7 @@ class EditLoop:
                 on_event=on_event,
                 score=Score(self.check, claim),
                 beside=beside,
+                give_up=give_up,
             )
         finally:
             for task in beside:
@@ -823,12 +847,14 @@ class EditLoop:
         on_event: Callable[[dict], Awaitable[None]] | None,
         score: Score,
         beside: list[asyncio.Task],
+        give_up: bool,
     ) -> FixOutcome:
         s = self.settings
         lv = LEVELS.get(level, LEVELS["normal"])
         grid = lv.tiles(s)
         max_area = s.edit_max_area if lv.max_area is None else lv.max_area
         extra_rounds = s.fix_extra_rounds if lv.extra_rounds is None else lv.extra_rounds
+        scene_rounds = 1 + extra_rounds if lv.scene_rounds is None else lv.scene_rounds
 
         async def emit(ev: dict) -> None:
             if on_event is not None:
@@ -945,6 +971,14 @@ class EditLoop:
                 fine = await score.settle(fine)  # going back untouched would tell as much as the result itself
             return fine if fine is not None and self._done(fine) else None
 
+        async def town_shows() -> bool:
+            """Whether the check could find the town by the photo as it is now."""
+            nonlocal first
+            if after is None:
+                first = first or check_first()
+            last = after or await first
+            return last is not None and "searchable_town" in last.verdict.reasons
+
         if may_stay and after is None and all(_harmless(c) or stays(c) for c in clues):
             after = await fine_as_it_came()  # nothing in it has to change whatever the check says
 
@@ -1004,8 +1038,23 @@ class EditLoop:
             # A STOP sign is no clue. It only changes when the photo moves to a place with another language.
             named = [c for c in clues if not is_everyday(c) and not stays(c)] + [e for e in waiting if not e.unnamed]
             candidates = candidates_from(named, grid, max_area)
+            # Signs from this look, and any from an earlier one that no edit has reached yet.
+            reached = [*layers.plain, *(b for b, f in done.items() if f.kind not in SCENE_KINDS)]
+            missed = [c for c in seen if c not in clues and not any(share(c.box, b) > 0.5 for b in reached)]
+            writing = [c for c in (*clues, *missed) if _always_edited(c) and not stays(c)]
+            seen += [c for c in clues if c.box is not None and c not in seen]
+            scene = any(c.kind not in SIGN_KINDS for c in candidates)
+            only_text = rounds > scene_rounds  # only what can still be read is worth another picture
+            ask = candidates and (give_up or (scene and rounds > 1)) and not (only_text or lv.every_clue)
+            if ask and await town_shows():  # is that because of what this level leaves in?
+                may_change = [c.box for c in candidates if not c.too_big] + [c.box for c in writing]
+                only_text, asked = await self._view_tells(twin, may_change, mode)
+                cost += asked
+                if only_text and give_up:
+                    stopped = VIEW_TELLS
+                    break
             plan = Plan(Status.OK)
-            if any(c.kind not in SIGN_KINDS for c in candidates) or (candidates and rounds == 1):
+            if not only_text and (scene or (candidates and rounds == 1)):
                 plan = await self.planner.plan(twin, candidates, decoys, grid_cutoff=lv.grid_cutoff)
             # (Signs change whatever a plan says. After the first round they have their look-alike place, too.)
             cost += plan.cost_usd
@@ -1017,19 +1066,15 @@ class EditLoop:
             # Where the scene changes whatever the check says, signs and plates come from its new place. Where it may
             # stay, they come from the place it looks like.
             cast.settle((plan.scene if lv.every_clue else None) or plan.decoy, plan.scene)
-            # Signs from this look, and any from an earlier one that no edit has reached yet.
-            reached = [*layers.plain, *(b for b, f in done.items() if f.kind not in SCENE_KINDS)]
-            missed = [c for c in seen if c not in clues and not any(share(c.box, b) > 0.5 for b in reached)]
-            writing = [c for c in (*clues, *missed) if _always_edited(c) and not stays(c)]
             signs = [c for c in writing if cast.abroad or not is_everyday(c)]
-            seen += [c for c in clues if c.box is not None and c not in seen]
 
             edits: list[EditStep] = []
             letters: list[Write] = []
             sign_of: dict[Box, EditStep] = {}  # a letter box can be larger than the sign's own
-            steps = self._steps(plan.edits, candidates, signs, lv.every_clue, tried)
+            steps = self._steps(plan.edits, candidates, signs, lv.every_clue and not only_text, tried)
             # What was left alone last round, whether or not this round's look and plan bring it up again.
-            steps += [x for x in waiting if not any(same_clue(x.kind, x.box, e.kind, e.box) for e in steps)]
+            left = [] if only_text else waiting
+            steps += [x for x in left if not any(same_clue(x.kind, x.box, e.kind, e.box) for e in steps)]
             for e in steps:
                 is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
@@ -1070,7 +1115,7 @@ class EditLoop:
                         clues = take_in(after.attack.clues, read)
                     continue
                 if not stopped:
-                    stopped = "nothing_to_edit"
+                    stopped = VIEW_TELLS if only_text and not lv.every_clue else "nothing_to_edit"
                 break
 
             # Every region at once, each on its own small crop.
@@ -1383,6 +1428,7 @@ class Tried:
     barely: bool = False  # the last try is hard to tell from what was there
 
 
+VIEW_TELLS = "view_tells"  # why a fix stopped: what this level leaves in gives the town away
 MAX_TRIES = 2  # for one part of the scene, over all rounds. A third try only repaints the repainted.
 MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
 SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery

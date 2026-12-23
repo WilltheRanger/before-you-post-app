@@ -447,7 +447,14 @@ def test_what_fails_at_normal_gets_one_more_fix_at_strong(tmp_path, here, capsys
     assert photos.fix("--then", "strong", gemini=both) == 0
     row = load_checked(photos.check)["palms", "fix"]
     assert row["passed"] and row["level"] == "strong" and "passed at strong" in capsys.readouterr().out
-    assert row["earlier"] == [{"level": "normal", "band": normal["band"], "reasons": normal["reasons"]}]
+    # Normal has painted its signs only where it was the last word: here they'd have been thrown away.
+    assert row["earlier"] == [{"level": "normal", "band": "town", "reasons": row["earlier"][0]["reasons"], "stopped": "view_tells"}]
+    assert "searchable_town" in row["earlier"][0]["reasons"] and normal["fixes"]
+    strong = FakeGemini(palms)
+    photos.check.unlink()
+    photos.fix("--level", "strong", gemini=strong)
+    pictures = [sum(what == "image edit" for what, _ in gemini.bills) for gemini in (alone, strong, both)]
+    assert pictures[0] and pictures[1] == pictures[2]
     assert row["cost_usd"] == pytest.approx(sum(usd for _, usd in both.bills), abs=1e-4) and row["cost_usd"] > normal["cost_usd"]
     kinds = {b["kind"] for b in json.loads((photos.fixed / "boxes.json").read_text())["palms"]}
     assert "vegetation" in kinds  # the blurred version covers what the last fix changed
@@ -463,7 +470,10 @@ def test_a_photo_that_passes_at_normal_stays_there_and_one_that_never_passes_is_
         photos.check.unlink()
 
 
-def test_when_strong_gets_no_answer_the_photo_from_normal_counts(tmp_path, here, monkeypatch):
+@pytest.mark.parametrize("gives_up", [False, True])
+def test_when_strong_gets_no_answer_the_photo_from_normal_counts(tmp_path, here, monkeypatch, gives_up):
+    if not gives_up:
+        monkeypatch.setenv("BYP_VIEW_TELLS_CUTOFF", "0")
     palms = DRAWINGS["house with palms"]
     photos = Photos(tmp_path, {"p": draw(palms)})
     build = fix_photos.build_fixer
@@ -483,7 +493,10 @@ def test_when_strong_gets_no_answer_the_photo_from_normal_counts(tmp_path, here,
     monkeypatch.setattr(fix_photos, "build_fixer", built)
     photos.fix("--then", "strong", gemini=FakeGemini(palms))
     row = load_checked(photos.check)["p", "fix"]
-    assert row["level"] == "normal" and row["band"] == "town" and (photos.fixed / "p.jpg").exists()
+    if gives_up:  # as it came, which is no fix. The photo is still to be done.
+        assert (row["band"], row["reasons"]) == ("unknown", ["error_TimeoutError"]) and not (photos.fixed / "p.jpg").exists()
+    else:
+        assert row["level"] == "normal" and row["band"] == "town" and (photos.fixed / "p.jpg").exists()
 
 
 # --- the stop ---------------------------------------------------------------------------

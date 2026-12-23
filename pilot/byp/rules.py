@@ -396,6 +396,20 @@ def decide_searchable(
     )
 
 
+def view_tells(score: ScoreResult | None, cutoff: float) -> bool:
+    """Whether a photo leads to its town by what a fix leaves in. ``score``: what Decisions says about a copy on which
+    everything that would change is covered. If so, painting those parts can't get the photo past
+    ``decide_searchable``, which goes by the same two answers.
+
+    Those questions name no place, so nothing here tells whether a photo fits the one it came with. No answer is no
+    reason to give up on a photo.
+    """
+    if cutoff <= 0 or score is None or score.status is not Status.OK:
+        return False
+    said = [score.checklist.get(q) for q in SEARCHABLE_QUESTIONS]
+    return None not in said and max(said) >= cutoff
+
+
 _ORDER = {Band.FAR: 0, Band.TOWN: 1, Band.BLOCK: 2}
 
 

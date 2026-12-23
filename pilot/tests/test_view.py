@@ -14,11 +14,10 @@ from byp.fix.flow import NotFixed
 from byp.fix.regions import Region, area
 from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status
-from byp.providers.fake import FakeScorer
 from byp.providers.planner import EditStep, FakePlanner, Plan
 
 from .conftest import make_jpeg
-from .test_cost import CLEAN, NO_SCORE, PALMS, STREET, Asked, Stubborn, Watched
+from .test_cost import CLEAN, NO_SCORE, PALMS, STREET, Asked, Stubborn, Tells, Watched
 from .test_edit_loop import post
 
 PEAK, RIDGE = Box(0.05, 0.3, 0.45, 0.75), Box(0.5, 0.45, 0.95, 0.7)  # 18% and 11% of the photo
@@ -43,9 +42,9 @@ def kept(*clues) -> list[NotFixed]:
 
 async def fixed(first, *after, telling=True, settings=None, finders=(), **kw):
     """What each edit was for, in order, how the photo was asked about, and the outcome. ``telling``: whether the
-    check can tell the town, whatever is changed."""
+    check can tell the town, whatever is changed, or the clues that it can tell it by."""
     ed = Watched()
-    scorer = FakeScorer(0.0, {"searchable_town"} if telling else None)
+    scorer = Tells(*(() if telling is True else telling)) if telling else None
     asked = Asked(first, *after, scorer=scorer, planner=Changes(), editor=ed, finders=finders, **(settings or {}))
     out = await asked.fix(**kw)
     return [kind for call in ed.asked for kind, _ in call], asked, out
@@ -87,9 +86,10 @@ HILL = ClueFinding("skyline", None, Box(0.02, 0.45, 0.2, 0.52))  # 1.3%
 
 async def test_small_hills_and_trees_change_beside_a_house_if_the_photo_does_not_pass_with_them():
     assert Settings().edit_max_scene > max(area(HILL.box), area(PALMS.box))
-    edits, _, out = await fixed([STREET, HOME, HILL, PALMS], found(HOME, HILL, PALMS), found(HOME))
+    first, second = [STREET, HOME, HILL, PALMS], found(HOME, HILL, PALMS)
+    edits, _, out = await fixed(first, second, found(HOME), telling=[HILL, PALMS])
     assert edits == ["street_sign", "skyline", "vegetation"] and out.not_fixed == kept(HOME)
-    edits, _, out = await fixed([STREET, HOME, HILL, PALMS], found(HOME, HILL, PALMS), telling=False)
+    edits, _, out = await fixed(first, second, telling=False)
     assert edits == ["street_sign"] and out.after.verdict.passed and out.not_fixed == kept(HOME)
 
 
@@ -125,8 +125,8 @@ async def test_what_we_painted_ourselves_is_not_called_the_view():
     # The new trees are drawn a little larger than the old ones were. They can still get their second try.
     grown = ClueFinding("vegetation", None, Box(PALMS.box.x0, PALMS.box.y0, PALMS.box.x1, PALMS.box.y1 + 0.07))
     assert area(PALMS.box) < Settings().edit_max_scene < area(grown.box)
-    edits, _, out = await fixed([PALMS], found(grown), found(grown))
-    assert edits == ["vegetation"] * 2 and out.not_fixed == []
+    edits, _, out = await fixed([PALMS], found(grown), found(grown), telling=[PALMS])
+    assert edits == ["vegetation"] * 2 and "part_of_the_scene" not in [n.reason for n in out.not_fixed]
     # A wood that only the last look finds was there all along.
     edits, _, out = await fixed([PALMS], found(HILLS))
     assert edits == ["vegetation"] and out.not_fixed == kept(HILLS)
@@ -241,7 +241,8 @@ async def test_where_the_line_is_and_how_to_move_it():
         edits, _, _ = await fixed([ClueFinding("landmark", None, box)], CLEAN)
         assert edits == edited
     # As it was until Dec 22: a landmark goes at once, hills and unnamed parts of the photo if it doesn't pass.
-    edits, _, _ = await fixed([MOUNTAIN, HILLS], CLEAN, settings={"edit_max_scene": 0.35, "edit_grid": 0})
+    before = {"edit_max_scene": 0.35, "edit_grid": 0}
+    edits, _, _ = await fixed([MOUNTAIN, HILLS], CLEAN, settings=before, telling=[HILLS])
     assert edits == ["landmark", "skyline"]
 
 
@@ -256,14 +257,14 @@ def test_the_grid_is_only_shown_where_a_tile_could_change():
 async def test_a_planner_is_asked_again_only_about_what_it_decides():
     # A part of the photo that isn't a sign changes only if it gives something away, and that is the planner's to say.
     gnome = ClueFinding("yard_decor", None, Box(0.8, 0.8, 0.9, 0.9))
-    asked = Asked([STREET], found(gnome), CLEAN, scorer=FakeScorer(0.0, {"searchable_town"}), planner=Stubborn())
+    asked = Asked([STREET], found(gnome), CLEAN, scorer=Tells(gnome), planner=Stubborn())
     out = await asked.fix()
     assert asked.calls["plan"] == 2 and [f.kind for f in out.fixes] == ["street_sign"]
 
 
 @pytest.mark.parametrize("stream", ["false", "true"])
 def test_the_answer_says_that_it_was_left_in_and_is_no_pass(stream):
-    asked = Asked([MOUNTAIN], scorer=FakeScorer(0.0, {"searchable_town"}), planner=Changes(), editor=Watched())
+    asked = Asked([MOUNTAIN], scorer=Tells(), planner=Changes(), editor=Watched())
     client = TestClient(create_app(asked.loop.settings, asked.check, asked.loop))
     r = post(client, make_jpeg(seed=40), stream=stream)
     body = json.loads(r.text.splitlines()[-1])

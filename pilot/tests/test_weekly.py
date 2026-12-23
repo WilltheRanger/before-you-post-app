@@ -178,7 +178,7 @@ async def test_a_photo_without_results_left_does_not_tell_through_its_progress_e
 
     # With a result to spare, a photo that fits its place visibly takes more rounds.
     here, elsewhere = await seen_by_the_phone(HERE, 2), await seen_by_the_phone(ELSEWHERE, 2)
-    assert [len([e for e in seen[0] if "checking" in e]) for seen in (here, elsewhere)] == [3, 1]
+    assert [len([e for e in seen[0] if "checking" in e]) for seen in (here, elsewhere)] == [2, 1]
 
     here, elsewhere = await seen_by_the_phone(HERE, 0), await seen_by_the_phone(ELSEWHERE, 0)
     assert here == elsewhere and here[1].reasons == [NO_CHECKS_LEFT]

@@ -5,10 +5,13 @@ photos at the top are drawings, and a made-up Gemini answers from what is in the
 (scripts/cost_of_a_fix.py). Nothing goes online.
 """
 
+import io
 import random
 from collections import Counter
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from byp.config import Settings
 from byp.fix.edit_loop import LEVELS, MAX_TRIES, EditLoop
@@ -40,28 +43,31 @@ STREET = ClueFinding("street_sign", "EXAMPLE ST", SIGN)
 
 
 @pytest.mark.parametrize(
-    ("name", "level", "edits", "checks", "passed"),
+    ("name", "level", "edits", "checks", "asked", "passed"),
     [
-        ("nothing to fix", "normal", 0, 1, True),
-        ("one house number", "normal", 1, 2, True),
-        ("front porch", "normal", 2, 2, True),  # four signs and plates on one picture, the ornament on another
-        ("porch with palms", "normal", 2, 2, False),  # its trees give the town away, and Normal leaves them in
-        ("porch with palms", "strong", 2, 2, True),
-        ("house with trees", "normal", 1, 2, True),  # both signs on one picture, and none of the trees
-        ("house with towers", "normal", 2, 3, True),  # small and far off: they change if it doesn't pass with them
-        ("famous mountain", "normal", 0, 1, False),
-        ("famous mountain", "strong", 1, 2, True),
+        ("nothing to fix", "normal", 0, 1, 0, True),
+        ("one house number", "normal", 1, 2, 0, True),
+        ("front porch", "normal", 2, 2, 0, True),  # four signs and plates on one picture, the ornament on another
+        ("porch with palms", "normal", 2, 2, 0, False),  # its trees give the town away, and Normal leaves them in
+        ("porch with palms", "strong", 2, 2, 0, True),
+        ("house with trees", "normal", 1, 2, 0, True),  # both signs on one picture, and none of the trees
+        ("house with towers", "normal", 2, 3, 1, True),  # small and far off: they change if it doesn't pass with them
+        ("unusual house", "normal", 1, 2, 1, False),  # there they'd change for nothing: the house gives the town away
+        ("famous mountain", "normal", 0, 1, 0, False),
+        ("famous mountain", "strong", 1, 2, 0, True),
         # It leaves the trees as they are until it is asked again, which happens before the photo is checked.
-        ("shy image model", "strong", 3, 2, True),
+        ("shy image model", "strong", 3, 2, 0, True),
         # Nothing helps: no picture is painted a third time in the hope that it will.
-        ("never passes", "max", 3, 3, False),
+        ("never passes", "strong", 3, 3, 0, False),
+        ("never passes", "max", 3, 3, 0, False),
     ],
 )
-async def test_what_a_photo_takes(name, level, edits, checks, passed):
+async def test_what_a_photo_takes(name, level, edits, checks, asked, passed):
     bill = await cost_of(DRAWINGS[name], level)
     assert bill.edits == edits and bill.outcome.after.verdict.passed is passed
-    # A check is five looks and one question. The one before the fix shares its looks with the fix.
-    assert (bill.calls["look"], bill.calls["decision"]) == (5 * checks, checks)
+    # A check is five looks and one question. The one before the fix shares its looks with the fix. ``asked``: how
+    # often Decisions was also shown what would be left of the photo (test_view_tells.py).
+    assert (bill.calls["look"], bill.calls["decision"]) == (5 * checks, checks + asked)
     assert bill.calls["plan"] <= checks and bill.calls["proofread"] <= 1
     # What the server says a photo cost is what it was billed.
     assert bill.outcome.cost_usd == pytest.approx(bill.usd)
@@ -254,6 +260,28 @@ class Watched(FakeEditor):
         return EditResult(Status.OK, rgb, cost_usd=self.usd)
 
 
+def is_covered(jpeg: bytes, box: Box) -> bool:
+    """Whether this part of a picture is plain grey: on the copy that shows Decisions what a fix leaves in."""
+    rgb = np.asarray(Image.open(io.BytesIO(jpeg)).convert("RGB")).astype(int)
+    x0, y0, x1, y1 = box.to_pixels(rgb.shape[1], rgb.shape[0])
+    return bool((abs(rgb[y0:y1, x0:x1] - 128) <= 3).all())
+
+
+class Tells(FakeScorer):
+    """The town can be found by these parts of the photo, whatever they turn into. Only with all of them covered can
+    it not. Without any parts it can always be found."""
+
+    def __init__(self, *clues: ClueFinding, sure: float = 0.9):
+        super().__init__(0.0)
+        self.boxes, self.sure = [c.box for c in clues], sure
+
+    async def score(self, image_jpeg, **kw):
+        out = await super().score(image_jpeg, **kw)
+        if not self.boxes or not all(is_covered(image_jpeg, b) for b in self.boxes):
+            out.checklist["searchable_town"] = self.sure
+        return out
+
+
 FITS = AttackResult(Status.OK, clues=[PALMS])
 
 
@@ -345,10 +373,9 @@ async def test_trees_stay_in_a_photo_without_a_score_if_nothing_is_left_to_searc
 
 @pytest.mark.parametrize(("sent", "why"), NO_SCORE)
 async def test_trees_change_in_a_photo_without_a_score_that_can_still_be_searched_for(sent, why):
-    findable = FakeScorer(0.0, {"searchable_town"})
-    edits, out = await scenery(CLEAN, scorer=findable, **sent)
+    edits, out = await scenery(CLEAN, scorer=Tells(PALMS), **sent)
     assert edits == BOTH and out.after.verdict.reasons == [why, "searchable_town"]
-    edits, _ = await scenery(CLEAN, first=[PALMS], scorer=findable, **sent)
+    edits, _ = await scenery(CLEAN, first=[PALMS], scorer=Tells(PALMS), **sent)
     assert edits == ["vegetation"]
 
 

@@ -18,7 +18,8 @@ these form a union. Use the same folder and check file on resumption. These opti
 re-buy an attempted fix. Ordinary runs without them still retry errors.
 
 --then strong fixes a photo that doesn't pass our check once more, from the original, at that level, as the app offers
-a person. The last copy that the check had an answer for counts.
+a person. The last copy that the check had an answer for counts. The first level paints nothing in a photo that it
+can't get past our check, and nothing more once that shows: such a copy is no fix, and never counts.
 
 --limit-usd with --meter FILE is a stop that no request gets past (meter.py). Runs that name the same file share it.
 
@@ -53,7 +54,7 @@ from pathlib import Path
 
 from byp.app import build_fixer, build_pipeline
 from byp.config import Settings
-from byp.fix.edit_loop import LEVELS, SCENE_KINDS, alike, share
+from byp.fix.edit_loop import LEVELS, SCENE_KINDS, VIEW_TELLS, alike, share
 from byp.fix.flow import FixOutcome
 from byp.fix.standins import US_STREETS, free_street_names
 from byp.geo import Band, round_location
@@ -292,7 +293,8 @@ async def run(args: argparse.Namespace) -> int:
                     found.extend(event["clues"])
 
             with paid_from(tab):
-                return await fixer.run(jpeg, lat=lat, lon=lon, level=level, on_event=on_event), found
+                out = await fixer.run(jpeg, lat=lat, lon=lon, level=level, on_event=on_event, give_up=level != levels[-1])
+                return out, found
 
         t0 = time.perf_counter()
         marker = shelf.folder / f"{photo_id}.fixing"
@@ -311,12 +313,18 @@ async def run(args: argparse.Namespace) -> int:
                 why = f"error_{type(exc).__name__}"
                 break
             silent = outcome.after.verdict.band is Band.UNKNOWN
-            if fixed is None or not silent:
+            gave_up = fixed is not None and fixed.stopped == VIEW_TELLS
+            if fixed is None or gave_up or not silent:
                 if fixed:
-                    earlier.append({"level": level, "band": fixed.after.verdict.band.value, "reasons": fixed.after.verdict.reasons})
+                    v = fixed.after.verdict
+                    earlier.append({"level": level, "band": v.band.value, "reasons": v.reasons})
+                    if gave_up:
+                        earlier[-1]["stopped"] = fixed.stopped
                 fixed, found, level = outcome, clues, this
             if silent or outcome.after.verdict.passed:
                 break
+        if fixed is not None and fixed.stopped == VIEW_TELLS and level != levels[-1]:
+            fixed = None  # it gave up here, and the next level broke off
         purse.pay(VERSION, tab.spent)
         if meter and any(cut is tab for cut in meter.stopped):
             marker.unlink(missing_ok=True)  # cut off by our own stop or by the account, so it says nothing about the fix
