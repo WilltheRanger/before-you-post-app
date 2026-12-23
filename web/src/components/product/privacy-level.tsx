@@ -204,6 +204,8 @@ export function PrivacyLevel({
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
+    // no button is down: the press was let go off the pill, where a mouse that hasn't begun a drag isn't heard
+    if (!e.buttons) return finish(e, true)
     const dx = e.clientX - d.x0
     if (!d.started) {
       if (Math.abs(dx) < 4 || Math.abs(dx) < Math.abs(e.clientY - d.y0)) return

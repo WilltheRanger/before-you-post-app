@@ -55,7 +55,7 @@ export function missLead(clues: Clue[], band?: Band, next?: Level) {
   const seen = clues.filter((c) => c.rect)
   const swapped = seen.filter((c) => !showing(c))
   const still = seen.filter(showing)
-  const many = still.length > 1
+  const many = new Set(still.map((c) => c.type)).size > 1 // two of one kind are named once
   const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
   const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
   const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''

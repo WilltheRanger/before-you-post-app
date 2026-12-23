@@ -80,7 +80,15 @@ export function HoldToSee({
 }) {
   const g = useGuard()
   const wait = React.useRef<number | undefined>(undefined)
-  React.useEffect(() => () => window.clearTimeout(wait.current), [])
+  const { setShown } = g
+  // taken away while held (the answer came), the button never hears the release: leaving is one, before the next paint
+  React.useLayoutEffect(
+    () => () => {
+      window.clearTimeout(wait.current)
+      setShown(false)
+    },
+    [setShown],
+  )
   if (!g.on) return null
   if (g.locked)
     return place === 'center' ? (
