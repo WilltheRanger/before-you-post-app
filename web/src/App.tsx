@@ -1,11 +1,12 @@
-import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { Route, Router, Switch, useSearch } from 'wouter'
 import { useHashPath } from '@/lib/hash-location'
 import { toHeading } from '@/lib/heading'
 import { openPage } from '@/lib/open-page'
+import { ready } from '@/lib/toast'
 import Landing from '@/pages/Landing'
 import { PageBoundary } from '@/components/site/page-boundary'
-import { Toaster } from '@/components/ui/toaster'
+import { Messages } from '@/components/ui/messages'
 
 const Check = lazy(() => openPage(() => import('@/pages/Check')))
 const Screens = lazy(() => openPage(() => import('@/pages/Screens')))
@@ -21,6 +22,10 @@ export default function App() {
   useLayoutEffect(() => {
     if (last.current !== path) window.scrollTo({ top: 0 })
     last.current = path
+  }, [path])
+  // every page but the first may soon have something to say
+  useEffect(() => {
+    if (path !== '/') ready().catch(() => {})
   }, [path])
   return (
     <Router hook={useHashPath} searchHook={useHashPath.searchHook} hrefs={useHashPath.hrefs}>
@@ -44,7 +49,7 @@ export default function App() {
           <Opened path={path} />
         </Suspense>
       </PageBoundary>
-      <Toaster />
+      <Messages />
     </Router>
   )
 }

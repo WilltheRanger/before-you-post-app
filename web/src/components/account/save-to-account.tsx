@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/sheet'

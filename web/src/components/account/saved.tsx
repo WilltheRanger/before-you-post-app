@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Download, Share2, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { PageTitle, titleSize } from '@/components/account/page-title'

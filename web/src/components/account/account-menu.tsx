@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Images, LogOut, Settings } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { navigate } from '@/lib/hash-location'

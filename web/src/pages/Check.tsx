@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useSearch } from 'wouter'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { X } from 'lucide-react'
 import { Wordmark } from '@/components/brand/band'
 import {

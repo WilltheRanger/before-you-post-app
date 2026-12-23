@@ -1,15 +1,17 @@
+import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 
-/** The app's components as the page first draws them, before any effect has run. */
-export async function components(t) {
+/** The app's components as the page first draws them, before any effect has run. `gone` is a file that can't be had. */
+export async function components(t, gone) {
   const vite = await createServer({
-    root: new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'),
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    plugins: gone && [{ name: 'gone', load: (id) => (id.endsWith(gone) ? Promise.reject(new Error('404')) : null) }],
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
     appType: 'custom',
-    logLevel: 'error',
+    logLevel: gone ? 'silent' : 'error',
   })
   t.after(() => vite.close())
   return {

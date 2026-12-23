@@ -1,0 +1,39 @@
+/*
+  The short messages (ui/toaster.tsx). Hardly anybody gets one on the first page, so what shows them isn't part of it:
+  it comes with another page or with the first message, which waits for it. If it can't be had, messages.tsx shows
+  the words by itself.
+*/
+type Code = typeof import('@/components/ui/toaster')
+export type News = { Toaster: Code['Toaster'] } | { words: string }
+
+let code: Promise<Code> | undefined
+let tell: (news: News) => void = () => {}
+
+export function listen(hear: (news: News) => void) {
+  tell = hear
+}
+
+export function ready() {
+  if (!code) {
+    code = import('@/components/ui/toaster')
+    code.then(
+      ({ Toaster }) => tell({ Toaster }),
+      () => (code = undefined), // the next message tries again
+    )
+  }
+  return code
+}
+
+const say = (show: (toast: Code['toast']) => void, words?: string) =>
+  void ready().then(
+    (c) => show(c.toast),
+    () => words && tell({ words }),
+  )
+
+export const toast = Object.assign(
+  (words: string, options?: { duration: number }) => say((show) => show(words, options), words),
+  {
+    loading: (words: string, options: { id: string }) => say((show) => show.loading(words, options), words),
+    dismiss: (id: string) => say((show) => show.dismiss(id)),
+  },
+)

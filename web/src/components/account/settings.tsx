@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { RadioGroup } from 'radix-ui'
 import { ChevronRight } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { Confirm } from '@/components/ui/confirm'

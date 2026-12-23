@@ -1,5 +1,7 @@
 import { Toaster as Sonner } from 'sonner'
 
+export { toast } from 'sonner'
+
 // One Toaster at the root (Sonner), styled through tokens.
 export function Toaster() {
   return (

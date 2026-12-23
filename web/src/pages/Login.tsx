@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Link, useSearch } from 'wouter'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { X } from 'lucide-react'
 import { AppHeader } from '@/components/account/app-header'
 import { AuthLayout, useAuthFlow, type AuthMode } from '@/components/account/auth'
