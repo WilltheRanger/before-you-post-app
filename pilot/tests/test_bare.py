@@ -10,10 +10,10 @@ from byp.fix.bare import bare
 from byp.fix.edit_loop import EditLoop
 from byp.fix.regions import Region
 from byp.images import Box
-from byp.providers.base import ClueFinding
+from byp.providers.base import AttackResult, ClueFinding, Status
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .test_cost import SIGN, Asked
+from .test_cost import CLEAN, SIGN, STREET, Asked
 
 W, H = 600, 400
 BLADE = Box(0.2, 0.35, 0.8, 0.65)
@@ -232,6 +232,25 @@ async def test_a_sign_our_reader_cannot_clear_is_covered(trouble, monkeypatch):
     twin, _ = await twin_and_photo(*finders, monkeypatch=monkeypatch)
     x0, y0, x1, y1 = SIGN.to_pixels(twin.shape[1], twin.shape[0])
     assert twin[y0 + 3 : y1 - 3, x0 + 3 : x1 - 3].std(axis=(0, 1)).max() < 3  # one colour, no letters
+
+
+@pytest.mark.parametrize(("slips", "edits", "plain"), [(1, 2, 0), (9, 3, 1)], ids=["the second is right", "made plain"])
+async def test_a_lettering_that_was_replaced_is_not_the_one_the_photo_fails_for(slips, edits, plain, monkeypatch):
+    """The first left the real name below ours. The check had looked at that one, so another round of edits was bought."""
+
+    class Slips:
+        name, looks = "slips", 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.looks += 1
+            left = " EXAMPLE ST" if self.looks <= slips else ""
+            return Status.OK, [text and text + left for text, _ in expected], 0.0
+
+    monkeypatch.setattr("byp.fix.edit_loop.bare", lambda pixels, signs, lines: (pixels, set(signs)))
+    asked = Asked([STREET], AttackResult(Status.OK, clues=[STREET]), CLEAN, finders=[Signs("the reader")])
+    asked.loop.reader = Slips()
+    out = await asked.fix()
+    assert out.after.verdict.passed and (out.rounds, asked.calls["edit"], out.made_plain) == (1, edits, plain)
 
 
 async def test_the_last_resort_for_the_user_is_one_colour_not_a_wiped_sign(monkeypatch):

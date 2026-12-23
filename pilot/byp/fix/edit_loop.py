@@ -1296,9 +1296,12 @@ class EditLoop:
                 await signs_done([w for w in letters if w.box not in real], sign_of, good)
                 after = await checking
                 put_back(real)
-                if real:  # that check saw those signs plain, and it is the photo as it goes back that has to pass
+                redone = [w for w in letters if layers.lettered[w.box] is not fresh.get(w.box, flat[w.box])]
+                if real or (redone and not self._done(after) and not _no_answer(after)):
+                    # That check saw these signs as they no longer are, and it is the photo as it goes back that has to pass.
                     cost += after.cost_usd
-                    after = await check_twin({})
+                    layers.plain.update({w.box: flat[w.box] for w in redone})
+                    after = await check_twin({w: layers.lettered[w.box] for w in redone if w.box in good})
             else:
                 # The model turned every sign down once. See first whether there will be anything new to check.
                 good, real, right, letter_cost = await settle
