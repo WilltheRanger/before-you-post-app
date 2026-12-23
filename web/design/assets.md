@@ -10,14 +10,14 @@ All in `src/assets/photos/`, WebP, no metadata. Original and fixed versions shar
 
 | File | Size | Used in | What it shows |
 |---|---|---|---|
-| `porch.webp` | 928 × 1152 | hero loop, "You be the AI", app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
-| `porch-fixed.webp` | 928 × 1152 | hero wipe, "You be the AI", compare slider | The same photo after the quiet fix: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
+| `porch.webp` | 928 × 1152 | hero loop, "Stand-ins that look real", "The AI attacks, the code decides", app flow (porch sample), start tile | A front porch at dusk: a brass house number by the door, a street sign at the corner, towers on the skyline. The number, the street and the city are fictional. Retouched after review: no glare on the sign, a sharp plaque |
+| `porch-fixed.webp` | 928 × 1152 | not on the site any more (Dec 22); `pilot/scripts/live_test.py` and `training/town.py` use it | The same photo as first fixed by hand: another house number and street name, and another name on the small cross-street sign under it (round 7: it still read the original, so the two names gave away the corner), skyline kept |
 | `pass.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample), start tile | A paper boarding pass for a made-up airline on a café table: barcode, passenger name, flight route and booking code |
 | `pass-fixed.webp` | 928 × 1152 | "Checked again after the fix", app flow (pass sample) | The same pass with a stand-in name, route, flight number and date, booking code and barcode. Rebuilt after review as the original with only those areas laid in: outside the clue boxes 0.3% of pixels differ by more than 8/255 (compression), against a whole-frame re-render before. The flight number and date were added in round 7: together they look up the real route |
-| `sign-before.webp`, `sign-after.webp` | 704 × 216 | "Stand-ins that look real" | 2× crops of the street sign, original and fixed, glare painted out |
-| `number-before.webp`, `number-after.webp` | 504 × 300 | "Stand-ins that look real" | 3× crops of the house number, original and fixed, cut from a sharper 4× redraw so the digits read cleanly |
+| `check/porch-bare.webp` | 465 × 470 | "The AI attacks, the code decides" | The porch's corner as the check sees it: our server's fix with our own lettering taken off the signs, made from the recording by `pilot/byp/fix/bare.py` |
+| `check/note-to-ai.webp` | 1600 × 1065 | "A sign can't talk it into a pass" | A printed note on the porch that tells AI reviewers to report no clues: the test photo of `pilot/scripts/make_injection_photos.py`, drawn larger |
 
-`src/assets/recordings/porch.webp` is the porch as our server fixed it (Dec 22), at the sample's size, and `porch.json` beside it has the server's answer. The app's porch sample plays them; the landing still draws `porch-fixed.webp`.
+`src/assets/recordings/porch.webp` is the porch as our server fixed it (Dec 22), at the sample's size, and `porch.json` beside it has the server's answer. The app's porch sample plays them, and the landing shows the same fix everywhere (Dec 22), so the site and the app never show two answers for one photo.
 
 Clue boxes for each photo are in `src/lib/samples.ts`, as percentages of the photo (the pass's boxes are turned to follow the paper, and their badges sit on different sides so none touch).
 
@@ -25,7 +25,7 @@ The round 4 review found a bright glare on the street sign and a soft plaque who
 
 ## The porch at night
 
-In `src/assets/photos/night/`, WebP, no metadata, all cut and painted from `porch.webp` and `porch-fixed.webp` by script, with no image model, for "You be the AI". Places are in the porch photo's own pixels.
+In `src/assets/photos/night/`, WebP, no metadata, all cut and painted from `porch.webp` by script, with no image model, for "You be the AI"; the three stand-ins come from our server's recorded fix. Places are in the porch photo's own pixels.
 
 | File | Size | What it is |
 |---|---|---|
@@ -64,7 +64,7 @@ The pass and the tickets showed real people's names, so the same image model red
 
 ## Share picture
 
-`public/og-image.jpg`, 1200 × 630: the landing's hero (dusk sky, headline, the porch photo with its clues found), shot at 1344 × 706 and scaled down. It is the picture a link to the site unfurls into. Crawlers want a full address for it: set `VITE_SITE_URL` (with a trailing slash) when the site has its domain; unset, the tags point beside the page.
+`public/og-image.jpg`, 1200 × 630: the hero's sky and headline beside one corner of the porch, original and fixed, each with its label. It is a picture of `docs/images/share-card.html`, a still that has to show both states at once, which a shot of the hero can't. It is the picture a link to the site unfurls into. Crawlers want a full address for it: set `VITE_SITE_URL` (with a trailing slash) when the site has its domain; unset, the tags point beside the page.
 
 ## Logo set
 

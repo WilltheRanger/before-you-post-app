@@ -30,9 +30,9 @@ const porch = getSample('porch')
 */
 type Clue = { id: PorchClue; box: [number, number, number, number]; aim: [number, number]; from: string; to: string; slot: string; said: string }
 const CLUES: Clue[] = [
-  { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'Ashcombe St', slot: 'Street', said: 'Found the street sign' },
-  { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Elm St', slot: 'Corner', said: 'Found the cross street' },
-  { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '4352', slot: 'Number', said: 'Found the house number' },
+  { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'River St', slot: 'Street', said: 'Found the street sign' },
+  { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Grant Ln', slot: 'Corner', said: 'Found the cross street' },
+  { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '5746', slot: 'Number', said: 'Found the house number' },
 ]
 // the guess, by how many clues are found
 const GUESS = ['Far off', 'Your town', 'Your block', 'Your door']
@@ -137,7 +137,7 @@ export function YouBeTheAI() {
     if (hit && L.dwell > 150) {
       L.dwell = 0
       dispatch({ type: 'find', id: hit.id })
-      setSaid(`${hit.said}. The AI’s guess: ${GUESS[state.found.length + 1]}`)
+      setSaid(`${hit.said}. How close you are: ${GUESS[state.found.length + 1]}`)
     }
   }, [])
 
@@ -188,8 +188,8 @@ export function YouBeTheAI() {
   React.useEffect(() => {
     const el = root.current
     if (!el) return
-    // on screen: it fills at least half of the window
-    const io = new IntersectionObserver(([e]) => setOnScreen(e.intersectionRect.height >= window.innerHeight / 2), {
+    // on screen: it fills at least half of the window, or four fifths of it show in a window too tall to half fill
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.intersectionRect.height >= window.innerHeight / 2 || e.intersectionRatio >= 0.8), {
       threshold: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
     })
     io.observe(el)
@@ -212,7 +212,7 @@ export function YouBeTheAI() {
     const t = window.setTimeout(
       () => {
         dispatch({ type: 'fix', to: crossing ? 'done' : 'crossing' })
-        if (crossing) setSaid(`The signs and the number now show stand-ins. The AI’s guess: ${GUESS[0]}`)
+        if (crossing) setSaid(`The signs and the number now show stand-ins. How close you are: ${GUESS[0]}`)
       },
       crossing ? (reduced ? 50 : FIX) : STAND,
     )
@@ -278,7 +278,7 @@ export function YouBeTheAI() {
   return (
     <section
       ref={root}
-      id="how"
+      id="game"
       aria-labelledby="ai-title"
       data-nav-dark
       data-fix={state.fix}
@@ -296,7 +296,7 @@ export function YouBeTheAI() {
       {size.w ? (
         <>
           <div aria-hidden className="pointer-events-none absolute inset-x-0 mx-auto flex w-full max-w-[1344px] flex-col gap-2 px-6 md:gap-3 md:px-12" style={{ top: g.top }}>
-            <p className="text-lead font-medium leading-6 text-white">The AI’s guess</p>
+            <p className="text-lead font-medium leading-6 text-white">How close you are</p>
             <div style={{ fontSize: g.font }}>
               <BigWord text={GUESS[level]} hang={level ? '-0.012em' : '-0.07em'} />
             </div>

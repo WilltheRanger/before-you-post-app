@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Check, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { LOOK_ALIKE } from '@/lib/api'
+import { crop } from '@/lib/crop'
 import type { Clue, Rect, Sample } from '@/lib/samples'
 import { inView, kept } from '@/lib/outcome'
 import { PhotoSlot } from './photo-slot'
@@ -20,22 +21,6 @@ import { useOriginalHidden } from './guard'
 const size = (sample: Sample): [number, number] =>
   // the photos are 928 by 1152; the drawn screenshot is laid out at 390 by 844
   sample.screen ? [390, 844] : (sample.size ?? [928, 1152])
-
-/* A window onto one clue, a third larger each way, kept inside the picture. */
-function crop(r: Rect, [W, H]: [number, number], aspect: number) {
-  const cx = ((r.x + r.w / 2) / 100) * W
-  const cy = ((r.y + r.h / 2) / 100) * H
-  let w = (r.w / 100) * W * 1.35
-  let h = w / aspect
-  const minH = (r.h / 100) * H * 1.35
-  if (h < minH) {
-    h = minH
-    w = h * aspect
-  }
-  w = Math.min(w, W)
-  h = Math.min(h, H)
-  return { x: Math.max(0, Math.min(W - w, cx - w / 2)), y: Math.max(0, Math.min(H - h, cy - h / 2)), w, h, W, H }
-}
 
 const SHAPE = 7 / 4
 const PAIR = 2 * SHAPE + 0.0625 // two close-ups and the 4 px between them

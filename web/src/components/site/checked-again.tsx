@@ -101,8 +101,8 @@ export function CheckedAgain() {
           Checked again after the fix
         </h2>
         <p className="max-w-[28rem] text-lead text-ink-2">
-          An AI marks each clue it could use to place you. We swap them and the same AI tries again. The photo passes
-          when its guess lands far off.
+          An AI marks each clue that could place you. We swap them, then ask it whether a search could still find the
+          spot. The photo passes only when the answer is far off.
         </p>
         {/* every row is there from the start, so nothing shifts as the clues are found */}
         <div className="mt-6 hidden flex-col gap-3 lg:flex">
@@ -149,10 +149,10 @@ export function CheckedAgain() {
               before={
                 <>
                   <Highlights read={types} view={view} />
-                  <VerdictChip state={done ? pass.before : 'checking'} size="hero" corner="bl" radius="none" className="pointer-events-none absolute bottom-px left-0" />
+                  <VerdictChip state={done ? pass.before : 'checking'} over="Original" corner="bl" radius="none" className="pointer-events-none absolute bottom-px left-0" />
                 </>
               }
-              after={<VerdictChip state={pass.after} size="hero" corner="br" radius="none" className="pointer-events-none absolute bottom-px right-0" />}
+              after={<VerdictChip state={pass.after} over="After the fix" corner="br" radius="none" className="pointer-events-none absolute bottom-px right-0" />}
             />
           ) : null}
         </div>

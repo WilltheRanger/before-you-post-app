@@ -1,6 +1,5 @@
 import type { Band } from '@/components/brand/band'
 import porchPhoto from '@/assets/photos/porch.webp'
-import porchFixedPhoto from '@/assets/photos/porch-fixed.webp'
 import passPhoto from '@/assets/photos/pass.webp'
 import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
 import porchAnswer from '@/assets/recordings/porch.json'
@@ -36,8 +35,8 @@ export type Sample = {
   // how close an AI got, before and after the fix; an upload has them once the server says
   before?: Band
   after?: Band
-  // What our server really answered about it, which the app then plays. A sample without one has prepared
-  // answers, the ones above. (The porch has both: the landing page draws the prepared ones.)
+  // What our server really answered about it, which the app then plays, and whose photo the landing page draws.
+  // A sample without one has prepared answers, the ones above.
   recording?: Recording
 }
 type Example = Sample & Required<Pick<Sample, 'before' | 'after'>>
@@ -50,15 +49,15 @@ export const SAMPLES: Example[] = [
     mode: 'photo',
     aspect: '4 / 5',
     slot: 'A front porch at dusk with a house number by the door, two green street signs at the corner and a few towers on the skyline',
-    photo: { original: porchPhoto, fixed: porchFixedPhoto },
-    before: 'block',
+    photo: { original: porchPhoto, fixed: porchAnswerPhoto },
+    before: 'town',
     after: 'far',
     clues: [
       { n: 1, type: 'House number', group: 'Text', rect: { x: 70.6, y: 47.4, w: 8.9, h: 4.2 }, fix: 'Another number' },
       { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'A street not near you' },
       // the small blade under the main sign: with it, the two names give away the corner
       { n: 3, type: 'Cross street', group: 'Text', rect: { x: 16.9, y: 27.3, w: 5.7, h: 6.7, b: 'r' }, fix: 'Another street name' },
-      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it only points to a city' },
+      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Trees' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
     recording: { ...(porchAnswer as unknown as Pick<Recording, 'on' | 'lines'>), photo: porchAnswerPhoto },
