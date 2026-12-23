@@ -46,7 +46,8 @@ _TAG_KINDS = {
 # Standard PNG text keywords; any other text counts as a comment.
 _PNG_TEXT_KINDS = {"author": "owner", "copyright": "owner", "software": "device", "source": "device", "creation time": "time"}
 _C2PA_BOX_ID = bytes.fromhex("d8fec3d61b0e483c92975828877ec481")
-_GPS_LAT, _GPS_LON = 2, 4
+_GPS_POINTS = ((2, 4), (20, 22))  # latitude and longitude of the camera, and of where it was headed
+_IPTC = 0x0404  # the older block for what XMP holds: city, street, state, country, names, dates
 
 
 @dataclass(frozen=True)
@@ -82,8 +83,10 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
     if xmp:
         kinds.add("xmp")
         raw = xmp if isinstance(xmp, bytes) else str(xmp).encode(errors="ignore")
-        if b"GPSLatitude" in raw and b"GPSLongitude" in raw:
+        if any(b"GPS%sLatitude" % to in raw and b"GPS%sLongitude" % to in raw for to in (b"", b"Dest")):
             kinds.add("gps")
+    if (info.get("photoshop") or {}).get(_IPTC):
+        kinds.add("xmp")
     for key in text.keys() - {"XML:com.adobe.xmp"}:
         kinds.add(_PNG_TEXT_KINDS.get(key.lower(), "comment"))
     if info.get("comment"):
@@ -99,7 +102,7 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
 def _exif_kinds(exif: Image.Exif) -> set[str]:
     kinds: set[str] = set()
     gps = exif.get_ifd(ExifTags.IFD.GPSInfo)
-    if gps.get(_GPS_LAT) and gps.get(_GPS_LON):
+    if any(gps.get(lat) and gps.get(lon) for lat, lon in _GPS_POINTS):
         kinds.add("gps")
     tags = {**dict(exif.items()), **exif.get_ifd(ExifTags.IFD.Exif)}
     for tag_id, value in tags.items():

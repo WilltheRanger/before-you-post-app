@@ -65,6 +65,26 @@ def test_gps_held_only_in_xmp_counts_as_gps():
     assert kinds(out.getvalue()) == ["gps", "xmp"]
 
 
+@pytest.mark.parametrize("where", ["exif", "xmp"])
+def test_a_gps_destination_counts_as_gps(where):
+    exif, out = Image.Exif(), io.BytesIO()
+    exif.get_ifd(0x8825).update({19: "S", 20: (12.5, 0.0, 0.0), 21: "W", 22: (45.25, 0.0, 0.0)})
+    xmp = b'<x exif:GPSDestLatitude="12,30S" exif:GPSDestLongitude="45,15W"/>'
+    Image.new("RGB", (64, 64)).save(out, "JPEG", **({"exif": exif} if where == "exif" else {"xmp": xmp}))
+    assert kinds(out.getvalue()) == (["gps"] if where == "exif" else ["gps", "xmp"])
+
+
+@pytest.mark.parametrize("field", [90, 92, 95, 101])  # city, part of the city, state, country
+def test_place_names_in_iptc_fields_are_reported_and_not_in_our_copy(field):
+    name, jpeg = b"Exampletown.", make_jpeg()
+    saved = bytes([0x1C, 2, field]) + len(name).to_bytes(2, "big") + name
+    block = b"Photoshop 3.0\x008BIM\x04\x04\x00\x00" + len(saved).to_bytes(4, "big") + saved
+    data = jpeg[:2] + b"\xff\xed" + (len(block) + 2).to_bytes(2, "big") + block + jpeg[2:]
+    assert kinds(data) == ["xmp"]
+    ours = encode_jpeg(decode_safely(data, max_bytes=10**6, max_pixels=10**6))
+    assert kinds(ours) == [] and name not in ours
+
+
 def test_content_credentials_are_reported():
     jpeg = make_jpeg()
     segment = b"\x00\x00\x00\x20jumb...c2pa"

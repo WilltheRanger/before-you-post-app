@@ -121,7 +121,8 @@ Response:
 
 It never returns the AI's guess, its words, the clue text or the location.
 `hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
-`time`, `owner`, `xmp`, `comment`, `credentials`) as fixed sentences, never the values. GPS
+`time`, `owner`, `xmp`, `comment`, `credentials`) as fixed sentences, never the values. `xmp` is
+an XMP or IPTC block, which can hold place names. GPS
 in the file fails the check on its own (`gps_in_file`, band `block`); the
 other kinds are only reported. The server works on a copy rebuilt from raw
 pixels.
