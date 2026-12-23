@@ -63,6 +63,7 @@ export function SettingsScreen(s: SettingsState) {
                     {s.saved.slice(0, 3).map((item) => (
                       <span key={item.id} aria-hidden className="relative block h-10 w-8 overflow-hidden rounded-sm bg-slot">
                         <SavedPicture item={item} />
+                        {item.sample === 'screenshot' ? <span className="absolute inset-0 rounded-sm shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
                       </span>
                     ))}
                     <span className="tabular ml-1.5 text-body text-ink-2">{count}</span>
