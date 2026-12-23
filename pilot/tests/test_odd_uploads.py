@@ -3,7 +3,7 @@
 A photo taken with the phone on its side: turning it used to write the details saved in its file back, and
 details that can be read but not written (a maker saved as a number, say) broke that. The same photo held
 upright was checked. And text from the phone nested thousands of lists deep, or with a number thousands of
-digits long.
+digits long. And a PNG with a text field called "photoshop" or "transparency".
 """
 
 import io
@@ -11,10 +11,12 @@ import struct
 
 import pytest
 from PIL import Image, ImageOps
+from PIL.PngImagePlugin import PngInfo
 
 from byp.images import decode_safely
 
 from .test_app import client, post
+from .test_edit_loop import post as fix
 from .test_images import LIMITS, apart, picture, saved
 
 
@@ -48,6 +50,20 @@ def test_the_server_checks_it_like_any_other_photo():
     c = client()
     assert post(c, saved(picture(640, 480), exif=odd_details(1))).status_code == 200
     assert post(c, saved(picture(640, 480), exif=odd_details(6))).status_code == 200
+
+
+@pytest.mark.parametrize("send", [post, fix])
+@pytest.mark.parametrize(("name", "code"), [("photoshop", 200), ("icc_profile", 200), ("transparency", 400)])
+def test_a_text_field_can_have_the_name_of_something_else_in_the_file(name, code, send):
+    # Pillow keeps a PNG's text fields next to what it knows about the file itself, under any name they have.
+    note = PngInfo()
+    note.add_text(name, "private note")
+    r = send(client(), saved(picture(640, 480), "PNG", pnginfo=note))
+    assert r.status_code == code
+    if code == 200:
+        assert [h["kind"] for h in r.json()["hidden_data"]] == ["comment"]
+    else:  # what it stands in for is lost, and with it which parts are see-through
+        assert r.json() == {"detail": "not a readable image"}
 
 
 @pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "PNG"])

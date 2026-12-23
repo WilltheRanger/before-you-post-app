@@ -92,7 +92,8 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
         raw = xmp if isinstance(xmp, bytes) else str(xmp).encode(errors="ignore")
         if any(b"GPS%sLatitude" % to in raw and b"GPS%sLongitude" % to in raw for to in (b"", b"Dest")):
             kinds.add("gps")
-    if (info.get("photoshop") or {}).get(_IPTC):
+    photoshop = info.get("photoshop")
+    if isinstance(photoshop, dict) and photoshop.get(_IPTC):  # or a PNG's text field with that name
         kinds.add("xmp")
     for key in text.keys() - {"XML:com.adobe.xmp"}:
         kinds.add(_PNG_TEXT_KINDS.get(key.lower(), "comment"))

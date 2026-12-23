@@ -103,7 +103,8 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
             rgb = shrink(_on_white(img, _to_srgb(img)), long_edge)
     except ImageRejected:
         raise
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+    # (TypeError: a PNG's text field called "transparency", in place of what the file says about it)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, TypeError, ValueError, SyntaxError) as exc:
         raise ImageRejected("not a readable image") from exc
     # Re-create from raw pixels so no info dict (EXIF, XMP, ICC, thumbnails,
     # gain maps, depth maps) survives.
@@ -140,7 +141,7 @@ def _to_srgb(img: Image.Image) -> Image.Image:
     """Plain RGB that looks the same. Phones save wide-gamut colours with a
     profile; dropping the profile without converting would dull the photo."""
     icc = img.info.get("icc_profile")
-    if icc and img.mode in ("RGB", "RGBA"):
+    if isinstance(icc, bytes) and img.mode in ("RGB", "RGBA"):
         try:
             return ImageCms.profileToProfile(
                 img.convert("RGB"), ImageCms.ImageCmsProfile(io.BytesIO(icc)), ImageCms.createProfile("sRGB")
