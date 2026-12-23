@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { FIX_STEPS, LIVE_STEPS, SCAN_STEPS, getSample, type Clue, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
-import { LEVEL_NAME, isLevel, type Level } from '@/components/product/privacy-level'
+import { LEVEL_NAME, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
 import { afterError, asksFirst, fixed as isFixed, unsaved, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
@@ -33,7 +33,7 @@ import { GuardProvider } from '@/components/product/guard'
 import { AccountMenu } from '@/components/account/account-menu'
 import { toHeading } from '@/lib/heading'
 import { useLosable } from '@/lib/leave'
-import { readPrefs } from '@/lib/preferences'
+import { levelAt } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
 // in-app camera, or with a location saved in the file to compare with theirs.
@@ -78,11 +78,7 @@ export default function Check() {
   const [step, setStep] = React.useState<StepId>(opened.step)
   const [progress, setProgress] = React.useState(0)
   const [agreed, setAgreed] = React.useState(false) // to what the step before the photo leaves says
-  // a level on the link wins; otherwise the one picked in Settings for new photos
-  const [level, setLevel] = React.useState<Level>(() => {
-    const asked = params.get('level')
-    return isLevel(asked) ? asked : readPrefs().level
-  })
+  const [level, setLevel] = React.useState<Level>(() => levelAt('start', params.get('level')))
   const [hovered, setHovered] = React.useState<number | null>(null)
   const desktop = useMedia('(min-width: 1024px)', true)
   const [capturing, setCapturing] = React.useState(false)
@@ -194,8 +190,8 @@ export default function Check() {
   const go = (s: StepId, at?: Level) => {
     if (s === 'start' && asksFirst(step, over) && !mayDrop.current()) return
     softly(() => {
+      setLevel((now) => levelAt(s, params.get('level'), at ?? now))
       if (s === 'start') return reset()
-      if (at) setLevel(at)
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan') {
         had.current = at && { sample, step, why, level }
