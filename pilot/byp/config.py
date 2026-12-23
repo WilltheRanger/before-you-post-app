@@ -7,7 +7,10 @@ floating aliases (e.g. gemini-2.5-flash) silently re-route to newer models.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import secrets
 from dataclasses import dataclass, field
 
 FEET_PER_METER = 3.280839895
@@ -17,6 +20,9 @@ METERS_PER_MILE = 1609.344
 BLOCK_RADIUS_M = 1850 / FEET_PER_METER  # ~563.9 m
 # The plan's town band and starting safety margin.
 TOWN_RADIUS_M = 3 * METERS_PER_MILE  # ~4828 m
+
+# Placeholders that have stood in this public code. With one of them anybody could work out a photo's fingerprint.
+PUBLIC_SALTS = {"", "change-me", "dev-only-salt-change-me"}
 
 
 def _env(name: str, default: str) -> str:
@@ -43,10 +49,10 @@ class Settings:
     # "live" calls Gemini / OSM; "fake" runs the whole pipeline offline.
     providers: str = field(default_factory=lambda: _env("BYP_PROVIDERS", "fake"))
 
-    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
+    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""), repr=False)
     # Enable additional paid providers only on an owner-configured paid deployment.
     paid_providers: bool = field(default_factory=lambda: _bool("BYP_PAID_PROVIDERS", False))
-    places_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_API_KEY", ""))
+    places_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_API_KEY", ""), repr=False)
     overture_index: str = field(default_factory=lambda: _env("BYP_OVERTURE_INDEX", ""))
     maps_model: str = field(default_factory=lambda: _env("BYP_MAPS_MODEL", "gemini-3.8-flash"))
     business_cost_usd: float = field(default_factory=lambda: _float("BYP_BUSINESS_COST_USD", 0.10))
@@ -190,14 +196,14 @@ class Settings:
     gemini_daily_max: int = field(default_factory=lambda: _int("BYP_GEMINI_DAILY_MAX", 500))
     # "geoclip" tries a free local model before /v1/check calls Gemini.
     local_attacker: str = field(default_factory=lambda: _env("BYP_LOCAL_ATTACKER", ""))
-    fingerprint_salt: str = field(
-        default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
-    )
+    # Goes into the hashes of photos and devices. Left out, the live server makes one from the Supabase key,
+    # which stays the same across restarts (see __post_init__).
+    fingerprint_salt: str = field(default_factory=lambda: _env("BYP_FINGERPRINT_SALT", ""), repr=False)
     # Supabase keeps the weekly photo limit, daily band counts and the day's calls and dollars (see
     # byp/store.py). Both empty: all limits in memory, no counts. The key is the project's secret
     # (service_role) key.
     supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
-    supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
+    supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""), repr=False)
     # Logging in with an emailed code (accounts.py). It also needs the two above, the login_limits migration,
     # and an email sender set up in Supabase Auth, or no code arrives.
     accounts: bool = field(default_factory=lambda: _bool("BYP_ACCOUNTS", False))
@@ -270,7 +276,7 @@ class Settings:
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 
-    turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""))
+    turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""), repr=False)
     # Proxies of our own between the internet and this server. 0 (Modal): the address that connected
     # is the visitor. The X-Forwarded-For header is only believed that many hops back, because
     # anyone can send one, and a made-up address would be a new device for the hourly limit.
@@ -299,6 +305,13 @@ class Settings:
     osm_cache_ttl_s: float = field(
         default_factory=lambda: _float("BYP_OSM_CACHE_TTL_S", 3600.0)
     )
+
+    def __post_init__(self) -> None:
+        if self.providers == "live" and self.fingerprint_salt.strip() in PUBLIC_SALTS:
+            # Without Supabase the limits are in memory, and a salt for this process alone will do.
+            key = self.supabase_secret_key or secrets.token_hex(32)
+            salt = hmac.new(key.encode(), b"before-you-post fingerprint salt v1", hashlib.sha256).hexdigest()
+            object.__setattr__(self, "fingerprint_salt", salt)
 
     @property
     def looks(self) -> int:

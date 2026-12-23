@@ -292,5 +292,29 @@ def test_the_env_template_shows_the_servers_own_defaults(monkeypatch):
     plain = Settings()
     for name, value in listed.items():
         monkeypatch.setenv(name, value)
-    different = {f for f in vars(plain) if getattr(plain, f) != getattr(Settings(), f)}
-    assert different <= {"fingerprint_salt"}  # a placeholder in both
+    assert {f for f in vars(plain) if getattr(plain, f) != getattr(Settings(), f)} == set()
+
+
+@pytest.mark.parametrize("public", [None, "", " ", "change-me", "dev-only-salt-change-me"])
+def test_the_live_server_makes_its_own_salt_if_it_has_none_or_a_public_one(public, monkeypatch):
+    monkeypatch.delenv("BYP_FINGERPRINT_SALT", raising=False)
+    if public is not None:
+        monkeypatch.setenv("BYP_FINGERPRINT_SALT", public)
+
+    def salt(key: str) -> str:
+        return Settings(providers="live", supabase_secret_key=key).fingerprint_salt
+
+    # The same after a restart, or the weekly limit of every photo would start again.
+    assert salt("key one") == salt("key one") != salt("key two") and len(salt("key one")) == 64
+    # Nothing to make it from: a random one. The limits are in memory then.
+    assert len(salt("")) == 64 and salt("") != salt("")
+
+
+def test_a_salt_that_was_set_is_used_as_it_is():
+    s = Settings(providers="live", supabase_secret_key="key", fingerprint_salt="our own")
+    assert s.fingerprint_salt == "our own"
+
+
+def test_no_secret_shows_when_the_settings_are_printed():
+    secrets = ("gemini_api_key", "places_key", "fingerprint_salt", "supabase_secret_key", "turnstile_secret")
+    assert "hush" not in repr(Settings(**dict.fromkeys(secrets, "hush")))

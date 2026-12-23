@@ -360,7 +360,7 @@ Key settings (all env vars, see `.env.example`):
 | `BYP_NEAR_CHANCE_MULTIPLE` | `2.0` | set from Decision 2's pilot outputs |
 | `BYP_ROUND_LOCATION_M` | `100` | location rounding (open owner decision) |
 | `BYP_DAILY_SPEND_LIMIT_USD` | `5` | kill switch |
-| `BYP_FINGERPRINT_SALT` | | random, secret, per deployment |
+| `BYP_FINGERPRINT_SALT` | | random, secret, per deployment. Left out, the live server makes one from `SUPABASE_SECRET_KEY` |
 | `TURNSTILE_SECRET` | | set before any public link goes out |
 | `BYP_ALLOWED_ORIGINS` | `http://localhost:5173` | CORS for the app |
 
