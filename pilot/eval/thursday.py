@@ -1,6 +1,7 @@
 """Thursday's test. Each step is one command, and a step that stopped goes on where it was.
 
-    check             is everything here: the photos, room for them, and Claude Code signed in with a Claude plan
+    check             is everything here: the photos, room for them, Claude Code signed in with a Claude plan, and what
+                      the fixes need (the map, our sign reader, Google's key in the environment or in pilot/.env)
     try               one guess at a made-up photo: does it work, and how much of the plan does it take
     photos GROUP      draw the photos by lot. Publish the hash it prints before the next step
     screen GROUP      one guess at every photo as it is, each by a new Claude. Costs nothing
@@ -27,8 +28,11 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
+from byp.app import build_pipeline
+from byp.config import Settings
 from byp.providers.base import NotAsked
 from byp.providers.claude_code import ClaudeCodeAttacker, signed_in
 
@@ -43,8 +47,10 @@ TO_FIX = 20  # of the photos that the AI has placed in a group, by lot. More tha
 FIX_USD = 0.25  # at Normal, and for about half of them at Strong as well
 SPARE_USD = 1.0  # the stop is that much below the limit, for answers that cost more than any we have seen
 METER = Path("out/thursday/google.sqlite")
+SOMEWHERE = 39.0, -98.0  # a field in Kansas, to see whether the map answers
 MADE_UP = Path(__file__).parents[2] / "web/src/assets/photos/porch.webp"
 ROOM_GB = 5
+KEY, ENV = "GEMINI_API_KEY", Path(__file__).parents[1] / ".env"
 
 
 def check(args: argparse.Namespace) -> int:
@@ -65,8 +71,23 @@ def check(args: argparse.Namespace) -> int:
     except NotAsked as why:
         print(f"Claude Code: {why}")
         ready = False
-    print("ready" if ready else "not ready yet")
+    print("ready to guess" if ready else "not ready to guess")
+
+    settings = replace(Settings(), providers="live", finders="text,barcodes", gemini_api_key="for nothing we ask here")
+    pipeline = build_pipeline(settings)
+    towns, _ = asyncio.run(pipeline.osm.nearby_towns(*SOMEWHERE, settings.town_options, settings.town_search_radius_m))
+    needs = {"OpenStreetMap": towns is not None, "our sign reader": bool(pipeline.finders), "Google's key": google_key()}
+    print("For the fixes: " + ", ".join(f"{what} {'is there' if ok else 'is missing'}" for what, ok in needs.items()))
     return 0 if ready else 1
+
+
+def google_key() -> bool:
+    """Take it from pilot/.env, if it isn't in the environment. Never show it."""
+    lines = ENV.read_text(encoding="utf-8-sig").splitlines() if ENV.exists() else ()
+    for name, _, value in (line.partition("=") for line in lines):
+        if name.strip() == KEY and value.strip():
+            os.environ.setdefault(KEY, value.strip().strip("\"'"))
+    return bool(os.getenv(KEY))
 
 
 def plan(used: dict[str, float]) -> str:
@@ -137,6 +158,7 @@ def price(args: argparse.Namespace) -> int:
 
 
 def fix(args: argparse.Namespace) -> int:
+    google_key()
     if not args.limit_usd or args.limit_usd <= SPARE_USD:
         print("say with --limit-usd what the person who pays has said yes to", file=sys.stderr)
         return 2

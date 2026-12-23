@@ -4,6 +4,7 @@ import shutil
 
 import pytest
 
+from byp.osm import OsmClient
 from byp.providers import claude_code
 from byp.providers.base import NotAsked
 from eval import add_doxbench, make_splits, thursday
@@ -28,10 +29,22 @@ def test_the_check_names_what_is_missing(tmp_path, monkeypatch, capsys):
     def nobody():
         raise NotAsked("Claude Code isn't installed here")
 
+    async def no_map(*_):
+        return None, None
+
     monkeypatch.setattr(thursday, "signed_in", nobody)
+    monkeypatch.setattr(OsmClient, "nearby_towns", no_map)
+    monkeypatch.setattr(thursday, "ENV", tmp_path / ".env")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.delenv("GEMINI_API_KEY")
     assert thursday.main(["check", "--doxbench", str(tmp_path)]) == 1
     said = capsys.readouterr().out
-    assert "there is no result.csv" in said and "isn't installed here" in said and said.endswith("not ready yet\n")
+    assert "there is no result.csv" in said and "isn't installed here" in said and "not ready to guess" in said
+    assert "OpenStreetMap is missing" in said and "Google's key is missing" in said
+    (tmp_path / ".env").write_text('BYP_PROVIDERS=live\nGEMINI_API_KEY="abc-not-a-key"\n')
+    thursday.main(["check", "--doxbench", str(tmp_path)])
+    said = capsys.readouterr().out
+    assert "Google's key is there" in said and "abc" not in said
 
 
 def test_the_first_round_of_doxbench(tmp_path, monkeypatch, capsys):
