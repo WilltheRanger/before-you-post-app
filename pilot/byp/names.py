@@ -254,16 +254,18 @@ def _names_street(word: str, kind: str) -> bool:
     return word not in _NO_NAMES
 
 
-def plain_names(text: str) -> set[str]:
+def plain_names(text: str, pairs: bool = True) -> set[str]:
     """The names on a sign that may have no telling word: the CHURCH of CHURCH ST, the 2ND of 2ND AVE, and SOUTH STATION,
-    PARK CITY and AVENUE A, closed up."""
+    PARK CITY (these are the ``pairs``) and AVENUE A, closed up."""
     out, toks = set(), _street_words(text)
     everyday = not any(map(_telling, toks))  # HILLCREST HIGH SCHOOL has a name of its own
-    for a, b in zip(toks, toks[1:]):
+    for a, b, then in zip(toks, toks[1:], [*toks[2:], ""]):
+        if (b in ("drive", "walk") and then in _NO_ADDRESS) or (b == "court" and then == "house"):
+            continue
         if b in TYPES and b not in _LEADING:
             if _names_street(a, b):
                 out.add(a)
-        elif (a in _DIRECTIONS and b in _BEHIND_NORTH) or (everyday and a in _NAMES_TOO and b in _NAMES_TOO):
+        elif pairs and ((a in _DIRECTIONS and b in _BEHIND_NORTH) or (everyday and a in _NAMES_TOO and b in _NAMES_TOO)):
             out.add(a + b)
         elif a == "avenue" and len(b) == 1 and b.isalpha():
             out.add(a + b)
@@ -309,7 +311,7 @@ def address_numbers(text: str) -> set[str]:
     return {said[i] for i in _doors(said) if _at_a_street(said, i)}
 
 
-_CLOCK = re.compile(r"\b\d{1,2}(:\d\d|[:.]\d\d\s*[ap]\.?m)\b", re.IGNORECASE)  # 11:30, 11.30 AM
+_CLOCK = re.compile(r"\b\d{1,2}(:\d\d|[:.]\d\d\s*[ap]\.?m)\b|\bclass of \d{4}\b", re.IGNORECASE)  # 11:30, 11.30 AM
 
 
 def door_numbers(text: str, every: bool = False) -> set[str]:
@@ -454,18 +456,40 @@ _PLATES = """
   fdc, sprinkler, hydrant, recycling, only, po box, p o box, enter, visitor, visitors, guests, resident, residents,
   hidden driveway, shop, stop, smile, alarm, electric, trash, hello, thanks, dog, dogs, come in, our home, emergency,
   public, happy easter, happy halloween, soliciting, upper, lower, front, no entry, customers only, enter here,
-  do not block driveway, blind driveway, pull to open, push to open, welcome to our home, no
+  do not block driveway, blind driveway, pull to open, push to open, welcome to our home, side entrance, rear entrance,
+  front entrance, service entrance, parking in rear, parking in back, by appointment, by appointment only, garage sale,
+  yard sale, estate sale, room for rent, apartment for rent, members only, staff only, employees only, residents only,
+  cash only, pets welcome, dog on premises, dogs on premises, fire alarm, fire dept connection, permit parking,
+  employee parking, handicap parking, use back door, use side entrance, on grass, private dr, private rd, private ln,
+  north entrance, south entrance, east entrance, west entrance, to rear, open sundays, property manager, meter room,
+  packages here, leave packages, leave packages here, package delivery, push button, steep driveway, protected by alarm,
+  cats welcome, give thanks, no smoking or vaping
 """
 _NO_FAMILY = _BETWEEN - {"an", "to"} | {"family"}
-_ON_PLATES = re.compile(r"\b(" + "|".join(sorted((p.strip() for p in _PLATES.split(",")), key=len, reverse=True)) + r")\b")
+
+
+def _one_of(these: Iterable[str]) -> str:
+    return "(?:" + "|".join(sorted(these, key=len, reverse=True)) + ")"
+
+
+_ON_A_STREET = r"(?! (?:st|ave|av|rd|ln|dr|ct|blvd|cir|ter|pl)\b)"  # WELCOME LN
+_ON_PLATES = re.compile(rf"\b{_one_of(p.strip() for p in _PLATES.split(','))}\b{_ON_A_STREET}")
+_TIMES = re.compile(r"\b(?:24 7|\d{1,2} (?:hours?|hrs?|days?|minutes?|mins?|years?|am|pm))\b" + _ON_A_STREET)
+_NOT_ALLOWED = re.compile(r"\bno (?:u |thru )?(\w+)(?: or (\w+)| parking)?\b" + _ON_A_STREET)  # NO TRUCKS, NO SMOKING OR VAPING
 _SHORT_TYPES = {s for s, full in TYPES.items() if s != full}
+
+
+def without_times(text: str) -> str:
+    """OPEN of OPEN 24 HOURS, and SUNDAY WORSHIP of SUNDAY WORSHIP 10:30 AM."""
+    return _TIMES.sub(" ", " ".join(words(_CLOCK.sub(" ", text))))
 
 
 def beside_phrases(text: str) -> list[str]:
     """What a plate says apart from NO SOLICITING, U.S. MAIL and the like."""
     said = " ".join(words(re.sub(r"\bu\W{0,2}s\b", "us", text, flags=re.IGNORECASE)))
-    said = re.sub(r"(\d\w*) to (?=\d)", r"\1 ", said)  # 9 TO 5
-    return _ON_PLATES.sub(" ", said).split()
+    said = re.sub(r"\b(\d\w*) to (?=\d)", r"\1 ", said)  # 9 TO 5
+    said = _NOT_ALLOWED.sub(lambda m: " " if {m[1], m[2] or m[1]} <= _ON_NOTICES else m[0], _ON_PLATES.sub(" ", said))
+    return [w for w in said.split() if w != "no"]
 
 
 def _of_notices(said: list[str]) -> list[bool]:
@@ -542,23 +566,107 @@ _TRADES = frozenset(
     "baseball softball soccer basketball volleyball team lessons daycare childcare kindergarten nursery playground pool "
     "golf tennis lake beach marina swimming trailhead cemetery funeral parks townhomes condominiums condos business "
     "shopping farmers historic senior living rules supervised dawn dusk sunrise sunset dark lifeguard duty litter "
-    "cleanup sewer utility utilities waste disposal sanitation hauling hot ashes authority".split()
+    "cleanup sewer utility utilities waste disposal sanitation hauling hot ashes authority agency agent agents animal "
+    "band boat boats bowling breakfast lunch dinner carnival change cinema theater theatre cold coming consignment country "
+    "dollar eggs est feed seed seeds garden gutters siding homeowners ins judge league lotto museum nature outfitters "
+    "parent parents pastor patients pawn photography post pray preserve recreation rev reverend save souvenirs subs surf swim "
+    "teacher teachers thrift tree trees united vape yard yards dds dmd dvm esq cpa phd sons mondays tuesdays wednesdays "
+    "thursdays fridays saturdays courthouse cityhall townhall villagehall realestate mobilehome mobilehomes".split()
 )
 
 
 # Somebody on a campaign's or a realtor's sign.
 _SURNAMES = frozenset(
-    "barber beach butcher chapel christian church class close coffee dance flowers free kitchen lake law low may music park "
-    "parks pool power proud self wine".split()
+    "barber beach butcher chapel christian church close coffee dance flowers free kitchen lake law low may music park parks "
+    "pool power self wine".split()
 )
+_MAY_BE_A_SURNAME = _SURNAMES | _ALSO_NAMES | set(
+    "bank box cash child class day fine home house lane north person proud south street sweet west".split()
+)
+_FIRST_NAMES = frozenset(
+    "james robert john michael mike david dave william bill richard joseph joe thomas tom charles christopher chris daniel "
+    "dan matthew matt anthony tony mark steven steve paul andrew andy joshua josh kenneth ken kevin brian george timothy tim "
+    "edward ed ronald ron jason jeffrey jeff ryan jacob gary nicholas nick eric jonathan stephen larry justin scott brandon "
+    "benjamin ben samuel sam gregory greg alexander alex patrick frank raymond ray jack dennis jerry aaron jose adam nathan "
+    "henry peter kyle bob jim don mary patricia pat jennifer jen linda elizabeth liz barbara susan sue jessica karen sarah "
+    "sara lisa nancy sandra ashley emily kimberly kim betty margaret donna michelle carol amanda melissa deborah debra "
+    "stephanie rebecca sharon laura cynthia cindy dorothy amy kathleen kathy angela shirley emma brenda nicole pamela pam "
+    "samantha anna ann anne katherine kate christine christina rachel olivia carolyn maria janet heather diane diana "
+    "catherine julie julia helen joyce lauren kelly joan judith judy ruth hannah andrea megan cheryl jacqueline teresa "
+    "janice martha gloria grace denise danielle natalie alice marilyn beverly frances tiffany lori jane jean".split()
+)
+_TITLES = frozenset("dds dmd md do dvm od dc esq cpa phd realtor realtors realty".split())
+_OFFICES = frozenset(
+    "sheriff mayor council board school senate senator congress judge commissioner governor president clerk treasurer trustee "
+    "house state county city town village assembly supervisor coroner constable assessor auditor representative".split()
+)
+_NO_SURNAMES = _OFFICES | _BETWEEN | set("sale rent lease vote elect reelect candidate republican democrat your our".split())
+_AND_SONS = frozenset("son sons daughters brothers bros company co associates partners family friends".split())
+
+
+_ONE_WORD = re.compile(r"\b(real(?= estate\b)|court(?= house\b)|mobile(?= homes?\b)|(?:city|town|village)(?= hall\b)) ")
+
+
+def _said(text: str) -> list[str]:
+    """The words of a shop's sign, with PARK & HOLLOWAY written out and REAL ESTATE as one (CAMINO REAL is a street)."""
+    return _ONE_WORD.sub(r"\1", without_times(text.replace("&", " and "))).split()
 
 
 def own_names(text: str, people: bool = False) -> list[str]:
     """What a shop or a place at a gate is called, without the words that say what it is: HOLLOWAY of HOLLOWAY BAKERY OPEN
     SUNDAYS, and nothing of VILLAGE CROSSING or CITY PIZZA. ``people``: FLOWERS FOR SHERIFF is a name as well."""
-    text = re.sub(r"\breal\s+estate\b", "realty", text, flags=re.IGNORECASE)  # CAMINO REAL is a street
-    names, somebody = names_on(text), _SURNAMES if people else ()
-    return [w for w in words(text) if w in somebody or (w in names and _telling(w) and w not in _TRADES)]
+    said = _said(text)
+    names, somebody = names_on(" ".join(said)), _SURNAMES if people else ()
+    own = {w for w in said if w in somebody or (w in names and _telling(w) and w not in _TRADES)}
+    # Beside a name, or a title, an everyday word is a surname.
+    padded = ["", "", *said, "", ""]
+    for saint, before, w, then, last in zip(padded, padded[1:], said, padded[3:], padded[4:]):
+        runs = then in _TITLES or (then == "for" and last in _OFFICES)
+        if (
+            (before in _FIRST_NAMES and w in _MAY_BE_A_SURNAME and saint not in ("st", "saint"))  # JANE PARK
+            or ((before in own or people) and runs and w not in _NO_SURNAMES)  # KESTREL SWEET FOR SHERIFF
+            or before in ("pastor", "rev", "reverend")
+            or (then == "and" and last in own and w not in _NO_SURNAMES)  # PARK & HOLLOWAY
+        ):
+            own.add(w)
+    own |= {c for a, b, c in zip(said, said[1:], said[2:]) if a in own and b == "and" and c not in _AND_SONS}  # HOLLOWAY & PARK
+    return [w for w in said if w in own]
+
+
+# Towns, gates and buildings are called by these as well: COLLEGE PARK, SOUTH GATE, UNION.
+_PLACES = _NAMES_TOO | {d for d in _DIRECTIONS if len(d) > 2} | set(
+    "bank beach bell bridge chapel college corner country crossing gate gates golf hurricane lake marina narrows parks rock "
+    "sunrise sunset union university".split()
+)
+
+# Where they only say what something is. # is a name of its own.
+_PLACE, _NO_MORE = _one_of(_PLACES), rf"\b(?! {_one_of(_PLACES)}\b(?! (?:of|for)\b))"
+_HEADS = "center centre church chapel school schools college club community house home hospital library market station".split()
+_SMALLER = "high middle community country county state city town village church golf public".split()
+_KINDS = _one_of(_TRADES - _PLACES | set("elementary primary private public gas fire police visitor".split()))
+_WHAT_IT_IS = re.compile(
+    # KESTREL PARK, KESTREL HIGH SCHOOL and KESTREL LAKE ESTATES, but not the PARK CITY of HOLLOWAY PARK CITY COUNCIL
+    rf"(?<=# )(?:{_one_of(_SMALLER)} {_one_of([*_HEADS, *'park parks pool bank court square university beach'.split()])}"
+    rf"|\w+ estates|{_PLACE}){_NO_MORE}"
+    rf"|\b{_PLACE} (?:of|at) (?:the |a )?(?=#)|\b(?:north|south|east|west|lake) (?=#)"  # CITY OF KESTREL, LAKE KESTREL
+    rf"|\b{_KINDS} {_one_of(_HEADS)}{_NO_MORE}"  # BAPTIST CHURCH, DENTAL CENTER
+    rf"|(?:(?<=# )|\bfor )(?:city|county|state|town|village|school) (?={_one_of(_OFFICES)}\b)"
+    rf"|\b(?:(?:high|middle) schools?|school (?:board|district|zone|bus|supplies)|open house|(?:house|home) for (?:sale|rent)"
+    rf"|welcome home|home sweet home|home (?:improvement|care|inspections?|loans|health|security|repairs?|cooking)"
+    rf"|house (?:painting|cleaning)|estate (?:sales?|planning)|credit union|bank owned|corner lot|farmers market|high voltage"
+    rf"|(?:business|mobilehome|dog) park|park (?:hours|rules|closes|closed|here|in (?:rear|back))|golf (?:club|course|carts?)"
+    rf"|(?:close|keep) (?:the )?gate|gate (?:closed|code)|(?:city|county|town|state) (?:ordinance|law|limits|inspections?)"
+    rf"|church (?:office|parking|services?)|our community|adopt a highway|(?:north|south|east|west) (?:entrance|lot|parking)"
+    rf"|shopping (?:plaza|center)|sunrise to sunset|(?:at|after|until) sunset){_NO_MORE}"
+)
+
+
+def loose_places(text: str, people: bool = False) -> set[str]:
+    """The words of an everyday name on a sign that has one of its own, too: SOUTH and GATE of SOUTH GATE APARTMENTS KESTREL
+    PROPERTIES. The PARK of KESTREL PARK only says what it is."""
+    own = set(own_names(text, people))
+    said = " ".join("#" if w in own else w for w in _said(text))
+    return _PLACES & set(_WHAT_IT_IS.sub(" ", said).split())
 
 
 _HOURS = frozenset("I II III IIII IV V VI VII VIII IX X XI XII".split())

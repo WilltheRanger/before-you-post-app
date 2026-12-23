@@ -340,17 +340,18 @@ it.
 
 Street signs, house numbers and plates get made-up text. A plate that names its street, too, gets both from
 us, and the image model is asked to replace all of its lettering: asked for other digits, it would leave the
-street. So it is on a letterbox with a family's name. Only beside fixed phrases like US MAIL does it change the
-digits alone, because almost any other word can be a name there (MAY 4821). If a plate turns out to say more than
-its number, the second try letters all of it. The 2 of 4821 APT 2 may stay.
+street. So it is on a letterbox with a family's name, and on a plate with a second number (4821 OPEN 24 HOURS).
+Only beside fixed phrases like US MAIL does it change the digits alone, because almost any other word can be a name
+there (MAY 4821). If a plate turns out to say more than its number, the second try letters all of it. The 2 of
+4821 APT 2 may stay, but not the 7 that 7 HOLLOWAY RD 28801 begins with.
 
 Other signs, such as yard and business signs, get made-up wording, or everyday words (WELCOME) in two cases.
 While the map isn't answering, because it has to say that no such place is near before made-up wording may
 stay. And on a sign in another script, such as Greek or Japanese, because wording made up in that script would
 still tell the country. Wording never stays if either of our two readers sees an address, a phone number, an
 e-mail address or a website in it. Every country writes those in its own way, so any number counts, unless the
-rest is found on signs everywhere (2 HOUR PARKING). A house number that we made up may show from beside the
-sign, but not in front of a street that the image model named.
+rest is found on signs everywhere (2 HOUR PARKING) or it tells the time (OPEN 24 HOURS, SUNDAY WORSHIP 10 AM). A
+house number that we made up may show from beside the sign, but not in front of a street that the image model named.
 
 Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until it has one of
 the fourteen shapes the image model makes pictures in: a picture of any other shape can come back stretched,
@@ -366,7 +367,10 @@ words that the image model chose, is looked up in the original. What hangs on do
 any town (NO JUNK MAIL, SNOW ROUTE) doesn't count. `names_on` in `names.py` tells the two apart: DEER PARK is a
 name, DEER XING isn't. Beside a house number it is stricter, because WEST can be a family. So it is at a gate and
 on a shop without a name of its own, such as VILLAGE CROSSING or THE GARAGE. Once a made-up name has taken the real
-one's place, words like BAKERY, LEASING OFFICE and FOR SHERIFF may stay, as the image model is told.
+one's place, words like BAKERY, LEASING OFFICE and FOR SHERIFF may stay, as the image model is told. Words that a
+town, a gate or a family can be called by as well may only stay where they say what the place is (`own_names` and
+`loose_places`): the PARK of KESTREL PARK may, the LAKE CITY of KESTREL PHARMACY LAKE CITY and the PARK of JANE PARK
+may not.
 
 A rejected decoy is retried once with a shorter name, unless another sign shows that street too, and only then made
 plain. The check runs meanwhile. If it finds something and a sign was changed again after that, it looks once

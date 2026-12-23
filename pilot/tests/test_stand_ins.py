@@ -316,13 +316,53 @@ async def test_a_plate_that_turns_out_to_say_more_gets_all_of_it_lettered(beside
     assert (seen, [f.action for f in out.fixes]) == ([["house_number"], ["map_or_address_text"]], ["swapped"])
 
 
-@pytest.mark.parametrize("beside", ["MAIN OFFICE", "FIRST FLOOR", "NO SOLICITATION", "PRIVATE PROPERTY"])
+NOTICES = "MAIN OFFICE,FIRST FLOOR,NO SOLICITATION,PRIVATE PROPERTY,NO DUMPING,STAFF ONLY,SIDE ENTRANCE,GARAGE SALE"
+
+
+@pytest.mark.parametrize("beside", NOTICES.split(","))
 async def test_a_notice_beside_a_number_that_nobody_had_read_costs_no_second_picture(beside):
     class Digits(Reads):
         async def read(self, rgb, boxes, expected=()):
             return Status.OK, [f"{t or 4821} {beside}" for t, _ in expected], 0.0
 
     out, lettered = await reworded(Digits(""), Map(False), kind="house_number", says="4821")
+    assert len(lettered) == 1 and [f.action for f in out.fixes] == ["swapped"]
+
+
+@pytest.mark.parametrize("beside", ["OPEN 24 HOURS", "PO BOX 118", "BUILDING 12", "OFFICE HOURS 10 TO 4"])
+async def test_a_plate_with_another_number_on_it_gets_all_of_it_lettered(beside):
+    """The image model was asked to change its digits only, left the other number, and the plate ended up blank."""
+
+    class Obeys(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            asked.extend(w.kind for w in letters)
+            return await super().edit(rgb, edits, decoy, letters)
+
+    class Whole(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            rest = f" {beside}" if asked[-1:] == ["house_number"] else ""
+            return Status.OK, [f"{t}{rest}" if t else f"4821 {beside}" for t, _ in expected], 0.0
+
+    asked = []
+    out, _ = await reworded(Whole(""), Map(False), kind="house_number", says=f"4821 {beside}", editor=Obeys())
+    assert (asked, [f.action for f in out.fixes]) == (["map_or_address_text"], ["swapped"])
+
+
+@pytest.mark.parametrize(("says", "made_up"), [
+    ("SOUTH GATE APARTMENTS KESTREL PROPERTIES", "SOUTH GATE APARTMENTS FERNDELL PROPERTIES"),
+    ("VILLAGE DENTAL JANE HOLLOWAY DDS", "VILLAGE DENTAL PETRA FERNDELL"),
+    ("KESTREL PHARMACY LAKE CITY", "FERNDELL PHARMACY LAKE CITY"),
+])  # fmt: skip
+async def test_a_place_with_an_everyday_name_does_not_stay_beside_a_new_one(says, made_up):
+    """The words of SOUTH GATE were taken for ones that only say what the place is, and the photo passed with them."""
+    out, lettered = await reworded(Reads(made_up, said=says), Map(False), kind="business_name", says=says)
+    assert len(lettered) == 2 and (out.made_plain or made_up not in str(lettered))
+
+
+@pytest.mark.parametrize("hours", ["OPEN 24 HOURS", "OPEN 7 DAYS", "SUNDAY WORSHIP 10 AM", "OPEN 24/7"])
+async def test_opening_hours_are_no_address_that_the_image_model_made_up(hours):
+    reader = Reads(f"FERNDELL BAKERY {hours}", said=f"HOLLOWAY BAKERY {hours}")
+    out, lettered = await reworded(reader, Map(False), kind="business_name", says=f"HOLLOWAY BAKERY {hours}")
     assert len(lettered) == 1 and [f.action for f in out.fixes] == ["swapped"]
 
 

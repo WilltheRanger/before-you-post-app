@@ -122,8 +122,11 @@ class Cast:
         return [text for text in self.readings(box) if not (named and order(text))]
 
     def only_a_number(self, box: Box) -> bool:
-        """Whether the plate of a house names nobody and no place: US MAIL 4821, but not LI 4821 or 4821 HOLLOWAY RD."""
-        return all(map(only_notices, self.readings(box)))
+        """Whether the plate of a house names nobody and no place: US MAIL 4821, but not LI 4821 or 4821 HOLLOWAY RD. Nor
+        OPEN 24 HOURS 4821: only the image model would know which number to change."""
+        longer = lambda text: [w for w in words(text) if len(re.match(r"\d*", w)[0]) > 1]  # noqa: E731
+        alone = lambda text: all(w[0].isdigit() for w in words(text))  # noqa: E731 - 4821-4823
+        return all(only_notices(t) and (len(longer(t)) < 2 or alone(t)) for t in self.readings(box))
 
     def _real(self, box: Box) -> str:
         """All of them, one per line."""
