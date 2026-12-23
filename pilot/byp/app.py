@@ -90,6 +90,13 @@ KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
 EVENTS = "text/event-stream"
 
 
+def log_to_stderr() -> None:
+    """For whoever starts the server: a line about each check and fix, with what it cost. Only ours, as other
+    packages' lines at this level can hold an address that was looked up."""
+    logging.basicConfig()
+    log.setLevel(logging.INFO)
+
+
 def build_local_attacker(settings: Settings):
     if not settings.local_attacker:
         return None

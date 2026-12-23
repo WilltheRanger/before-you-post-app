@@ -100,6 +100,7 @@ app = modal.App("byp-pilot")
 @modal.concurrent(max_inputs=20)
 @modal.asgi_app()
 def web():
-    from byp.app import app as api
+    from byp.app import app as api, log_to_stderr
 
+    log_to_stderr()
     return api
