@@ -256,7 +256,7 @@ export function SiteFooter() {
         <div className="mt-28 flex flex-col gap-6 border-t border-hairline pt-8 md:flex-row md:items-start md:justify-between">
           {/* each link is 44 px tall to tap (the words alone were 24); the row sits 10 px higher so the
               words stay where they were */}
-          <ul className="-my-2.5 flex flex-wrap gap-x-7 md:max-xl:max-w-[28rem]">
+          <ul className="-my-2.5 flex flex-wrap gap-x-7 sm:max-xl:max-w-[29rem]">
             {FOOTER_LINKS.map(([l, h]) => (
               <li key={l}>
                 <a
