@@ -17,7 +17,7 @@ recorded on December 22.*
 
 <!-- Before submitting: put the link to the video in the line above. -->
 
-| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 1,700 tests |
+| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,200 tests |
 |---|---|---|---|
 | were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | photos that it still placed after our fix, in two groups ([with blur boxes: 8 and 7](#what-we-measured)) | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 
@@ -192,7 +192,7 @@ No keys needed: the server can give example answers. You need Python 3.11 or new
 cd pilot
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,fix,eval]"
-pytest   # about 1,700 tests, four minutes, all offline
+pytest   # about 2,100 tests, a few minutes, all offline
 BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 uvicorn byp.app:app
 ```
 
@@ -233,7 +233,7 @@ Our first commit is from the afternoon of December 19, so some of this is older 
   don't exist nearby, the close-ups, the second reader on every photo, the guard against signs that talk to
   the AI, a weekly limit that survives a restart, the live progress, the detector, and an app that sends real photos.
 
-Of about 51,000 lines of code and docs here on December 22, 80% were last changed after building opened.
+Of about 58,000 lines of code and docs here on December 23, 83% were last changed after building opened.
 `docs/built_when.py` counts them from the commits.
 
 ## How it compares
@@ -258,7 +258,7 @@ instead of one model's word. We looked for a tool that does both and didn't find
 
 | Folder | What is in it |
 |---|---|
-| [web/](web/README.md) | The app: React and TypeScript, 2.6 MB with its samples, plus 1.5 MB when an iPhone photo needs opening |
+| [web/](web/README.md) | The app: React and TypeScript, 3 MB with its samples, plus 1.5 MB when an iPhone photo needs opening |
 | [pilot/](pilot/README.md) | The check server (Python, FastAPI, on Modal) and the evaluation tools |
 | [training/](training/README.md) | Our own detector for street furniture, and how it was trained |
 | [docs/](docs/README.md) | [What happens to a photo](docs/photo-fixer.md), [the API](docs/api.md), [decisions](docs/decisions.md), the [team guide](docs/team-guide.md) |
