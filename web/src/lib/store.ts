@@ -21,14 +21,17 @@ export function createStore<T>(key: string, fallback: T, parse: (raw: unknown) =
     return cache
   }
 
+  /* Says whether it was kept: when storage is full or blocked, the value lives for this visit only. */
   const write = (value: T) => {
     cache = value
+    let done = true
     try {
       localStorage.setItem(key, JSON.stringify(value))
     } catch {
-      // kept for this visit only
+      done = false
     }
     listeners.forEach((l) => l())
+    return done
   }
 
   // Another tab's change is read again even while nothing on this page follows the value, so that a

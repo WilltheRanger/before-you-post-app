@@ -43,3 +43,18 @@ test("a photo whose file can't be deleted stays in the list, where it can be tri
   await deleteSaved(id)
   assert.equal(listed().length + files.size, 0)
 })
+
+test("a photo this browser can't keep isn't called saved, and leaves nothing behind", async (t) => {
+  t.after(() => Object.assign(trouble, { full: false, stuck: false }))
+  await createAccount('di@example.com')
+  const { id } = await savePhoto(own())
+  for (const what of ['full', 'stuck']) {
+    trouble[what] = true
+    await assert.rejects(savePhoto(own()), what)
+    trouble[what] = false
+    assert.deepEqual([...files.keys()], [id])
+    assert.deepEqual(listed().map((p) => p.id), [id])
+  }
+  await savePhoto(own())
+  assert.equal(listed().length, 2)
+})

@@ -159,7 +159,7 @@ function setList(change: (list: SavedPhoto[]) => SavedPhoto[]) {
   const { [current.email]: mine = [], ...others } = library.read()
   const list = change(mine)
   // no photos, no entry: the address isn't kept once its photos or the account are deleted
-  library.write(list.length ? { ...others, [current.email]: list } : others)
+  return library.write(list.length ? { ...others, [current.email]: list } : others)
 }
 
 const newId = () =>
@@ -182,8 +182,14 @@ export async function savePhoto(input: {
     ...(input.sample ? { sample: input.sample } : {}),
     ...(input.after ? { after: input.after } : {}),
   }
-  if (input.file) await files.put(item.id, input.file)
-  setList((list) => [item, ...list])
+  // The list first, so there is never a file that nobody can see. Saved means both are kept.
+  try {
+    if (!setList((list) => [item, ...list])) throw new Error('storage')
+    if (input.file) await files.put(item.id, input.file)
+  } catch (e) {
+    setList((list) => list.filter((p) => p.id !== item.id))
+    throw e
+  }
   return item
 }
 
