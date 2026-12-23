@@ -7,7 +7,10 @@ export type Theme = (typeof THEMES)[number]
 
 const KEY = 'byp-theme'
 
+let held: Theme | undefined // the choice, while storage won't keep it
+
 function read(): Theme {
+  if (held) return held
   try {
     const v = localStorage.getItem(KEY)
     return v === 'dark' ? 'dark' : 'light' // an old "system" choice opens light
@@ -28,8 +31,9 @@ export function applyTheme(theme: Theme = read()) {
   try {
     if (theme === 'light') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, theme)
+    held = undefined
   } catch {
-    // the choice still holds for this visit
+    held = theme // the choice still holds for this visit
   }
 }
 

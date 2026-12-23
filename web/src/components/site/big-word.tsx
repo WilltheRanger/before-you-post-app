@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 
 /*
@@ -18,6 +19,7 @@ function shared(a: string, b: string) {
 }
 
 export function BigWord({ text, hang, right = false, className }: { text: string; hang?: string; right?: boolean; className?: string }) {
+  const reduced = useReducedMotion()
   const [words, setWords] = React.useState<Word[]>([{ id: 0, text, hang, className, kept: 0 }])
   React.useEffect(() => {
     setWords((w) => {
@@ -41,7 +43,8 @@ export function BigWord({ text, hang, right = false, className }: { text: string
                 key={i}
                 className="inline-block whitespace-pre"
                 style={{
-                  '--i': i - w.kept,
+                  // under reduced motion the letters change together: the 1ms reset in globals.css leaves their delays
+                  '--i': reduced ? 0 : i - w.kept,
                   marginLeft: i ? undefined : w.hang,
                   animation: i < w.kept && !next ? 'none' : undefined,
                   visibility: next && i < next.kept ? 'hidden' : undefined,

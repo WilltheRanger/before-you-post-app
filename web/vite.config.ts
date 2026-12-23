@@ -30,9 +30,10 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: { include: ['libheif-js/libheif-wasm/libheif.js'] },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     define: {
-      // The share preview's picture (index.html) wants a full address: set VITE_SITE_URL, with a
-      // trailing slash, once the site has its domain. Unset, the picture is linked from beside the page.
-      'import.meta.env.VITE_SITE_URL': JSON.stringify(env.VITE_SITE_URL ?? ''),
+      // The share preview's picture (index.html) wants a full address: set VITE_SITE_URL once the site
+      // has its domain (the last slash is added if it is left off). Unset, the picture is linked from
+      // beside the page.
+      'import.meta.env.VITE_SITE_URL': JSON.stringify((env.VITE_SITE_URL ?? '').replace(/([^/])$/, '$1/')),
     },
   }
 })
