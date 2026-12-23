@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 const { PART_OF_VIEW, resultSample, uploadSample } = await import('../src/lib/api.ts')
 const { listed } = await import('../src/lib/listed.ts')
-const { missLead, unsaved } = await import('../src/lib/outcome.ts')
+const { asksFirst, missLead, unsaved } = await import('../src/lib/outcome.ts')
 
 const after = {
   band: 'town',
@@ -28,6 +28,11 @@ test('leaving asks about a copy that was changed, and about every photo from the
   }
   for (const clues of [[sign], [hills, file]])
     for (const camera of [false, true]) assert.equal(unsaved(clues, camera), 'Your fixed photo isn’t saved.')
+})
+
+test('the way back to the start asks first, except after a miss that another photo can follow', () => {
+  assert.deepEqual(['result', 'unscored', 'miss'].map((step) => asksFirst(step)), [true, true, false])
+  assert.equal(asksFirst('miss', 'We’ve used up today’s checks. Try again tomorrow.'), true)
 })
 
 test('two clues of one kind that still show are named once, with a verb to match', () => {

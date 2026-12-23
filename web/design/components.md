@@ -44,6 +44,8 @@ On phones a step's two buttons share a row, the main one on the right, and on a 
 
 Nothing leaves at once while a photo is being fixed, or while the fixed one is neither saved nor shared: going back, "Close", the logo and the account menu bring a message that says what would be lost, and going back or pressing again leaves (`lib/leave.ts`). Whoever went back while the photo was being fixed is told again once it is done: there is something else to lose then. A photo from the app's own camera counts even if nothing in it was changed, since it is nowhere else. "Another photo" asks once too, except after a miss, where it is what we suggest. When the tab is closed or loaded again, the browser asks. A file dropped on any step but the desktop's start is refused, so that it can't open in place of the page.
 
+A stronger level that meets the day's limit, or a server that is switched off, leaves the person on the answer they had. The server's reason then stands where the words about the stronger level were ("We've used up today's checks. Try again tomorrow."), so it is still there once the message is gone. "Back to the start" takes the place of "Try Strong" and of "Another photo", because no photo gets a check for now, and it asks once about a copy that isn't saved, after a miss too.
+
 An open saved photo has an address of its own, `#/photos?photo=…`, so going back closes it on any device (`lib/photo-address.ts`). On an Android phone, Back also closes a sheet, a question or a menu before it leaves the page (`lib/close-on-back.ts`).
 
 Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.

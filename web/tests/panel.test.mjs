@@ -16,7 +16,7 @@ test('a photo that broke can be tried again, unless no photo gets a check before
   const { refused } = await load('lib/api.ts')
   const after = (status) => {
     const { message, over } = refused(new Response('', { status }))
-    const own = { scored: true, clues: [], shares: false, why: message, over }
+    const own = { scored: true, clues: [], shares: false, why: message, over: over ? message : undefined }
     const page = html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'unknown', own }) })
     assert.ok(page.includes(message))
     return buttons(page)
@@ -24,13 +24,37 @@ test('a photo that broke can be tried again, unless no photo gets a check before
   assert.deepEqual(after(500), ['Try again', 'Choose another photo'])
   // the day's limits are for everybody together, so another photo would end here too
   assert.deepEqual(after(503), ['Back to the start'])
-  // and so would a stronger level, once one of them has met that limit
-  const miss = (over) => {
-    const own = { scored: true, clues: [], shares: false, over }
-    return buttons(html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'miss', level: 'normal', own }) }))
+})
+
+test('an answer whose stronger level met the day’s limit says so, and leads back to the start', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { PART_OF_VIEW, refused } = await load('lib/api.ts')
+  const porch = getSample('porch')
+  const view = { ...porch, clues: [porch.clues[0], { ...porch.clues[3], fix: PART_OF_VIEW }] }
+  const { message } = refused(new Response('', { status: 503 }))
+  /** The lead, and the buttons that lead on. */
+  const ending = (step, sample, over) => {
+    const own = { scored: true, clues: [], shares: false, accounts: false, over }
+    const page = html(Panel, { ctx: staticCtx({ sample, step, level: 'normal', own }) })
+    return [heard(page), buttons(page).filter((b) => !/^Save/.test(b))]
   }
-  assert.deepEqual(miss(false), ['Save this copy anyway', 'Try Strong', 'Choose another photo'])
-  assert.deepEqual(miss(true), ['Save this copy anyway', 'Back to the start'])
+  for (const [step, sample, next] of [
+    ['miss', porch, ['Try Strong', 'Choose another photo']],
+    ['miss', view, ['Try Strong', 'Choose another photo']],
+    ['unscored', view, ['Try Strong']],
+  ]) {
+    const [words, on] = ending(step, sample)
+    assert.match(words, /Strong changes/)
+    assert.deepEqual(on, next)
+    const [then, back] = ending(step, sample, message)
+    assert.ok(then.includes(message) && !then.includes('Strong'), then)
+    assert.deepEqual(back, ['Back to the start'])
+  }
+  assert.deepEqual(ending('result', view)[1], ['Choose another photo'])
+  assert.deepEqual(ending('result', view, message)[1], ['Back to the start'])
 })
 
 test('a fixed photo offers no account where nobody can log in', async (t) => {

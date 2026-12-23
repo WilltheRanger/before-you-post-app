@@ -14,6 +14,10 @@ import type { Level } from '@/components/product/privacy-level'
 export const afterError = (e: unknown, had?: StepId): StepId =>
   had ?? (e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown')
 
+/* Whether the way back to the start asks about an unsaved photo first. After a miss another photo is what we suggest,
+   as long as one gets a check. */
+export const asksFirst = (step: StepId, over?: string) => step !== 'miss' || !!over
+
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
 /* Whether anything was swapped, or removed from the file. Where nothing was, nobody calls the copy fixed. */
 export const fixed = (clues: Clue[]) => clues.some((c) => !kept(c))
@@ -37,7 +41,9 @@ export function viewLeft(clues: Clue[]): 'The house' | 'The landmark' | 'The vie
   if (!types.size) return undefined
   return types.size > 1 ? 'The view' : types.has('House style') ? 'The house' : types.has('Landmark') ? 'The landmark' : 'The view'
 }
-export const VIEW_LEAD = 'Normal keeps it. Strong changes it.'
+/* What stands under a headline about the view. Where no photo gets a check for now, the server's reason takes the
+   stronger level's place. */
+export const viewLead = (over?: string) => `Normal keeps it. ${over ?? 'Strong changes it.'}`
 
 /* What can still give a photo away that the check missed or didn't score: the view, or whatever had to stay where
    nothing could be swapped. "We found nothing to swap" is for a photo without a clue. */
@@ -61,8 +67,8 @@ const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town
 export const missTitle = (clues: Clue[], band?: Band, next?: Level) =>
   next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one'
 
-/* What the fix swapped, what it had to leave, and what comes next. */
-export function missLead(clues: Clue[], band?: Band, next?: Level) {
+/* What the fix swapped, what it had to leave, and what comes next, or why nothing does for now (`over`). */
+export function missLead(clues: Clue[], band?: Band, next?: Level, over?: string) {
   const seen = clues.filter((c) => c.rect)
   const swapped = seen.filter((c) => !showing(c))
   const still = seen.filter(showing)
@@ -71,11 +77,11 @@ export function missLead(clues: Clue[], band?: Band, next?: Level) {
   const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
   const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
   const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''
-  if (next && onlyView(clues)) return VIEW_LEAD
+  if (next && onlyView(clues)) return viewLead(over)
   if (next) {
     const left = still.length ? `${Names(still)} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
     const more = next === 'max' ? 'Max changes more of the photo. It may look edited.' : 'Strong changes more of the photo.'
-    return `${did}${left} ${more}`
+    return `${did}${left} ${over ?? more}`
   }
   if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
   return `${did}${Names(still)} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`

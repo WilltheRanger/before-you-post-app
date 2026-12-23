@@ -20,7 +20,7 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { LEVEL_NAME, isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
-import { afterError, fixed as isFixed, unsaved, type Sent } from '@/lib/outcome'
+import { afterError, asksFirst, fixed as isFixed, unsaved, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
@@ -106,7 +106,7 @@ export default function Check() {
   const [kept, setKept] = React.useState<File | null>(null) // the same one, once they have it
   const [saved, setSaved] = React.useState<File | null>(null) // and once it is in their account
   const [why, setWhy] = React.useState('')
-  const [over, setOver] = React.useState(false)
+  const [over, setOver] = React.useState<string>()
   const [demo, setDemo] = React.useState(false)
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
@@ -192,8 +192,7 @@ export default function Check() {
   }, [step, upload, sample])
 
   const go = (s: StepId, at?: Level) => {
-    // after a miss, another photo is what we suggest
-    if (s === 'start' && step !== 'miss' && !mayDrop.current()) return
+    if (s === 'start' && asksFirst(step, over) && !mayDrop.current()) return
     softly(() => {
       if (s === 'start') return reset()
       if (at) setLevel(at)
@@ -248,7 +247,7 @@ export default function Check() {
       // a check that didn't finish leaves nothing to save
       setCopy(result.outcome === 'unknown' ? null : new File([fixed], name, { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
-      setOver(false)
+      setOver(undefined)
       setDemo(can.fake)
       setAccounts(can.accounts)
       setSent({ size: copied.size, located: !!where, saved })
@@ -257,7 +256,7 @@ export default function Check() {
     fix(upload).catch((e: unknown) => {
       if (signal.aborted) return
       const reason = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
-      setOver(e instanceof ApiError && e.over)
+      setOver(e instanceof ApiError && e.over ? reason : undefined)
       const last = had.current
       const next = afterError(e, last?.step)
       go(next, last?.level)
