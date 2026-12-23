@@ -11,6 +11,7 @@ import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
 import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { share } from '@/lib/share'
@@ -125,6 +126,7 @@ export function SavedViewer({
 }) {
   const [asking, setAsking] = React.useState(false)
   if (asking && !item) setAsking(false) // gone by itself, deleted in another tab: the next photo isn't asked about
+  useCloseOnBack(!!item, onClose)
   const last = React.useRef(item)
   if (item) last.current = item
   const step = (by: number) => {

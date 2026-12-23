@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Drawer } from 'vaul'
 import { X } from 'lucide-react'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/use-media'
@@ -24,6 +25,7 @@ export function ResponsiveSheet({
   children: React.ReactNode
 }) {
   const desktop = useMedia('(min-width: 768px)', true)
+  useCloseOnBack(open, () => onOpenChange(false))
   // Radix gives the focus back to its own trigger, and there is none here: so to what had it when this opened
   const opener = React.useRef<HTMLElement | null>(null)
   const focus = {

@@ -11,6 +11,7 @@ import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
 import { logOut, useSession } from '@/lib/account'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { readPrefs } from '@/lib/preferences'
 
 const LINKS = [
@@ -74,6 +75,7 @@ function useOverDark() {
 
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
+  useCloseOnBack(open, () => setOpen(false))
   const onDark = useOverDark()
   const session = useSession()
   return (

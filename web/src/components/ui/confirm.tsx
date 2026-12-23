@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { AlertDialog } from 'radix-ui'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
 import { Button } from './button'
 
@@ -26,8 +27,12 @@ export function Confirm({
   const [busy, setBusy] = React.useState(false)
   // Radix gives the focus back to its own trigger, and there is none here: so to what had it when this opened
   const opener = React.useRef<HTMLElement | null>(null)
+  const change = (o: boolean) => {
+    if (!busy) onOpenChange(o)
+  }
+  useCloseOnBack(open, () => change(false))
   return (
-    <AlertDialog.Root open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+    <AlertDialog.Root open={open} onOpenChange={change}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
         <AlertDialog.Content

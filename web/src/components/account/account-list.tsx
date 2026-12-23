@@ -4,6 +4,7 @@ import { Images, LogOut, Settings } from 'lucide-react'
 import { Circle } from '@/components/account/account-menu'
 import { navigate } from '@/lib/hash-location'
 import { logOut } from '@/lib/account'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { toast } from '@/lib/toast'
 
 /*
@@ -13,8 +14,10 @@ import { toast } from '@/lib/toast'
 export function AccountList({ email, className, byKey }: { email: string; className?: string; byKey: boolean }) {
   const first = React.useRef<HTMLDivElement>(null)
   const start = React.useRef(byKey)
+  const [open, setOpen] = React.useState(true)
+  useCloseOnBack(open, () => setOpen(false))
   return (
-    <DropdownMenu.Root defaultOpen modal={false}>
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
       <DropdownMenu.Trigger asChild>
         <Circle email={email} className={className} />
       </DropdownMenu.Trigger>

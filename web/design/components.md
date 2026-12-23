@@ -44,6 +44,8 @@ On phones a step's two buttons share a row, the main one on the right, and on a 
 
 Nothing leaves at once while a photo is being fixed, or while the fixed one is neither saved nor shared: going back, "Close", the logo and the account menu bring a message that says what would be lost, and going back or pressing again leaves (`lib/leave.ts`). When the tab is closed or loaded again, the browser asks. A file dropped on any step but the desktop's start is refused, so that it can't open in place of the page.
 
+On an Android phone, Back closes what is open over a page before it leaves the page: a sheet, a question, a menu, a saved photo (`lib/close-on-back.ts`).
+
 Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
 
 With screen security on (Settings), every step above keeps the original off screen until "Hold to see original" is pressed: Checking, Found and Couldn't check show the empty frame with no outlines and the hold control in its middle, the result shows the fixed copy alone (no slider) and one close-up per clue, and the share prompt's original side stays empty, with the same control.
