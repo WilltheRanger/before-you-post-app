@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { resultSample, uploadSample } = await import('../src/lib/api.ts')
+const { PART_OF_VIEW, resultSample, uploadSample } = await import('../src/lib/api.ts')
 const { listed } = await import('../src/lib/listed.ts')
-const { missLead } = await import('../src/lib/outcome.ts')
+const { missLead, unsaved } = await import('../src/lib/outcome.ts')
 
 const after = {
   band: 'town',
@@ -16,6 +16,19 @@ const after = {
   tested_against: 'prescreen',
 }
 const still = (kind, box) => ({ kind, box, reason: 'still_found' })
+
+const sign = { n: 1, type: 'Street sign', group: 'Text', rect: { x: 10, y: 10, w: 20, h: 10 }, fix: 'A street not near you' }
+const hills = { n: 2, type: 'Skyline', group: 'Landmarks', rect: { x: 0, y: 40, w: 100, h: 20 }, fix: PART_OF_VIEW }
+const file = { n: 3, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }
+
+test('leaving asks about a copy that was changed, and about every photo from the app’s own camera', () => {
+  for (const clues of [[], [hills]]) {
+    assert.equal(unsaved(clues, false), undefined) // it is still where they picked it
+    assert.equal(unsaved(clues, true), 'Your photo isn’t saved.')
+  }
+  for (const clues of [[sign], [hills, file]])
+    for (const camera of [false, true]) assert.equal(unsaved(clues, camera), 'Your fixed photo isn’t saved.')
+})
 
 test('two clues of one kind that still show are named once, with a verb to match', () => {
   const lead = (not_fixed, next) => {

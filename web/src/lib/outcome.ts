@@ -15,9 +15,12 @@ export const afterError = (e: unknown, had?: StepId): StepId =>
   had ?? (e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown')
 
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
-/* Whether anything was swapped, or removed from the file. Where nothing was, the copy is the photo they already have,
-   so nobody calls it fixed, and leaving loses nothing. */
+/* Whether anything was swapped, or removed from the file. Where nothing was, nobody calls the copy fixed. */
 export const fixed = (clues: Clue[]) => clues.some((c) => !kept(c))
+/* What leaving would lose with a copy they haven't saved. A photo they picked is still where they picked it if nothing
+   in it was changed; one from the app's own camera is nowhere else. */
+export const unsaved = (clues: Clue[], camera: boolean) =>
+  fixed(clues) ? 'Your fixed photo isn’t saved.' : camera ? 'Your photo isn’t saved.' : undefined
 /* Nothing in the picture was changed, so both copies look the same and one answer is enough. */
 export const alike = (clues: Clue[]) => !clues.some((c) => c.rect && !kept(c))
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
