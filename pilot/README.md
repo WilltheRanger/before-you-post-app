@@ -356,16 +356,27 @@ python -m eval.spot_the_edit build --manifest data/thursday/commons/splits.csv -
     --credits data/thursday/commons/photos/credits.csv --pairs 16 --blurred 4 --require-count -o out/review
 ```
 
+An older page has the answers in it. The server doesn't show it any more, and a deploy stops at it. This makes it again
+in its folder, with the same pairs and pictures:
+
+```bash
+python -m eval.spot_the_edit again out/review
+```
+
 Each adult sees ten pairs with our fix and two with a blur. The builder leaves out failed fixes, copies that look the
-same, DoxBench, and photos without a credit. Look at **both sides of every pair** in `out/review/index.html#all`. Take out
+same, DoxBench, and photos without a credit. Look at **both sides of every pair** in `out/review/review.html`. Take out
 faces, plates and other details that identify somebody with `--leave-out` and the IDs. Never choose by how good an edit is.
+
+People get `out/review/page/`, which doesn't know which photo of a pair we edited. The answers stay on the server, in the
+`pairs.json` beside it. It scores the picks, and tells people which ones they found after the last pair. To take the test
+yourself first: `BYP_PROVIDERS=fake BYP_SPOT_DIR=out/review uvicorn byp.app:app`, then open `localhost:8000/spot/`.
 
 **The spot-the-edit migration is complete.** The owner [confirmed the manual SQL Editor
 migrations](../docs/status.md) on Dec 22, including `20261222020000_spot_the_edit`.
 There is no migration history table. Do not reapply the scripts. Keep access to
 `public.spot_picks` and `public.save_spot_picks(uuid,jsonb)` on the server.
 
-Only after review and approval may the operator stage the reviewed page in `out/spot` for Modal.
+Only after review and approval may the operator copy the whole reviewed folder to `out/spot` for Modal.
 An adult invites participants, announces the end time and exports picks locally. Count once with
 `python -m eval.spot_the_edit report spot_picks.csv --test out/spot/pairs.json`. Include any
 offline reply files after the CSV. Report the result whatever it says, then retire the test.

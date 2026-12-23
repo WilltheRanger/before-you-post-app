@@ -1,7 +1,8 @@
-// The spot-the-edit test. spot_the_edit.py puts the pairs into index.html, and adds up what comes back.
+// The spot-the-edit test. spot_the_edit.py puts the pairs into index.html, and adds up what comes back. Which photo of
+// a pair we edited isn't in here: the server knows, and says so after the last pair.
 
 const test = JSON.parse(document.getElementById('test').textContent)
-const KEY = `spot-the-edit-${test.id}`
+const KEY = `spot-the-edit-go-${test.id}`
 const $ = (id) => document.getElementById(id)
 const photos = [$('photo-a'), $('photo-b')]
 
@@ -42,18 +43,12 @@ function begin() {
   go = {
     id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''),
     // A blurred photo never comes first, or people would look for blur from then on.
-    pairs: [first, ...shuffled([...rest, ...blurred])].map((p) => ({ pair: p.id, first: Math.random() < 0.5 })),
+    pairs: [first, ...shuffled([...rest, ...blurred])].map((p) => ({ pair: p.id, photos: shuffled(p.photos) })),
     picks: [],
     unsent: 0,
   }
   keep()
   show()
-}
-
-/** The two photos of a pair in the order this person sees them. */
-function inOrder({ pair, first }) {
-  const { edited, untouched, ...rest } = test.pairs.find((p) => p.id === pair)
-  return { ...rest, files: first ? [edited, untouched] : [untouched, edited], edited: first ? 0 : 1 }
 }
 
 function page(id) {
@@ -72,7 +67,7 @@ async function show() {
   $('two').className = 'waiting'
   try {
     // Both at once: the one that came first would stand out.
-    inOrder(go.pairs[at]).files.forEach((file, i) => (photos[i].src = file))
+    go.pairs[at].photos.forEach((file, i) => (photos[i].src = file))
     await Promise.all(photos.map((img) => img.decode()))
   } catch {
     return ask("The photos didn't load", false)
@@ -81,7 +76,7 @@ async function show() {
   arrange()
   $('two').classList.remove('waiting')
   shownAt = performance.now()
-  if (go.pairs[at + 1]) inOrder(go.pairs[at + 1]).files.forEach((file) => (new Image().src = file))
+  go.pairs[at + 1]?.photos.forEach((file) => (new Image().src = file))
 }
 
 function ask(question, ready) {
@@ -108,13 +103,22 @@ function pick(i) {
   const looked = performance.now() - shownAt
   if (looked < 400) return // the second half of a double tap, not a look at this pair
   shownAt = Infinity
-  const pair = go.pairs[go.picks.length]
+  const { pair, photos: files } = go.pairs[go.picks.length]
   const seconds = Math.min(3600, Math.round(looked / 1000))
-  go.picks.push({ pair: pair.pair, right: inOrder(pair).edited === i, seconds })
+  go.picks.push({ pair, photo: files[i], seconds })
   go.unsent++
   keep()
   send()
   show()
+}
+
+function post(where, picks) {
+  return fetch(where, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ test: go.id, picks }),
+    keepalive: true, // for somebody who closes the page right after
+  })
 }
 
 /** Hand in every pick that isn't in yet. */
@@ -123,13 +127,7 @@ function send() {
     const picks = go.picks.slice(go.picks.length - go.unsent)
     try {
       if (!picks.length) return
-      const reply = await fetch(test.server, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ test: go.id, picks }),
-        keepalive: true, // for somebody who closes the page right after
-      })
-      if (reply.ok) go.unsent -= picks.length
+      if ((await post(test.server, picks)).ok) go.unsent -= picks.length
       keep()
     } catch {
       // They go along with the next pick.
@@ -141,16 +139,40 @@ function send() {
   return sending
 }
 
-async function finish() {
-  page('end')
-  const right = go.picks.filter((p) => p.right).length
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+/** Which photos we edited, for each pick in turn, or nothing if the server can't be reached. */
+async function askAnswers() {
+  for (const wait of [0, 2000, 6000]) {
+    await pause(wait)
+    try {
+      const reply = await post(`${test.server}/answers`, go.picks)
+      if (reply.ok) return (await reply.json()).answers
+    } catch {
+      // Once more.
+    }
+  }
+}
+
+async function result() {
+  $('retry').hidden = true
+  $('score').textContent = 'Checking your picks'
+  const answers = await askAnswers()
+  $('retry').hidden = !!answers
+  if (!answers) return ($('score').textContent = "We couldn't load your result")
+  const right = answers.filter((a, i) => a.edited === go.picks[i].photo).length
   $('score').textContent = `You found ${right} of ${go.picks.length}`
   $('coin').textContent = `Flipping a coin finds about ${go.picks.length / 2}`
-  $('answers').replaceChildren(...go.pairs.map((pair, i) => answer(inOrder(pair), go.picks[i])))
+  $('answers').replaceChildren(...answers.map((a, i) => answer(a, go.pairs[i].photos, go.picks[i].photo)))
+}
+
+async function finish() {
+  page('end')
+  result()
   for (const wait of [0, 0, 2000, 6000]) {
     if (!go.unsent) break
     $('saved').textContent = 'Saving your picks'
-    await new Promise((done) => setTimeout(done, wait))
+    await pause(wait)
     await send()
   }
   $('copy').hidden = !go.unsent
@@ -167,12 +189,12 @@ function link(href, words) {
 }
 
 /** A pair with its answer, and what this person said (nothing, when the team looks through all of them). */
-function answer({ id, files, edited, blurred, changed, credit }, picked) {
-  const letter = 'AB'[edited]
+function answer({ pair, edited, blurred, changed, credit }, files, picked) {
+  const letter = 'AB'[files.indexOf(edited)]
   const what = blurred ? 'Blurred, to see who was looking' : `We changed the ${new Intl.ListFormat('en').format(changed)}`
   const said = document.createElement('p')
   const verdict = document.createElement('strong')
-  verdict.textContent = !picked ? `${id} ` : picked.right ? 'You found it. ' : `It was ${letter}. `
+  verdict.textContent = !picked ? `${pair} ` : picked === edited ? 'You found it. ' : `It was ${letter}. `
   said.append(verdict, blurred || changed.length ? what : '')
   const two = document.createElement('div')
   files.forEach((file, i) => {
@@ -181,8 +203,8 @@ function answer({ id, files, edited, blurred, changed, credit }, picked) {
     const label = document.createElement('figcaption')
     img.src = file
     img.alt = `Photo ${'AB'[i]}`
-    label.textContent = i === edited ? `${letter}, edited` : 'AB'[i]
-    figure.className = i === edited ? 'edited' : ''
+    label.textContent = file === edited ? `${letter}, edited` : 'AB'[i]
+    figure.className = file === edited ? 'edited' : ''
     figure.append(img, label)
     two.append(figure)
   })
@@ -197,9 +219,12 @@ function answer({ id, files, edited, blurred, changed, credit }, picked) {
   return item
 }
 
-/** The picks as one word that survives any messenger. spot_the_edit.py reads it. */
+const photosOf = (pair) => test.pairs.find((p) => p.id === pair).photos
+
+/** The picks as one word that survives any messenger: x or y for the photo. spot_the_edit.py reads it. */
 function asText() {
-  return ['BYP', go.id, ...go.picks.map((p) => `${p.pair}${p.right ? 'r' : 'w'}${p.seconds}`)].join('-')
+  const said = go.picks.map(({ pair, photo, seconds }) => `${pair}${'xy'[photosOf(pair).indexOf(photo)]}${seconds}`)
+  return ['BYP', go.id, ...said].join('-')
 }
 
 // A closer look: both photos at the spot that was tapped, following the finger or the mouse.
@@ -224,10 +249,11 @@ for (const { parentElement: frame } of photos) {
 
 $('begin').addEventListener('click', begin)
 $('again').addEventListener('click', show)
+$('retry').addEventListener('click', finish)
 ;[...$('picks').children].forEach((button, i) => button.addEventListener('click', () => pick(i)))
 addEventListener('resize', () => $('pair').hidden || arrange())
 $('app').href = test.app
-$('credits').hidden = !test.pairs.some((p) => p.credit)
+$('credits').hidden = !test.credits
 $('how-many').textContent = test.each + test.checks
 $('copy').addEventListener('click', async () => {
   await navigator.clipboard.writeText(asText())
@@ -240,10 +266,11 @@ $('share').addEventListener('click', async () => {
   $('share').textContent = 'Link copied'
 })
 
-if (location.hash === '#all') {
-  // For the team, before the link goes out: every pair with its answer.
+if (test.answers) {
+  // review.html, for the team before the link goes out: every pair, the untouched photo first.
   page('end')
-  $('score').textContent = `All ${test.pairs.length} pairs`
+  $('score').textContent = `All ${test.answers.length} pairs`
   document.querySelector('.next').hidden = true
-  $('answers').append(...test.pairs.map((p) => answer(inOrder({ pair: p.id, first: false }))))
+  const untouchedFirst = (a) => [photosOf(a.pair).find((file) => file !== a.edited), a.edited]
+  $('answers').append(...test.answers.map((a) => answer(a, untouchedFirst(a))))
 } else if (go) show()

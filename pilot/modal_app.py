@@ -65,6 +65,8 @@ image = image.add_local_python_source("byp")
 if WEB_DIST.is_dir():
     image = image.add_local_dir(WEB_DIST, "/web")
 if SPOT_TEST.is_dir():
+    if not (SPOT_TEST / "page").is_dir():
+        raise SystemExit("The page in out/spot has the answers in it. First: python -m eval.spot_the_edit again out/spot")
     image = image.add_local_dir(SPOT_TEST, "/spot")
 
 

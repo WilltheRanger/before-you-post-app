@@ -5,9 +5,17 @@ who can't tell is right half the time. Two more pairs show a photo that was blur
 something, so we also know whether people were looking.
 
 "build" makes the page. It draws the pairs by lot, so that nobody picks the pretty ones, and only from photos of
-public places, because the page shows the untouched photos too. Open OUT/index.html#all and look through them before
-the link goes out. A server that is deployed with the page in pilot/out/spot shows it at /spot, and keeps the picks
-in Supabase (byp/spot.py).
+public places, because the page shows the untouched photos too. It writes
+
+    OUT/page         what people see. It doesn't know which photo of a pair we edited
+    OUT/pairs.json   the answers, for the server and for "report"
+    OUT/review.html  every pair with its answer, for the team: look through them before the link goes out
+
+A server that is deployed with OUT in pilot/out/spot shows the page at /spot, scores the picks and keeps them in
+Supabase (byp/spot.py).
+
+"again" makes the page once more in a folder that has one, with the same pairs and pictures. An older page has the
+answers in it, and no server shows it.
 
 Photos from Wikimedia Commons need --credits, the file that add_commons.py wrote. Their licences ask us to say who took
 them, which licence it is and that we changed them. The page says it under each pair on the last screen, and for all of
@@ -19,6 +27,7 @@ didn't reach the server: their page asks people to copy a word that starts with 
 Usage:
     python -m eval.spot_the_edit build --manifest data/splits.csv --versions out/versions/versions.csv \
         --check out/check.jsonl -o out/spot [--credits data/commons/credits.csv] [--leave-out 3f9a1c,07be42]
+    python -m eval.spot_the_edit again out/spot
     python -m eval.spot_the_edit report spot_picks.csv [sent.txt] --test out/spot/pairs.json
 """
 
@@ -26,9 +35,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import html
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -42,6 +53,7 @@ from PIL import Image
 from byp.config import Settings
 from byp.fix.edit_loop import SCENE_KINDS
 from byp.images import decode_safely, encode_jpeg, social_compress
+from byp.spot import answer
 
 from .make_splits import OPEN
 from .metrics import pixels_changed, shared, wilson
@@ -50,6 +62,7 @@ from .screen import SEED, TRIO, lot, manifest, may_show, require, sealed
 
 PAGE = Path(__file__).with_name("spot_page")
 EACH, CHECKS = 10, 2  # what one person sees: pairs with our fix, and blurred ones
+BOTH = ("untouched", "edited")
 # What the last screen says that we changed. The other kinds read well as they are.
 WORDS = {
     "map_or_address_text": "address",
@@ -62,7 +75,7 @@ WORDS = {
     "other": "scene",
 }
 SCENERY = SCENE_KINDS | {"other"}  # repainted by the image model. The rest is lettering, on signs and plates
-SENT = re.compile(r"BYP-([0-9a-f]{32})((?:-[0-9a-f]{6}[rw]\d{1,4})+)")
+SENT = re.compile(r"BYP-([0-9a-f]{32})((?:-[0-9a-f]{6}[xy]\d{1,4})+)")
 
 
 def as_posted(path: str, settings: Settings) -> bytes:
@@ -94,6 +107,61 @@ def credits_page(credits: list[dict[str, str]]) -> str:
         for both in (((c["page"], c["by"]), (c["licence_url"], c["licence"])) for c in sorted(credits, key=lambda c: c["by"]))
     ]
     return (PAGE / "credits.html").read_text(encoding="utf-8").replace("<li></li>", "\n        ".join(links))
+
+
+def write(out: Path, test: dict, pictures: dict[tuple[str, str], bytes]) -> None:
+    """The page, and beside it what only the server and the team may see. ``pictures``: by pair, untouched or edited."""
+    before = json.loads((out / "pairs.json").read_text())["pairs"] if (out / "pairs.json").exists() else []
+    files = {}
+    for pair in test["pairs"]:
+        for role in BOTH:
+            data = pictures[pair["id"], role]
+            # The seed and the photos' IDs are public. A name made from those would tell which one is edited.
+            pair[role] = f"{hashlib.sha256(data).hexdigest()[:12]}.jpg"
+            files[pair[role]] = data
+    page = out / "page"
+    page.mkdir(parents=True, exist_ok=True)
+    for name in sorted(files):  # not the untouched one first: the server says when a file was written
+        (page / name).write_bytes(files[name])
+    for name in ("spot.css", "spot.js"):
+        shutil.copy(PAGE / name, page / name)
+    thanks = [p["credit"] for p in test["pairs"] if "credit" in p]
+    if thanks:
+        (page / "credits.html").write_text(credits_page(thanks), encoding="utf-8")
+    pairs = [{"id": p["id"], "photos": sorted(p[role] for role in BOTH), "blurred": p["blurred"]} for p in test["pairs"]]
+    told = {k: test[k] for k in ("id", "each", "checks", "server", "app")} | {"credits": bool(thanks), "pairs": pairs}
+    around, behind = (PAGE / "index.html").read_text(encoding="utf-8").split("{}")
+
+    def with_data(data: dict) -> str:
+        return around + json.dumps(data).replace("</", "<\\/") + behind
+
+    (page / "index.html").write_text(with_data(told), encoding="utf-8")
+    review = with_data(told | {"answers": [answer(p) for p in test["pairs"]]})
+    (out / "review.html").write_text(review.replace("<head>", '<head>\n    <base href="page/" />'), encoding="utf-8")
+    half = out / "pairs.half"
+    half.write_text(json.dumps(test))
+    os.replace(half, out / "pairs.json")
+    # What an earlier draw showed would stay online, and an older page had all of its files here.
+    for name in {p[role] for p in before for role in BOTH}:
+        (out / name).unlink(missing_ok=True)
+        if name not in files:
+            (page / name).unlink(missing_ok=True)
+    for name in ("index.html", "spot.css", "spot.js", "credits.html") if before else ():
+        (out / name).unlink(missing_ok=True)
+
+
+def again(args: argparse.Namespace) -> int:
+    out = Path(args.folder)
+    require((out / "pairs.json").is_file(), f"there is no pairs.json in {out}")
+    test = json.loads((out / "pairs.json").read_text())
+    pictures = {}
+    for pair in test["pairs"]:
+        for role in BOTH:
+            new, old = out / "page" / pair[role], out / pair[role]
+            pictures[pair["id"], role] = (new if new.exists() else old).read_bytes()
+    write(out, test, pictures)
+    print(f"the same {len(test['pairs'])} pairs and pictures in a new page. Look through them: {out / 'review.html'}")
+    return 0
 
 
 def build(args: argparse.Namespace) -> int:
@@ -149,22 +217,14 @@ def build(args: argparse.Namespace) -> int:
     require(len({lot(args.seed, p)[:6] for p in queue}) == len(queue), "duplicate pair IDs. Use another seed")
     open_photos = {p for p in queue if people[p]["source"].strip().lower() == OPEN}
     require(open_photos <= credits.keys(), "photos from Wikimedia Commons are only shown with --credits")
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    if (out / "pairs.json").exists():  # what an earlier draw showed, or it would stay online
-        for p in json.loads((out / "pairs.json").read_text())["pairs"]:
-            for role in ("untouched", "edited"):
-                (out / p[role]).unlink(missing_ok=True)
-    shown = []
+    shown, pictures = [], {}
     for photo_id in pairs + blurred:
         version = "blur" if photo_id in blurred else "fix"
-        files = {}
-        for role, name in (("untouched", "original"), ("edited", version)):
-            files[role] = f"{lot(args.seed, photo_id, name)[:12]}.jpg"
-            (out / files[role]).write_bytes(posted[photo_id][name])
         kinds = [f.split(":")[0] for f in said.get((photo_id, "fix"), {}).get("fixes", [])]
         words = list(dict.fromkeys(WORDS.get(k, k.replace("_", " ")) for k in kinds))
-        shown.append({"id": lot(args.seed, photo_id)[:6], **files, "blurred": version == "blur", "changed": words})
+        shown.append({"id": lot(args.seed, photo_id)[:6], "blurred": version == "blur", "changed": words})
+        for role, name in zip(BOTH, ("original", version)):
+            pictures[shown[-1]["id"], role] = posted[photo_id][name]
         if kinds:
             shown[-1]["scenery"] = not SCENERY.isdisjoint(kinds)
         if photo_id in credits:
@@ -179,34 +239,31 @@ def build(args: argparse.Namespace) -> int:
         "app": args.app,
         "pairs": shown,
     }
-    for name in ("spot.css", "spot.js"):
-        shutil.copy(PAGE / name, out / name)
-    if thanks := [p["credit"] for p in shown if "credit" in p]:
-        (out / "credits.html").write_text(credits_page(thanks), encoding="utf-8")
-    data = json.dumps(test).replace("</", "<\\/")
-    (out / "index.html").write_text((PAGE / "index.html").read_text().replace('id="test">{}<', f'id="test">{data}<'))
-    (out / "pairs.json").write_text(data)
-    print(f"{len(pairs)} pairs and {len(blurred)} blurred ones, drawn by lot. Look through them: {out / 'index.html'}#all")
+    out = Path(args.out)
+    write(out, test, pictures)
+    print(f"{len(pairs)} pairs and {len(blurred)} blurred ones, drawn by lot. Look through them: {out / 'review.html'}")
     return 0
 
 
-def picks_in(text: str) -> list[tuple[str, str, bool, int]]:
-    """Whose test, which pair, right or wrong, and for how many seconds they looked."""
+def picks_in(text: str, edited: dict[str, str]) -> list[tuple[str, str, bool, int]]:
+    """Whose test, which pair, right or wrong, and for how many seconds they looked. ``edited``: x or y for each pair."""
     if text.lstrip("\ufeff").startswith("test,"):
         rows = csv.DictReader(text.lstrip("\ufeff").splitlines())
         return [(r["test"].replace("-", ""), r["pair"], r["correct"][0] == "t", int(r["seconds"])) for r in rows]
     return [
-        (test, p[:6], p[6] == "r", int(p[7:])) for test, picks in SENT.findall(text) for p in picks.strip("-").split("-")
-    ]
+        (test, p[:6], p[6] == edited.get(p[:6]), int(p[7:]))
+        for test, picks in SENT.findall(text) for p in picks.strip("-").split("-")
+    ]  # fmt: skip
 
 
 def report(args: argparse.Namespace) -> int:
     test = json.loads(Path(args.test).read_text())
     blurred = {p["id"]: p["blurred"] for p in test["pairs"]}
+    edited = {p["id"]: "x" if p["edited"] < p["untouched"] else "y" for p in test["pairs"]}  # as the page names them
     picks: dict[tuple[str, str], tuple[bool, int]] = {}
     strange = 0
     for file in args.picks:
-        for who, pair, right, seconds in picks_in(Path(file).read_text()):
+        for who, pair, right, seconds in picks_in(Path(file).read_text(), edited):
             strange += pair not in blurred
             if pair in blurred:
                 picks.setdefault((who, pair), (right, seconds))
@@ -249,7 +306,7 @@ def report(args: argparse.Namespace) -> int:
             print(f"Without the {len(asleep)} people who missed a blurred one: {rest.fmt()}.")
 
     found = sorted(zip(pairs, right.sum(axis=0), seen.sum(axis=0)), key=lambda r: -r[1] / r[2])
-    print("\nFound most often (index.html#all shows them):")
+    print("\nFound most often (review.html shows them):")
     for pair, k, n in found[:5]:
         print(f"  {pair}  {k} of {n}")
     return 0
@@ -272,6 +329,9 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--app", default="/", help="where the app is, for the link on the last screen")
     b.add_argument("-o", "--out", required=True)
     b.set_defaults(run=build)
+    a = sub.add_parser("again", help="make the page once more, with the same pairs and pictures")
+    a.add_argument("folder", help="where build wrote it")
+    a.set_defaults(run=again)
     r = sub.add_parser("report", help="add up the picks")
     r.add_argument("picks", nargs="+", help="the exported table, and text files with picks that were sent to us")
     r.add_argument("--test", required=True, help="pairs.json from build")

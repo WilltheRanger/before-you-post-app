@@ -2,7 +2,10 @@
 
 import importlib.util
 import runpy
+import shutil
+import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -48,3 +51,13 @@ def test_the_page_and_its_files_keep_their_headers_on_revalidation(tmp_path, mon
         for r in [first, again]:
             assert {name: r.headers.get(name) for name in same} == same
     assert client.get("/healthz").json()["providers"] == "fake"
+
+
+def test_a_deploy_stops_at_a_spot_test_with_the_answers_in_its_page(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "modal", MagicMock())
+    here = shutil.copy(Path(__file__).parents[1] / "modal_app.py", tmp_path)
+    (tmp_path / "out/spot").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="eval.spot_the_edit again out/spot"):
+        runpy.run_path(str(here), run_name="modal_app")
+    (tmp_path / "out/spot/page").mkdir()
+    runpy.run_path(str(here), run_name="modal_app")

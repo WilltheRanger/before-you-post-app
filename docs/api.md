@@ -228,16 +228,20 @@ uses the hourly and spend limits but does not consume a scored result.
 
 ## `POST /v1/spot`: the spot-the-edit test
 
-Only there while a deploy comes with [the test](../pilot/README.md#eval-workflow), whose page is at `/spot/`. The page
-hands in what one person picked:
+Only there while a deploy comes with [the test](../pilot/README.md#can-people-see-the-edit), whose page is at `/spot/`.
+The page doesn't know which photo of a pair we edited. It hands in which one somebody picked:
 
 ```json
-{ "test": "0123456789abcdef0123456789abcdef", "picks": [{ "pair": "3f9a1c", "right": true, "seconds": 7 }] }
+{ "test": "0123456789abcdef0123456789abcdef", "picks": [{ "pair": "3f9a1c", "photo": "5e884898da28.jpg", "seconds": 7 }] }
 ```
 
 `test` is a random number that the page makes for one person's go. The answer is `{ "saved": 1 }`, or 503 when the
 picks couldn't be saved. Then the page hands them in again, and a pick that we already have stays as it was. We keep
-these fields and the day, and nothing else about anybody.
+the number, the pair, right or wrong, the seconds and the day, and nothing else about anybody.
+
+`POST /v1/spot/answers` takes the same body with all the picks of a go, and saves nothing. For each pick it says which
+photo of the pair is `edited`, whether that one was only `blurred`, what we `changed` and whom to `credit`. While pairs
+of the go are missing, it answers 400.
 
 ## Accounts
 
