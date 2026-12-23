@@ -115,6 +115,12 @@ record; this is the short list. Newest first within each section.
   line and left the post of a yard sign standing in the lawn. Now the change is measured and followed past the edge
   of the box, and new parts get the photo's own sharpness and grain. Lettered signs are still pasted whole, so that
   no trace of a real letter can stay.
+- **What is on something larger goes with it** (Dec 23). All edits of a round are painted at once, from the same
+  picture. So when a clock tower was taken out, the edits for the numerals of its clock put bits of the old tower
+  back, and they hung in the sky. That was the worst of the mistakes in the photos of the first big test. Now a
+  small edit isn't used if its thing has gone with something larger: a larger edit changed the same pixels, nothing
+  looks like it did, and our own reader finds no words there. A sign that is still there gets its new words as
+  before, without a rim of the old picture around it. The hours on a clock are no clue at all.
 - **NO PARKING keeps those two words** even when the other signs change language. When the sign needs
   editing, the server supplies the fixed phrase and leaves out local details like schedules and permit zones.
   If the readers can't verify the wording after one retry, the real sign stays and the answer says so. (Until

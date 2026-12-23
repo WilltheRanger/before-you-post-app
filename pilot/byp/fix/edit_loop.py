@@ -56,7 +56,7 @@ import asyncio
 import logging
 import random
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TypeVar
 
@@ -598,6 +598,34 @@ class EditLoop:
             cost += await self._plain_signs(was, failed, layers)
         return good, real, cost
 
+    async def _still_there(
+        self, layers: Layers, signs: Collection[Box], also: Mapping[Box, Patch] | None = None
+    ) -> set[Box]:
+        """The signs on which something can still be read once what they are on has changed: the real words, or
+        others that the model made up. Without a reader of our own nobody knows, and that counts as yes."""
+        lines = next((f.lines for f in self.finders if hasattr(f, "lines")), None)
+        if not signs or lines is None:
+            return set(signs)
+
+        def look() -> set[Box]:
+            photo = layers.photo(also, signs)
+            h, w = photo.shape[:2]
+            there = set()
+            for b in signs:
+                x0, y0, x1, y1 = b.to_pixels(w, h)
+                rim = 12 + (y1 - y0) // 4
+                x0, y0, x1, y1 = max(0, x0 - rim), max(0, y0 - rim), min(w, x1 + rim), min(h, y1 + rim)
+                sign = within(b, Box(x0 / w, y0 / h, x1 / w, y1 / h))
+                if any(overlap(r.box, sign) > 0.3 for r in lines(photo[y0:y1, x0:x1])):
+                    there.add(b)
+            return there
+
+        try:
+            return await asyncio.to_thread(look)
+        except Exception as exc:  # noqa: BLE001 - it runs other people's code
+            log.warning("own reader failed=%s", type(exc).__name__)
+            return set(signs)
+
     async def _plain_signs(self, was: np.ndarray, failed: list[Write], layers: Layers) -> float:
         """The plain sign our own code painted will do for the check, but these are for somebody to look at:
         the image model takes the writing off the real sign. If anything can still be read on it, it may be
@@ -606,7 +634,8 @@ class EditLoop:
         if not blank.patches:
             return blank.cost_usd
         boxes = list(blank.patches)
-        trial = await asyncio.to_thread(layers.photo, blank.patches)
+        bare_signs = {b: layers.beside(p) for b, p in blank.patches.items()}
+        trial = await asyncio.to_thread(layers.photo, bare_signs)
         (status, reads, read_cost), lines = await asyncio.gather(
             self.reader.read(trial, boxes, [("", "")] * len(boxes)), read_lines(self.finders, trial)
         )
@@ -617,7 +646,7 @@ class EditLoop:
                 for b, got in zip(boxes, reads)
                 if got is not None and not got.strip() and not any(overlap(r, b) > 0.3 for r in left)
             ]
-            layers.lettered.update({b: blank.patches[b] for b in empty})
+            layers.lettered.update({b: bare_signs[b] for b in empty})
         return blank.cost_usd + read_cost
 
     async def _without_our_text(
@@ -907,7 +936,7 @@ class EditLoop:
             timings["check"] = timings.get("check", 0) + _ms(t)
             return out
 
-        ours: list[EditStep] = []  # the signs we lettered, each boxed as the look that found it did
+        ours: dict[Box, EditStep] = {}  # the signs we lettered, each as the look that found it boxed it
         waiting: list[EditStep] = []  # scenery that changes next, unless the photo passes with it
         too_big: dict[Box, NotFixed] = {}
         most = s.fix_max_usd * lv.money
@@ -961,7 +990,7 @@ class EditLoop:
             for e in steps:
                 is_sign = e.kind in SIGN_KINDS or (not _is_scene(e) and _has_writing(e, seen))
                 last = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
-                hung = _holds(e, ours)
+                hung = _holds(e, ours.values())
                 if is_sign and any(share(e.box, b) > 0.5 for b in layers.plain):
                     # It carries our stand-in, and no sign is plainer than the one the check saw. Or it is a parking ban
                     # that no edit got right.
@@ -1011,6 +1040,24 @@ class EditLoop:
             def barely(e: EditStep, crops: CropEdits) -> bool:
                 return _is_scene(e) and not e.unnamed and crops.change[e.box] < s.edit_min_scene_change
 
+            async def sweep(fresh: dict[Box, Patch]) -> dict[Box, Patch]:
+                """Put the ``fresh`` signs on. Those that went with what they were on are left out, from earlier rounds
+                too (never a parking ban), and the others make way for what is new around them."""
+                lost = await asyncio.to_thread(layers.all_gone, {**layers.lettered, **fresh})
+                lost = [b for b in lost if not cast.no_parking(b)]
+                still = await self._still_there(layers, lost, fresh)
+                for b in (b for b in lost if b not in still):
+                    kind = ours.pop(b).kind
+                    self._record(done, kind, b, "filled")
+                    if b in sign_of:
+                        await fixed(kind, b)
+                    for signs in (layers.lettered, layers.plain):
+                        signs.pop(b, None)
+                fresh = {b: p for b, p in fresh.items() if b in ours}
+                return await asyncio.to_thread(
+                    layers.make_way, fresh, {b: e.box for b, e in ours.items() if b not in still}
+                )
+
             may_fail = {w.box for w in letters if w.text == NO_PARKING}  # not done before it's read back
 
             async def painted(crops: CropEdits, boxes: list[Box]) -> None:
@@ -1022,37 +1069,52 @@ class EditLoop:
 
             main = await self._edit_crops(photo, edits, letters, cast.scene, on_back=painted)
             cost += main.cost_usd
-            edits = [e for e in edits if e.box in main.patches]
-            # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get
-            # one firmer try of their own. For an unnamed part, the next check says whether it takes more.
-            timid = [e for e in edits if barely(e, main)]
-            firmer = await self._edit_crops(photo, [replace(e, firm=True) for e in timid], [], cast.scene)
-            cost += firmer.cost_usd
-            timings["edit"] = timings.get("edit", 0) + _ms(t)
+            edits = sorted((e for e in edits if e.box in main.patches), key=lambda e: -area(e.box))
             nothing_came = "editor_" + (main.status.value if main.status is not Status.OK else "misaligned")
             if not main.patches and not (letters and main.answered):
+                timings["edit"] = timings.get("edit", 0) + _ms(t)
                 stopped = nothing_came
                 break
 
-            # Biggest first, so a small fix inside a repainted hillside stays on top of it.
-            for e in sorted(edits, key=lambda e: -area(e.box)):
+            # A small thing on a larger one may have gone with it (see layers.py). Then its own edit isn't laid.
+            layers.start_round(photo)
+            codes = {e.box for e in edits if e.kind in NO_SWAP}
+            gone = await asyncio.to_thread(layers.put, [main.patches[e.box] for e in edits], codes)
+            worded = {e.box for e in edits if e.box in gone and (e.kind in SIGN_KINDS or _has_writing(e, seen))}
+            for b in await self._still_there(layers, worded):
+                gone.discard(b)
+                layers.add(layers.beside(main.patches[b]))
+            ours |= {w.box: sign_of[w.box] for w in letters}
+            fresh = {w.box: main.patches[w.box] for w in letters if w.box in main.patches}
+            fresh = await sweep(fresh)
+            # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get one firmer try of
+            # their own, on the picture as it is by now. For an unnamed part, the next check says whether it takes more.
+            timid = [e for e in edits if barely(e, main) and e.box not in gone]
+            firmer = CropEdits()
+            if timid:
+                now = await asyncio.to_thread(layers.photo)
+                firmer = await self._edit_crops(now, [replace(e, firm=True) for e in timid], [], cast.scene)
+                cost += firmer.cost_usd
+            for e in edits:
                 change = firmer.change.get(e.box, 0.0)
-                better = change > main.change[e.box]
-                layers.scenery.append((firmer if better else main).patches[e.box])
+                if change > main.change[e.box]:
+                    layers.add(firmer.patches[e.box])
                 x = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
                 if x is None:
                     tried.append(x := Tried(e.kind, e.box))
                 x.times += 2 if e in timid else 1
-                x.barely = max(change, main.change[e.box]) < s.edit_min_scene_change
-                self._record(done, e.kind, e.box, "swapped" if e.action == "swap" else "filled")
+                x.barely = e.box not in gone and max(change, main.change[e.box]) < s.edit_min_scene_change
+                self._record(done, e.kind, e.box, "swapped" if e.action == "swap" and e.box not in gone else "filled")
                 await fixed(e.kind, e.box)
-            layers.lettered.update({w.box: main.patches[w.box] for w in letters if w.box in main.patches})
+            if firmer.patches:
+                fresh = await sweep(fresh)
+            letters = [w for w in letters if w.box in ours]
+            timings["edit"] = timings.get("edit", 0) + _ms(t)
             was, photo = photo, await asyncio.to_thread(layers.photo)
-            flat = {w.box: Patch.flat(photo, w.box, sign_of[w.box].box) for w in letters}
+            flat = {w.box: layers.beside(Patch.flat(photo, w.box, sign_of[w.box].box)) for w in letters}
             layers.plain.update(flat)
             for box, patch in flat.items():
                 layers.lettered.setdefault(box, patch)
-            ours += sign_of.values()
 
             crossing: set[Box] = set()  # signs that the check sees covered on another one
 
@@ -1067,15 +1129,15 @@ class EditLoop:
             def put_back(real: set[Box]) -> None:
                 nonlocal letters
                 for b in real:
-                    layers.lettered[b] = layers.plain[b] = Patch.real(layers.base, b)
+                    layers.lettered[b] = layers.plain[b] = layers.beside(Patch.real(layers.base, b))
                     real_signs.append(NotFixed(sign_of[b].kind, sign_of[b].box, "still_found"))
                 letters = [w for w in letters if w.box not in real]
 
             t = time.perf_counter()
-            settle = self._settle(photo, was, letters, sign_of, main.patches, flat, layers, cast, lat, lon)
+            settle = self._settle(photo, was, letters, sign_of, fresh, flat, layers, cast, lat, lon)
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
-                written = {w: main.patches[w.box] for w in letters if w.box in main.patches}
+                written = {w: fresh[w.box] for w in letters if w.box in fresh}
                 beside.append(checking := asyncio.create_task(check_twin(written, flat)))
                 good, real, letter_cost = await settle
                 await signs_done([w for w in letters if w.box not in real], sign_of, good)
@@ -1083,7 +1145,7 @@ class EditLoop:
                 put_back(real)
                 # That check saw some signs plain that are real, or that were lettered anew since: on a sign that such
                 # a one crosses, the photo still has the first try. It is the photo as it goes back that has to pass.
-                redone = {b for b in crossing if layers.lettered[b] is not main.patches[b]}
+                redone = {b for b in crossing if layers.lettered[b] is not fresh[b]}
                 if real or redone:
                     cost += after.cost_usd
                     again = {w: p for w, p in written.items() if w.box not in real} if redone else {}
@@ -1325,7 +1387,7 @@ def _deals_with(e: EditStep, c: ClueFinding) -> bool:
     return e.kind == c.kind or area(e.box) <= 8 * area(c.box)
 
 
-def _holds(e: EditStep, ours: list[EditStep]) -> bool:
+def _holds(e: EditStep, ours: Iterable[EditStep]) -> bool:
     """Whether signs we lettered hang on what this edit is for: a later look may box their whole post. Taken
     for one more sign, the post was painted away and our signs were left in mid-air (seen live, Dec 22)."""
     if e.unnamed or e.kind not in SIGN_KINDS | {"other"}:
