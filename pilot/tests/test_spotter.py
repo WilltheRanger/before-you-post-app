@@ -68,6 +68,12 @@ def test_a_garbled_entry_spoils_the_verdict_but_not_the_rest_of_the_list():
     assert out.status is Status.ERROR and [c.text for c in out.clues] == ["Example St"]
 
 
+@pytest.mark.parametrize("missing", ["kind", "text"])
+def test_a_clue_that_comes_without_its_kind_or_its_words_does_too(missing):
+    out = parse_spot(reply({"clues": [{k: v for k, v in clue().items() if k != missing}]}))
+    assert out.status is Status.ERROR and out.clues[0].box is not None
+
+
 @pytest.mark.parametrize("finish", ["SAFETY", "PROHIBITED_CONTENT", "IMAGE_SAFETY"])
 def test_a_safety_stop_is_blocked(finish):
     assert parse_spot(reply({"clues": []}, finish)).status is Status.BLOCKED
