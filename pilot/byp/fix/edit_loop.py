@@ -1037,8 +1037,11 @@ class EditLoop:
             t = time.perf_counter()
             scenery = {e.box: e for e in edits}
 
+            def same(e: EditStep, crops: CropEdits) -> bool:
+                return crops.change[e.box] < s.edit_min_scene_change
+
             def barely(e: EditStep, crops: CropEdits) -> bool:
-                return _is_scene(e) and not e.unnamed and crops.change[e.box] < s.edit_min_scene_change
+                return _is_scene(e) and not e.unnamed and same(e, crops)
 
             async def sweep(fresh: dict[Box, Patch]) -> dict[Box, Patch]:
                 """Put the ``fresh`` signs on. Those that went with what they were on are left out, from earlier rounds
@@ -1064,7 +1067,7 @@ class EditLoop:
                 for b in boxes:
                     if b in sign_of and b not in may_fail:
                         await fixed(sign_of[b].kind, b)
-                    elif b in scenery and not barely(scenery[b], crops):  # those get another try first
+                    elif b in scenery and not same(scenery[b], crops):  # those get another try first
                         await fixed(scenery[b].kind, b)
 
             main = await self._edit_crops(photo, edits, letters, cast.scene, on_back=painted)
@@ -1101,11 +1104,13 @@ class EditLoop:
                     layers.add(firmer.patches[e.box])
                 x = next((x for x in tried if same_clue(e.kind, e.box, x.kind, x.box)), None)
                 if x is None:
-                    tried.append(x := Tried(e.kind, e.box))
+                    tried.append(x := Tried(e.kind, e.box, unnamed=e.unnamed))
                 x.times += 2 if e in timid else 1
                 x.barely = e.box not in gone and max(change, main.change[e.box]) < s.edit_min_scene_change
-                self._record(done, e.kind, e.box, "swapped" if e.action == "swap" and e.box not in gone else "filled")
-                await fixed(e.kind, e.box)
+                x.changed |= not x.barely
+                if x.changed:  # or it is no fix, however often the model was asked
+                    self._record(done, e.kind, e.box, "swapped" if e.action == "swap" and e.box not in gone else "filled")
+                    await fixed(e.kind, e.box)
             if firmer.patches:
                 fresh = await sweep(fresh)
             letters = [w for w in letters if w.box in ours]
@@ -1198,6 +1203,9 @@ class EditLoop:
 
         for c in view:
             left_in(c, "part_of_the_scene")
+        for x in tried:
+            if not (x.changed or x.unnamed):
+                left_in(ClueFinding(x.kind, None, x.box), "still_found")
         if after.verdict.problems and after.attack:
             # What the last attack still pointed at.
             # An edited part the attacker still boxes but can't read (a now-blank sign) is left out.
@@ -1274,8 +1282,10 @@ class EditLoop:
             )
             for b in boxes:
                 out.patches[b] = patch.only(b)
-                # A wire that is gone goes right across a hill, and the hill can still be the one it was.
-                out.change[b] = (patch.share if b in hills else patch.reach)[b]
+                # A wire that is gone goes right across a hill, and the hill can still be the one it was. And a stain
+                # that is gone from a wall doesn't make it another wall.
+                some, far = patch.share[b], patch.reach[b]
+                out.change[b] = some if b in hills or (some < A_STAIN and far < 50) else far
             if on_back is not None:
                 await on_back(out, boxes)
 
@@ -1327,11 +1337,14 @@ class Tried:
     box: Box
     times: int = 0
     barely: bool = False  # the last try is hard to tell from what was there
+    changed: bool = False  # and one of them wasn't
+    unnamed: bool = False  # a tile of the grid
 
 
 MAX_TRIES = 2  # for one part of the scene, over all rounds. A third try only repaints the repainted.
 MAX_EDIT_CALLS = 4  # parallel image-model calls per pass
 SCENE_AREA = 0.03  # an edit this big (share of the photo) counts as scenery
+A_STAIN = 5  # percent of a part of the scene
 SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS)
 REMOVE_KINDS = {"road_marking", "yard_decor", "tower", "instruction_text"}
 
