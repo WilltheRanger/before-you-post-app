@@ -86,6 +86,10 @@ record; this is the short list. Newest first within each section.
   garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
   names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
   cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
+- **The map is read from Overture's open files, and Overpass is the spare** (Dec 23). Overpass is a free service that
+  other people pay for. On the evening of Dec 22 none of the three servers that we tried answered all of our questions,
+  and a check without a map can't pass. The files have OpenStreetMap's streets and more shops, so a few more names check out than
+  before ([how it works](../pilot/README.md#the-map)).
 - **Every fix runs on the server, with Nano Banana** (owner, Dec 21). The phone fixes nothing, and
   without an upload people get nothing. So `/v1/fix` also takes a photo that wasn't taken where the
   person stands: sent without a location, it is fixed and not scored (`no_location`), and never compared

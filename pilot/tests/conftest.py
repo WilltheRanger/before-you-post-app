@@ -1,8 +1,11 @@
 import io
+import os
 import random
 
 import pytest
 from PIL import Image
+
+os.environ["BYP_OPEN_MAP"] = "off"  # no test reads the real map files: see test_open_map.py for made-up ones
 
 
 def make_jpeg(color=(120, 120, 120), size=(640, 480), seed: int | None = None, exif_gps: bool = False) -> bytes:

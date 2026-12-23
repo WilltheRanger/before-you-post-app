@@ -107,7 +107,7 @@ winners beat a baseline on real data and showed where they lost. We do both, and
    ◄────────── each one as it is swapped
                         then attack the fixed copy:
                           Decision 2: searchable from the clues? + leak score + checklist
-                          OpenStreetMap: confirm each named clue near the user
+                          the map: confirm each named clue near the user
                           rules.py: band + pass/fail
                           still leaking? round again, at most twice more
                                    │
@@ -276,7 +276,7 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 | **Stand-ins** | Lettered in the same edit: made-up numbers, street names checked absent nearby, and one look-alike place per photo so the clues agree. |
 | **Attacker (in app)** | Gemini Decision 2 judges whether the place is searchable from the clues. Gemini Flash only boxes and reads them. Refusal = unknown. |
 | **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |
-| **Clue checks** | OpenStreetMap and [bounded business probes](photo-fixer.md#business-names) using Overture, Places and Maps. |
+| **Clue checks** | [Overture's open map files](../pilot/README.md#the-map) with OpenStreetMap's streets, Overpass as the spare, and [bounded business probes](photo-fixer.md#business-names) using Overture, Places and Maps. |
 | **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
 | **Image quality** | SSIM in the offline eval. LPIPS is planned. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
@@ -364,8 +364,7 @@ Key settings (all env vars, see `.env.example`):
 
 Live model IDs confirmed on Dec 20: `gemini-3.8-flash`, `gemini-decision-2`. Known quirks: the
 Decisions API rejects a top-level `store` field (the scorer retries without it), and
-`overpass-api.de` connections get cut from the cloud container (use `scripts/live_check.py --towns`
-there).
+`overpass-api.de` connections get cut from the cloud container (the open map files can be read there).
 
 ### Deploy the server
 
