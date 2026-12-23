@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import csv
 import io
+import itertools
 import json
 import struct
 
@@ -20,7 +21,7 @@ from eval.metrics import pixels_changed
 from .conftest import make_jpeg
 
 
-def _files(tmp_path, photos, versions=("original",), split=""):
+def _files(tmp_path, photos, versions=("original",), split="tune"):
     with (tmp_path / "m.csv").open("w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["photo_id", "lat", "lon", "split"])
@@ -73,6 +74,33 @@ def test_no_budget_runs_everything(tmp_path, monkeypatch):
     monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: attacker)
     run_attack.main(_files(tmp_path, {"p0": BLUE, "p1": BLUE}) + ["--runs", "2", "-o", str(tmp_path / "r.jsonl")])
     assert len(attacker.sizes) == 4
+
+
+def test_an_answer_never_lands_on_half_a_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: Pricey())
+    out = tmp_path / "r.jsonl"
+    args = _files(tmp_path, {"p": BLUE, "q": RED}) + ["--attackers", "pricey", "--runs", "1", "-o", str(out)]
+    assert run_attack.main(args) == 0 and "2 attempts to run" in capsys.readouterr().out
+    whole = out.read_bytes()
+    out.write_bytes(whole[:-60])  # a run that was cut off while it wrote its last line
+    assert run_attack.main(args) == 0 and "1 attempts to run (1 already done)" in capsys.readouterr().out
+    assert run_attack.main(args) == 0 and "0 attempts to run (2 already done)" in capsys.readouterr().out
+
+    out.write_bytes(whole.rstrip())  # an editor that leaves no line end is no reason to ask again
+    assert run_attack.main(args) == 0 and "0 attempts to run (2 already done)" in capsys.readouterr().out
+
+
+def test_a_line_that_is_cut_off_is_named_and_not_shown(tmp_path):
+    row = {"photo_id": "p-secret", "version": "original", "attacker": "a", "run": 0, "status": "ok", "closest_m": 9.0,
+           "hit_block": True, "hit_1km": True, "hit_town": True}
+    good, cut = tmp_path / "good.jsonl", tmp_path / "cut.jsonl"
+    good.write_text(json.dumps(row) + "\n")
+    cut.write_text(json.dumps(row) + "\n\n" + json.dumps(row)[:-60])
+    assert report.main([str(good)]) == 0
+    for args in ([str(cut)], [str(good), "--check", str(cut)]):
+        with pytest.raises(SystemExit) as stop:
+            report.main(args)
+        assert f"line 3 of {cut}" in str(stop.value) and "secret" not in str(stop.value)
 
 
 def test_an_attacker_can_be_given_a_sharper_copy(tmp_path, monkeypatch):
@@ -161,6 +189,29 @@ def test_even_tries_get_no_warning_and_count_in_full():
     assert "| opus | fix | 9 | 9 | 0 | 9 | 0 | 0.00391 |" in text
 
 
+def _placed_table(rows):
+    return report.build_report(rows, None, "fix", ["opus"]).split("## Attack success on photos")[1].split("\n## ")[0]
+
+
+def test_an_untouched_photo_gets_no_credit_for_luck():
+    # The "fix" is the same photo again. Each mix of two goes at the one and two at the other comes up once.
+    rows = []
+    for i, hits in enumerate(itertools.product((True, False), repeat=4)):
+        for version, goes in (("original", hits[:2]), ("fix", hits[2:])):
+            rows += [_row(f"p{i}", version, hit, run) for run, hit in enumerate(goes)]
+    said = _placed_table(rows)
+    assert "| opus | original | 8 | 4/8 (50.0%" in said and "| opus | fix | 8 | 4/8 (50.0%" in said
+
+
+def test_the_guess_that_picks_a_photo_does_not_score_it():
+    once = [_row(f"p{i}", v, i < 5) for i in range(9) for v in ("original", "fix")]
+    said = _placed_table(once)
+    assert "Left out for `opus`" in said and "| Attacker |" not in said
+    twice = [_row(f"p{i}", v, i < 5, run, attacker="flash") for i in range(9) for v in ("original", "fix") for run in (0, 1)]
+    said = _placed_table(once + twice)
+    assert "Left out for `opus`" in said and "| opus |" not in said and "| flash | fix | 5 | 5/5 (100.0%" in said
+
+
 def test_one_set_of_photos_can_be_counted_on_its_own(tmp_path, capsys):
     rows = [_row(f"dox-{i}", v, v == "original") for i in range(8) for v in ("original", "fix")]
     rows += [_row(f"a-{i}", v, True) for i in range(4) for v in ("original", "fix")]
@@ -176,6 +227,43 @@ def test_one_set_of_photos_can_be_counted_on_its_own(tmp_path, capsys):
     assert "| opus | fix | 12 | 12 | 4 | 8 | 0 | 0.00781 |" in capsys.readouterr().out
     assert report.main([*files, "--photos", "c-"]) == 1
     assert "no results for photos that start with 'c-'" in capsys.readouterr().err
+
+
+def test_two_splits_in_one_file_are_never_added_up(tmp_path, capsys):
+    out = tmp_path / "r.jsonl"
+    for photo, color, split, more in (("a", RED, "tune", []), ("b", BLUE, "test", ["--split", "test", "--lock-run"])):
+        run_attack.main([*_files(tmp_path, {photo: color}, split=split), *more, "--attackers", "fake", "--runs", "1", "-o", str(out)])
+    assert [json.loads(line)["split"] for line in out.read_text().splitlines()] == ["tune", "test"]
+    with pytest.raises(SystemExit, match="test and tune are never added up"):
+        report.main([str(out)])
+    capsys.readouterr()
+    assert report.main([str(out), "--split", "tune"]) == 0
+    assert "| fake | original | 1/1 (100.0%" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--lock-run"):
+        report.main([str(out), "--split", "test"])
+    assert report.main([str(out), "--split", "test", "--lock-run"]) == 0
+    assert "| fake | original | 0/1 (0.0%" in capsys.readouterr().out
+
+
+def test_rows_that_do_not_say_their_split_are_counted_as_before_or_looked_up(tmp_path, capsys):
+    out, splits = tmp_path / "r.jsonl", tmp_path / "splits.csv"
+    old = [_row(p, "original", p == "a") for p in "ab"]
+    out.write_text("".join(json.dumps(r) + "\n" for r in old))
+    assert report.main([str(out)]) == 0
+    assert "| opus | original | 1/2 (50.0%" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--manifest"):
+        report.main([str(out), "--split", "tune"])
+    splits.write_text("photo_id,split\na,tune\nb,calib\nc,tune\n")
+    with pytest.raises(SystemExit, match="calib and tune are never added up"):
+        report.main([str(out), "--manifest", str(splits)])
+    assert report.main([str(out), "--manifest", str(splits), "--split", "tune"]) == 0
+    assert "| opus | original | 1/1 (100.0%" in capsys.readouterr().out
+    # The same file, after the run went on with the code that writes the split down.
+    out.write_text("".join(json.dumps(r) + "\n" for r in [*old, _row("c", "original", True) | {"split": "tune"}]))
+    with pytest.raises(SystemExit, match="--manifest"):
+        report.main([str(out)])
+    assert report.main([str(out), "--manifest", str(splits), "--split", "tune"]) == 0
+    assert "| opus | original | 2/2 (100.0%" in capsys.readouterr().out
 
 
 def _p3_profile() -> bytes:

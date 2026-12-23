@@ -14,7 +14,7 @@ from eval.ledger import Book
 from eval.make_splits import assign, sealed_hash
 
 from .test_eval_numbers import BLUE, RED, _files, _row
-from .test_half_price import Anthropic, FOUND_IT
+from .test_half_price import FOUND_IT, Anthropic, CutOff, number
 
 
 def write(path, rows):
@@ -78,7 +78,7 @@ def test_batch_online_shape_only_last_guess_near_and_errors_never_retried(tmp_pa
             assert len(request["params"]["messages"][0]["content"]) == 2
             reply = super()._answer(request)
             message = reply["result"]["message"]
-            i = int(request["custom_id"])
+            i = number(request)
             if len(self.sizes) == 1:
                 guesses = [[far, far, near], [far] * 3, [near], [near] * 4,
                            [near] * 3, [near] * 3, [near] * 3, [far, {"lat": True, "lon": 4}, near]][i]
@@ -224,6 +224,47 @@ def test_lost_batch_receipt_prevents_automatic_resend(tmp_path, monkeypatch):
     assert server.sizes == [1]
 
 
+def screening(tmp_path, monkeypatch, server):
+    """The command for round one with a pretend batch service, and its results file."""
+    monkeypatch.setattr(batches, "POLL_S", 0)
+    monkeypatch.setattr(run_attack, "make_attacker", lambda *a, **kw: server.attacker())
+    src = tmp_path / "s.jsonl"
+    files = _files(tmp_path, {"a": RED, "b": BLUE}, split="tune")
+    return [*files, "--split", "tune", "--screen", "--budget-usd", "1", "-o", str(src)], src
+
+
+def test_a_screen_that_was_cut_off_finds_its_batch_and_asks_no_photo_twice(tmp_path, monkeypatch):
+    server = CutOff(arrives=True, done_after=0)
+    args, src = screening(tmp_path, monkeypatch, server)
+    assert run_attack.main(args) == 130 and not src.read_text()
+    assert run_attack.main(args) == 0
+    assert server.sizes == [2] and [r["status"] for r in screen.attempts(src)] == ["ok"] * 2
+    assert run_attack.main(args) == 0 and server.sizes == [2]
+
+
+def test_an_upload_that_is_nowhere_is_a_persons_decision(tmp_path, monkeypatch, capsys):
+    server = CutOff(arrives=False, done_after=0)
+    args, src = screening(tmp_path, monkeypatch, server)
+    assert run_attack.main(args) == 130
+    for _ in range(2):
+        with pytest.raises(SystemExit, match="upload"):
+            run_attack.main(args)
+    book = Book.beside(src).file
+    (upload,) = json.loads(book.read_text())
+    assert f"take {upload} out of {book}" in capsys.readouterr().out and not server.sizes
+    book.write_text("{}")
+    assert run_attack.main(args) == 0 and server.sizes == [2]
+
+
+def test_the_marker_that_an_older_run_left_still_stops_everything(tmp_path, monkeypatch):
+    server = Anthropic(done_after=0)
+    args, src = screening(tmp_path, monkeypatch, server)
+    Book.beside(src).file.with_suffix(".sending").touch()
+    with pytest.raises(SystemExit, match="upload"):
+        run_attack.main(args)
+    assert not server.sizes
+
+
 def test_spot_draw_is_global_nested_and_independent_of_placements():
     team = [{"photo_id": f"{who}{n}", "photographer": who, "source": "ours", "place_type": "public"}
             for who in ("a", "b") for n in range(20)]
@@ -259,6 +300,33 @@ def test_fresh_report_rejects_outsiders_within_the_same_manifest_and_edited_scre
         run_attack.main([*common, "--placed-by", str(src), "-o", str(fresh)])
 
 
+def two_rounds(tmp_path, placed=25, fixed=12):
+    """40 photos as they are after both rounds, when the money ended before the last fix: the report's arguments."""
+    ids = [f"p{i:02}" for i in range(40)]
+    (tmp_path / "m.csv").write_text("photo_id,split,source\n" + "".join(f"{p},tune,ours\n" for p in ids))
+    made = [(p, "original", 0) for p in ids] + [(p, v, 0 if p == "p00" else 0.04) for p in ids[:fixed] for v in ("blur", "fix")]
+    (tmp_path / "v.csv").write_text("photo_id,version,path,pixels_changed\n" + "".join(f"{p},{v},x,{n}\n" for p, v, n in made))
+    src, fresh = tmp_path / "s.jsonl", tmp_path / "r.jsonl"
+    write(src, [_row(p, "original", i < placed) for i, p in enumerate(ids)])
+    tags = screen.read(src, set(ids), "tune").tags | {"n_guesses": 3}
+    rows = [_row(p, v, v == "original") | tags for p in ids[:fixed] for v in screen.TRIO]
+    rows[-1] = _row(ids[fixed - 1], "fix", False, status="refused") | tags | {"n_guesses": 0}
+    write(fresh, rows)
+    return [str(fresh), "--placed-by", str(src), "--manifest", str(tmp_path / "m.csv"), "--split", "tune"]
+
+
+def test_placed_photos_that_stay_out_of_the_comparison_are_counted_in_words(tmp_path, capsys):
+    args = two_rounds(tmp_path)
+    assert report.main([*args, "--versions", str(tmp_path / "v.csv")]) == 0
+    said = capsys.readouterr().out
+    assert "Selected: 25 of 40 originals. Complete fresh trios: 11 of 25. Incomplete: 14." in said
+    assert "Of the 25 placed photos, 13 got no fixed copy. For 1 more, a valid answer about one of the three pictures is missing." in said
+    assert "The comparison leaves them out and is about the other 11." in said
+    assert "The fix changed nothing in 1 of these photos." in said
+    assert report.main(args) == 0  # without the list of versions nobody can say which it was
+    assert "Of the 25 placed photos, 14 have no fixed copy, or no valid answer about one of the three pictures." in capsys.readouterr().out
+
+
 def test_budget_includes_earlier_batches_even_after_restart(tmp_path, monkeypatch):
     server = Anthropic(tokens=(2000, 10000), done_after=0)
     monkeypatch.setattr(run_attack, "make_attacker", lambda *a, **kw: server.attacker())
@@ -288,3 +356,23 @@ def test_a_mislabelled_locked_source_cannot_be_read_as_tuning_data(tmp_path):
         run_attack.main([*files, "--split", "tune", "--attackers", "fake", "--screen", "-o", str(tmp_path / "s")])
     with pytest.raises(SystemExit, match="locked sources"):
         fix_photos.main([*files[:2], "--split", "tune", "--dry-run"])
+
+
+@pytest.mark.parametrize("split", [None, "", "TEST "])
+def test_a_list_that_cannot_say_what_is_sealed_opens_nothing(tmp_path, monkeypatch, split):
+    """Our own photos are in manifest.csv before make_splits has said which of them are sealed."""
+    monkeypatch.setenv("BYP_PROVIDERS", "fake")
+    files = _files(tmp_path, {"p": BLUE})
+    row = {"photo_id": "p", "path": str(tmp_path / "p-original.jpg"), "lat": "10.0", "lon": "-140.3", "source": "ours"}
+    row |= {} if split is None else {"split": split}
+    with open(files[1], "w", newline="") as f:
+        csv.DictWriter(f, row).writerows([dict(zip(row, row)), row])
+    out = tmp_path / "out"
+    for command, args in (
+        (make_versions, [files[1], "-o", str(out)]),
+        (run_attack, [*files, "--attackers", "fake", "-o", str(out / "r.jsonl")]),
+        (run_check, [*files, "-o", str(out / "c.jsonl")]),
+    ):
+        with pytest.raises(SystemExit, match="sealed"):
+            command.main(args)
+    assert not out.exists()

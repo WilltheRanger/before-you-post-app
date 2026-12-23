@@ -1,4 +1,6 @@
 import * as React from "react";
+import { ClueOutline } from "@/components/product/photo-slot";
+import type { Rect } from "@/lib/samples";
 import { cn } from "@/lib/utils";
 
 /* ── the curved row ──────────────────────────────────────────────
@@ -22,8 +24,10 @@ import { cn } from "@/lib/utils";
  *
  * From 21st.dev (the owner's pick, Dec 20), copied as given except: no
  * "use client" (this is a Vite app, not React Server Components), the
- * reduced-motion fix below, and a fresh start whenever the frame's width
- * changes how many tiles the loop needs (see the band's key).
+ * reduced-motion fix below, a fresh start whenever the frame's width
+ * changes how many tiles the loop needs (see the band's key), and the mark
+ * on each photo, which is drawn in every strip like the photo and so bends
+ * with it.
  * ─────────────────────────────────────────────────────────────── */
 
 // Strips per tile. Each is a few degrees of arc, too little to read as a
@@ -93,6 +97,8 @@ export type TiltedGridImage = {
   src: string;
   /** Only used if you drop the decorative treatment; the band is aria-hidden. */
   alt?: string;
+  /** What to look at in it: a box, in percent of the photo, and its name. */
+  mark?: { rect: Rect; name: string; below?: boolean };
 };
 
 export type TiltedGridHeroProps = {
@@ -326,6 +332,22 @@ export function TiltedGridHero({
                         height: u(1),
                       }}
                     />
+                  ) : null}
+                  {img?.mark ? (
+                    <div
+                      className="on-photo absolute top-0"
+                      style={{
+                        left: u(-k * share),
+                        width: u(aspectRatio),
+                        height: u(1),
+                      }}
+                    >
+                      <ClueOutline
+                        rect={img.mark.rect}
+                        label={img.mark.name}
+                        labelBelow={img.mark.below}
+                      />
+                    </div>
                   ) : null}
                 </div>
               ))}

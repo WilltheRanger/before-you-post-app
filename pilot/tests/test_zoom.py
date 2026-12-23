@@ -165,10 +165,11 @@ async def test_close_ups_add_writing_and_codes_but_no_scraps_of_scenery():
             clue(None, inside, "vegetation"),
             clue(None, Box(0.1, 0.1, 0.2, 0.2), "yard_sign"),  # nothing legible even up close
             clue(None, Box(0.7, 0.7, 0.8, 0.8), "qr_code"),
+            clue(None, Box(0.7, 0.1, 0.8, 0.2), "license_plate"),  # its colours alone name a state
             clue("4821", Box(0.1, 0.7, 0.2, 0.8), "house_number"),
         ],
     )
-    assert {c.kind for c in found} == {"qr_code", "house_number"}
+    assert {c.kind for c in found} == {"qr_code", "license_plate", "house_number"}
 
 
 # --- no answer --------------------------------------------------------------------

@@ -100,6 +100,18 @@ def overlap(a: Box, b: Box) -> float:
     return w * h / small if w > 0 and h > 0 and small > 0 else 0.0
 
 
+def share(a: Box, b: Box) -> float:
+    """How much of ``a`` lies inside ``b``."""
+    w = min(a.x1, b.x1) - max(a.x0, b.x0)
+    h = min(a.y1, b.y1) - max(a.y0, b.y0)
+    return w * h / area(a) if w > 0 and h > 0 and area(a) > 0 else 0.0
+
+
+def alike(a: Box, b: Box) -> bool:
+    """Two boxes around the same thing: each holds at least half of the other."""
+    return share(a, b) >= 0.5 and share(b, a) >= 0.5
+
+
 def corners(r: Region) -> list[tuple[float, float]]:
     b = r.box
     return list(r.quad or ((b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)))
@@ -132,6 +144,13 @@ def shared(a: Region, b: Region) -> float:
     one, two = corners(a), corners(b)
     small = min(abs(_surface(one)), abs(_surface(two)))
     return abs(_surface(_common(one, two))) / small if small > 0 else 0.0
+
+
+def part_in(r: Region, box: Box) -> float:
+    """How much of a line lies in a box, by the line's real corners."""
+    line = corners(r)
+    size = abs(_surface(line))
+    return abs(_surface(_common(line, corners(Region("", box))))) / size if size > 0 else 0.0
 
 
 def _rank(r: Region) -> tuple[bool, bool, bool, bool]:

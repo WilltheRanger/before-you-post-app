@@ -1,11 +1,12 @@
 import * as React from 'react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CodeInput } from '@/components/ui/code-input'
 import { Input } from '@/components/ui/input'
 import { PageTitle } from '@/components/account/page-title'
 import { ACCOUNT_PREVIEW, createAccount, normaliseEmail, sendCode, validEmail, verifyCode } from '@/lib/account'
+import { toHeading } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,7 @@ export type AuthStep = 'email' | 'code' | 'finish'
 */
 export type AuthFlow = {
   step: AuthStep
+  busy: boolean
   title: string
   lead: string
   form: React.ReactNode
@@ -31,6 +33,7 @@ export function useAuthFlow({
   onDone,
   copy,
   initial,
+  board = false,
 }: {
   mode: AuthMode
   onDone: (email: string, created: boolean) => void
@@ -38,6 +41,8 @@ export function useAuthFlow({
   copy?: { title: string; lead: string }
   /** the screens board opens a step with its fields filled */
   initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean; error?: boolean }
+  /** on that board no code is emailed and nobody is logged in */
+  board?: boolean
 }): AuthFlow {
   const [step, setStep] = React.useState<AuthStep>(initial?.step ?? 'email')
   const [email, setEmail] = React.useState(initial?.email ?? '')
@@ -48,6 +53,15 @@ export function useAuthFlow({
   const [busy, setBusy] = React.useState(false)
   const ids = React.useId()
   const address = normaliseEmail(email)
+  // closed or left while the server was still answering: its answer doesn't take them anywhere any more
+  const here = React.useRef(true)
+  React.useEffect(() => {
+    here.current = true
+    return () => void (here.current = false)
+  }, [])
+  const done = (created: boolean) => {
+    if (here.current) onDone(address, created)
+  }
 
   async function submitEmail(e: React.FormEvent) {
     e.preventDefault()
@@ -57,7 +71,7 @@ export function useAuthFlow({
     setProblem('')
     setBusy(true)
     try {
-      await sendCode(address)
+      if (!board) await sendCode(address)
       setCode('')
       setStep('code')
     } catch (e) {
@@ -68,18 +82,19 @@ export function useAuthFlow({
   }
 
   async function submitCode(value = code) {
-    if (value.length < 6 || busy) return
+    if (value.length < 6 || busy || board) return
     setProblem('')
     setBusy(true)
     try {
       const answer = await verifyCode(address, value)
       if (answer === 'wrong') return setError('code')
       setError(null)
-      if (answer === 'ok') return onDone(address, false)
-      // a new address: made at once when the person already confirmed 18+ on the create form
-      if (mode === 'signup') {
+      if (answer === 'ok') return done(false)
+      // a new address: made at once when the person already confirmed 18+ on the create form. The mode
+      // alone doesn't say so: Back can turn Log in into Create an account after the code was asked for
+      if (mode === 'signup' && adult) {
         await createAccount(address)
-        return onDone(address, true)
+        return done(true)
       }
       setAdult(false)
       setStep('finish')
@@ -92,12 +107,12 @@ export function useAuthFlow({
 
   async function submitAdult(e: React.FormEvent) {
     e.preventDefault()
-    if (!adult || busy) return
+    if (!adult || busy || board) return
     setProblem('')
     setBusy(true)
     try {
       await createAccount(address)
-      onDone(address, true)
+      done(true)
     } catch (e) {
       setProblem(said(e))
     } finally {
@@ -106,7 +121,7 @@ export function useAuthFlow({
   }
 
   async function sendAgain() {
-    if (busy) return
+    if (busy || board) return
     setProblem('')
     setBusy(true)
     try {
@@ -144,6 +159,7 @@ export function useAuthFlow({
   if (step === 'code')
     return {
       step,
+      busy,
       title: 'Check your email',
       lead: `We sent a six-digit code to ${address}`,
       form: (
@@ -167,7 +183,7 @@ export function useAuthFlow({
               }}
               onComplete={(v) => void submitCode(v)}
               invalid={error === 'code'}
-              disabled={busy}
+              readOnly={busy}
               autoFocus={!initial}
               describedBy={error === 'code' ? `${ids}-code-error` : ACCOUNT_PREVIEW ? `${ids}-preview` : undefined}
             />
@@ -187,7 +203,9 @@ export function useAuthFlow({
             {busy ? 'Checking…' : mode === 'signup' ? 'Create account' : 'Log in'}
           </Button>
           <div className="-mb-2 -mt-1 flex flex-wrap justify-between gap-x-4">
-            <TextButton onClick={restart}>Use another email</TextButton>
+            <TextButton disabled={busy} onClick={restart}>
+              Use another email
+            </TextButton>
             <TextButton disabled={busy} onClick={() => void sendAgain()}>
               Send a new code
             </TextButton>
@@ -199,6 +217,7 @@ export function useAuthFlow({
   if (step === 'finish')
     return {
       step,
+      busy,
       title: 'Create your account',
       lead: `There’s no account for ${address} yet`,
       form: (
@@ -209,7 +228,7 @@ export function useAuthFlow({
           <Button type="submit" size="tall" className="w-full" disabled={!adult || busy}>
             {busy ? 'Creating…' : 'Create account'}
           </Button>
-          <TextButton className="-my-2 self-start" onClick={restart}>
+          <TextButton className="-my-2 self-start" disabled={busy} onClick={restart}>
             Use another email
           </TextButton>
         </form>
@@ -218,6 +237,7 @@ export function useAuthFlow({
 
   return {
     step,
+    busy,
     title: copy?.title ?? (mode === 'signup' ? 'Create an account' : 'Log in'),
     lead:
       copy?.lead ??
@@ -237,6 +257,7 @@ export function useAuthFlow({
             spellCheck={false}
             placeholder="you@example.com"
             value={email}
+            readOnly={busy} // the code goes to what stood here when it was asked for
             onChange={(e) => {
               setEmail(e.target.value)
               if (error) setError(null)
@@ -289,6 +310,11 @@ function TextButton({ className, ...props }: React.ButtonHTMLAttributes<HTMLButt
 
 /* The words of a step on the log in pages, over its form. AccountSplit puts a photo beside or under them. */
 export function AuthLayout({ flow, switcher }: { flow: AuthFlow; switcher?: React.ReactNode }) {
+  const last = React.useRef(flow.step)
+  React.useLayoutEffect(() => {
+    if (last.current !== flow.step) toHeading()
+    last.current = flow.step
+  }, [flow.step])
   return (
     <>
       <PageTitle title={flow.title} lead={flow.lead} />

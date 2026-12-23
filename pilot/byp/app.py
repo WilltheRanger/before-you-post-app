@@ -24,6 +24,7 @@ import logging
 import os
 import random
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -36,6 +37,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from .accounts import SupabaseAccounts, add_accounts
 from .business import BusinessChecks, OfflineBusinesses
 from .config import Settings, get_settings
+from .errors import OUR_FAULT, OurFault, place
 from .fix.edit_loop import LEVELS, EditLoop
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
@@ -44,7 +46,7 @@ from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
 from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
-from .limits import CallBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
+from .limits import CallBudget, DailyBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
 from .metadata import scan_hidden_data
 from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
 from .osm import EitherMap, Map, OsmClient
@@ -66,15 +68,18 @@ from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.reader import FakeReader, GeminiReader
 from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, GeminiSpotter, SpotAttacker, Spotter
 from .providers.zoom import ZoomSpotter
-from .rules import NO_ANSWER, NO_CHECKS_LEFT
+from .rules import NO_ANSWER, NO_CHECKS_LEFT, Verdict
 from .spot import add_spot_test
+from .uploads import UploadLimit
 
 log = logging.getLogger("byp")
 
 MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
-OUR_FAULT = "Something went wrong on our side. Please try again."
+TOKEN_MAX = 2048  # Cloudflare's longest
+# What Cloudflare says about a visitor's token. Its other error codes are about our secret or its own servers.
+BAD_TOKEN = {"missing-input-response", "invalid-input-response", "timeout-or-duplicate"}
 # Set aside for one check that looks at the photo once: the look and a question to Decisions. Each close-up
 # adds a call, and the searching attacker is capped separately by BYP_SEARCH_MAX_COST_USD.
 CHECK_USD = 0.01
@@ -83,7 +88,15 @@ CHECK_USD = 0.01
 # so the daily cap holds for every call without each fix locking up its worst case.
 TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
+STOP_S = 5.0  # how long a server that stops waits until its last statistics and the day's totals are written down
 EVENTS = "text/event-stream"
+
+
+def log_to_stderr() -> None:
+    """For whoever starts the server: a line about each check and fix, with what it cost. Only ours, as other
+    packages' lines at this level can hold an address that was looked up."""
+    logging.basicConfig()
+    log.setLevel(logging.INFO)
 
 
 def build_local_attacker(settings: Settings):
@@ -330,12 +343,30 @@ def create_app(
     pipeline = pipeline or build_pipeline(settings, calls, spend, trap=trap)
     if fixer is None and settings.server_fix:
         fixer = build_fixer(settings, pipeline, calls)
-    app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
+    counting: set[asyncio.Task] = set()  # results on their way into the statistics
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        await asyncio.wait({*counting, asyncio.create_task(budget.finish())}, timeout=STOP_S)
+
+    app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None, lifespan=lifespan)
+
+    def client_key(request: Request) -> str:
+        ip = visitor(request, settings.trusted_proxies)
+        return hmac.new(settings.fingerprint_salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
+
+    # Before CORS, so that the app can read what these two answer.
+    app.add_middleware(UploadLimit, max_photo=settings.max_upload_bytes, who=client_key)
+    app.add_middleware(OurFault)
     origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
     if origins:
         app.add_middleware(
-            CORSMiddleware, allow_origins=origins, allow_methods=["POST", "GET"], allow_headers=["*"]
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["POST", "GET"],
+            allow_headers=["*"],
+            expose_headers=["Retry-After"],
         )
 
     working: set[asyncio.Task] = set()  # streamed fixes in progress; the event loop alone may forget a task
@@ -352,7 +383,17 @@ def create_app(
         )
     # The weekly photo limit lives in Supabase when it's set up, else in this process's memory.
     photo_slots = store or MemoryPhotoSlots(per_photo)
+    if store and settings.salt_follows_key:
+        log.warning("no BYP_FINGERPRINT_SALT of our own: if SUPABASE_SECRET_KEY changes, all photos' weekly limits start again")
     counts = store or NoCounts()
+
+    def count(v: Verdict, *, after_fix: bool) -> None:
+        """Add a result to the statistics. No answer waits for the database to do it."""
+        task = asyncio.create_task(counts.count(v.band.value, v.passed, after_fix=after_fix))
+        counting.add(task)
+        task.add_done_callback(counting.discard)
+
+    budget = DailyBudget(calls, spend, store)
     app.state.settings = settings
     app.state.pipeline = pipeline
     app.state.spend = spend
@@ -367,14 +408,10 @@ def create_app(
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
-    def client_key(request: Request) -> str:
-        ip = visitor(request, settings.trusted_proxies)
-        return hmac.new(settings.fingerprint_salt.encode(), ip.encode(), hashlib.sha256).hexdigest()
-
     async def verify_turnstile(token: str | None, request: Request) -> None:
         if not settings.turnstile_secret:
             return
-        if not token:
+        if not token or len(token) > TOKEN_MAX:
             raise HTTPException(403, "bot check required")
         try:
             async with httpx.AsyncClient(timeout=10) as c:
@@ -382,13 +419,17 @@ def create_app(
                     "https://challenges.cloudflare.com/turnstile/v0/siteverify",
                     data={"secret": settings.turnstile_secret, "response": token},
                 )
-            passed = r.json().get("success") is True if r.status_code == 200 else None
-        except (httpx.HTTPError, ValueError, AttributeError):
-            passed = None
-        if passed is None:  # Cloudflare is down, which says nothing about this visitor: still no check
-            raise HTTPException(503, "the bot check isn't answering; please try again")
-        if not passed:
+            answer = r.json()
+            if r.status_code == 200 and answer.get("success") is True:
+                return
+            why = set(answer.get("error-codes") or [f"status {r.status_code}"])
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
+            why = {type(exc).__name__}
+        if why <= {*BAD_TOKEN, "status 200"}:
             raise HTTPException(403, "bot check failed")
+        # That says nothing about this visitor. Still no check without it.
+        log.warning("the bot check gave no answer: %s", " ".join(sorted(map(str, why))))
+        raise HTTPException(502, "the bot check isn't answering; please try again")
 
     def parse_common(
         lat: float | None, lon: float | None, mode: str, ocr_texts: str, consent: bool, age_18_plus: bool
@@ -406,10 +447,11 @@ def create_app(
             raise HTTPException(400, "invalid location")
         try:
             texts = json.loads(ocr_texts) if ocr_texts else []
-        except json.JSONDecodeError as exc:
+            if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+                raise ValueError
+            "".join(texts).encode()  # fails on half a character ("\ud800"), which can't be sent on
+        except (ValueError, RecursionError) as exc:  # also no JSON, a number too long, or lists nested too deep
             raise HTTPException(400, "ocr_texts must be a JSON array of strings") from exc
-        if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
-            raise HTTPException(400, "ocr_texts must be a JSON array of strings")
         if len(texts) > 60 or any(len(t) > 120 for t in texts):
             raise HTTPException(400, "too much OCR evidence")
         return texts
@@ -441,20 +483,24 @@ def create_app(
         await admit(request, turnstile_token)
         check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
         estimate = check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
-        if not spend.can_spend(estimate):
-            raise HTTPException(503, TRY_LATER)
         # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
-        if calls.left() < (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
+        paid_calls = (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0)
+        if not budget.has(estimate, paid_calls):
             raise HTTPException(503, TRY_LATER)
         fp = await asyncio.to_thread(fingerprint, image_bytes)
-        slot = await photo_slots.take(fp, scored) if scored else True
-        if slot is None:
-            raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
-        if not slot:
-            raise HTTPException(429, "this photo has had its checks for this week")
-        reservation = spend.reserve(estimate)
+        # The money first: a check that can't be paid for must not use up one of the photo's results.
+        reservation = await budget.reserve(estimate, paid_calls)
         if reservation is None:
             raise HTTPException(503, TRY_LATER)
+        try:
+            slot = await photo_slots.take(fp, scored) if scored else True
+            if slot is None:  # never run without the limit
+                raise HTTPException(502, "we couldn't look up the checks this photo has had; please try again")
+            if not slot:
+                raise HTTPException(429, "this photo has had its checks for this week")
+        except BaseException:  # also a request that is called off
+            reservation.settle()
+            raise
         return reservation, fp
 
     @app.exception_handler(RequestValidationError)
@@ -472,6 +518,7 @@ def create_app(
     async def healthz():
         return {
             "ok": True,
+            "version": settings.version or None,
             "providers": settings.providers,
             "server_fix": fixer is not None,
             "anywhere": anywhere,
@@ -524,13 +571,14 @@ def create_app(
         estimate = (settings.edit_cost_usd if nano and live else 0) + (settings.trap_cost_usd if geo else 0)
         if (nano and live and settings.edit_cost_usd <= 0) or (geo and settings.trap_cost_usd <= 0):
             raise HTTPException(503, TRY_LATER)
-        # A flat reservation for this one non-scoring edit. Keep the charge
+        paid_calls = 1 if nano and live else 0
+        pending = await budget.reserve(estimate, paid_calls)
+        if pending is None:
+            raise HTTPException(503, TRY_LATER)
+        # A flat price for this one non-scoring edit. Keep the charge
         # if the provider times out or the returned image fails verification.
-        if not spend.can_spend(estimate):
-            raise HTTPException(503, TRY_LATER)
-        if nano and live and not calls.take():
-            raise HTTPException(503, TRY_LATER)
-        spend.record(estimate)
+        pending.settle(estimate)
+        calls.take(paid_calls)
         try:
             # The original baseline for the trap is the exact on-phone export,
             # unless Nano Banana has already produced a different candidate.
@@ -592,7 +640,7 @@ def create_app(
             outcome.timings_ms.get("total"),
             pending.spent,
         )
-        await counts.count(v.band.value, v.passed, after_fix=False)
+        count(v, after_fix=False)
         return {"request_id": rid, **check_body(outcome)}
 
     @app.post("/v1/fix")
@@ -684,7 +732,7 @@ def create_app(
                 try:
                     await queue.put({"type": "result", **(await finish(data, on_event))})
                 except Exception as exc:  # noqa: BLE001 - the stream must still end
-                    log.warning("fix rid=%s error=%s", rid, type(exc).__name__)
+                    log.warning("fix rid=%s error=%s", rid, place(exc))
                     await queue.put({"type": "error", "detail": OUR_FAULT})
 
             # Started here, not by the first read: a phone that hangs up before then must not leave
@@ -744,9 +792,9 @@ def create_app(
             pending.spent,
         )
         if out.before is not None:
-            await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
+            count(out.before.verdict, after_fix=False)
         if v.scored or NO_ANSWER in v.reasons:  # the others weren't checks: "unknown" would look like a failure
-            await counts.count(v.band.value, v.passed, after_fix=True)
+            count(v, after_fix=True)
         return {
             "request_id": rid,
             "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),
@@ -777,7 +825,8 @@ def create_app(
         texts = parse_common(lat, lon, mode, ocr_texts, consent, age_18_plus)
         data = await image.read(settings.max_upload_bytes + 1)
         await admit(request, turnstile_token)
-        if calls.left() < 1 or (pending := spend.reserve(0.001)) is None:
+        pending = await budget.reserve(0.001, 1)
+        if pending is None:
             raise HTTPException(503, TRY_LATER)
         with paid_from(pending):
             result, _ = await pipeline.score_only(data, lat=lat, lon=lon, mode=mode, ocr_texts=texts)
@@ -811,6 +860,7 @@ def create_app(
                 policy = "frame-ancestors 'none'"
                 if scope["path"].startswith("/assets/"):
                     policy += ", default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+                    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
                 response.headers.update(
                     {
                         "Cross-Origin-Opener-Policy": "same-origin",

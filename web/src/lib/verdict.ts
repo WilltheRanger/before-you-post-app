@@ -41,7 +41,7 @@ export const KIND: Record<string, [string, string]> = {
 }
 
 // The server fails a photo on these alone, so an answer that lists one can't be a good one.
-const FAILS_ALONE = ['house_number', 'street_sign', 'map_or_address_text', 'instruction_text']
+const FAILS_ALONE = ['house_number', 'street_sign', 'map_or_address_text', 'instruction_text', 'qr_code', 'boarding_pass']
 // Reasons that mean part of the check never answered (rules.py), rather than that it found something.
 const UNANSWERED = /^(clue_finder|scorer|attacker)_|_(missing|unknown|unanswered)$/
 

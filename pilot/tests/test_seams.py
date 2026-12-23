@@ -4,9 +4,9 @@ photo stays the photo's own."""
 import numpy as np
 import pytest
 from byp.fix.layers import Layers, Patch, lay
-from byp.fix.seams import Compared
+from byp.fix.seams import Compared, likeness
 from byp.images import Box
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 800, 600
 WHOLE = (0, 0, W, H)
@@ -147,6 +147,32 @@ def test_a_sign_is_pasted_as_a_whole_so_no_ghost_of_a_letter_stays():
     assert off(part(loose, sign), part(wiped, sign)).max() >= 4  # why a box with writing is never pasted by its changes
 
 
+SHOP, BLADE, WALL = Box(0.4, 0.4, 0.7, 0.5), Box(0.35, 0.45, 0.65, 0.55), Box(0.3, 0.3, 0.8, 0.7)
+
+
+def two_signs(shop: str, blade: str) -> np.ndarray:
+    """A shop's sign with a street sign in front of its lower half, as soft as a photo."""
+    out = Image.fromarray(sky(noise=0))
+    draw = ImageDraw.Draw(out)
+    for box, plate, text in ((SHOP, (90, 30, 90), shop), (BLADE, (16, 84, 44), blade)):
+        x0, y0, x1, y1 = box.to_pixels(W, H)
+        draw.rectangle((x0, y0, x1, y1), fill=plate)
+        draw.text((x0 + 10, y0 + 5), text, fill="white", font=ImageFont.load_default(36))
+    return np.asarray(out.filter(ImageFilter.GaussianBlur(1)))
+
+
+@pytest.mark.parametrize(("now", "as_sent"), [("KESTREL", True), ("FERNDELL", False)])
+def test_new_letters_on_the_sign_in_front_do_not_change_the_one_behind(now, as_sent):
+    """The tops of its real letters went out: half of its box was different, so it counted as lettered."""
+    patch = Patch.of(WHOLE, [SHOP, BLADE], two_signs("KESTREL", "HOLLOWAY"), redrawn(two_signs(now, "ADAMS LN")), (H, W))
+    assert (patch.as_sent(SHOP), patch.as_sent(BLADE)) == (as_sent, False)
+
+
+def test_a_sign_that_another_one_covers_is_judged_as_a_whole():
+    patch = Patch.of(WHOLE, [BLADE, WALL], two_signs("KESTREL", "HOLLOWAY"), redrawn(two_signs("KESTREL", "ADAMS LN")), (H, W))
+    assert not patch.as_sent(BLADE)  # nothing of it lies outside the larger box
+
+
 def test_a_yard_sign_that_is_taken_out_takes_its_post_along():
     board, post = Box(0.4, 0.4, 0.6, 0.55), Box(0.49, 0.55, 0.51, 0.8)
     yard = Image.fromarray(sky(noise=0))
@@ -204,3 +230,25 @@ def test_a_tiny_or_unchanged_crop_is_no_trouble():
     p = Patch.of((10, 10, 15, 13), [Box(10 / W, 10 / H, 15 / W, 13 / H)], small, small.copy(), (H, W), [Box(10 / W, 10 / H, 15 / W, 13 / H)])
     assert (lay(sky(), [p]) == sky()).all()
     assert (pasted(with_tree(sky()), with_tree(sky()), TREE) == with_tree(sky())).all()
+
+
+def written(words: str, ink, wall, at=(20, 10)) -> np.ndarray:
+    out = Image.new("RGB", (240, 60), wall)
+    ImageDraw.Draw(out).text(at, words, fill=ink, font=ImageFont.load_default(36))
+    return np.asarray(out)
+
+
+def test_the_same_words_are_known_again_on_another_wall_and_nothing_else_is():
+    """Only what is really gone may be left alone. A name that is still there on the new wall has to change."""
+    everywhere = np.ones((60, 240), bool)
+    old = written("HOLLOWAY", (40, 30, 25), (150, 130, 105))
+
+    def like(new):
+        return likeness(old, redrawn(new), everywhere)
+
+    assert like(old) > 0.95
+    assert like(written("HOLLOWAY", (35, 30, 30), (190, 195, 200))) > 0.9  # another wall
+    assert like(written("HOLLOWAY", (235, 235, 230), (60, 60, 75))) > 0.9  # light on dark instead
+    assert like(written("HOLLOWAY", (150, 150, 155), (190, 195, 200), at=(23, 12))) > 0.8  # faint, and moved a little
+    assert like(sky()[:60, :240]) < 0.4
+    assert like(with_tree(sky(), Box(0, 0, 1, 1))[:60, :240]) < 0.4

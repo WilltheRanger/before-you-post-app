@@ -12,14 +12,32 @@ is no map to ask, so its signs get one of seven names that thousands of towns ha
 from __future__ import annotations
 
 import random
-from collections.abc import Iterable
+import re
+from collections.abc import Collection, Iterable
 from difflib import SequenceMatcher
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from ..names import StreetIndex, close, split_streets, street, streets_in, telling_words, words
-from .regions import Region
+from ..names import (
+    DOOR,
+    StreetIndex,
+    address_numbers,
+    beside_phrases,
+    close,
+    door_numbers,
+    names_on,
+    plain_names,
+    split_streets,
+    street,
+    streets_in,
+    telling_words,
+    without_notices,
+    without_times,
+    words,
+)
+from ..wording import loose_words, own_names
+from .regions import Region, names_a_street
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
 # Whole, ordinary street-name words (one word each, so nothing comes out mashed together like
@@ -86,10 +104,11 @@ def no_street_words(decoy) -> tuple[str, ...]:
     return _NO_STREET.get(decoy.language, _NO_STREET["English"])
 
 
-def everyday_words(kind: str, language: str, rng: random.Random) -> str:
-    """Wording found on signs like this everywhere."""
+def everyday_words(kind: str, language: str, rng: random.Random, real: str = "") -> str:
+    """Wording found on signs like this everywhere, and with no word of the ``real`` one if there is any."""
     table = _EVERYDAY.get(language, _EVERYDAY["English"])
-    return rng.choice(table.get(kind, table[""]))
+    wordings = table.get(kind, table[""])
+    return rng.choice([w for w in wordings if not set(words(w)) & set(words(real))] or wordings)
 
 
 async def free_street_names(osm, names: Iterable[str], lat: float, lon: float) -> list[str] | None:
@@ -117,15 +136,21 @@ _PLATE_FORMATS = {
     "za": "CA DDD-DDD",
     "uk": "LLDD LLL",
 }
+PLATE_TRIES = 100  # before the letters a format has on every plate change too; most plates need one or two
 
 
 def plate_for(fmt: str, original: str | list[str], rng: random.Random) -> str:
     """A made-up plate number in a decoy place's format, nothing like the real one."""
     pick = {"L": _PLATE_LETTERS, "D": "0123456789"}
+    shape, tries = _PLATE_FORMATS[fmt], 0
     while True:
-        out = "".join(rng.choice(pick.get(c, c)) for c in _PLATE_FORMATS[fmt])
-        if not lettering_leaks("license_plate", out, original or ""):
-            return out
+        out = "".join(rng.choice(pick.get(c, c)) for c in shape)
+        tries += 1
+        if tries > 5 * PLATE_TRIES or not lettering_leaks("license_plate", out, original or ""):
+            return out  # on a box around a hundred numbers, every plate has two digits of one of them
+        if tries == PLATE_TRIES:
+            # A plate read only as far as "CA 12" is like every plate that begins with CA, so those letters go too.
+            shape = "".join(c if c in pick or not c.isalpha() else "L" for c in shape)
 
 
 def _closed_up(text: str) -> str:
@@ -136,16 +161,74 @@ def _shared_run(a: str, b: str) -> int:
     return SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
 
 
-def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, ours: bool = False) -> bool:
+def _nearly(a: str, b: str) -> bool:
+    """Whether two words off signs are one: a letter in four may be lost, added or swapped, or more than half of the
+    word is left. A number may only be short of its first or last digit."""
+    if a.isdigit() and b.isdigit():
+        return a == b or (len(a) > 2 and _shared_run(a, b) >= len(a) - 1)
+    short, long = sorted((a, b), key=len)
+    if a == b or len(short) < 4:
+        return a == b
+    same = sum(m.size for m in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+    return len(long) - same <= len(short) // 4 or (short in long and 2 * len(short) > len(long))
+
+
+def no_more_than(read: str, text: str) -> bool:
+    """Whether a reader saw what ``text`` says or less of it: a word or a letter may be lost or misread, and none added."""
+    whole = "".join(words(text))
+    return all(w in whole or any(len(w) <= len(t) and _nearly(w, t) for t in words(text)) for w in words(read))
+
+
+PLATES = ("house_number", "map_or_address_text")
+_LETTERED_BY_US = (*PLATES, "street_sign", "license_plate")  # the image model picks the wording of all others
+
+
+def _doors(numbers: Collection[str], text: str) -> set[str]:
+    """These without the 2 of 4821 APT 2 and the 1 and 2 of 4821 1/2. The 7 of 7 HOLLOWAY RD 28801 is a door's."""
+    first = re.match(r"\W*(?:no\W+)?(\d)(?![\d/])", text, re.IGNORECASE)
+    doors = address_numbers(re.sub(r"\b\d/\d\b", " ", text)) | ({first[1]} if first else set())
+    short = {n for n in numbers if len(n) == 1 and n not in doors}
+    return set(numbers) - (short if any(len(n) > 2 for n in numbers) else set())
+
+
+def renamed(real: str | list[str] | None, *now: str | None) -> bool:
+    """Whether a sign had a name of its own and has one ``now``, whichever it is. ``real`` and ``now`` are readings, and
+    a name in them has four letters or more: fewer may be a misread arrow or logo."""
+    for texts in (real if isinstance(real, list) else [real], now):
+        text = " ".join(filter(None, texts))
+        if not any(len(w) > 3 for w in {*own_names(text)} & {*names_on(text)} & {*telling_words(text)}):
+            return False
+    return True
+
+
+def _still_loose(kind: str, read: str, real: list[str]) -> bool:
+    """Whether a name made of everyday words is still there, beside a new one: HOLLOWAY BAKERY LAKE CITY. Or any longer
+    name, if a reader joined or split its words: LAKECITY, RICH LAND."""
+    named = [t for t in real if own_names(t)]
+    known = {w for t in named for w in words(t)}
+    left = {w for t in named for w in loose_words(t, kind)}
+    for t in real:
+        if t not in named:  # one who saw only the PARK of KESTREL PARK can't tell what it is
+            left |= loose_words(" ".join([*named[:1], t]), kind) - known
+    there = [*words(read), *re.findall(r"\d+", read)]  # the 88 of PHO88 as well
+    long = {w for t in named for w in own_names(t) if len(w) > 5} | {w for w in left if len(w) > 3}
+    return any(_nearly(w, now) for w in left for now in there) or any(w in "".join(there) for w in long)
+
+
+def lettering_leaks(
+    kind: str, read: str | None, real: str | list[str] | None, ours: bool = False, new_name: bool | None = None
+) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 
     ``read`` is what a reader sees there now and ``real`` what the sign said before ("" if nothing on
     it was legible, None or nothing if nobody looked), or a list of readings that may differ a little.
-    ``ours`` says it reads exactly as the stand-in we asked for.
+    ``ours`` says it reads exactly as the stand-in we asked for. ``new_name``: see ``renamed``, if another
+    reader saw more of the sign.
 
     Garbled or misspelled stand-ins are fine (the owner prefers them to a blank). What is not fine:
     nothing could be read back to judge, or any one name or number on the real sign is still there,
-    whole, in part or nearly. One name at a time: on a two-sign corner, one right one hides the other.
+    whole, in part or nearly. One at a time: on a two-sign corner, one right one hides the other, and the
+    more words a sign has, the less a name that is left on it shows in all of them together.
     """
     if read is None:
         return True
@@ -154,38 +237,151 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
         return False  # nothing legible points nowhere; our own text was picked to be unlike the real one
     if not real and real != "":
         return True  # nothing to compare it with, so it could be the real text
-    if isinstance(real, list):
-        return any(lettering_leaks(kind, read, one) for one in real)
-    true = _closed_up(real)
+    every = real if isinstance(real, list) else [real]
+    new_name = (renamed(every, read) if new_name is None else new_name) and kind not in _LETTERED_BY_US
+    if new_name and _still_loose(kind, read, every):
+        return True
+    return any(_leaks(kind, read, one, new_name) for one in every)
+
+
+def _leaks(kind: str, read: str, real: str, new_name: bool) -> bool:
+    """That for one reading of the real sign."""
+    got, true = _closed_up(read), _closed_up(real)
     if not true:
         return False
-    if kind in ("house_number", "license_plate"):
-        if kind == "house_number":
-            digits = "".join(c for c in true if c.isdigit())
-            true, got = digits or true, "".join(c for c in got if c.isdigit()) or got
-            enough = len(true) - 1  # 482 left of 4821 is as good as the whole number
-        else:
-            enough = (len(true) + 1) // 2  # half a plate and the car's make is plenty
-        return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, enough))
-    left, now = telling_words(real), telling_words(read)
-    if set(left) & set(now) or close("".join(left), "".join(now)):
+    if kind == "license_plate":
+        # Half a plate and the car's make is plenty.
+        return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, (len(true) + 1) // 2))
+    # Beside our own street or number, the words of notices say nothing. Nor do BAKERY and FOR SALE beside a new name, and
+    # the image model was told to keep them. Without one they may be the name: THE GARAGE, VILLAGE CROSSING.
+    plate, ours_goes_there = kind in PLATES, kind in _LETTERED_BY_US
+
+    def called(text: str) -> list[str]:
+        return own_names(text) if new_name else names_on(text, plate)
+
+    def may_tell(text: str) -> list[str]:
+        told, names = telling_words(text), called(text)
+        if ours_goes_there:  # PARK and the like are looked at below
+            names = set(names) & set(told)
+        elif not new_name:
+            return told
+        numbers = door_numbers(text, every=True)  # not the 24 of OPEN 24 HOURS
+        return [w for w in words(text) if w in names or (w in told and w[0].isdigit() and (ours_goes_there or w in numbers))]
+
+    left, now = may_tell(real), may_tell(read)
+    if new_name and set(left) & set(words(read)):
+        return True  # the M of SALON M is a name wherever it stands now
+    if kind == "house_number":
+        old, new = (re.findall(r"\d+", " ".join(words(t))) for t in (real, read))
+        # 482 left of 4821 is as good as the whole number. A number read with a gap (48 21) is still one.
+        whole, made = "".join(old) or true, "".join(new) or got
+        parts = [whole, *(n for n in old if len(n) > 2)]
+        if _doors(old, real) & set(new) or whole == made:
+            return True
+        if any(len(n) > 1 and _shared_run(n, made) >= max(2, len(n) - 1) for n in parts):
+            return True
+        # A plate may say more than its number.
+        left, now = ([w for w in said if not DOOR.fullmatch(w)] for said in (left, now))
+    if any(_nearly(a, b) for a in left for b in now) or close("".join(left), "".join(now)):
         return True
+    digits = lambda numbers: {re.match(r"\d+", n)[0] for n in numbers}  # noqa: E731 - the 12 of 12A
+    there, numbers = words(read), digits(door_numbers(real, every=kind == "map_or_address_text"))
+    if (_doors(numbers, real) if plate else numbers) & digits(filter(DOOR.fullmatch, there)):
+        return True
+    # CHURCH ST PARKING has no telling word, nor have PARK CITY, H-E-B and LI.
+    names, run = plain_names(read), "".join(there)
+    still = lambda name: name in there or (len(name) > 5 and name in run)  # noqa: E731
+    if not new_name and any(still(name) or any(_nearly(name, n) for n in names) for name in plain_names(real)):
+        return True
+    was, still_there = called(real), called(read)
+    if plate and set(was) & set(still_there):
+        return True
+    if was == still_there and len("".join(was)) > 1:
+        # HOUSE FOR RENT may become HOUSE FOR SALE. But a street or a shop can be called PARK, and a place THE GROVE.
+        the_place = lambda text: f" the {was[0]} " in f" {' '.join(words(text))} "  # noqa: E731
+        everyday = len(was) == 1 and len(was[0]) > 2 and not (the_place(real) and the_place(read))
+        if kind in ("street_sign", "business_name") or not everyday:
+            return True
     if kind in ("street_sign", "map_or_address_text"):
         # Street names can be ordinary words (Park, Church, 2nd), so they are compared as names.
-        mine, theirs = streets_in(real), streets_in(read)
-        return any(close(a.core, b.core) or a.core in words(read) for a in mine for b in theirs)
+        mine, theirs = (streets_in(without_notices(t)) for t in (real, read))
+        return any(still(a.core) or any(close(a.core, b.core) for b in theirs) for a in mine)
     return False
 
 
+def repeats(read: str, real: str) -> bool:
+    """Whether a sign now has everything on it that another one in the photo could be found by."""
+    left = telling_words(real) or words(real)
+    whole = _closed_up(real)
+    return len(whole) > 1 and (set(left) <= set(words(read)) or _closed_up(read) == whole)
+
+
 def strange_names(read: str, *ours: str) -> list[str]:
-    """The street names in what was read that aren't ours, leaving out cut-off pieces of ours."""
+    """The street names in what was read that aren't ours, leaving out cut-off pieces of ours and notices (NO OUTLET)."""
     mine = _closed_up(" ".join(ours))
-    return [n for n in split_streets(read) if len(_closed_up(n)) > 2 and _closed_up(n) not in mine]
+    names = split_streets(without_notices(read)) if names_on(read) or plain_names(read) else []
+    return [n for n in names if len(_closed_up(n)) > 2 and _closed_up(n) not in mine]
 
 
 def slip_of(name: str, *ours: str) -> bool:
     """Whether a name read off a sign is one of ours with a letter or two wrong, or something added."""
     return any(close(s.core, street(o).core) for s in streets_in(name) for o in ours if o)
+
+
+def unheard_of(read: str, known: Collection[str] = (), plate: bool = False) -> set[str]:
+    """The names and numbers in what was read, if none of ``known`` has them, whole, cut off or misread. (A number is never
+    misread: 4827 is another door than 4821.) ``plate``: it is on a letterbox or beside a door."""
+    heard, runs = [w for text in known for w in words(text)], ["".join(words(text)) for text in known]
+
+    def new(w: str) -> bool:
+        like = lambda h: len(w) > 2 and (w in h or (not w.isdigit() and close(w, h)))  # noqa: E731
+        return w not in heard and not any(map(like, heard)) and not (len(w) > 2 and any(w in run for run in runs))
+
+    rest = " ".join(filter(new, beside_phrases(read) if plate else words(read)))
+    numbers = door_numbers(read) | {n for n in door_numbers(read, every=True) if len(n) > 1}
+    names = plain_names(read) | plain_names(rest) | set(telling_words(" ".join(names_on(rest))))
+    if plate:
+        names |= set(names_on(read, plate))
+    return set(filter(new, names | numbers))
+
+
+def were_there(found: Iterable[str], original: str) -> bool:
+    """Whether the original has any of these words, names and numbers, too, or nearly (HOL OWAY)."""
+    said = words(original)
+    run, pairs = "".join(said), [a + b for a, b in zip(said, said[1:])]
+    return any(x in said or (len(x) > 2 and (x in run or any(close(x, w) for w in (*said, *pairs)))) for x in found)
+
+
+# 8, 35A, 5550199 and SW9, but not 8AM or 2ND. One digit in a longer word is mostly an O or an I.
+_NUMBER = re.compile(r"\d+[a-z]?|[a-z]{1,2}[1-9]\d?[a-z]?|.*\d.*\d.*\d.*")
+_ONLINE = re.compile(r"@|\bwww\b|\w\w\.[^\W\d_]{2}", re.IGNORECASE)
+
+
+def leads_to_somebody(wording: str, asked: str = "", ours: Collection[str] = ()) -> bool:
+    """Whether what a sign says may hold an address, a phone number, a website or an e-mail address that the image model
+    made up: somebody has it, near or far. ``asked``: the words that it was given. ``ours``: the numbers that we made
+    up. One from beside this sign can show at its edge, whole or cut off, but in front of a street of the model's it is
+    an address like any other.
+
+    Every country writes these in its own way, so any other number will do, unless the rest are words and hours found on
+    signs everywhere (2 HOUR PARKING 8AM TO 6PM)."""
+    every, given = words(without_times(wording)), words(asked)
+    theirs = [w for w in every if w not in given]
+    beside = lambda w: len(w) > 1 and any(n.startswith(w) or n.endswith(w) for n in ours)  # noqa: E731
+    rest = " ".join(w for w in theirs if not beside(w))
+    number = lambda said: any(_NUMBER.fullmatch(w) for w in said)  # noqa: E731
+    address = lambda said: names_a_street(" ".join(said)) or address_numbers(" ".join(said))  # noqa: E731
+    if number(rest.split()):
+        found = address(every) or telling_words(rest) or re.search(r"(\d ?){7}", rest)
+    else:
+        found = number(theirs) and address(theirs)
+    return bool(found or _ONLINE.search(wording))
+
+
+def only_slips(read: str, ours: str) -> bool:
+    """Whether every word on a sign that could point somewhere is one of ours, misspelled at most."""
+    like = lambda a, b: SequenceMatcher(None, a, b, autojunk=False).ratio() > 0.6  # noqa: E731 - OPN is OPEN
+    return bool(ours) and all(any(like(w, o) for o in words(ours)) for w in telling_words(read))
 
 
 def fake_house_number(original: str, rng: random.Random) -> str:
@@ -194,7 +390,7 @@ def fake_house_number(original: str, rng: random.Random) -> str:
     Picked freely, 1 in 40 stand-ins for a four-digit number landed within 100 of the real one: a
     real house a few doors down.
     """
-    real = "".join(c for c in original if c.isdigit())
+    real = "".join(c for c in _closed_up(original) if c.isdecimal())
     n = max(2, min(5, len(real) or 4))
     low, high = 10 ** (n - 1), 10**n
     while True:

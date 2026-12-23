@@ -7,7 +7,13 @@ import { endpoint } from './server.ts'
 
 export type Proof = { session: string; ends: number } // ends: seconds since 1970
 
-export class LoginError extends Error {}
+export class LoginError extends Error {
+  readonly status: number
+  constructor(message: string, status = 0) {
+    super(message)
+    this.status = status
+  }
+}
 
 const SAY: Record<number, string> = {
   400: 'Enter an email like name@example.com',
@@ -34,7 +40,7 @@ async function ask(path: string, body: object, session?: string): Promise<Record
   } catch {
     throw new LoginError('We couldn’t reach the server. Check your connection and try again.')
   }
-  if (!res.ok) throw new LoginError(SAY[res.status] ?? 'Logging in isn’t working right now. Try again later.')
+  if (!res.ok) throw new LoginError(SAY[res.status] ?? 'Logging in isn’t working right now. Try again later.', res.status)
   const answer = await res.json().catch(() => null)
   if (typeof answer !== 'object' || answer === null) throw new LoginError('Logging in isn’t working right now. Try again later.')
   return answer

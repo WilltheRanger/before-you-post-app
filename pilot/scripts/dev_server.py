@@ -19,7 +19,6 @@ models said about them. Without a list of towns, nothing in the photo is nearby 
 
 from __future__ import annotations
 
-import logging
 import os
 import sys
 from pathlib import Path
@@ -28,14 +27,14 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 
 from replay import Tape  # noqa: E402
 
-from byp.app import build_pipeline, create_app  # noqa: E402
+from byp.app import build_pipeline, create_app, log_to_stderr  # noqa: E402
 from byp.config import get_settings  # noqa: E402
 from byp.limits import CallBudget  # noqa: E402
 from byp.providers.fake import OfflineMap  # noqa: E402
 
 
 def _app():
-    logging.basicConfig(level=logging.INFO)
+    log_to_stderr()
     settings = get_settings()
     calls = CallBudget(settings.gemini_daily_max)
     fixer = None

@@ -66,6 +66,17 @@ test('only a matching library photo or a direct capture gets a rounded location 
   assert.equal(await eligibleUpload(new Blob(), false, () => assert.fail('asked for the location')), null)
 })
 
+test('a question about the location that nobody answers does not hold the photo up', async (t) => {
+  const { locationReading } = await import('../src/lib/phone-access.ts')
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  t.after(() => Object.defineProperty(globalThis, 'navigator', real))
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { getCurrentPosition() {} } } })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reading = locationReading()
+  t.mock.timers.tick(60_000)
+  assert.equal(await Promise.race([reading, new Promise((done) => setImmediate(done, 'still waiting'))]), null)
+})
+
 test('a photo from somewhere else is sent without any location, and never half of one', async () => {
   const { fixForm } = await import('../src/lib/api.ts')
   const photo = new File(['photo'], 'IMG_0001.jpg', { type: 'image/jpeg' })
@@ -261,6 +272,23 @@ test('a check that breaks ends on "couldn\'t check", and only what the person ca
   // the server can't be reached: fetch throws a TypeError, a slow one a TimeoutError
   assert.equal(afterError(new TypeError('Failed to fetch')), 'unknown')
   assert.equal(afterError(new DOMException('', 'TimeoutError')), 'unknown')
+  // a stronger level that breaks leaves the answer there was, and the copy it is about
+  for (const status of [0, 429, 503]) assert.equal(afterError(new ApiError('', status), 'miss'), 'miss')
+})
+
+test('too many photos from one network at once is not reported as the hourly limit', async () => {
+  const { refused } = await import('../src/lib/api.ts')
+  const soon = refused(new Response('', { status: 429, headers: { 'Retry-After': '60' } }))
+  assert.match(soon.message, /from your network\. Try again in a minute/)
+  assert.match(refused(new Response('', { status: 429 })).message, /Try again in an hour/)
+  // the header alone doesn't mean it
+  assert.match(refused(new Response('', { status: 503, headers: { 'Retry-After': '60' } })).message, /tomorrow/)
+})
+
+test('a server that breaks says when to try again, and nothing about what is saved', async () => {
+  const { refused } = await import('../src/lib/api.ts')
+  // an earlier answer can stand beside it, with "Saved to your account"
+  assert.equal(refused(new Response('', { status: 500 })).message, 'Something went wrong on our side. Try again in a few minutes.')
 })
 
 test('a stream that breaks part way is not reported as the daily limit', async () => {
@@ -311,6 +339,28 @@ test('the same lines are read as events, in any pieces, or as plain lines from a
     }
 })
 
+test('a connection that goes quiet counts as lost, and one that is only slow does not', async (t) => {
+  const { readFix } = await import('../src/lib/api.ts')
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let line
+  const body = new ReadableStream({ start: (c) => void (line = (text) => c.enqueue(new TextEncoder().encode(text))) })
+  let ended
+  readFix(new Response(body, { headers: { 'content-type': 'text/event-stream' } })).catch((e) => (ended = e))
+  const pass = async (seconds) => {
+    for (let s = 0; s < seconds; s += 5) t.mock.timers.tick(5000)
+    await new Promise((done) => setTimeout(done, 5))
+  }
+  // the server sends an empty line every ten seconds while the image model works
+  for (let i = 0; i < 12; i++) {
+    line('\n')
+    await pass(20)
+  }
+  assert.equal(ended, undefined)
+  await pass(60)
+  assert.equal(ended?.status, 0)
+  assert.match(ended.message, /lost the connection/)
+})
+
 test('another round of swaps leaves the list of clues as it is', async () => {
   const { track } = await import('../src/lib/api.ts')
   const box = [0.1, 0.1, 0.2, 0.2]
@@ -342,7 +392,7 @@ test('a fix that was not enough offers the next level, and only the last one giv
   const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: it still gives a clue' }
   assert.equal(missTitle([sign, tower], 'town', 'strong'), 'It still gives your town away')
   assert.equal(missTitle([sign], undefined, 'max'), 'It still gives the place away') // no score, so no telling how near
-  assert.equal(missTitle([sign, tower], 'town'), 'We can’t hide this one quietly')
+  assert.equal(missTitle([sign, tower], 'town'), 'We can’t hide this one')
   assert.equal(
     missLead([sign, tower], 'town', 'strong'),
     'We swapped the street sign. The skyline still shows. Strong changes more of the photo.',
@@ -356,13 +406,18 @@ test('a fix that was not enough offers the next level, and only the last one giv
 test('a photo where every clue had to stay is not one without a clue', async () => {
   const { leftIn } = await import('../src/lib/outcome.ts')
   const { PART_OF_VIEW } = await import('../src/lib/api.ts')
-  const stayed = { n: 1, type: 'Street sign', group: '', fix: 'Kept: it still gives a clue' }
-  const swapped = { n: 2, type: 'House number', group: '', fix: 'A made-up number' }
-  const hills = { n: 3, type: 'Skyline', group: '', fix: PART_OF_VIEW }
+  const rect = { x: 1, y: 1, w: 1, h: 1 }
+  const stayed = { n: 1, type: 'Street sign', group: '', rect, fix: 'Kept: it still gives a clue' }
+  const swapped = { n: 2, type: 'House number', group: '', rect, fix: 'A made-up number' }
+  const hills = { n: 3, type: 'Skyline', group: '', rect, fix: PART_OF_VIEW }
+  const gps = { n: 4, type: 'Location in the file', group: '', fix: 'Removed' }
   assert.equal(leftIn([]), undefined)
   assert.equal(leftIn([stayed]), 'What we left in')
   assert.equal(leftIn([stayed, swapped]), undefined) // the list says it, beside what was swapped
   assert.equal(leftIn([stayed, hills]), 'The view')
+  // what went from the file was never in the picture
+  assert.equal(leftIn([stayed, gps]), 'What we left in')
+  assert.equal(leftIn([gps]), undefined)
 })
 
 test('what Normal left in because it is the view is named, and blamed only if nothing else still shows', async () => {
@@ -406,6 +461,7 @@ test('the receipt says what left the device, what stayed and what is kept', asyn
   ])
   assert.deepEqual(here['Stayed here'], ['The original, with the location, time and camera saved in it'])
   assert.deepEqual(here['Kept by us'], ['Counts, and a photo fingerprint for seven days'])
+  assert.deepEqual(here['AI services'], ['May keep a copy for up to 55 days, to look for abuse'])
   const elsewhere = lines({ located: false, saved: ['camera'] })
   assert.equal(elsewhere.Sent[1], 'No location')
   assert.deepEqual(elsewhere['Stayed here'], ['The original, with the camera saved in it'])

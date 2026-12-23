@@ -8,7 +8,7 @@ from typing import Protocol
 
 from ..images import Box
 from ..injection import looks_like_instructions
-from ..names import ordinary
+from ..names import clock_hours, ordinary
 
 
 class Status(str, Enum):
@@ -80,7 +80,10 @@ class ClueFinding:
 
 
 def is_everyday(c: ClueFinding) -> bool:
-    """A sign with the same words in any town (STOP, NO PARKING, OPEN): it says nothing about the place."""
+    """A sign with the same words in any town (STOP, NO PARKING, OPEN), or the hours on a clock: it says nothing
+    about the place."""
+    if c.kind == "other" and clock_hours(c.text):
+        return True
     return kind_of_writing(c.kind, c.text) == "other" and ordinary(c.text)
 
 

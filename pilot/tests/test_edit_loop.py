@@ -136,6 +136,45 @@ async def test_editor_refusal_or_block_stops_and_never_passes(answer, calls):
     assert np.abs(before - after).mean() < 3.0
 
 
+@pytest.mark.parametrize(("kind", "read"), [("street_sign", ""), ("community_sign", "OPEN HOUSE")])
+@pytest.mark.parametrize(("lazy", "plain", "pictures"), [(1, 0, 2), (9, 1, 3)], ids=["once", "always"])
+async def test_a_sign_that_comes_back_as_it_was_is_not_swapped(lazy, plain, pictures, kind, read):
+    """Small or half hidden: the readers saw nothing on it. Or only words that name nobody. The real one went out as
+    "swapped"."""
+
+    class Lazy(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            out = await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.OK, rgb=rgb) if self.calls <= lazy else out
+
+    class Blind:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, [read] * len(boxes), 0.0
+
+    photo, seen = make_jpeg(seed=1), AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding(kind, read or "OAK ST", SIGN)])
+    lp, ed = loop([seen, AttackResult(Status.OK, guesses=FAR)], editor=Lazy(), reader=Blind())
+    out = await lp.run(photo, lat=LAT, lon=LON)
+    assert (ed.calls, out.made_plain) == (pictures, plain)
+    assert not _unchanged(photo, out.photo, SIGN)
+
+
+async def test_a_sign_that_comes_back_as_it_was_after_a_lost_picture_is_no_fix():
+    """The first picture never came, and the second showed the real sign again. That one went out as "swapped"."""
+
+    class LostThenLazy(CountingEditor):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.ERROR, detail="bad_reply") if self.calls == 1 else EditResult(Status.OK, rgb=rgb)
+
+    class Blind:
+        async def read(self, rgb, boxes, expected):
+            return Status.OK, [""] * len(boxes), 0.0
+
+    lp, _ = loop([sign_attack(), AttackResult(Status.OK, guesses=FAR)], editor=LostThenLazy(), reader=Blind())
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert not out.fixes and out.stopped
+
+
 async def test_a_sign_the_model_turns_down_once_is_lettered_on_the_second_try():
     class Fussy(CountingEditor):
         async def edit(self, rgb, edits, decoy, letters=()):
@@ -242,6 +281,15 @@ def test_plan_choice_code_decides():
         ("landmark", "swap", False),
         ("other", "swap", True),
     ]
+
+
+@pytest.mark.parametrize("odd", [None, {}, {"noul": None}, {"noul": "0.1"}, {"noul": False}, {"noul": -0.2}, {"noul": 1.2}])
+def test_a_clue_the_planner_gives_no_usable_answer_on_is_changed(odd):
+    lamp, tree = Box(0.5, 0.5, 0.7, 0.7), Box(0.1, 0.6, 0.3, 0.9)
+    cands = [Candidate("yard_decor", lamp, "attack"), Candidate("vegetation", tree, "attack"), Candidate("other", SIGN, "grid")]
+    answers = {"leak_1": {"noul": 0.1}} | ({} if odd is None else {"leak_0": odd, "leak_2": odd})
+    # Nobody pointed at anything in a part of the grid, so there no answer costs no edit.
+    assert [e.box for e in choose_edits(answers, cands, cutoff=0.5, grid_cutoff=0.7)] == [lamp]
 
 
 def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
@@ -582,8 +630,11 @@ async def test_the_rest_of_the_photo_is_fixed_around_a_real_parking_ban():
     assert _unchanged(photo, out.photo, SIGN)
 
 
-@pytest.mark.parametrize(("second", "tries"), [("PARKING", 1), ("NO", 1), ("NO PARKING", 1), ("NO STOPPING", 2)])
-def test_a_second_reader_may_miss_a_word_but_not_read_another(monkeypatch, second, tries):
+@pytest.mark.parametrize(
+    ("second", "tries"),
+    [("PARKING", 1), ("NO", 1), ("NO PARKING", 1), ("NO PARKI", 1), ("NO PARKNG", 1), ("NO STOPPING", 2), ("NO PARKINGTHU", 2)],
+)
+def test_a_second_reader_may_miss_a_word_or_a_letter_but_not_read_another(monkeypatch, second, tries):
     from byp.fix.regions import Region
 
     async def own_reader(finders, rgb):
@@ -597,6 +648,76 @@ def test_a_second_reader_may_miss_a_word_but_not_read_another(monkeypatch, secon
     assert result["type"] == "result" and len(ed.letters) == tries
     assert [f["action"] for f in result["fixes"]] == (["swapped"] if tries == 1 else [])
     assert "STOPPING" not in response.text and "THURSDAY" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("above", "tries"),
+    [
+        (lambda name: name, 1),
+        (lambda name: name[2:-1], 1),  # cut off by the edge of the picture
+        (lambda name: "I", 1),
+        (lambda name: "K", 2),
+        (lambda name: f"{name} THURSDAY", 2),
+        (lambda name: "HOLLOWAY", 2),
+    ],
+    ids=["our name", "a piece of it", "a letter", "its own letter", "the day", "another name"],
+)
+async def test_our_own_name_on_the_sign_above_is_no_part_of_a_parking_ban(monkeypatch, above, tries):
+    """A picture of the ban shows some of what hangs beside it. One that was right went back as it had been."""
+    from byp.fix.regions import Region
+
+    blade, names = Box(SIGN.x0, SIGN.y0 - 0.06, SIGN.x1, SIGN.y0 + 0.01), []
+
+    class Both:
+        async def read(self, rgb, boxes, expected):
+            names.extend(t for t, _ in expected if t not in ("", "NO PARKING"))
+            return Status.OK, [f"{above(names[0])} {t}" if t == "NO PARKING" else t for t, _ in expected], 0.0
+
+    async def own_reader(finders, rgb):
+        return [Region("community_sign", SIGN, f"{above(names[0])} NO PARKING")] if names else []
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    clues = [ClueFinding("community_sign", "NO PARKING THURSDAY ZONE K", SIGN), ClueFinding("street_sign", "OAK ST", blade)]
+    lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], reader=Both())
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert [w.text for w in ed.letters].count("NO PARKING") == tries
+    assert [n.reason for n in out.not_fixed] == ["still_found"] * (tries - 1)
+
+
+@pytest.mark.parametrize(("kind", "says"), [("community_sign", "NO PARKING THURSDAY"), ("street_sign", "OAK ST")])
+async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypatch, kind, says):
+    """NO PARKI stood there before and after, so a ban that was right, or the sign behind it, was lettered again."""
+    from byp.fix.regions import Region
+
+    asked = []
+
+    class Google:
+        async def read(self, rgb, boxes, expected):
+            asked.extend(t for t, _ in expected if t)
+            return Status.OK, [t for t, _ in expected], 0.0
+
+    async def own_reader(finders, rgb):
+        ours = asked[-1].replace("NO PARKING", "") if asked else says
+        return [Region(kind, SIGN, f"{ours} NO PARKI".strip())]
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    clues = [ClueFinding(kind, says, SIGN), ClueFinding("yard_sign", "NO PARKI", SIGN)]
+    lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], reader=Google())
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert len(ed.letters) == 1 and out.made_plain == 0 and not out.not_fixed
+
+
+async def test_king_is_a_name_and_no_piece_of_a_parking_ban(monkeypatch):
+    from byp.fix.regions import Region
+
+    async def own_reader(finders, rgb):
+        return [Region("street_sign", SIGN, "KING")]
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    clues = [ClueFinding("street_sign", "OAK ST", SIGN), ClueFinding("yard_sign", "KING", SIGN)]
+    lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)])
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert len(ed.letters) == 2 and out.made_plain == 1  # KING was still there both times
 
 
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
@@ -659,6 +780,26 @@ async def test_a_stand_in_the_reader_cannot_read_is_retried_once_then_made_plain
         assert np.abs(handed_back[y0:y1, x0:x1] - checked[y0:y1, x0:x1]).mean() < 4.0
 
 
+@pytest.mark.parametrize(("failures", "action", "plain"), [(1, "swapped", 0), (99, "filled", 2)])
+async def test_a_reader_without_an_answer_is_asked_again_and_no_other_lettering_is_bought(monkeypatch, failures, action, plain):
+    from byp.providers.reader import FakeReader
+
+    class Away(FakeReader):
+        asked = 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.asked += bool(boxes)
+            if boxes and self.asked <= failures:
+                return Status.ERROR, [None] * len(boxes), 0.0
+            return await super().read(rgb, boxes, expected)
+
+    monkeypatch.setattr("byp.fix.edit_loop.READ_AGAIN_S", 0.0, raising=False)
+    lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()), reader=Away())
+    out = await lp.run(make_jpeg(seed=23), lat=LAT, lon=LON)
+    assert len(writes) == 2 and {f.action for f in out.fixes} == {action} and out.made_plain == plain
+    assert lp.reader.asked == 2 and out.after.verdict.passed
+
+
 def test_reader_matches_only_exactly_our_text():
     from byp.providers.reader import matches
 
@@ -666,6 +807,14 @@ def test_reader_matches_only_exactly_our_text():
     assert matches("HOLLIS ST LARKSPUR DR", "Larkspur Dr", "Hollis St") and matches("LARKSPUR DR", "Larkspur Dr", "Hollis St")
     assert not matches("LARKSPUR DR OAK ST", "Larkspur Dr", "Hollis St") and not matches("", "Larkspur Dr", "Hollis St")
     assert not matches("LARKSPUR DR OAK", "Larkspur Dr") and not matches("", "4615") and not matches(None, "4615")
+
+
+@pytest.mark.parametrize("read", ["OAK ST 例街", "ПРИМЕР OAK ST", "ΠΑΡΑΔΕΙΓΜΑ OAK ST"])
+def test_a_name_in_another_script_beside_ours_is_not_ours(read):
+    from byp.providers.reader import matches
+
+    assert not matches(read, "Oak St") and not matches("OAK ST " + read, "Oak St", "Oak St")
+    assert matches("CALLE JOSE", "Calle José") and matches("CALLE JOSÉ", "Calle Jose")
 
 
 def test_reader_request_sends_crops_only_and_store_false():
@@ -685,6 +834,36 @@ def test_edit_prompt_letters_only_our_text():
     text = edit_prompt([], None, [Write("house_number", NUMBER, "5170")])
     assert 'exactly "5170"' in text and "Never add any other letters" in text
     assert "Keep the house number itself exactly as it is" in text
+    text = edit_prompt([], None, [Write("map_or_address_text", NUMBER, "5170 MAPLE LN")])
+    assert "Keep the printed address or map text itself exactly as it is" in text
+
+
+@pytest.mark.parametrize(
+    ("says", "asked_for"),
+    [
+        (None, "digits"),
+        ("4821", "digits"),
+        ("No. 4821", "digits"),
+        ("WELCOME 4821", "digits"),
+        ("U.S. MAIL 4821", "digits"),
+        ("4821 NO SOLICITING", "digits"),
+        ("345 PARK", "lettering"),
+        ("LI 4821", "lettering"),
+        ("US MAIL BELL 4821", "lettering"),
+        ("LANE 4821", "lettering"),
+        ("MAY 4821", "lettering"),
+        ("RED GATE 4821", "lettering"),
+        ("US MAIL MAY 4821", "lettering"),
+        ("4821 OAK ST", "lettering"),
+        ("THE HOLLOWAYS 4821", "lettering"),
+    ],
+)
+async def test_a_plate_that_says_more_than_its_number_gets_other_words_too(says, asked_for):
+    plate = ClueFinding("house_number", says, SIGN)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [plate]), AttackResult(Status.OK, FAR)])
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    assert f"change only its {asked_for} to exactly" in edit_prompt([], None, ed.letters)
+    assert [(f.kind, f.action) for f in out.fixes] == [("house_number", "swapped")]
 
 
 # --- privacy levels ---------------------------------------------------------
@@ -740,6 +919,23 @@ async def test_a_lettered_sign_still_flagged_is_not_bought_again():
     assert [(f.kind, f.action) for f in out.fixes] == [("street_sign", "swapped")]
     handed_back = np.asarray(Image.open(io.BytesIO(out.photo)).convert("RGB")).astype(int)
     assert _box_std(handed_back, SIGN) > _box_std(spy.images[-1], SIGN) + 5.0  # our lettering stays
+
+
+@pytest.mark.parametrize(("times", "letters", "action"), [(1, 2, "swapped"), (9, 3, "filled")])
+async def test_what_the_check_reads_beside_our_own_name_goes_in_another_round(times, letters, action):
+    """DEAD END may hang under any name, but the check took it for a clue. The photo failed, and nothing more was tried."""
+
+    class Both:
+        asked = 0
+
+        async def read(self, rgb, boxes, expected):
+            self.asked += 1
+            return Status.OK, [f"{t} DEAD END" if self.asked <= times else t for t, _ in expected], 0.0
+
+    clue = AttackResult(Status.OK, guesses=NEAR, clues=[ClueFinding("street_sign", "DEAD END", SIGN)])
+    lp, ed = loop([sign_attack(), clue, AttackResult(Status.OK, guesses=FAR)], reader=Both())
+    out = await lp.run(make_jpeg(seed=27), lat=LAT, lon=LON)
+    assert len(ed.letters) == letters and [f.action for f in out.fixes] == [action] and out.after.verdict.passed
 
 
 async def test_max_edits_every_clue_the_attacker_pointed_at():

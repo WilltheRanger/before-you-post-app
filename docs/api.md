@@ -1,7 +1,6 @@
 # API for the app
 
-How `web/` (later `app/`) talks to the check server. The server lives in `pilot/` for now; the
-routes and shapes are meant to carry over to `server/`.
+How `web/` talks to the check server in `pilot/`.
 
 ## Run it with no keys
 
@@ -27,10 +26,11 @@ Send the same photo again to see the screen for a photo that has had both (`no_c
 
 ## `GET /healthz`
 
-Returns `ok`, `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
-takes a photo without a location), `nano`, `geo`, `deep`, `turnstile` and `own_reader` (our own sign reader
+Returns `ok`, `version` (the commit that was deployed, like `1a2b3c4`, with a `+` if files were changed since; `null` on your
+own machine), `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
+takes a photo without a location), `nano`, `geo`, `deep`, `turnstile`, `accounts` and `own_reader` (our own sign reader
 works beside Google's). Only offer available features; a missing flag means no. Fake mode never earns a live verdict.
-When Turnstile is enabled, every POST needs its own proof. API replies use `Cache-Control: private, no-store`.
+With the [bot check](photo-fixer.md#bot-check) on, every photo needs its own proof. API replies use `Cache-Control: private, no-store`.
 
 ## `POST /v1/fix`: one photo end to end
 
@@ -45,7 +45,9 @@ language of other notices) follows that one place so the decoys agree. **The ima
 (Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop (up to four signs that
 are far apart share one picture), and we paste back just what changed there, so the rest of the photo stays as it was. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
-more, `BYP_FIX_EXTRA_ROUNDS`). A refusal, safety block or error stops it and never passes. At Normal, a
+more, `BYP_FIX_EXTRA_ROUNDS`, and not once five minutes are over, `BYP_FIX_MAX_S`). What can still be read
+changes in every round, parts of the scene only where that can help: at Normal not once Decision 2 finds the town on
+a copy with all of them covered (`BYP_VIEW_TELLS_CUTOFF`), and at Strong in the first two rounds. A refusal, safety block or error stops it and never passes. At Normal, a
 photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.
 So does one with nothing in it but its view, which Normal keeps (see `level`).
 
@@ -59,7 +61,7 @@ real nearby ones. The band comes from that evidence:
 | `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street, or one right beside it, above chance; or Decisions says the exact street or building is searchable |
 | `town` | Decisions picks your town, or a neighbour within 3 miles, above chance, or says the town is searchable; a strong yes on searchable signage; a number plate, pole tag, ticket or QR code that can still be read; readable address text the map can't place near you |
 | `far` | none of the above |
-| `unknown` | the clue finder, our own reader, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
+| `unknown` | the clue finder, our own reader, Decisions or the map gave no answer, there was nothing nearby to compare with, or the file still has what was erased from the picture: never a pass |
 
 The check zooms in, as an attacker would (`byp/providers/zoom.py`). A model spends the same number of
 tokens on any picture, so a sign across the road is easily lost in one look at a whole photo. All five
@@ -75,7 +77,7 @@ clues: they are not listed, looked up or changed (`byp/names.py`).
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
 took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up). A photo costs about 1 cent
-with nothing to hide, 7 with one house number and 19 with six clues
+with nothing to hide, 6 with one house number and 12 for the porch
 ([how we know](../pilot/README.md#what-a-photo-costs)).
 
 It runs live from a cloud container too, because the open map files can be read there. For a made-up place,
@@ -85,7 +87,7 @@ Multipart form:
 
 | Field | Notes |
 |---|---|
-| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), at most 15 MB and 51 MP. Only 2,048 px of its longer side are ever used, so the app can shrink it to that first |
+| `image` | the original photo; JPEG, PNG or WebP (HEIC if the server has the `heic` extra), not animated, at most 15 MB and 51 MP, its longer side at most 64 times the shorter one. Only 2,048 px of its longer side are ever used, so the app can shrink it to that first |
 | `lat`, `lon` | the phone's live location. Leave both out for a photo that wasn't taken where the person stands: it is fixed but [not scored](#a-photo-without-a-location) |
 | `consent`, `age_18_plus` | both `true` |
 | `consent_original` | `true`; the user agreed to send the **unfixed** photo. Ask for it separately |
@@ -129,6 +131,11 @@ const result = await res.json() // on an error: { detail }
   [had to stay as it was](#how-stand-ins-are-made-edit-engine)) or `part_of_the_scene`: Normal left it in because it
   is the view. A view or a NO PARKING sign that stayed is listed whatever the check says, also beside a pass, because
   another AI may get further with it. Strong changes the view.
+- `fixes` only lists parts that look different now. What the image model brought back as it was, a second and firmer
+  try included, is in `not_fixed` as `still_found`, and gets no `fixed` line. A sign that comes back as it was is
+  lettered once more and then made plain, also if nobody can read it. What counts is the part that no other sign
+  covers. A sign that had our words already may come back with them. A tile that changed because of its look,
+  and that nobody named as a clue, is left out of both if nothing came of it.
 - `before` is `null` unless `compare` was `true` and `after` has a score.
 
 With `stream=true` the answer is one JSON object a line. Send `Accept: text/event-stream`, as the app
@@ -206,7 +213,10 @@ nearby match. `business_lookup_unknown` means the name checks were inconclusive,
 `name_lookup_unknown` that the map couldn't be asked about a name in the photo. `own_reader_unanswered`
 means that the sign reader on our own server gave no answer. `readable_code` is a
 number plate, pole tag, ticket or QR code that can still be read. None of these
-reasons permits a pass. Missing guesses, incomplete town or street distributions
+reasons permits a pass. Neither does `erased_in_file`: the picture has parts that nobody can see, see-through or nearly,
+and they still have colours, so what was erased there may not be gone. Compression leaves colours there in every lossy
+WebP. Flatten it (a JPEG has no see-through parts) and check that file. Missing
+guesses, incomplete town or street distributions
 (`town_score_*`, `street_score_*`) and partial
 checklists cannot pass either. See [business checks](photo-fixer.md#business-names).
 
@@ -229,16 +239,20 @@ uses the hourly and spend limits but does not consume a scored result.
 
 ## `POST /v1/spot`: the spot-the-edit test
 
-Only there while a deploy comes with [the test](../pilot/README.md#eval-workflow), whose page is at `/spot/`. The page
-hands in what one person picked:
+Only there while a deploy comes with [the test](../pilot/README.md#can-people-see-the-edit), whose page is at `/spot/`.
+The page doesn't know which photo of a pair we edited. It hands in which one somebody picked:
 
 ```json
-{ "test": "0123456789abcdef0123456789abcdef", "picks": [{ "pair": "3f9a1c", "right": true, "seconds": 7 }] }
+{ "test": "0123456789abcdef0123456789abcdef", "picks": [{ "pair": "3f9a1c", "photo": "5e884898da28.jpg", "seconds": 7 }] }
 ```
 
 `test` is a random number that the page makes for one person's go. The answer is `{ "saved": 1 }`, or 503 when the
 picks couldn't be saved. Then the page hands them in again, and a pick that we already have stays as it was. We keep
-these fields and the day, and nothing else about anybody.
+the number, the pair, right or wrong, the seconds and the day, and nothing else about anybody.
+
+`POST /v1/spot/answers` takes the same body with all the picks of a go, and saves nothing. For each pick it says which
+photo of the pair is `edited`, whether that one was only `blurred`, what we `changed` and whom to `credit`. While pairs
+of the go are missing, it answers 400.
 
 ## Accounts
 
@@ -269,7 +283,8 @@ Leave login off until the adult account owners complete the email setup.
    own sender only writes to members of the team a few times an hour.
 2. The same owner puts `{{ .Token }}` in the "Magic link" and "Confirm signup" templates, removes the links
    and sets the code length to 6 and lifetime to 10 minutes under Authentication > Providers > Email.
-3. When ready to enable login, the Modal owner adds `BYP_ACCOUNTS=1` to `byp-pilot` and deploys the server.
+3. When ready to enable login, the Modal owner adds `BYP_ACCOUNTS=1` to `byp-pilot` and
+   [restarts the server](team-guide.md#deploy-the-server).
 
 ## Showing the result
 
@@ -278,7 +293,7 @@ Leave login off until the adult account owners complete the email setup.
 | `block` | false | An AI could find your block |
 | `town` | false | An AI could find your town |
 | `far` | true | The AI was far off |
-| `far` | false | Not a pass: the AI missed, but clues are still there |
+| `far` | false | Not a pass: the AI couldn't place it, but clues are still there |
 | `unknown` | false | We couldn't check this photo. If `no_location` or `no_checks_left` is the only reason: fixed, not scored |
 
 Go by `passed`, not by `band` alone. Never say "safe", and never show a distance or a guess: the
@@ -288,19 +303,22 @@ server doesn't send either.
 
 | Status | Meaning |
 |---|---|
-| 400 | bad file, missing consent, bad location |
+| 400 | bad file, missing consent, bad location, or a request that is too large: more than a 15 MB photo and a little room for its fields, or 64 KB where no photo belongs |
 | 403 | under 18, or the bot check failed |
 | 404 | Requested edit or server fixer is disabled |
+| 408 | The request took longer than 90 seconds to arrive |
 | 422 | Invalid fields. The error never echoes submitted values. |
-| 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week |
-| 503 | Budget exhausted, provider or bot check unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
+| 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week. With a `Retry-After` header: four requests from this address are still arriving, so try again in a minute |
+| 500 | Something broke that we didn't expect. Our log has the kind of error and where in our code, never its own words |
+| 502 | Our fault, and worth another try: the bot check, or the count of a photo's weekly results, gave no answer |
+| 503 | Budget exhausted, provider unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
 
 ## Running the app against the server
 
 `web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
 when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
-It uses two routes: `/healthz`, asked when somebody picks a photo, and `/v1/fix` with `stream=true` once
-they agree. It sends `compare=true` with a location, and neither without one. The consent step covers
+It uses two routes: `/healthz`, asked when somebody picks a photo or opens a page to log in, and `/v1/fix` with
+`stream=true` once they agree. It sends `compare=true` with a location, and neither without one. The consent step covers
 `consent_original` and `age_18_plus`, and the image is a copy drawn again without the file's own data.
 See [how a photo gets fixed](photo-fixer.md).
 
@@ -316,18 +334,64 @@ other identifying details. If the editor can't do that in two tries, the real si
 or another restriction could mislead somebody. It is listed as `still_found`, with no `fixed` line, and the check
 that counts looks at the photo with the real sign in it. The rest of the photo is fixed as usual.
 
-Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
-signs, get made-up wording. Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
-it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
-back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
-only rejected when either of our two readers sees the real text, any one name of it or something close to
-it, when it is unreadable to judge, when a code on it still scans, or (for street signs) when it names a street
-that exists within 25 miles. A rejected one is retried once
-with a shorter name, and only then made plain. Decoy street names come from names common all over the
-country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
-the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
-painted on the road are worn off. A plate is repainted too, in that place's plain design and number
-pattern: with only its characters changed, its design would still name the state.
+A ban that hangs in front of another sign is a sign of its own: neither takes on the other's words. A close-up
+of the ban can show a piece of the sign above it, so our own new names there and stray letters don't count against
+it.
+
+Street signs, house numbers and plates get made-up text. A plate that names its street, too, gets both from
+us, and the image model is asked to replace all of its lettering: asked for other digits, it would leave the
+street. So it is on a letterbox with a family's name, and on a plate with a second number (4821 OPEN 24 HOURS).
+Only beside fixed phrases like US MAIL does it change the digits alone, because almost any other word can be a name
+there (MAY 4821). If a plate turns out to say more than its number, the second try letters all of it. The 2 of
+4821 APT 2 may stay, but not the 7 of 7 HOLLOWAY RD 28801.
+
+Other signs, such as yard and business signs, get made-up wording, or everyday words (WELCOME) in two cases.
+While the map isn't answering, because it has to say that no such place is near before made-up wording may
+stay. And on a sign in another script, such as Greek or Japanese, because wording made up in that script would
+still tell the country. Wording never stays if either of our two readers sees an address, a phone number, an
+e-mail address or a website in it. Every country writes those in its own way, so any number counts, unless the
+rest is found on signs everywhere (2 HOUR PARKING) or it tells the time (OPEN 24 HOURS, SUNDAY WORSHIP 10 AM). A
+house number that we made up may show from beside the sign, but not in front of a street that the image model named.
+
+Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until it has one of
+the fourteen shapes the image model makes pictures in: a picture of any other shape can come back stretched,
+with its lettering beside the sign. A misspelled or garbled decoy is kept; it is only rejected when either of
+our two readers sees the real text, any one name or number of it or something close to it, when there is
+another script than ours on it, when it is unreadable to judge, when a code on it still scans, or (for street
+signs) when it names a street that exists within 25 miles.
+
+Words are compared one by one, and one letter in four may differ. What stands on signs everywhere is a name,
+too, in front of a street type (CHURCH ST) and beside another such word (PARK CITY), and a number is somebody's
+door there, however short. A number or a name that nobody had seen before, beside our lettering or among the
+words that the image model chose, is looked up in the original. What hangs on doors and beside street signs in
+any town (NO JUNK MAIL, SNOW ROUTE) doesn't count. `names_on` in `names.py` tells the two apart: DEER PARK is a
+name, DEER XING isn't. Beside a house number it is stricter, because WEST can be a family. So it is at a gate and
+on a shop without a name of its own, such as VILLAGE CROSSING or THE GARAGE.
+
+The image model is told to leave plain words as they are (BAKERY, LEASING OFFICE, FOR SHERIFF), and beside a
+made-up name they may stay. `wording.py` lists the words that name nobody and no place. Words that can be a name as
+well may only stay in phrases that say what the place is: on a gate the PARK of KESTREL PARK may, but not the LAKE CITY
+of KESTREL PHARMACY LAKE CITY. On a shop, in a yard and behind PASTOR, a PARK is taken for somebody, as in JANE PARK.
+Where a sign has room for a second place (behind a PLAZA or a THE, in front of a name, and on every sign with two
+names), trades count as names, too, like the PIZZA INN of KESTREL PLAZA PIZZA INN. So does every word that isn't in
+these lists, like the HARVEST of HARVEST CAFE. If it was harmless after all, the sign gets a second picture, with an
+everyday word like WELCOME.
+
+A rejected decoy is retried once with a shorter name, unless another sign shows that street too, and only then made
+plain. The check runs meanwhile. If it finds something and a sign was changed again after that, it looks once
+more, at the photo as it goes back. The check is stricter about notices. If it takes a DEAD END under our
+lettering for a clue, the sign is lettered once more, and made plain if the words are still there.
+Signs that touch, such as two blades on one post, share a picture, so they are lettered again, or made plain,
+together. A parking ban is laid on after the other signs and stays off them, because its picture, like the
+real one, can still show what they said.
+
+When a reader gives no answer, nobody could judge other lettering either, so none is bought: the reader at
+Google is asked once more after five seconds, and without an answer the signs of that round are made plain.
+
+Decoy street names come from names common all over the country, so a search for the pair returns hundreds of
+towns. The sign blade is also repainted in the look-alike place's plain style (a city's own sign shape or
+emblem gives it away), and words painted on the road are worn off. A plate is repainted too, in that place's
+plain design and number pattern: with only its characters changed, its design would still name the state.
 
 One photo keeps one cast of decoys (`fix/cast.py`): the same real street, number or plate becomes the
 same made-up one everywhere in it, two real streets never become one, and each sign on a corner post
@@ -345,6 +409,10 @@ where it was taken.
 The image model re-letters the original sign in the same edit that fixes the rest, so the plate,
 light and typeface stay the photo's own. Every edit is kept on its own layer (`fix/layers.py`):
 scenery first, signs on top, so a sign in front of repainted trees no longer undoes them.
+Each edit of a round starts from the same picture, so an edit gives way to a larger one next to it, and what was
+on something larger goes with it: a name on a wall that was taken out comes back as `filled`, not `swapped`.
+Old letters that outlast their edit, above a new sign or at the end of a line, are covered with a piece of the wall
+beside them (`fix/traces.py`). Our own reader says where they were, so this needs `BYP_FINDERS=text`.
 Because the rules fail any readable sign, ours included, the check runs on a
 twin of the photo in which our lettering is taken off those signs again (`fix/bare.py`). The photo handed back differs from the checked
 twin only by made-up text that points nowhere: random house numbers, and street names the map

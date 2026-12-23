@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Check, FileText } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { LOOK_ALIKE } from '@/lib/api'
+import { crop } from '@/lib/crop'
 import type { Clue, Rect, Sample } from '@/lib/samples'
 import { inView, kept } from '@/lib/outcome'
 import { PhotoSlot } from './photo-slot'
@@ -21,22 +22,6 @@ const size = (sample: Sample): [number, number] =>
   // the photos are 928 by 1152; the drawn screenshot is laid out at 390 by 844
   sample.screen ? [390, 844] : (sample.size ?? [928, 1152])
 
-/* A window onto one clue, a third larger each way, kept inside the picture. */
-function crop(r: Rect, [W, H]: [number, number], aspect: number) {
-  const cx = ((r.x + r.w / 2) / 100) * W
-  const cy = ((r.y + r.h / 2) / 100) * H
-  let w = (r.w / 100) * W * 1.35
-  let h = w / aspect
-  const minH = (r.h / 100) * H * 1.35
-  if (h < minH) {
-    h = minH
-    w = h * aspect
-  }
-  w = Math.min(w, W)
-  h = Math.min(h, H)
-  return { x: Math.max(0, Math.min(W - w, cx - w / 2)), y: Math.max(0, Math.min(H - h, cy - h / 2)), w, h, W, H }
-}
-
 const SHAPE = 7 / 4
 const PAIR = 2 * SHAPE + 0.0625 // two close-ups and the 4 px between them
 
@@ -44,7 +29,7 @@ const PAIR = 2 * SHAPE + 0.0625 // two close-ups and the 4 px between them
   How wide a close-up is on a desktop: as large as leaves the whole list in the window, with what is over and
   under it (`taken`: 465 px for a headline, two lines and the buttons, and 76 less in a short window, where the
   buttons share a row). The 17 and 13 px are a row's padding and its line. An answer is told by its pictures, so
-  there they may grow to a third of the column each.
+  there they may grow to a third of the column each, as long as the names beside them keep 168 px.
 */
 const shot = (rows: number, taken: number) =>
   ({
@@ -52,7 +37,8 @@ const shot = (rows: number, taken: number) =>
     '--short': `calc(((100dvh - ${taken - 76}px) / ${rows} - 13px) * ${SHAPE})`,
   }) as React.CSSProperties
 const SHOT = '[--shot:min(23.5cqw,clamp(72px,var(--tall),128px))] [@media(max-height:720px)]:[--shot:min(23.5cqw,clamp(72px,var(--short),112px))]'
-const LARGE = '[--shot:min(33cqw,clamp(72px,var(--tall),200px))] [@media(max-height:720px)]:[--shot:min(33cqw,clamp(72px,var(--short),200px))]'
+const LARGE =
+  '[--shot:min(33cqw,(100cqw-192px)/2,clamp(72px,var(--tall),200px))] [@media(max-height:720px)]:[--shot:min(33cqw,(100cqw-192px)/2,clamp(72px,var(--short),200px))]'
 
 /* A frame the size of a close-up, or of a pair. It is there before its picture is, so nothing moves when
    one comes in. */
@@ -94,8 +80,7 @@ function CloseUp({
     <Frame wide={wide} className={sample.photo && 'on-photo'}>
       <div style={arrives === undefined ? undefined : fadeIn(arrives)}>
         {tone === 'fixed' && wipe !== undefined ? null : (
-          // a kept clue is the same in both copies, so under screen security the fixed one stands in
-          <PhotoSlot {...at} slot={`${c.type}, ${tone}`} tone={tone} hiddenAs="fixed" />
+          <PhotoSlot {...at} slot={wide ? c.type : `${c.type}, ${tone}`} tone={tone} />
         )}
         {wipe === undefined ? null : (
           <div className="absolute inset-0" style={{ animation: `wipe-in 560ms var(--ease) ${wipe}ms both` }}>
@@ -176,7 +161,7 @@ export function Clues({
   const compact = React.useContext(CompactContext)
   // under screen security the original's close-up waits too: the fixed one shows alone until it's held
   const hidden = useOriginalHidden() && final
-  if (!clues.length && !waiting) return null
+  if (!clues.length && !waiting) return <p className="text-body text-ink-2">Nothing to swap so far</p>
   if (compact && !final)
     return (
       <ul aria-label="Clues" className="grid grid-cols-2 gap-x-4 gap-y-2.5 [--shot:60px] max-[379px]:[--shot:50px]">
@@ -208,13 +193,14 @@ export function Clues({
   const row = 'flex min-h-12 items-center gap-4 border-b border-hairline py-2 lg:gap-5 [@media(max-height:720px)]:py-1.5'
   return (
     <div className={compact ? '[--shot:84px]' : final ? LARGE : SHOT} style={compact ? undefined : shot(rows, taken + words)}>
-      {/* where the two don't fit on one line, the action goes above the column heads */}
+      {/* where the two don't fit on one line, the action goes above the column heads, and stays there when its words
+          get shorter ("Saving…") */}
       <div className={cn('flex flex-wrap-reverse items-center gap-x-4', action ? '-mt-2' : 'pb-2')}>
         <span aria-hidden className={cn(pair, 'text-small text-ink-3', action && 'py-2')}>
           {hidden ? null : <span className={column}>Original</span>}
           <span>Fixed</span>
         </span>
-        {action ? <div className="ml-auto max-[359px]:ml-0">{action}</div> : null}
+        {action ? <div className="ml-auto max-[360px]:ml-0 max-[340px]:w-full">{action}</div> : null}
       </div>
       <div className="border-t border-hairline">
         <ol aria-label="Clues">
@@ -232,7 +218,8 @@ export function Clues({
                   <span className={column}>{final || c.changed ? 'Removed' : null}</span>
                 </span>
               ) : (final && kept(c)) || inView(c) ? (
-                <CloseUp sample={sample} c={c} tone="original" wide={!hidden} badge="clue" arrives={final ? undefined : i * 50} />
+                // cut from the copy that gets posted: what was swapped beside it shows as swapped here too
+                <CloseUp sample={sample} c={c} tone={final ? 'fixed' : 'original'} wide={!hidden} badge="clue" arrives={final ? undefined : i * 50} />
               ) : (
                 <div className={pair}>
                   {hidden ? null : <CloseUp sample={sample} c={c} tone="original" badge={c.changed && !final ? 'change' : 'clue'} arrives={final ? undefined : i * 50} />}

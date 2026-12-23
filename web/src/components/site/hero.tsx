@@ -11,14 +11,15 @@ import { useReducedMotion } from '@/lib/use-media'
 const porch = getSample('porch')
 const ORDER = ['Street sign', 'Cross street', 'House number', 'Skyline']
 const marked = porch.clues.filter((c) => c.rect).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
-const swapped = marked.filter((c) => !c.fix.startsWith('Kept'))
+const BELOW = ['Cross street', 'Skyline'] // their names hang under their boxes
 
 /*
   Hero (option A "Dusk horizon", the owner's pick, Dec 20): a dusk sky fills the whole top of the
   page, from behind the frosted nav down to one hard edge that rises 6 degrees, the angle of the
   slants further down. The words sit on the sky in white; the one real photo on the right breaks out
   over the edge onto the paper and shows the whole idea in a few seconds: the clues get outlined, then
-  a wipe swaps in the fixed photo and the label in its corner lands on "Far off". The sky runs from
+  a wipe swaps in the photo as our server fixed it and the label in its corner, which says how close an AI
+  gets, lands on "Far off". The sky runs from
   navy through indigo to an orange horizon along the edge (warmed toward orange at the owner's ask),
   with light film grain; the grain stays still while the sky drifts. Nothing pins: it scrolls away
   with the page.
@@ -47,11 +48,11 @@ export function Hero() {
               photo
               <PinComma />
             </span>{' '}
-            not your address
+            hide the address
           </h1>
-          <p className="intro max-w-[31rem] text-lead text-[#c9d6ff] [--i:1]">
-            Before You Post quietly swaps out what gives your place away, like a house number or a street sign, so the photo is
-            ready to post.
+          <p className="intro max-w-[31rem] text-lead text-dusk-ink [--i:1]">
+            Before You Post swaps the house number, the street sign and other clues for stand-ins. Then an AI tries to
+            find the place again.
           </p>
           <div data-links className="intro flex flex-wrap items-center gap-x-7 gap-y-4 pt-2 [--i:2]">
             <Button asChild size="lg">
@@ -59,7 +60,7 @@ export function Hero() {
             </Button>
             <Link
               href="/check?sample=porch"
-              className="group inline-flex items-center gap-2 rounded-sm text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-[#c9d6ff]"
+              className="group -my-2.5 inline-flex items-center gap-2 rounded-sm py-2.5 text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink"
             >
               Try this photo
               <HoverArrow />
@@ -174,15 +175,16 @@ const BEATS: [Phase, number][] = [
   ['scan3', 650],
 ]
 const SHOWN: Record<Phase, number> = { found: 4, fixing: 4, far: 4, reset: 0, checking: 0, scan1: 2, scan2: 3, scan3: 4 }
-const CHIP: Record<Phase, ChipState> = {
-  found: porch.before,
-  fixing: 'fixing',
-  far: porch.after,
-  reset: 'checking',
-  checking: 'checking',
-  scan1: 'checking',
-  scan2: 'checking',
-  scan3: 'checking',
+const LOOKS: [ChipState, string] = ['checking', 'How close an AI gets']
+const CHIP: Record<Phase, [ChipState, string]> = {
+  found: [porch.before, 'How close an AI gets'],
+  fixing: ['fixing', 'Four clues found'],
+  far: [porch.after, 'After the fix'],
+  reset: LOOKS,
+  checking: LOOKS,
+  scan1: LOOKS,
+  scan2: LOOKS,
+  scan3: LOOKS,
 }
 
 const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
@@ -224,7 +226,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
       <div
         ref={boxRef}
         role="img"
-        aria-label="A sample photo of a front porch. The two street signs, the house number and the skyline are outlined, then the signs and the number are swapped for stand-ins, and the check lands far off."
+        aria-label="A sample photo of a front porch. The two street signs, the house number and the skyline are outlined, and an AI gets as close as the town. Then all four are swapped for stand-ins, and it lands far off."
         className="on-photo relative overflow-hidden rounded-2xl bg-slot shadow-[var(--shadow-deep)] ring-1 ring-[rgb(10_37_64/0.08)]"
         style={{ aspectRatio: '928 / 1152' }}
       >
@@ -241,7 +243,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               key={c.n}
               rect={c.rect!}
               label={c.type}
-              labelBelow={c.type === 'Skyline' || c.type === 'Cross street'}
+              labelBelow={BELOW.includes(c.type)}
               tone="clue"
               animate={phase.startsWith('scan')}
               // set to the left, or it runs into "House number" on a small phone
@@ -258,8 +260,8 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
             }}
           >
             <img src={porch.photo!.fixed} alt="" draggable={false} className="absolute inset-0 size-full select-none object-cover" />
-            {swapped.map((c) => (
-              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={c.type === 'Cross street'} tone="change" labelStyle={swappedStyle} />
+            {marked.map((c) => (
+              <ClueOutline key={`s${c.n}`} rect={c.rect!} label="Swapped" labelBelow={BELOW.includes(c.type)} tone="change" labelStyle={swappedStyle} />
             ))}
           </div>
           {/* the wipe's edge */}
@@ -276,9 +278,18 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
           >
             <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
           </div>
-          <VerdictChip state={CHIP[phase]} size="hero" corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
+          {/* under the words the photo runs past the first screen, so there the label sits in its top corner */}
+          <VerdictChip
+            state={CHIP[phase][0]}
+            over={CHIP[phase][1]}
+            className="pointer-events-none absolute right-0 top-0 rounded-none rounded-bl-[10px] rounded-tr-2xl lg:bottom-0 lg:left-0 lg:right-auto lg:top-auto lg:rounded-none lg:rounded-bl-2xl lg:rounded-tr-[10px]"
+          />
         </div>
       </div>
+      <p className="absolute inset-x-0 top-full mt-3 text-small text-ink-2">
+        <span className="block">A made-up house, fixed by our server on {porch.recording!.on}.</span>
+        <span className="block">Before the fix, a real one would say “Your block”.</span>
+      </p>
     </div>
   )
 })

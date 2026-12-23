@@ -173,11 +173,12 @@ async def test_a_photo_without_results_left_does_not_tell_through_its_progress_e
         lp.planner = Restless()
         # (Strong, because Normal has nothing to ask the planner once the signs are changed.)
         out = await fix(lp, 13, claim=Allowance(left), compare=True, on_event=on_event, level="strong")
-        return events, out.after.verdict, out.before, out.fixes, out.not_fixed
+        # Two parts are painted at the same time, and either can be back first.
+        return sorted(events), out.after.verdict, out.before, out.fixes, out.not_fixed
 
     # With a result to spare, a photo that fits its place visibly takes more rounds.
     here, elsewhere = await seen_by_the_phone(HERE, 2), await seen_by_the_phone(ELSEWHERE, 2)
-    assert [len([e for e in seen[0] if "checking" in e]) for seen in (here, elsewhere)] == [3, 1]
+    assert [len([e for e in seen[0] if "checking" in e]) for seen in (here, elsewhere)] == [2, 1]
 
     here, elsewhere = await seen_by_the_phone(HERE, 0), await seen_by_the_phone(ELSEWHERE, 0)
     assert here == elsewhere and here[1].reasons == [NO_CHECKS_LEFT]

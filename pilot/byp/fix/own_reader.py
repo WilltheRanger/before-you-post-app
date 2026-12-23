@@ -127,6 +127,7 @@ class Reading:
         self.finders, self.planner = finders, planner
         self._leads: list[Box] = []  # where the planner said that the writing leads somewhere
         self._harmless: list[Box] | None = None  # and where it said that it doesn't; None: not asked yet
+        self.first: list[Region] | None = None  # every line and code in the photo itself, whether it counts or not
         self.cost_usd = 0.0
 
     async def look(self, photo: np.ndarray | bytes) -> list[Read] | None:
@@ -135,9 +136,11 @@ class Reading:
             return []
         if isinstance(photo, bytes):
             photo = await asyncio.to_thread(_pixels, photo)
-        read = await read_signs(self.finders, photo)
-        if read is None:
+        lines = await read_lines(self.finders, photo)
+        if lines is None:
             return None
+        self.first = lines if self.first is None else self.first
+        read = signs_from(lines, photo.shape[1], photo.shape[0])
         if self._harmless is None:
             await self._judge(photo, [r for r in read if not r.sure])
         on = lambda r, boxes: any(overlap(r.box, b) > 0.5 for b in boxes or [])  # noqa: E731
@@ -147,6 +150,14 @@ class Reading:
             # Writing that turns up later was painted by the image model. The map says if it happens to fit.
             if r.sure or on(r, self._leads) or not on(r, self._harmless)
         ]
+
+    def beside(self, box: Box, harmless: bool = False) -> list[str]:
+        """What could be read on a sign in the photo as it came, and as far around it as a close-up of it reaches.
+        ``harmless``: only what leads nowhere, by the planner's word."""
+        w, h = 0.15 * (box.x1 - box.x0), 0.15 * (box.y1 - box.y0)
+        near = Box(box.x0 - w, box.y0 - h, box.x1 + w, box.y1 + h)
+        lines = [r for r in self.first or [] if r.text and overlap(r.box, near) > 0.3]
+        return [r.text for r in lines if not harmless or any(overlap(r.box, b) > 0.5 for b in self._harmless or [])]
 
     async def _judge(self, photo: np.ndarray, unsure: list[Read]) -> None:
         self._harmless = []

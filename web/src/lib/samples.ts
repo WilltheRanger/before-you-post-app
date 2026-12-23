@@ -1,6 +1,5 @@
 import type { Band } from '@/components/brand/band'
 import porchPhoto from '@/assets/photos/porch.webp'
-import porchFixedPhoto from '@/assets/photos/porch-fixed.webp'
 import passPhoto from '@/assets/photos/pass.webp'
 import passFixedPhoto from '@/assets/photos/pass-fixed.webp'
 import porchAnswer from '@/assets/recordings/porch.json'
@@ -36,8 +35,8 @@ export type Sample = {
   // how close an AI got, before and after the fix; an upload has them once the server says
   before?: Band
   after?: Band
-  // What our server really answered about it, which the app then plays. A sample without one has prepared
-  // answers, the ones above. (The porch has both: the landing page draws the prepared ones.)
+  // What our server really answered about it, which the app then plays, and whose photo the landing page draws.
+  // A sample without one has prepared answers, the ones above.
   recording?: Recording
 }
 type Example = Sample & Required<Pick<Sample, 'before' | 'after'>>
@@ -50,15 +49,15 @@ export const SAMPLES: Example[] = [
     mode: 'photo',
     aspect: '4 / 5',
     slot: 'A front porch at dusk with a house number by the door, two green street signs at the corner and a few towers on the skyline',
-    photo: { original: porchPhoto, fixed: porchFixedPhoto },
-    before: 'block',
+    photo: { original: porchPhoto, fixed: porchAnswerPhoto },
+    before: 'town',
     after: 'far',
     clues: [
       { n: 1, type: 'House number', group: 'Text', rect: { x: 70.6, y: 47.4, w: 8.9, h: 4.2 }, fix: 'Another number' },
-      { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'A street not near you' },
+      { n: 2, type: 'Street sign', group: 'Text', rect: { x: 2, y: 20.2, w: 36.2, h: 7.9 }, fix: 'Another street name' },
       // the small blade under the main sign: with it, the two names give away the corner
       { n: 3, type: 'Cross street', group: 'Text', rect: { x: 16.9, y: 27.3, w: 5.7, h: 6.7, b: 'r' }, fix: 'Another street name' },
-      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Kept: it points to a city, not your block' },
+      { n: 4, type: 'Skyline', group: 'Landmarks', rect: { x: 26, y: 44.8, w: 16.6, h: 6.9 }, fix: 'Trees' },
       { n: 5, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' },
     ],
     recording: { ...(porchAnswer as unknown as Pick<Recording, 'on' | 'lines'>), photo: porchAnswerPhoto },
@@ -97,11 +96,11 @@ export const SAMPLES: Example[] = [
     clues: [
       // rects measured on the drawn screenshot (ride-screen.tsx, 390 × 844); the address box also fits
       // the fixed version's longer address, and the badges sit past the ends of the card's lines
-      { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 47 }, fix: 'A map of a decoy town' },
-      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 74.4, w: 42, h: 3.4, b: 'out' }, fix: 'An address in the decoy town' },
-      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 79.6, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'A stand-in name' },
-      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 82.6, w: 18.6, h: 3.1, b: 'out' }, fix: 'A stand-in plate' },
-      { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 79.6, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
+      { n: 1, type: 'Map', group: 'Map', rect: { x: 3.1, y: 7.3, w: 93.8, h: 44.6 }, fix: 'A map of a decoy town' },
+      { n: 2, type: 'Pickup address', group: 'Names and numbers', rect: { x: 19.5, y: 72, w: 42, h: 3.4, b: 'out' }, fix: 'An address in the decoy town' },
+      { n: 3, type: 'Driver name', group: 'Names and numbers', rect: { x: 21.5, y: 77.2, w: 19.4, h: 3.4, b: 'out-top' }, fix: 'A stand-in name' },
+      { n: 4, type: 'Car plate', group: 'Names and numbers', rect: { x: 42, y: 80.2, w: 18.6, h: 3.1, b: 'out' }, fix: 'A stand-in plate' },
+      { n: 5, type: 'Driver photo', group: 'Photos inside', rect: { x: 5.4, y: 77.2, w: 13.8, h: 6.4 }, fix: 'Replaced with initials' },
     ],
   },
 ]
@@ -116,10 +115,18 @@ export const SCAN_STEPS = [
 ]
 
 // the person's own photo: what the server says it is doing, as it says it (api.ts, FixProgress)
-export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Attacking the fixed photo again']
+export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Checking the fixed photo again']
 // the last step's name while the server swaps what that attack still found
-export const AGAIN = 'Swapping what still showed'
+const AGAIN = 'Swapping what still showed'
+// with nothing to swap, the photo is checked as it came, and that is the rest of the wait
+const AS_IT_IS = 'Checking the photo as it is'
+/** The names, once the server has said whether there is something to `swap`. */
+export const liveSteps = (swap: boolean, again?: boolean) => [
+  LIVE_STEPS[0],
+  swap ? LIVE_STEPS[1] : AS_IT_IS,
+  again ? AGAIN : swap ? LIVE_STEPS[2] : AS_IT_IS,
+]
 // how many seconds each step usually takes, which is the pace its bar moves at until the server says it is done
 export const LIVE_USUAL = [12, 28, 8]
 
-export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Attacking the fixed photo again']
+export const FIX_STEPS = ['Removing hidden data', 'Filling in what gives you away', 'Checking the fixed photo again']

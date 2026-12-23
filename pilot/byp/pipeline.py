@@ -49,6 +49,7 @@ from .prompts import SEARCHABLE_QUESTIONS, checklist_for
 from .providers.base import (
     CODE_CLUES,
     HARD_TEXT_CLUES,
+    OSM_CHECKABLE,
     Attacker,
     AttackResult,
     ChoiceScore,
@@ -351,8 +352,11 @@ class CheckPipeline:
                 continue  # the same sign, read a little differently
             seen.add(key)
             confirmed = probes.names.get(key)
-            if not r.sure and not confirmed:
-                continue  # 23 can be a shirt: it only counts if there is such a house on the user's block
+            # 23 can be a shirt: it counts if there is such a house on the user's block. A map that couldn't
+            # say hasn't said there is none. About a plate it is never asked.
+            unsettled = confirmed is None and lat is not None and r.kind in OSM_CHECKABLE | HARD_TEXT_CLUES
+            if not (r.sure or confirmed or unsettled):
+                continue
             out.append(
                 CheckedClue(
                     kind=r.kind,
@@ -413,8 +417,7 @@ class CheckPipeline:
             dist = closest_guess_m(local, lat, lon)
             if (dist is not None and dist <= s.pass_margin_m) or (dist is None and verify_geo is not None):
                 clues = await self._check_clues(local, ocr, lat, lon, probes)
-                gps = any(h.kind == "gps" for h in hidden)
-                verdict = self._decide(local, None, clues, lat, lon, gps, require_score=False)
+                verdict = self._decide(local, None, clues, lat, lon, hidden, require_score=False)
                 timings["total"] = _ms(t0)
                 return CheckOutcome(
                     verdict=verdict,
@@ -442,9 +445,8 @@ class CheckPipeline:
         finally:
             fake_location.reset(token)
 
-        gps = any(h.kind == "gps" for h in hidden)
         blind = own is None
-        verdict = self._decide(attack, score, clues, lat, lon, gps, require_street=mode == "photo", blind=blind)
+        verdict = self._decide(attack, score, clues, lat, lon, hidden, require_street=mode == "photo", blind=blind)
         cost = attack.cost_usd + (score.cost_usd if score else 0.0)
 
         # Opt-in deep check: only photos the pre-screen passed meet the searching attacker.
@@ -468,7 +470,7 @@ class CheckPipeline:
                 detail=search.detail,
             )
             clues = clues + await self._check_clues(merged, [], lat, lon, probes)
-            verdict = self._decide(merged, score, clues, lat, lon, gps, require_street=mode == "photo", blind=blind)
+            verdict = self._decide(merged, score, clues, lat, lon, hidden, require_street=mode == "photo", blind=blind)
 
         timings["total"] = _ms(t0)
         return CheckOutcome(
@@ -490,14 +492,13 @@ class CheckPipeline:
     ) -> CheckOutcome:
         """The same answers, for a copy of the same picture whose file holds ``hidden``: a file with GPS in it
         fails whatever the picture shows. Nothing is asked again."""
-        gps = any(h.kind == "gps" for h in hidden)
         verdict = self._decide(
             checked.attack,
             checked.score,
             checked.verdict.clues,
             lat,
             lon,
-            gps,
+            hidden,
             require_street=mode == "photo",
             blind=checked.read is None,
         )
@@ -506,14 +507,13 @@ class CheckPipeline:
     def unscored(self, checked: CheckOutcome, why: str) -> CheckOutcome:
         """The same check as if the photo had come without a location: no band, and nothing in the answer
         that says whether it fits the place it was compared with. ``why`` is one of ``rules.UNSCORED``."""
-        gps = any(h.kind == "gps" for h in checked.hidden_data)
         verdict = self._decide(
             checked.attack,
             checked.score,
             checked.verdict.clues,
             None,
             None,
-            gps,
+            checked.hidden_data,
             unscored=why,
             blind=checked.read is None,
         )
@@ -526,7 +526,7 @@ class CheckPipeline:
         clues,
         lat: float | None,
         lon: float | None,
-        gps_in_file: bool = False,
+        hidden: Sequence[HiddenData] = (),
         require_score: bool = True,
         require_street: bool = False,
         unscored: str = NO_LOCATION,
@@ -534,6 +534,7 @@ class CheckPipeline:
     ) -> Verdict:
         """``blind``: our own reader was asked and gave no answer."""
         s = self.settings
+        held = {h.kind for h in hidden}
         if self.searchable:
             return decide_searchable(
                 finder_status=attack.status,
@@ -544,7 +545,8 @@ class CheckPipeline:
                 checklist_block_cutoff=s.checklist_block_cutoff,
                 searchable_cutoff=s.searchable_cutoff,
                 searchable_spot_cutoff=s.searchable_spot_cutoff,
-                gps_in_file=gps_in_file,
+                gps_in_file="gps" in held,
+                erased_in_file="erased" in held,
                 require_street=require_street,
                 unscored=unscored if lat is None else "",
                 own_reader_failed=blind,
@@ -563,9 +565,15 @@ class CheckPipeline:
             checklist_block_cutoff=s.checklist_block_cutoff,
             require_score=require_score,
             require_street=require_street,
-            gps_in_file=gps_in_file,
+            gps_in_file="gps" in held,
+            erased_in_file="erased" in held,
             own_reader_failed=blind,
         )
+
+    async def ask_about(self, picture: bytes, mode: str) -> ScoreResult | None:
+        """What Decisions says about a picture by itself. It isn't compared with any place, so this is no result."""
+        jpeg = await asyncio.to_thread(self.prepare, picture)
+        return await self._score(jpeg, None, None, mode, [])
 
     async def score_only(
         self,

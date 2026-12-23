@@ -2,6 +2,7 @@
 
 import importlib.util
 import io
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,10 +10,10 @@ from byp.fix.bare import bare
 from byp.fix.edit_loop import EditLoop
 from byp.fix.regions import Region
 from byp.images import Box
-from byp.providers.base import ClueFinding
+from byp.providers.base import AttackResult, ClueFinding, Status
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from .test_cost import SIGN, Asked
+from .test_cost import CLEAN, SIGN, STREET, Asked
 
 W, H = 600, 400
 BLADE = Box(0.2, 0.35, 0.8, 0.65)
@@ -162,6 +163,16 @@ def test_a_sign_seen_from_the_side_is_read_in_a_wider_picture():
     assert eyes.looks == 3  # once in vain, once wider, and once more to be sure
 
 
+@pytest.mark.parametrize("turned", [False, True])
+def test_the_smaller_of_two_signs_is_cleared_first(turned, monkeypatch):
+    """It stands in front of the big one, whose clearing would take letters off it."""
+    small, order = Box(0.4, 0.3, 0.5, 0.8), []
+    monkeypatch.setattr("byp.fix.bare._wipe", lambda picture, box, *how: order.append(box) or True)
+    signs = [(BLADE, ("River St", "")), (small, ("Grant Ln", ""))]
+    _, done = bare(picture("RIVER ST"), dict(signs[::-1] if turned else signs), Eyes("RIVER ST"))
+    assert order == [small, BLADE] and done == {small, BLADE}
+
+
 # --- in a fix -------------------------------------------------------------------------
 
 
@@ -223,6 +234,25 @@ async def test_a_sign_our_reader_cannot_clear_is_covered(trouble, monkeypatch):
     assert twin[y0 + 3 : y1 - 3, x0 + 3 : x1 - 3].std(axis=(0, 1)).max() < 3  # one colour, no letters
 
 
+@pytest.mark.parametrize(("slips", "edits", "plain"), [(1, 2, 0), (9, 3, 1)], ids=["the second is right", "made plain"])
+async def test_a_lettering_that_was_replaced_is_not_the_one_the_photo_fails_for(slips, edits, plain, monkeypatch):
+    """The first left the real name below ours. The check had looked at that one, so another round of edits was bought."""
+
+    class Slips:
+        name, looks = "slips", 0
+
+        async def read(self, rgb, boxes, expected=()):
+            self.looks += 1
+            left = " EXAMPLE ST" if self.looks <= slips else ""
+            return Status.OK, [text and text + left for text, _ in expected], 0.0
+
+    monkeypatch.setattr("byp.fix.edit_loop.bare", lambda pixels, signs, lines: (pixels, set(signs)))
+    asked = Asked([STREET], AttackResult(Status.OK, clues=[STREET]), CLEAN, finders=[Signs("the reader")])
+    asked.loop.reader = Slips()
+    out = await asked.fix()
+    assert out.after.verdict.passed and (out.rounds, asked.calls["edit"], out.made_plain) == (1, edits, plain)
+
+
 async def test_the_last_resort_for_the_user_is_one_colour_not_a_wiped_sign(monkeypatch):
     """The real name came back twice. Our reader may miss a trace of it, so what we wiped is for the check only."""
     monkeypatch.setattr("byp.fix.edit_loop.bare", lambda pixels, signs, lines: (pixels, set(signs)))
@@ -231,7 +261,7 @@ async def test_the_last_resort_for_the_user_is_one_colour_not_a_wiped_sign(monke
         return set(), 0.0
 
     async def none(self, *args):
-        return 0.0
+        return False, 0.0
 
     monkeypatch.setattr(EditLoop, "_proofread", leaks)
     monkeypatch.setattr(EditLoop, "_plain_signs", none)
@@ -254,3 +284,18 @@ def test_our_own_reader_finds_our_writing_and_nothing_after(narrow):
     assert done == {BLADE} and np.abs(plate_part(clean) - GREEN).max() <= 12
     # Looking at one sign doesn't change how it reads a whole photo.
     assert [r.text.replace(" ", "") for r in reader.find(picture("RIVER ST"))] == ["RIVERST"]
+
+
+@pytest.mark.skipif(importlib.util.find_spec("rapidocr") is None, reason="needs the fix extra")
+@pytest.mark.parametrize("turned", [False, True])
+def test_two_blades_on_one_post_are_both_cleared(turned):
+    """The two signs of the app's sample photo, as the fix lettered them. They cross. (Recorded again, the sample
+    has other names on them, and those go here.)"""
+    from byp.fix.finders import TextFinder
+
+    recording = Path(__file__).parents[2] / "web/src/assets/recordings/porch.webp"
+    big, small = Box(0.0, 0.1608, 0.4095, 0.2868), Box(0.1425, 0.1786, 0.2445, 0.3837)  # as the clue finder boxes them
+    signs = [(big, ("River St", "")), (small, ("Grant Ln", ""))]
+    photo = np.asarray(Image.open(recording).convert("RGB"))
+    _, done = bare(photo, dict(signs[::-1] if turned else signs), TextFinder().lines)
+    assert done == {big, small}

@@ -47,7 +47,7 @@ from ..images import Box
 from ..prompts import IMAGE_TEXT_IS_DATA
 from .ask import ask, json_of
 from .base import HARD_TEXT_CLUES, Status
-from .decisions import YESNO_TYPE, _rejects_store, safety_code
+from .decisions import YESNO_TYPE, _rejects_store, _yes_prob, safety_code
 from .prices import decision_cost, lost_cost
 
 # Set aside before a plan. The photo, 9 or 16 grid tiles and up to 24 clues, 1,120 tokens a picture at
@@ -189,7 +189,9 @@ def leak_cutoff(c: Candidate, cutoff: float, grid_cutoff: float) -> float:
 
 def _probabilities(answer: Any) -> dict[str, float]:
     probs = answer.get("probabilities") if isinstance(answer, dict) else None
-    return {k: float(v) for k, v in probs.items() if type(v) in (int, float)} if isinstance(probs, dict) else {}
+    if not isinstance(probs, dict):
+        return {}
+    return {k: float(v) for k, v in probs.items() if type(v) in (int, float) and 0 <= v <= 1}
 
 
 def choose_edits(
@@ -202,15 +204,13 @@ def choose_edits(
     """Turn Decisions' probabilities into edits. Code decides, not the model.
 
     A region somebody read as location text is always edited, whatever the leak
-    score: readable signs fail the check on their own. For writing that could be
-    on anything the score decides, and no score is no all-clear.
+    score: readable signs fail the check on their own. For everything else the
+    score decides, and no score is no all-clear for what somebody pointed at.
     """
     out: list[EditStep] = []
     for i, c in enumerate(candidates):
-        leak_ans = answers.get(f"leak_{i}")
-        leak = leak_ans.get(YESNO_TYPE) if isinstance(leak_ans, dict) else None
-        leak = float(leak) if isinstance(leak, (int, float)) else None
-        must = leak is None if c.source == "unsure" else c.source != "grid" and c.kind in NO_SWAP
+        leak = _yes_prob(answers.get(f"leak_{i}"))
+        must = c.source != "grid" and (leak is None or (c.source != "unsure" and c.kind in NO_SWAP))
         if not must and (leak is None or leak < leak_cutoff(c, cutoff, grid_cutoff)):
             continue
         if c.source == "grid":
@@ -251,9 +251,8 @@ def pick_scene(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
     suits = _probabilities(answers.get("scene"))
 
     def chance(d: Decoy) -> float:
-        grows = answers.get(f"grows_{d.key}")
-        grows = grows.get(YESNO_TYPE) if isinstance(grows, dict) else None
-        return suits.get(d.key, 0.0) * (1.0 - float(grows)) if isinstance(grows, (int, float)) else 0.0
+        grows = _yes_prob(answers.get(f"grows_{d.key}"))
+        return suits.get(d.key, 0.0) * (1.0 - grows) if grows is not None else 0.0
 
     best = max(_same_side(answers, decoys), key=chance, default=None)
     return best if best is not None and chance(best) > 0 else None

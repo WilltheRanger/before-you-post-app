@@ -30,9 +30,9 @@ const porch = getSample('porch')
 */
 type Clue = { id: PorchClue; box: [number, number, number, number]; aim: [number, number]; from: string; to: string; slot: string; said: string }
 const CLUES: Clue[] = [
-  { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'Ashcombe St', slot: 'Street', said: 'Found the street sign' },
-  { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Elm St', slot: 'Corner', said: 'Found the cross street' },
-  { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '4352', slot: 'Number', said: 'Found the house number' },
+  { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'River St', slot: 'Street', said: 'Found the street sign' },
+  { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Grant Ln', slot: 'Corner', said: 'Found the cross street' },
+  { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '5746', slot: 'Number', said: 'Found the house number' },
 ]
 // the guess, by how many clues are found
 const GUESS = ['Far off', 'Your town', 'Your block', 'Your door']
@@ -66,7 +66,10 @@ function layout(w: number, vh: number) {
   const h = Math.min(980, Math.max(720, vh))
   const s = h * 0.00088
   const side = Math.max(24, (w - 1500) / 2)
-  return { phone: false, s, x: Math.max(w * 0.3, w - PORCH.w * s - side), y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest: [436, 650] }
+  const x = Math.max(w * 0.3, w - PORCH.w * s - side)
+  // any further right and the house number leaves the screen of an upright tablet; there the light waits above the words
+  const edge = w - 790 * s
+  return { phone: false, s, x: Math.min(x, edge), y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest: x > edge ? [520, 424] : [436, 650] }
 }
 
 export function YouBeTheAI() {
@@ -132,12 +135,12 @@ export function YouBeTheAI() {
     }
     // the ring is the highlighter near a clue, and plain white once the clues are gone
     const near = state.fix === 'no' ? Math.max(0, Math.min(1, 1.35 - any / 170)) : 0
-    lens.current?.style.setProperty('--lens', `color-mix(in oklab, var(--highlight) ${(near * 100).toFixed(0)}%, #f6f9fc)`)
+    lens.current?.style.setProperty('--lens', `color-mix(in oklab, var(--highlight) ${(near * 100).toFixed(0)}%, var(--ink-1))`)
     L.dwell = hit ? L.dwell + dt : 0
     if (hit && L.dwell > 150) {
       L.dwell = 0
       dispatch({ type: 'find', id: hit.id })
-      setSaid(`${hit.said}. The AI’s guess: ${GUESS[state.found.length + 1]}`)
+      setSaid(`${hit.said}. How close you are: ${GUESS[state.found.length + 1]}`)
     }
   }, [])
 
@@ -188,8 +191,8 @@ export function YouBeTheAI() {
   React.useEffect(() => {
     const el = root.current
     if (!el) return
-    // on screen: it fills at least half of the window
-    const io = new IntersectionObserver(([e]) => setOnScreen(e.intersectionRect.height >= window.innerHeight / 2), {
+    // on screen: it fills at least half of the window, or four fifths of it show in a window too tall to half fill
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.intersectionRect.height >= window.innerHeight / 2 || e.intersectionRatio >= 0.8), {
       threshold: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
     })
     io.observe(el)
@@ -212,24 +215,31 @@ export function YouBeTheAI() {
     const t = window.setTimeout(
       () => {
         dispatch({ type: 'fix', to: crossing ? 'done' : 'crossing' })
-        if (crossing) setSaid(`The signs and the number now show stand-ins. The AI’s guess: ${GUESS[0]}`)
+        if (crossing) setSaid(`The signs and the number now show stand-ins. How close you are: ${GUESS[0]}`)
       },
       crossing ? (reduced ? 50 : FIX) : STAND,
     )
     return () => window.clearTimeout(t)
   }, [all, onScreen, fixed, state.fix, reduced])
 
+  // a finger that has just come down may be about to scroll the page: it takes the light once it moves sideways or lifts
+  const finger = React.useRef<{ x: number; y: number } | null>(null)
   const follow = (e: React.PointerEvent) => {
     const el = root.current
     if (!el || (e.target as HTMLElement).closest('[data-still]')) return
-    if (e.pointerType === 'mouse' || e.type === 'pointerdown' || e.buttons) {
-      const b = el.getBoundingClientRect()
-      const L = live.current
-      taken.current = true
-      L.speed = e.pointerType === 'mouse' ? 0.26 : 0.2
-      L.to = { x: e.clientX - b.left, y: e.clientY - b.top }
-      run()
+    const mouse = e.pointerType === 'mouse'
+    if (!mouse) {
+      if (e.type === 'pointerdown') return void (finger.current = { x: e.clientX, y: e.clientY })
+      const f = finger.current
+      if (e.type === 'pointerup' ? !f : !e.buttons || (f && Math.abs(e.clientX - f.x) <= Math.abs(e.clientY - f.y))) return
+      finger.current = null
     }
+    const b = el.getBoundingClientRect()
+    const L = live.current
+    taken.current = true
+    L.speed = mouse ? 0.26 : 0.2
+    L.to = { x: e.clientX - b.left, y: e.clientY - b.top }
+    run()
   }
 
   // The buttons change as the game goes on. If the one in use goes away, the keyboard's focus is
@@ -272,18 +282,20 @@ export function YouBeTheAI() {
   const [line, then] = fixed
     ? ['Same photo, new signs.', 'Look again: they lead nowhere.']
     : all
-      ? ['That’s all it takes: the exact address.', 'Now watch the fix.']
+      ? ['That’s the full address.', 'Now watch the fix.']
       : ['Three things here give the address away.', 'Find them with the light.']
 
   return (
     <section
       ref={root}
-      id="how"
+      id="game"
       aria-labelledby="ai-title"
       data-nav-dark
       data-fix={state.fix}
       onPointerMove={follow}
       onPointerDown={follow}
+      onPointerUp={follow}
+      onPointerCancel={() => (finger.current = null)}
       className="night scheme-night relative isolate flex touch-pan-y select-none flex-col justify-end overflow-hidden bg-[#04080f] md:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >
@@ -296,7 +308,7 @@ export function YouBeTheAI() {
       {size.w ? (
         <>
           <div aria-hidden className="pointer-events-none absolute inset-x-0 mx-auto flex w-full max-w-[1344px] flex-col gap-2 px-6 md:gap-3 md:px-12" style={{ top: g.top }}>
-            <p className="text-lead font-medium leading-6 text-white">The AI’s guess</p>
+            <p className="text-lead font-medium leading-6 text-white">How close you are</p>
             <div style={{ fontSize: g.font }}>
               <BigWord text={GUESS[level]} hang={level ? '-0.012em' : '-0.07em'} />
             </div>
@@ -344,7 +356,7 @@ export function YouBeTheAI() {
             size={g.r * 2}
             className="rounded-full"
             style={{ '--lens-k': g.s * ZOOM } as React.CSSProperties}
-            over={<span className="absolute inset-0 rounded-full shadow-[inset_0_0_0_4px_var(--lens,#f6f9fc),inset_0_0_0_5px_rgb(4_8_15/0.5)]" />}
+            over={<span className="absolute inset-0 rounded-full shadow-[inset_0_0_0_4px_var(--lens,var(--ink-1)),inset_0_0_0_5px_rgb(4_8_15/0.5)]" />}
           >
             <img src={porch.photo!.original} alt="" loading="lazy" draggable={false} className="porch-edge absolute inset-0 size-full max-w-none" />
             <div className="night-behind-lens absolute inset-0">
@@ -360,7 +372,7 @@ export function YouBeTheAI() {
             <h2 id="ai-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
               You be the AI
             </h2>
-            <p className="min-h-[2lh] text-lead text-[#c9d6ff]">
+            <p className="min-h-[2lh] text-lead text-dusk-ink">
               {/* a sentence to a line where there is room for it */}
               <span className="md:block">{line} </span>
               <span className="md:block">{then}</span>
@@ -373,7 +385,7 @@ export function YouBeTheAI() {
                 <Button asChild>
                   <Link href="/check">Fix a photo</Link>
                 </Button>
-                <button type="button" onClick={again} className="rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-[#c9d6ff]">
+                <button type="button" onClick={again} className="rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
                   Play again
                 </button>
               </>
@@ -426,7 +438,7 @@ function Address({ found, fixed }: { found: PorchClue[]; fixed: boolean }) {
         const text = has ? (fixed ? c.to : c.from) : ''
         return (
           <div key={id} className={cn('flex min-w-0 flex-col-reverse gap-1.5', id === 'door' ? 'basis-[4.5rem]' : id === 'street' ? 'grow' : 'basis-[5.5rem]')}>
-            <dt className="text-small text-[#8fa3c8]">{c.slot}</dt>
+            <dt className="text-small text-ink-3">{c.slot}</dt>
             <dd className="relative h-8 border-b border-white/30 text-lead font-medium leading-7 text-white">
               <span key={text} className="big-slot block whitespace-nowrap">
                 {text}

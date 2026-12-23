@@ -1,10 +1,10 @@
 import * as React from 'react'
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/sheet'
-import { savePhoto, useSession, type SavedPhoto } from '@/lib/account'
+import { savePhoto, useSession } from '@/lib/account'
 import { cn } from '@/lib/utils'
 import { useAuthFlow, type AuthMode, type AuthStep } from './auth'
 
@@ -16,18 +16,29 @@ type SaveInput = Parameters<typeof savePhoto>[0]
   the person never leaves their result, and saves as soon as they're in. Only the fixed copy is
   ever saved.
 */
-export function SaveToAccount({ input, className }: { input: () => Promise<SaveInput> | SaveInput; className?: string }) {
+export function SaveToAccount({
+  input,
+  already = false,
+  onSaved,
+  className,
+}: {
+  input: () => Promise<SaveInput> | SaveInput
+  already?: boolean // saved before, and back here because a stronger level didn't work
+  onSaved?: () => void
+  className?: string
+}) {
   const session = useSession()
-  const [saved, setSaved] = React.useState<SavedPhoto | null>(null)
+  const [saved, setSaved] = React.useState(already)
   const [asking, setAsking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
 
   async function save() {
     setBusy(true)
     try {
-      const item = await savePhoto(await input())
+      await savePhoto(await input())
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
-      setSaved(item)
+      setSaved(true)
+      onSaved?.()
     } catch {
       toast('We couldn’t save this photo. Try again.')
     } finally {
@@ -36,9 +47,9 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
   }
 
   return (
-    <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className)}>
+    <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className, saved && 'mr-0')}>
       {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
-      <p role="status" className={saved ? 'flex items-center gap-2 text-body text-ink-1' : 'sr-only'}>
+      <p role="status" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
         {saved ? (
           <>
             <BookmarkCheck aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
@@ -50,7 +61,7 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
         ) : null}
       </p>
       {saved ? (
-        <Button asChild variant="link" className="text-body">
+        <Button asChild variant="link" className="text-small">
           <Link href="/photos">View</Link>
         </Button>
       ) : (
@@ -87,7 +98,7 @@ function SaveSheet({ onClose, onDone }: { onClose: () => void; onDone: () => voi
   )
 }
 
-export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; email?: string; code?: string; mode?: AuthMode }) {
+export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; email?: string; code?: string; mode?: AuthMode }, board = false) {
   const [mode, setMode] = React.useState<AuthMode>(initial?.mode ?? 'login')
   const lead = 'Saved photos stay in this browser until you delete them. We never keep the original.'
   const flow = useAuthFlow({
@@ -98,6 +109,7 @@ export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; ema
     },
     copy: mode === 'signup' ? { title: 'Create an account to save it', lead } : { title: 'Log in to save this photo', lead },
     initial,
+    board,
   })
   const body = (
     <div className="flex flex-col">

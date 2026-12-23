@@ -7,7 +7,10 @@ floating aliases (e.g. gemini-2.5-flash) silently re-route to newer models.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import secrets
 from dataclasses import dataclass, field
 
 FEET_PER_METER = 3.280839895
@@ -17,6 +20,13 @@ METERS_PER_MILE = 1609.344
 BLOCK_RADIUS_M = 1850 / FEET_PER_METER  # ~563.9 m
 # The plan's town band and starting safety margin.
 TOWN_RADIUS_M = 3 * METERS_PER_MILE  # ~4828 m
+
+# Placeholders that have stood in this public code. With one of them anybody could work out a photo's fingerprint.
+PUBLIC_SALTS = {"", "change-me", "dev-only-salt-change-me"}
+
+
+def _salt_from(key: str) -> str:
+    return hmac.new(key.encode(), b"before-you-post fingerprint salt v1", hashlib.sha256).hexdigest()
 
 
 def _env(name: str, default: str) -> str:
@@ -42,11 +52,13 @@ def _bool(name: str, default: bool) -> bool:
 class Settings:
     # "live" calls Gemini / OSM; "fake" runs the whole pipeline offline.
     providers: str = field(default_factory=lambda: _env("BYP_PROVIDERS", "fake"))
+    # The commit that was deployed (modal_app.py fills it in). /healthz says it.
+    version: str = field(default_factory=lambda: _env("BYP_VERSION", ""))
 
-    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""))
+    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""), repr=False)
     # Enable additional paid providers only on an owner-configured paid deployment.
     paid_providers: bool = field(default_factory=lambda: _bool("BYP_PAID_PROVIDERS", False))
-    places_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_API_KEY", ""))
+    places_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_API_KEY", ""), repr=False)
     overture_index: str = field(default_factory=lambda: _env("BYP_OVERTURE_INDEX", ""))
     maps_model: str = field(default_factory=lambda: _env("BYP_MAPS_MODEL", "gemini-3.8-flash"))
     business_cost_usd: float = field(default_factory=lambda: _float("BYP_BUSINESS_COST_USD", 0.10))
@@ -190,13 +202,14 @@ class Settings:
     gemini_daily_max: int = field(default_factory=lambda: _int("BYP_GEMINI_DAILY_MAX", 500))
     # "geoclip" tries a free local model before /v1/check calls Gemini.
     local_attacker: str = field(default_factory=lambda: _env("BYP_LOCAL_ATTACKER", ""))
-    fingerprint_salt: str = field(
-        default_factory=lambda: _env("BYP_FINGERPRINT_SALT", "dev-only-salt-change-me")
-    )
-    # Supabase keeps the weekly photo limit and daily band counts (see byp/store.py). Both empty:
-    # the in-memory limiter, no counts. The key is the project's secret (service_role) key.
+    # Goes into the hashes of photos and devices. Left out, the live server makes one from the Supabase key,
+    # which stays the same across restarts (see __post_init__).
+    fingerprint_salt: str = field(default_factory=lambda: _env("BYP_FINGERPRINT_SALT", ""), repr=False)
+    # Supabase keeps the weekly photo limit, daily band counts and the day's calls and dollars (see
+    # byp/store.py). Both empty: all limits in memory, no counts. The key is the project's secret
+    # (service_role) key.
     supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL", ""))
-    supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""))
+    supabase_secret_key: str = field(default_factory=lambda: _env("SUPABASE_SECRET_KEY", ""), repr=False)
     # Logging in with an emailed code (accounts.py). It also needs the two above, the login_limits migration,
     # and an email sender set up in Supabase Auth, or no code arrives.
     accounts: bool = field(default_factory=lambda: _bool("BYP_ACCOUNTS", False))
@@ -246,6 +259,8 @@ class Settings:
     # stand-ins (the owner wants decoys, not blanks, Dec 20). Street names must be absent within
     # 25 miles on the map, or the sign stays blank.
     edit_standins: bool = field(default_factory=lambda: _bool("BYP_EDIT_STANDINS", True))
+    # Our own code takes off what an edit leaves of the old words (fix/traces.py). Needs our own reader (finders).
+    edit_traces: bool = field(default_factory=lambda: _bool("BYP_EDIT_TRACES", True))
     # Decoy styles must be at least this far from the user.
     edit_decoy_min_km: float = field(default_factory=lambda: _float("BYP_EDIT_DECOY_MIN_KM", 1500.0))
     # Comma-separated: text, barcodes, plates, or fake. Each needs the "fix" extra.
@@ -262,14 +277,22 @@ class Settings:
     # What one photo may cost. Past this no further round starts, and the photo goes back with its last
     # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
     fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
+    # The same after this many seconds. The server is cut off after ten minutes (modal_app.py), and then nothing
+    # comes back for what was paid. 0: no limit.
+    fix_max_s: float = field(default_factory=lambda: _float("BYP_FIX_MAX_S", 300.0))
     # Trees, hills and houses that are small enough for Normal to change (``edit_max_scene``) are left alone in a
     # photo that passes the check with them, and change in the second round if it doesn't (owner, Dec 21). The same
     # goes for a photo without a score: does it still lead anywhere? Off: they change at once, along with the signs.
     scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", True))
+    # Normal keeps the view, so a photo whose view gives the town away can't pass there. Before parts of the scene are
+    # painted another time, Decisions is shown a copy with all of them covered. If it is at least this sure that the
+    # town can still be found, only what can be read is worth another picture. This is more than ``searchable_cutoff``,
+    # so that a close call gets its try. 0: never asked.
+    view_tells_cutoff: float = field(default_factory=lambda: _float("BYP_VIEW_TELLS_CUTOFF", 0.6))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 
-    turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""))
+    turnstile_secret: str = field(default_factory=lambda: _env("TURNSTILE_SECRET", ""), repr=False)
     # Proxies of our own between the internet and this server. 0 (Modal): the address that connected
     # is the visitor. The X-Forwarded-For header is only believed that many hops back, because
     # anyone can send one, and a made-up address would be a new device for the hourly limit.
@@ -298,6 +321,16 @@ class Settings:
     osm_cache_ttl_s: float = field(
         default_factory=lambda: _float("BYP_OSM_CACHE_TTL_S", 3600.0)
     )
+
+    def __post_init__(self) -> None:
+        if self.providers == "live" and self.fingerprint_salt.strip() in PUBLIC_SALTS:
+            # Without Supabase the limits are in memory, and a salt for this process alone will do.
+            object.__setattr__(self, "fingerprint_salt", _salt_from(self.supabase_secret_key or secrets.token_hex(32)))
+
+    @property
+    def salt_follows_key(self) -> bool:
+        """Whether the salt is made from the Supabase key, and so changes when that does."""
+        return self.fingerprint_salt == _salt_from(self.supabase_secret_key)
 
     @property
     def looks(self) -> int:

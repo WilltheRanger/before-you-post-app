@@ -17,10 +17,15 @@ const readSearch = () => {
   return i >= 0 ? rawHash().slice(i + 1) : ''
 }
 
-export const navigate = (to: string, { replace = false }: { replace?: boolean } = {}) => {
+/* A page with something to lose (leave.ts) is asked before a link leads away from it. Another tab doesn't ask. */
+let mayLeave = () => true
+export const beforeLeaving = (ask = () => true) => void (mayLeave = ask)
+
+export const navigate = (to: string, { replace = false, state = null }: { replace?: boolean; state?: unknown } = {}) => {
+  if (!mayLeave()) return
   const url = new URL(location.href)
   url.hash = '/' + to.replace(/^#?\/?/, '')
-  history[replace ? 'replaceState' : 'pushState'](null, '', url.href)
+  history[replace ? 'replaceState' : 'pushState'](state, '', url.href)
   dispatchEvent(new HashChangeEvent('hashchange'))
 }
 

@@ -1,15 +1,24 @@
 /* What the browser can tell us: where the phone is, where a photo says it was taken, and the bot check. */
 
 import { shortFormatList } from './heic.ts'
+import { siteKey } from './server.ts'
 
 type Position = { latitude: number; longitude: number }
 type Live = Position & { accuracy: number; timestamp: number }
 
+// The browser asks the person first, and some never say that the question was closed: no answer is a no.
+const ASKING_MS = 60_000
+
 export function locationReading(): Promise<Live | null> {
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     if (!navigator.geolocation) {
-      resolve(null)
+      done(null)
       return
+    }
+    const late = setTimeout(done, ASKING_MS, null)
+    const resolve = (reading: Live | null) => {
+      clearTimeout(late)
+      done(reading)
     }
     navigator.geolocation.getCurrentPosition(
       ({ coords, timestamp }) =>
@@ -145,8 +154,7 @@ function loadChallenge() {
 // One proof per request. The script loads only after online consent, and
 // only for deployments which require bot verification.
 export async function challenge(root: HTMLElement | null, signal: AbortSignal) {
-  const key = import.meta.env.VITE_TURNSTILE_SITE_KEY
-  if (!root || !key) return null
+  if (!root || !siteKey) return null
   await loadChallenge()
   const turnstile = window.turnstile
   if (!turnstile || signal.aborted) return null
@@ -162,7 +170,7 @@ export async function challenge(root: HTMLElement | null, signal: AbortSignal) {
       }
       signal.addEventListener('abort', stop, { once: true })
       id = turnstile.render(root, {
-        sitekey: key,
+        sitekey: siteKey,
         callback: done,
         'error-callback': stop,
         'expired-callback': stop,

@@ -1,0 +1,62 @@
+import * as React from 'react'
+import { Slider } from 'radix-ui'
+import { ChevronsLeftRight } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+/*
+  What the divider of compare-slider.tsx is dragged by: a Radix Slider over the whole photo, so arrows, Home/End and
+  screen readers work. `take` hears that somebody has hold of it, and where the divider should go.
+*/
+export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean; take: (to?: number) => void }) {
+  // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
+  const finger = React.useRef<{ x: number; y: number; to?: number } | null>(null)
+  return (
+    <Slider.Root
+      value={[pos]}
+      onValueChange={([v]) => {
+        if (finger.current) return void (finger.current.to = v)
+        take(v)
+      }}
+      /*
+        On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page
+        (Radix keeps every drag for itself unless told otherwise). The divider goes to a finger once that
+        moves sideways, or lifts without having moved.
+      */
+      style={{ touchAction: 'pan-y' }}
+      onPointerDown={(e) => {
+        finger.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null
+        if (!finger.current) take()
+      }}
+      onPointerMove={(e) => {
+        const f = finger.current
+        if (f && Math.abs(e.clientX - f.x) > Math.abs(e.clientY - f.y)) finger.current = null
+      }}
+      onPointerUp={() => {
+        if (finger.current?.to !== undefined) take(finger.current.to)
+        finger.current = null
+      }}
+      onPointerCancel={() => (finger.current = null)}
+      min={0}
+      max={100}
+      step={1}
+      thumbAlignment="center" // the handle stays on the line
+      aria-label="Compare original and fixed photo"
+      className="absolute inset-0 flex cursor-ew-resize items-center"
+    >
+      <Slider.Track className="relative h-full grow">
+        <Slider.Range className="absolute h-full" />
+      </Slider.Track>
+      <Slider.Thumb
+        aria-label="Divider between original and fixed"
+        className={cn(
+          'grid size-10 place-items-center rounded-full bg-white text-[#0a2540] outline-none',
+          wait && 'opacity-0 focus-visible:opacity-100',
+          'shadow-[0_0_0_1px_rgb(10_37_64/0.08),0_2px_4px_rgb(10_37_64/0.12),0_8px_20px_-4px_rgb(10_37_64/0.28)] transition-[box-shadow,opacity] duration-[var(--dur-press)] ease-[var(--ease)]',
+          'focus-visible:shadow-[0_0_0_3px_var(--brand),0_8px_20px_-4px_rgb(10_37_64/0.28)]',
+        )}
+      >
+        <ChevronsLeftRight aria-hidden className="size-[18px]" strokeWidth={1.75} />
+      </Slider.Thumb>
+    </Slider.Root>
+  )
+}

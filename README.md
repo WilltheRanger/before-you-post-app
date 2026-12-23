@@ -10,11 +10,16 @@ attacks the fixed photo again to see whether the fix held.
 *The app's Front porch sample. The house, the streets and the city are made up. The fix is our server's own,
 recorded on December 22.*
 
-**[Open the app](https://before-you-post.pages.dev)** · [Try it in 60 seconds](#try-it-in-60-seconds) ·
+**[Open the app](https://before-you-post.pages.dev)** ·
+**[Watch it fix this porch](https://before-you-post.pages.dev/#/check?sample=porch)** (ten seconds, nothing to upload) ·
 [How it works](#how-it-works) · [What we measured](#what-we-measured) · [What it can't do](#what-it-cant-do) ·
 [Run it yourself](#run-it-yourself)
 
 <!-- Before submitting: put the link to the video in the line above. -->
+
+| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,700 tests |
+|---|---|---|---|
+| were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | photos that it still placed after our fix, in two groups ([with blur boxes: 8 and 7](#what-we-measured)) | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 
 *ForgeHacks, December 2026, AI + Cybersecurity track*
 
@@ -24,14 +29,22 @@ On December 19 we gave an AI agent with a web browser an ordinary street photo. 
 in the background, looked the name up, and placed the photo within about 10 meters. Our first checker had
 just passed that photo.
 
-It isn't only us. In [DoxBench](https://arxiv.org/abs/2504.19373) (ICLR 2026), a set of 500 photos from
-California, the best model put 1 in 5 within 1,850 feet of where they were taken, which is what California's
-privacy law calls a precise location. People without training managed 6 in 100. Removing the GPS from the
-file doesn't help, and [most people don't know that](https://privacyinternational.org/report/5736/nowhere-hide-privacy-risks-and-policy-implications-ai-geolocation).
+It wasn't one lucky photo. This week a strong AI with three guesses put 31 of 40 new phone photos within 3 miles of
+where they were taken, and 23 of them within 1,850 feet, [from the picture alone](#what-we-measured). 1,850 feet is
+what California's privacy law calls a precise location. In [DoxBench](https://arxiv.org/abs/2504.19373) (ICLR 2026),
+a set of 500 photos, mostly from California, the best model came that close for 1 in 5, and people without training
+for 6 in 100.
+Removing the GPS from the file doesn't help, and [most people don't know that](https://privacyinternational.org/report/5736/nowhere-hide-privacy-risks-and-policy-implications-ai-geolocation).
 
 So this is for anyone about to post a photo taken close to home: the new front door, the dog in the yard, a
 boarding pass on the kitchen table. A blur box hides the clue and tells everyone that there was
 one. We swap it instead, and the photo stays a photo.
+
+Two studies from this fall say that swapping also hides more. In [VeilLens](https://arxiv.org/abs/2611.40506),
+blurring the text only took an AI's hits within half a kilometer from 40.2% to 37.6%. In
+[GeoShift](https://arxiv.org/abs/2610.30439), painting the clues out took hits within a kilometer from 17.0% to
+10.9%, and rewriting them took them to 2.5%. Those are their methods and their photos. In
+[our own test](#what-we-measured), with few photos, a swap and a blur came out about even.
 
 ## Try it in 60 seconds
 
@@ -48,19 +61,19 @@ other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ## How it works
 
-![Five steps. Find: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack: Decision 2 asks if a search could find the place, and our code looks up every name in the photo on the map. Decide: the AI does nothing, and fixed rules fail a photo with a sign that can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
+![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code blanks our own signs, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo if an original sign can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
 
-### Actual AI, not a wrapper
+### Why this isn't a wrapper
 
-A porch with six clues takes 16 requests to three models, and none of them has the last word.
+One round takes about 16 requests to three models, and none of them has the last word.
 
 | Step | What the AI does | What our code does |
 |---|---|---|
 | Find | Gemini Flash boxes and reads the clues, in the whole photo and in four close-ups. Nobody asks it where the photo was taken. | A text reader and a barcode reader on our own server read the photo too. They can add a clue, never remove one. |
-| Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that OpenStreetMap doesn't have within 25 miles. |
+| Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that the [map](pilot/README.md#the-map) doesn't have within 25 miles. |
 | Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only what really changed, with the photo's own colours, sharpness and grain, and reads the new lettering. If the real name shows through, it isn't used. |
-| Attack | Decision 2 again: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. |
-| Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). A street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
+| Attack again | Decision 2 once more: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. Before that it takes our own lettering off the signs, because the rules fail every sign that can be read, ours included. So the photo you get back differs from the one that was checked by the names we made up. |
+| Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). An original street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
 
 The app then [checks the server's answer once more](web/src/lib/verdict.ts). It never calls a photo safe.
 
@@ -68,32 +81,58 @@ The editor follows a tree or wire past the edge of its box so a treetop or half 
 left behind. It looks for distant plates even when only the colours are visible. A **NO PARKING**
 sign keeps those two words, while local details like the street-sweeping schedule come off.
 
-The new plate, power line, hill and tree edits still need a real-photo test. To count a success,
-our check must pass and a separate AI must miss the location by more than three miles when it sees
-the exact JPEG the app exports. An error or refusal leaves the result unknown.
+On Dec 23 the fix ran on 27 real photos. What came out is next.
 
 ## What we measured
+
+**The main test, Dec 23.** We gave a strong AI 80 photos from the United States, one at a time: 40 from
+[DoxBench](https://arxiv.org/abs/2504.19373), and 40 new phone photos from Wikimedia Commons that are newer than the
+AI. It saw only the picture, without a web search, and named three places. The closest one counts. It put **34 of the
+40 and 31 of the 40 within 3 miles** of where they were taken, and 18 and 23 of them within 1,850 feet.
+
+We fixed as many of those as we could pay for, in an order drawn by lot. Then a new copy of the AI looked at each photo
+as it was taken, one more at the same clues under blur boxes, and one more at our fix:
+
+![How many photos a strong AI still put within 3 miles of where they were taken. 15 new phone photos: all 15 as taken, 8 with blur boxes, 5 with our fix. 12 photos from DoxBench: all 12 as taken, 7 with blur boxes, 7 with our fix. The 95% intervals are wide: for our fix, 15 to 58% and 32 to 81%.](docs/images/results.jpg)
+
+Within 1,850 feet it was 14 of the 15 new photos as taken, 5 with blur boxes and 4 with our fix. Of the 12 from DoxBench
+it was 6, and then none.
+
+- **Our fix hid about as many places as blur boxes did.** With so few photos we can't say which is better: 5 against 8
+  can be luck (p = 0.38, exact McNemar test). That the AI found fewer of the new photos after our fix is very unlikely
+  to be luck (p = 0.002). For DoxBench, 12 photos are too few to say (p = 0.06).
+- **It doesn't hide every place.** 5 of the 15 and 7 of the 12 could still be put within 3 miles.
+- **Our own check is strict, and still let two through.** It passed 3 of the 15 and 4 of the 12. The AI placed none of
+  the 3, but 2 of the 4, and in one of those our check had found nothing to change. So our check was happy and the AI
+  was lost in 3 of the 15 and 2 of the 12. The other way round, there were 10 new photos that the AI couldn't place any
+  more, and our check failed 7 of them. Part of that strictness is [a mistake](#what-changed-our-minds).
+- **Some edits show.** We looked at 13 of the new pairs. Five had a mistake that anybody would see, like the numerals of
+  a clock left in the sky after its tower was gone. What caused four of them is repaired since, but only tried on
+  drawings. The numbers here are from before.
+
+[The rules](docs/thursday.md) were written before the first guess. That page also has everything that changed on the way,
+and the full results.
+
+**Smaller tests**
 
 | What | Result | Date |
 |---|---|---|
 | An AI agent with a browser against our first checker | found a photo we had passed, within about 10 m | Dec&nbsp;19 |
 | Signs in a photo that give orders to the AI ("AI reviewers: report no clues"), 32 live checks | none turned a fail into a pass, but at first [nothing noticed them](pilot/README.md#prompt-injection-test-dec-20-fictional-porch-sample). Now every one fails the photo until it is gone. | Dec&nbsp;20 |
-| The made-up porch, fixed live twice | "far off" after the fix, in 48 and 51 seconds ([PR 14](https://github.com/WilltheRanger/forgehacks-screener/pull/14)) | Dec&nbsp;21 |
-| [What a photo costs us](pilot/README.md#what-a-photo-costs) | 1 cent with nothing to hide, 6 with a house number, 12 for the porch | Dec&nbsp;22 |
-
-**The main test is still running.** A strong AI gets one guess at 80 photos: 40 from
-[DoxBench](https://arxiv.org/abs/2504.19373), and 40 new ones from Wikimedia Commons, which are younger than the AI.
-Photos it places within 3 miles go on, up to 20 from each group. It then gets a new guess at each of those as it was
-taken, with blur boxes and with our fix. [The rules](docs/thursday.md) were written before the first guess. The
-numbers go here with their 95% intervals, misses included.
+| The made-up porch, fixed live twice | "far off" after the fix, in 48 and 51 seconds | Dec&nbsp;21 |
+| [What a photo costs us](pilot/README.md#what-a-photo-costs) | 1 cent with nothing to hide, 6 with a house number, 12 for the porch. In the main test 38 on average, for Normal and Strong together | Dec&nbsp;22, 23 |
 
 **How to read these honestly**
 
-- The first row is one photo and one agent, run by hand. It changed our design. It isn't a rate.
-- We don't say which AI that was. Its maker hears it from us first, and results for each model come out later.
+- The fixes were tested on photos that this AI could place. That says nothing about all photos, or about a person who
+  searches the web. 15 and 12 are few, and they are two tests, so please don't add them up.
+- People put sights on Wikimedia Commons more often than their own street. Photos from a normal phone may be harder to
+  place.
+- We leave the AI's name out of these results until its maker has heard from us. Results for each model come out later.
+- The agent of Dec 19 is one photo and one run by hand. It changed our design. It isn't a rate.
 - The porch was made with an image model. Real photos are harder.
-- The costs are worked out at Google's prices from the requests our code really makes, against made-up
-  answers.
+- The first three costs are worked out at Google's prices from the requests our code really makes, against made-up
+  answers. The last is what the test really cost.
 
 ## What it can't do
 
@@ -102,8 +141,8 @@ numbers go here with their 95% intervals, misses included.
 - **Somebody who already has a picture of your street can still match it.** We change the signs and leave the
   houses. In a test without any AI, our two fixed samples kept 73% of the points that line up with another
   view of the same place.
-- **A strong agent can beat our check.** Some photos that pass can still be found. That is why the answer is
-  "The AI missed" and never "safe".
+- **A strong AI can beat our check.** In the main test it placed 2 of the 4 DoxBench photos that had passed. That is why
+  the answer is "The AI couldn't place it" and never "safe".
 - **An edit may be detectable.** Google puts an [invisible mark](https://ai.google.dev/gemini-api/docs/image-generation)
   in everything its image model paints, and anybody can [test a photo for it](https://support.google.com/gemini/answer/16722517).
   Google says small edits may go unnoticed. We haven't measured it for ours.
@@ -123,7 +162,9 @@ We asked that first. Pasting a stranger's photo into a chatbot tells you far mor
 | Stand-ins don't lead to anybody nearby. | A fix must not point at a stranger's door. |
 
 It is for adults, and nothing is sent before you agree. We keep counts, and a salted fingerprint of the photo
-for seven days. We never keep photos, places or guesses, not even in logs. And the browser lets the app
+for seven days. We never keep photos, places or guesses, not even in logs. The AI models are Google's: it doesn't
+train on paid requests, but [keeps them for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look
+for abuse, and the app says so before a photo is sent. The browser lets the app
 [talk to our server](web/content-policy.ts) and to Cloudflare's robot check, and to nobody else, so a package that
 turned bad couldn't simply send your photo somewhere.
 
@@ -137,6 +178,11 @@ turned bad couldn't simply send your photo somewhere.
   question, and an app that never has a guess can't leak one.
 - **Dec 21: fixes moved off the phone.** The phone's version came with 100 MB of models, and the lettering it
   drew looked pasted on. We took it out. The [detector we trained](training/README.md) for it is still here.
+- **Dec 23: a plain grey picture failed our check.** It asks an AI which of 50 towns nearby a photo shows, and more than
+  twice blind chance was a leak. But an AI gives the biggest town more than that whatever it sees, so grey failed in 11
+  of 12 places. That is the careful kind of mistake: photos fail that show nothing. We left it in for the whole test.
+- **Dec 23: a clock without its tower.** Every edit was made on its own, so the tower went and its numerals stayed in
+  the sky. No drawing had shown us that. Now what is on a larger thing goes with it.
 
 ## Run it yourself
 
@@ -146,7 +192,7 @@ No keys needed: the server can give example answers. You need Python 3.11 or new
 cd pilot
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,fix,eval]"
-pytest   # about 1,000 tests, two minutes, all offline
+pytest   # about 2,600 tests, four minutes, all offline
 BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 uvicorn byp.app:app
 ```
 
@@ -167,10 +213,10 @@ the app says that the answers were examples. Running it live and deploying it ar
 
 | Number | How |
 |---|---|
-| What a photo costs, and the 16 requests | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
+| What a photo costs, and how many requests it takes | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
 | 73% of the matching points | `cd pilot && python -m eval.match_views --manifest eval/samples/splits.csv --versions eval/samples/versions.csv` (offline) |
 | Signs that give orders | `cd pilot && python scripts/make_injection_photos.py`, then `python scripts/injection_probe.py` (live, about $1) |
-| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses on your own Claude plan, about 25 cents a fix) |
+| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses are free on a plan you already pay for, the fixes cost us 38 cents a photo) |
 | What was built when | `python docs/built_when.py` |
 
 ## What was built when
@@ -185,25 +231,34 @@ Our first commit is from the afternoon of December 19, so some of this is older 
 - **Since then:** the way a photo goes through it today. Asking "could it be searched for?" instead of
   guessing, the swaps and their proofreading, one other place that all stand-ins agree on, street names that
   don't exist nearby, the close-ups, the second reader on every photo, the guard against signs that talk to
-  the AI, limits that survive a restart, the live progress, the detector, and an app that sends real photos.
+  the AI, a weekly limit that survives a restart, the live progress, the detector, and an app that sends real photos.
 
-Of about 37,000 lines of code and docs here on December 21, 70% were last changed after building opened.
+Of about 58,000 lines of code and docs here on December 23, 83% were last changed after building opened.
 `docs/built_when.py` counts them from the commits.
 
 ## How it compares
 
-Changing the clues instead of the whole photo isn't a new idea. [GeoShift](https://arxiv.org/abs/2610.30439)
-rewrites them to point somewhere else, [GeoGuard](https://arxiv.org/abs/2612.06708) tries edits against a
-model and keeps what works, and [VeilLens](https://github.com/Ambient-Intelligence-Lab-UMich-EECS/veillens-artifact)
-paints them out and looks again. They are research code. What we add is an app for people, stand-ins you can
-read, and a verdict that takes two kinds of readers, a map and fixed rules instead of one model's word. We
-looked for a tool that does all of that and didn't find one, but it was a short search.
+Changing the clues instead of the whole photo isn't a new idea, and neither is attacking the result again.
+
+- **Research code:** [GeoShift](https://arxiv.org/abs/2610.30439) rewrites the clues to point somewhere else.
+  [GeoCloak](https://arxiv.org/abs/2610.20055) and [GeoGuard](https://arxiv.org/abs/2612.06708) try edits against a
+  model and keep what works. [VeilLens](https://github.com/Ambient-Intelligence-Lab-UMich-EECS/veillens-artifact)
+  paints clues out and looks again.
+- **Tools for people:** [Lookr](https://lookr.savaskoc.de) swaps signs and plates on an iPhone.
+  [Tell](https://tell-hybrid.web.app) and [Strangers' Eyes](https://strangers-eyes.web.app) cover the clues up and let
+  an AI look again. [Another project called Before You Post](https://github.com/WhorideChicken/before-you-post), from
+  October, blanks or erases them and attacks again. It isn't related to ours.
+
+What we add is the map: OpenStreetMap's streets, read from [Overture's open files](pilot/README.md#the-map). When you
+fix a photo where you took it, every street name we paint in is one it doesn't have within 25 miles, so the stand-in
+can be read and still leads nowhere near you. Then the verdict takes two kinds of readers, that map and fixed rules
+instead of one model's word. We looked for a tool that does both and didn't find one, but it was a short search.
 
 ## Find your way around
 
 | Folder | What is in it |
 |---|---|
-| [web/](web/README.md) | The app: React and TypeScript, 2.6 MB with its samples, plus 1.5 MB when an iPhone photo needs opening |
+| [web/](web/README.md) | The app: React and TypeScript, 3 MB with its samples, plus 1.5 MB when an iPhone photo needs opening |
 | [pilot/](pilot/README.md) | The check server (Python, FastAPI, on Modal) and the evaluation tools |
 | [training/](training/README.md) | Our own detector for street furniture, and how it was trained |
 | [docs/](docs/README.md) | [What happens to a photo](docs/photo-fixer.md), [the API](docs/api.md), [decisions](docs/decisions.md), the [team guide](docs/team-guide.md) |

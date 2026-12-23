@@ -74,7 +74,7 @@ from byp.providers.prices import price_of
 from byp.rules import closest_guess_m
 
 from . import screen
-from .ledger import HOPELESS, Attempt, Book, Lane, Purse, run_lanes, sum_up
+from .ledger import HOPELESS, UPLOAD, Attempt, Book, Lane, Purse, run_lanes, sum_up
 
 if TYPE_CHECKING:  # needs the anthropic package, which only the Claude attackers do
     from .batches import Batches
@@ -198,7 +198,11 @@ class Results:
         self.tags = tags
         self.done: dict[Attempt, dict] = {}
         path.parent.mkdir(parents=True, exist_ok=True)
-        for line in path.read_text().splitlines() if path.exists() else ():
+        said = path.read_text() if path.exists() else ""
+        if said and not said.endswith("\n"):  # a run was cut off, and the next answer needs a line of its own
+            with path.open("a") as f:
+                f.write("\n")
+        for line in said.splitlines():
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:
@@ -242,8 +246,7 @@ class Results:
         }
         if res.plan_usd:
             row["plan_usd"] = round(res.plan_usd, 5)
-        if self.tags:
-            row |= self.tags | {"n_guesses": len(res.guesses)}
+        row |= self.tags | {"n_guesses": len(res.guesses)} if self.tags else {"split": t.get("split", "")}
         self._write(row)
         if self.tags or res.status is not Status.ERROR:
             self.done[attempt] = row
@@ -321,6 +324,7 @@ async def run(args: argparse.Namespace) -> int:
     versions, truth = load_versions(args)
     out = Path(args.out)
     book = Book.beside(out)
+    # From a run before the book had uploads in it.
     screen.require(not book.file.with_suffix(".sending").exists(),
                    "a batch upload may have arrived. Reconcile it in the provider console before resuming")
     tags = None
@@ -398,6 +402,8 @@ async def run(args: argparse.Namespace) -> int:
         else:  # maybe a run beside this one is waiting for them
             print(f"{len(sent)} attempts of {spec} are still at Anthropic, for a run with --attackers {spec}", flush=True)
     still_out = {attempt for sent in book.batches().values() for attempt in sent}
+    screen.require(not (tags and any(b.startswith(UPLOAD) for b in book.batches())),
+                   "nothing more is sent before it is clear whether that upload arrived")
     if tags and still_out:
         print("Outstanding batch costs are unknown. No further attempts sent.")
         return 1

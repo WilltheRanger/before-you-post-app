@@ -13,20 +13,22 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 | 3. Copy | phone | The picture is drawn again: upright, a JPEG, at most 2,048 pixels on the longer side. The location, time, camera and thumbnail in the file stay on the device, and so does the file's name. |
 | 4. Find | server | A fast model boxes the clues in the whole photo and in four close-ups. Gemini Decision 2 picks the ones that give the place away and what each should become. The app gets their types and boxes. |
 | 5. Swap | server | Nano Banana edits all of them at once, each on its own crop, and only what changed there is pasted back. The app hears about each one. At Normal, hills, trees, a house or a landmark stay as they are if they are what the photo shows. |
-| 6. Attack again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more. |
+| 6. Attack again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more and not once five minutes are over. Hills, trees and other parts of the scene are only painted again where that can still help. |
 | 7. Show | phone | The app goes over the answer once more, checks the JPEG it was given and shows both copies. That JPEG is what gets shared or saved. "What left this device", a small line under the answer, opens a receipt: what was sent, what stayed on the device and what our server keeps. |
 
-The fields, the progress lines and how stand-ins are made are in [api.md](api.md).
+Now and then an edit leaves some of the old letters standing. Our own code covers those with the wall beside them.
+
+The receipt also says what the AI services keep. The fields, the progress lines and how stand-ins are made are in [api.md](api.md).
 
 ## How it can end
 
 | The app says | When |
 |---|---|
-| The AI missed | The photo passed. The answer has to add up (`web/src/lib/verdict.ts`): one that is incomplete or contradicts itself isn't a pass. With hills, trees, a house or a landmark left in, it adds that the view stayed and can still hint at the area. |
+| The AI couldn’t place it | The photo passed. The answer has to add up (`web/src/lib/verdict.ts`): one that is incomplete or contradicts itself isn't a pass. With hills, trees, a house or a landmark left in, it adds that the view stayed and can still hint at the area. |
 | Nothing but the fixed photo, labelled "Not scored" | An AI found nothing left to search for, but the photo wasn't taken where the person is now, or it has had its two scores for the week. The receipt says which. |
 | The view can still give the place away | The same, but Normal left the view in (hills, trees, a house or a landmark). Our check missed with it, and another AI may not. The step beside "Save" is Strong, which changes it. |
 | It still gives your town away | Something still gives the place away, and there is a stronger level to try. If only the view does, it says "The view still gives your town away". |
-| We can’t hide this one quietly | The same after Max, the last level. The app lists what it had to leave. |
+| We can’t hide this one | The same after Max, the last level. The app lists what it had to leave. |
 | We couldn’t check this one | A part of the check gave no answer, or the server couldn't be reached. Never a pass. |
 | Test run complete | The server gives example answers (`BYP_PROVIDERS=fake`), so the photo has no verdict. |
 
@@ -63,7 +65,7 @@ To run both from one address, as the deployed server does, run `VITE_API_BASE_UR
 
 ## Optional services
 
-All additions default off or unconfigured. Keep keys on the adult-owned server. Never put keys into the web build. The public Turnstile site key is `VITE_TURNSTILE_SITE_KEY`. With `TURNSTILE_SECRET` set, each POST needs a fresh proof.
+All additions default off or unconfigured. Keep keys on the adult-owned server. The only one that belongs in the web build is the public key of the [bot check](#bot-check).
 
 | Setting | Effect |
 |---|---|
@@ -77,6 +79,25 @@ All additions default off or unconfigured. Keep keys on the adult-owned server. 
 | `BYP_OVERTURE_INDEX` | Absolute path to a local, read-only Places index. An existing Modal volume can be mounted at `/overture` via `BYP_OVERTURE_VOLUME` at build time. |
 | `GOOGLE_PLACES_API_KEY` | Enables [Places Text Search](https://developers.google.com/maps/documentation/places/web-service/text-search). Matches need the same normalized name and a returned point within the check radius. |
 | `GEMINI_API_KEY`, `BYP_MAPS_MODEL` | Enable the [Maps-grounded probe](https://ai.google.dev/gemini-api/docs/maps-grounding). Only the quoted business name is sent as evidence. No photo or coordinates accompany the query. Only structured Maps citations count. |
+
+### Bot check
+
+Cloudflare Turnstile. With `TURNSTILE_SECRET` set, the server takes no photo without a fresh proof, and the site can only get one with the public key that belongs to that secret. So the site goes first:
+
+1. The adult who owns the Cloudflare account opens Turnstile in its dashboard and adds a widget: mode Managed, for the hostname `before-you-post.pages.dev`, and the server's own address if people use the copy of the site there. It comes with a site key, which is public, and a secret key.
+2. On GitHub, add the site key as `VITE_TURNSTILE_SITE_KEY` under Settings > Secrets and variables > Actions > Variables. Then run "Deploy the site" by hand, because a new variable doesn't start it. Visitors notice nothing yet.
+3. The Modal owner builds the server's copy of the site with the same key ([how](../pilot/modal_app.py)), adds the secret key to `byp-pilot` as `TURNSTILE_SECRET`, deploys the server and [restarts it](team-guide.md#deploy-the-server).
+4. `turnstile` in `/healthz` is now `true`. Fix a photo on the site to see that it works.
+
+To turn it off, remove `TURNSTILE_SECRET` and restart the server. The key in the site does no harm.
+
+| Server | Site | A photo |
+|---|---|---|
+| no secret | with or without a key | needs no proof |
+| the secret | its key | needs one. Most people see nothing, some get a box to tick |
+| the secret | no key, or a page opened before it had one | isn't sent: the app says that the bot check isn't set up |
+| the secret | another widget's key | is refused: "We couldn't verify this browser" |
+| a wrong secret | any key | is refused: "Something went wrong on our side". The server's log says `the bot check gave no answer: invalid-input-secret` |
 
 ### Business names
 

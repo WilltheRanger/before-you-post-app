@@ -80,7 +80,15 @@ export function HoldToSee({
 }) {
   const g = useGuard()
   const wait = React.useRef<number | undefined>(undefined)
-  React.useEffect(() => () => window.clearTimeout(wait.current), [])
+  const { setShown } = g
+  // taken away while held (the answer came), the button never hears the release: leaving is one, before the next paint
+  React.useLayoutEffect(
+    () => () => {
+      window.clearTimeout(wait.current)
+      setShown(false)
+    },
+    [setShown],
+  )
   if (!g.on) return null
   if (g.locked)
     return place === 'center' ? (
@@ -126,7 +134,7 @@ export function HoldToSee({
         className={cn(
           // a vertical swipe still scrolls the page (and lets go); a still press holds
           'absolute inset-0 z-10 flex touch-pan-y select-none items-center justify-center p-3 outline-none [-webkit-touch-callout:none]',
-          'focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]',
+          'focus-visible:shadow-[inset_0_0_0_2px_var(--focus)]',
           radius === 'xl' ? 'rounded-xl' : undefined,
           className,
         )}
@@ -151,7 +159,7 @@ export function HoldToSee({
       {...hold}
       className={cn(
         'absolute left-0 top-0 z-10 inline-flex min-h-9 touch-none select-none items-center gap-1.5 px-3 text-[13px] font-semibold leading-[18px] tracking-[-0.005em] [-webkit-touch-callout:none]',
-        'bg-ink-1 text-page outline-none transition-colors duration-[var(--dur-press)] focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]',
+        'bg-ink-1 text-page outline-none transition-colors duration-[var(--dur-press)] focus-visible:shadow-[inset_0_0_0_2px_currentColor]',
         // a finger-sized target without a bigger label: the hit area runs on past the label's edges
         'after:absolute after:-bottom-2 after:-right-2 after:left-0 after:top-0',
         CORNER[radius],

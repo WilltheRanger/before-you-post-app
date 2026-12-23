@@ -70,6 +70,6 @@ test('the parts of the view that stay are one row, during the wait and in the an
   // and the headline above the list says the same
   assert.equal(viewLeft(listed(answer, now)), 'The view')
   assert.equal(viewLeft(listed([answer[0], kept[2]])), 'The house')
-  const tower = clue(5, 'Power or radio tower', box(80, 0, 5, 30), 'Kept: too big to change quietly')
+  const tower = clue(5, 'Power or radio tower', box(80, 0, 5, 30), 'Kept: too big to change')
   assert.match(missLead(listed([...answer, tower], now), 'town', 'strong'), /^We swapped the street sign\. The view and the power or radio tower still show\./)
 })

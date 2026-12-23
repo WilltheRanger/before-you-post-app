@@ -225,7 +225,7 @@ def edit_prompt(edits: list[EditStep], decoy: Decoy | None, letters: list[Write]
             )
             continue
         lines.append(
-            f"{i}. {_box_1000(w)}: {what}. Keep the {what[2:]} itself exactly as it is (same plate, colour, "
+            f"{i}. {_box_1000(w)}: {what}. Keep the {what.removeprefix('a ')} itself exactly as it is (same plate, colour, "
             "design, frame, "
             f"border, shine, wear, angle and light) and change only its {part} to {to}. "
             f"Copy the original {part}' typeface, capitalisation, height, stroke weight, spacing and finish; "

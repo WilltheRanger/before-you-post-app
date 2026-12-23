@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { File } from 'lucide-react'
 import { Reveal } from '@/components/site/reveal'
+import type { CompareHandle } from '@/components/product/compare-handle'
 import { CompareSlider } from '@/components/product/compare-slider'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { getSample } from '@/lib/samples'
@@ -61,6 +62,7 @@ export function CheckedAgain() {
   // the photo comes in once its frame has been measured, before anything is painted
   const [aspect, setAspect] = React.useState<number | null>(null)
   const [inView, setInView] = React.useState(false)
+  const [Handle, setHandle] = React.useState<typeof CompareHandle>()
   // the clues read so far, and one more once its answer has stood there for a moment
   const [count, setCount] = React.useState(0)
   const read = reduced ? ALL : count
@@ -83,6 +85,23 @@ export function CheckedAgain() {
     io.observe(el)
     return () => io.disconnect()
   }, [])
+  // the divider's handle comes when the photo is a window away, or somebody goes through the page by keyboard
+  React.useEffect(() => {
+    const el = frame.current
+    if (!el) return
+    const come = () => {
+      leave()
+      import('@/components/product/compare-handle').then((m) => setHandle(() => m.CompareHandle), () => {})
+    }
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && come(), { rootMargin: '100% 0px' })
+    const leave = () => {
+      io.disconnect()
+      removeEventListener('keydown', come)
+    }
+    io.observe(el)
+    addEventListener('keydown', come)
+    return leave
+  }, [])
   React.useEffect(() => {
     if (!inView || read >= ALL) return
     const t = window.setTimeout(() => setCount((n) => n + 1), count === 0 ? 700 : done ? 900 : 420)
@@ -101,8 +120,8 @@ export function CheckedAgain() {
           Checked again after the fix
         </h2>
         <p className="max-w-[28rem] text-lead text-ink-2">
-          An AI marks every clue it could use to place you. We swap them, and the same AI tries again. Your photo is
-          ready only when the guess lands far off.
+          A boarding pass carries your name, your route and the code that opens your booking. We swap them, then check
+          the photo again. It passes only when the answer is far off.
         </p>
         {/* every row is there from the start, so nothing shifts as the clues are found */}
         <div className="mt-6 hidden flex-col gap-3 lg:flex">
@@ -144,15 +163,16 @@ export function CheckedAgain() {
               initial={Math.round(((REST - view.x) / view.w) * 100)}
               from={100}
               wait={read < ALL}
+              handle={Handle}
               originalMarks={false}
               radius="rounded-none"
               before={
                 <>
                   <Highlights read={types} view={view} />
-                  <VerdictChip state={done ? pass.before : 'checking'} size="hero" corner="bl" radius="none" className="pointer-events-none absolute bottom-px left-0" />
+                  <VerdictChip state={done ? pass.before : 'checking'} over="Original" corner="bl" radius="none" className="pointer-events-none absolute bottom-px left-0" />
                 </>
               }
-              after={<VerdictChip state={pass.after} size="hero" corner="br" radius="none" className="pointer-events-none absolute bottom-px right-0" />}
+              after={<VerdictChip state={pass.after} over="After the fix" corner="br" radius="none" className="pointer-events-none absolute bottom-px right-0" />}
             />
           ) : null}
         </div>

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Dialog, RadioGroup } from 'radix-ui'
 import { Menu, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
 import { logOut, useSession } from '@/lib/account'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { readPrefs } from '@/lib/preferences'
 
 const LINKS = [
@@ -33,10 +34,10 @@ function scrollToId(e: React.MouseEvent, hash: string) {
   top while the page scrolls under it. The wordmark lines up with the page's content edge.
 */
 /*
-  Over the navy band or the footer (marked data-nav-dark) the bar takes the dark scheme, so its
+  Over a dark section (marked data-nav-dark) the bar takes the dark scheme, so its
   clear white glass never turns into a grey slab over navy (reviewer, Dec 20). It switches when the
-  navy reaches the bar's middle line, checked once a frame while the page scrolls. The privacy
-  band's edges slant (data-nav-dark="slant", 10.5vw across the page), so there it switches where
+  dark reaches the bar's middle line, checked once a frame while the page scrolls. The closing's
+  edge slants (data-nav-dark="slant", 10.5vw across the page), so there it switches where
   the edge crosses the middle of the bar, halfway down the slant.
 */
 function useOverDark() {
@@ -74,6 +75,7 @@ function useOverDark() {
 
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
+  useCloseOnBack(open, () => setOpen(false))
   const onDark = useOverDark()
   const session = useSession()
   return (
@@ -87,7 +89,7 @@ export function SiteNav() {
           onDark && 'scheme-night',
         )}
       >
-        <Link href="/" aria-label="Before You Post, home" className="justify-self-start rounded-md">
+        <Link href="/" aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
@@ -119,10 +121,10 @@ export function SiteNav() {
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
-            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-4 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
+            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
               <div className="flex h-12 items-center justify-between">
                 <Wordmark />
-                <Dialog.Close className="grid size-11 place-items-center rounded-md text-ink-1" aria-label="Close menu">
+                <Dialog.Close className="-mr-1 grid size-11 place-items-center rounded-md text-ink-1 md:-mr-2" aria-label="Close menu">
                   <X className="size-6" strokeWidth={1.5} />
                 </Dialog.Close>
               </div>
@@ -256,7 +258,7 @@ export function SiteFooter() {
         <div className="mt-28 flex flex-col gap-6 border-t border-hairline pt-8 md:flex-row md:items-start md:justify-between">
           {/* each link is 44 px tall to tap (the words alone were 24); the row sits 10 px higher so the
               words stay where they were */}
-          <ul className="-my-2.5 flex flex-wrap gap-x-7">
+          <ul className="-my-2.5 flex flex-wrap gap-x-7 sm:max-xl:max-w-[29rem]">
             {FOOTER_LINKS.map(([l, h]) => (
               <li key={l}>
                 <a
@@ -271,11 +273,11 @@ export function SiteFooter() {
           </ul>
           <ThemeSwitch />
         </div>
-        <p className="mt-8 max-w-[64rem] pb-12 text-small">
-          Built in one week for ForgeHacks 2026, AI and Cybersecurity track. Map data © OpenStreetMap contributors. Sample photos
-          are AI-made. The places, names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem
-          Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan. We swapped the names on
-          the pass and the tickets.
+        <p className="mt-8 max-w-[64rem] pb-12 text-small text-night-ink-2">
+          Built for ForgeHacks 2026. Map data © OpenStreetMap contributors, Overture Maps Foundation. The sample photos are AI-made, and the places,
+          names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim
+          Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan, with the names on the pass and the
+          tickets swapped.
         </p>
       </div>
       {/*
@@ -324,7 +326,7 @@ function ThemeSwitch() {
           value={t}
           className={
             'h-8 rounded-full px-3.5 text-small text-night-ink-2 outline-none transition-colors duration-[var(--dur-press)] ease-[var(--ease)] ' +
-            'hover:text-night-ink-1 focus-visible:shadow-[0_0_0_2px_var(--brand)] data-[state=checked]:bg-[rgb(246_249_252/0.12)] data-[state=checked]:text-night-ink-1'
+            'hover:text-night-ink-1 focus-visible:shadow-[0_0_0_2px_var(--focus)] data-[state=checked]:bg-[rgb(246_249_252/0.12)] data-[state=checked]:text-night-ink-1'
           }
         >
           {THEME_LABEL[t]}

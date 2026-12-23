@@ -1,17 +1,32 @@
 import type { Band } from '@/components/brand/band'
 import { ApiError, PART_OF_VIEW } from './api.ts'
+import { AI_DAYS } from './keeps.ts'
 import type { Clue } from './samples'
+import type { StepId } from '@/components/product/flow'
 import type { Level } from '@/components/product/privacy-level'
 
 /*
   Where a check that broke sends the person. What they can fix themselves (the photo's type, the 18+
   or browser check, the hourly limit) goes back to the start. Everything else, a server nobody can
-  reach included, is "couldn't check": unknown is never a pass, and never a quiet return.
+  reach included, is "couldn't check": unknown is never a pass, and never a quiet return. A stronger level that
+  breaks leaves the person on the answer they had, with its copy.
 */
-export const afterError = (e: unknown): 'consent' | 'unknown' =>
-  e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown'
+export const afterError = (e: unknown, had?: StepId): StepId =>
+  had ?? (e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown')
+
+/* Whether the way back to the start asks about an unsaved photo first. After a miss another photo is what we suggest,
+   as long as one gets a check. */
+export const asksFirst = (step: StepId, over?: string) => step !== 'miss' || !!over
 
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
+/* Whether anything was swapped, or removed from the file. Where nothing was, nobody calls the copy fixed. */
+export const fixed = (clues: Clue[]) => clues.some((c) => !kept(c))
+/* What leaving would lose with a copy they haven't saved. A photo they picked is still where they picked it if nothing
+   in it was changed; one from the app's own camera is nowhere else. */
+export const unsaved = (clues: Clue[], camera: boolean) =>
+  fixed(clues) ? 'Your fixed photo isn’t saved.' : camera ? 'Your photo isn’t saved.' : undefined
+/* Nothing in the picture was changed, so both copies look the same and one answer is enough. */
+export const alike = (clues: Clue[]) => !clues.some((c) => c.rect && !kept(c))
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
 export const showing = (c: Clue) => kept(c) || !!c.still
 
@@ -26,12 +41,14 @@ export function viewLeft(clues: Clue[]): 'The house' | 'The landmark' | 'The vie
   if (!types.size) return undefined
   return types.size > 1 ? 'The view' : types.has('House style') ? 'The house' : types.has('Landmark') ? 'The landmark' : 'The view'
 }
-export const VIEW_LEAD = 'Normal keeps it. Strong changes it.'
+/* What stands under a headline about the view. Where no photo gets a check for now, the server's reason takes the
+   stronger level's place. */
+export const viewLead = (over?: string) => `Normal keeps it. ${over ?? 'Strong changes it.'}`
 
 /* What can still give a photo away that the check missed or didn't score: the view, or whatever had to stay where
-   nothing could be swapped. "We found nothing to swap" is for a photo without a clue. */
+   nothing in the picture could be swapped. "We found nothing to swap" is for a photo without a clue. */
 export const leftIn = (clues: Clue[]) =>
-  viewLeft(clues) ?? (clues.length && clues.every(kept) ? 'What we left in' : undefined)
+  viewLeft(clues) ?? (clues.some((c) => c.rect) && alike(clues) ? 'What we left in' : undefined)
 
 /* The same, where nothing else still shows: then it is the whole reason. */
 const onlyView = (clues: Clue[]) => {
@@ -41,6 +58,16 @@ const onlyView = (clues: Clue[]) => {
 
 const list = (words: string[]) => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
 
+/* A kind within a sentence: only its first letter goes small, and not the one of "QR code". */
+const small = (type: string) => (/^[A-Z]{2}/.test(type) ? type : type[0].toLowerCase() + type.slice(1))
+
+/* Clues within a sentence, two of one kind named once. Beside a `gone` one of its kind, a clue is another one. */
+const named = (clues: Clue[], gone: Clue[] = []) => {
+  const the = (type: string) =>
+    !gone.some((c) => c.type === type) ? 'the' : / (plants|decorations|text|paint)$/.test(type) ? 'other' : 'another'
+  return list([...new Set(clues.map(({ type }) => `${the(type)} ${small(type)}`))])
+}
+
 const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town' ? 'your town' : 'the place')
 
 /*
@@ -48,25 +75,25 @@ const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town
   says what the photo still does, and only the last level admits that we can't hide it.
 */
 export const missTitle = (clues: Clue[], band?: Band, next?: Level) =>
-  next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one quietly'
+  next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one'
 
-/* What the fix swapped, what it had to leave, and what comes next. */
-export function missLead(clues: Clue[], band?: Band, next?: Level) {
+/* What the fix swapped, what it had to leave, and what comes next, or why nothing does for now (`over`). */
+export function missLead(clues: Clue[], band?: Band, next?: Level, over?: string) {
   const seen = clues.filter((c) => c.rect)
   const swapped = seen.filter((c) => !showing(c))
   const still = seen.filter(showing)
-  const many = still.length > 1
-  const names = (cs: Clue[]) => list([...new Set(cs.map((c) => `the ${c.type.toLowerCase()}`))])
-  const Names = (cs: Clue[]) => names(cs).replace(/^t/, 'T')
-  const did = swapped.length ? `We swapped ${names(swapped)}. ` : ''
-  if (next && onlyView(clues)) return VIEW_LEAD
+  // some kinds are several things by their name
+  const many = new Set(still.map((c) => c.type)).size > 1 || / (plants|decorations)$/.test(still[0]?.type)
+  const what = named(still, swapped).replace(/^./, (c) => c.toUpperCase())
+  const did = swapped.length ? `We swapped ${named(swapped)}. ` : ''
+  if (next && onlyView(clues)) return viewLead(over)
   if (next) {
-    const left = still.length ? `${Names(still)} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
+    const left = still.length ? `${what} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
     const more = next === 'max' ? 'Max changes more of the photo. It may look edited.' : 'Strong changes more of the photo.'
-    return `${did}${left} ${more}`
+    return `${did}${left} ${over ?? more}`
   }
   if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
-  return `${did}${Names(still)} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
+  return `${did}${what} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
 }
 
 export type Sent = {
@@ -75,8 +102,8 @@ export type Sent = {
   saved: string[] // the kinds of details in the file, which stayed behind
 }
 
-/* What left this device with a photo, what stayed on it and what our server keeps. Kinds only, never the
-   place or the time themselves. */
+/* What left this device with a photo, what stayed on it, and what our server and the AI services keep. Kinds
+   only, never the place or the time themselves. */
 export function receipt({ size, located, saved }: Sent): [string, string[]][] {
   const pixels = size.map((n) => n.toLocaleString('en-US')).join(' × ')
   return [
@@ -90,5 +117,6 @@ export function receipt({ size, located, saved }: Sent): [string, string[]][] {
     ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],
     // without a location there is no score, and only scores are limited by photo
     ['Kept by us', [located ? 'Counts, and a photo fingerprint for seven days' : 'Counts only']],
+    ['AI services', [`May keep a copy for up to ${AI_DAYS} days, to look for abuse`]],
   ]
 }

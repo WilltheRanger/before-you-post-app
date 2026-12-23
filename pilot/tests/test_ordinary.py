@@ -5,9 +5,9 @@ import pytest
 from byp.config import Settings
 from byp.fix.edit_loop import DECOYS, EditLoop
 from byp.images import Box
-from byp.names import ordinary
+from byp.names import names_on, ordinary
 from byp.pipeline import CheckPipeline, classify_ocr
-from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, kind_of_writing
+from byp.providers.base import HARD_TEXT_CLUES, AttackResult, ClueFinding, Status, is_everyday, kind_of_writing
 from byp.providers.fake import FakeOsm, FakeScorer, ScriptedAttacker
 from byp.providers.gemini_flash import parse_attack_payload
 from byp.providers.planner import FakePlanner, Plan
@@ -38,6 +38,44 @@ def test_words_found_in_every_town_are_ordinary(text):
 )  # fmt: skip
 def test_names_trades_listings_other_languages_and_bare_numbers_are_not(text):
     assert not ordinary(text)
+
+
+@pytest.mark.parametrize(
+    ("says", "names"),
+    [("NO OUTLET", ""), ("SLOW DEER XING", ""), ("DEER PARK", "deer park"), ("OPEN HOUSE", ""), ("SPRING HOUSE", "spring house"),
+     ("ONE LANE BRIDGE", ""), ("BRIDGE CITY", "bridge city"), ("DRUG FREE SCHOOL ZONE", ""), ("NO PARKING COURT ST", "court"),
+     ("PLEASE RING BELL", ""), ("US MAIL BELL 4821", "bell"), ("SNOW U.S. MAIL", "snow"), ("SNOW ROUTE", ""), ("LI 4821", "li"),
+     ("FRONT ST", "front"), ("USE FRONT DOOR", ""), ("SMILE YOU'RE ON CAMERA", ""), ("NO OVERNIGHT PARKING", "")],
+)  # fmt: skip
+def test_names_are_told_from_the_same_words_on_notices(says, names):
+    assert names_on(says) == names.split()
+
+
+@pytest.mark.parametrize(
+    ("says", "names"),
+    [("MAY 4821", "may"), ("4821 WEST", "west"), ("THE LANE FAMILY 4821", "lane"), ("U.S. MAIL 4821 LI", "li"), ("SWEET 12", "sweet"),
+     ("DEER CROSSING 12", "deer"), ("NORTH GATE 12", "gate"), ("BELL 4821 PLEASE RING BELL", "bell"), ("4821 CHURCH ST", "church"),
+     ("U.S. MAIL 4821", ""), ("MAIL 4821", ""), ("No. 4821", ""), ("4821 B", ""), ("LEASING OFFICE", ""), ("PLEASE RING BELL", ""),
+     ("4821 NO SOLICITING PLEASE", ""), ("2 HR PARKING 10:30AM TO 4PM", ""), ("4821 DR", ""), ("US MAIL MAY 4821", "may"),
+     ("THE MAY RESIDENCE 4821", "may"), ("4821 COURT", "court"), ("4821 HOLLOWAY COURT", "holloway"), ("4821 2ND AVENUE", ""),
+     ("THE TO FAMILY 4821", "to"), ("AN 4821", "an"), ("4821 OPEN 9 TO 5", ""), ("4821 PARKING IN REAR", ""),
+     ("BLDG 4821", ""), ("4821 CUSTOMER PARKING ONLY", ""), ("4821 HOUSE FOR SALE", ""), ("4821 NO DUMPING", ""),
+     ("4821 NO SMOKING OR VAPING", ""), ("4821 NO HOLLOWAY", "holloway"), ("4821 STAFF ONLY", ""), ("4821 SIDE ENTRANCE", ""),
+     ("4821 GARAGE SALE", ""), ("4821 WELCOME", ""), ("4821 WELCOME LN", "welcome"), ("4821 STORE ST", "store"),
+     ("4821 DOG RD", "dog")],
+)  # fmt: skip
+def test_almost_any_word_beside_a_number_can_be_a_family(says, names):
+    assert set(names_on(says, plate=True)) == set(names.split())
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "everyday"),
+    [("other", "XII", True), ("other", "IIII", True), ("other", "IX X XI", True), ("house_number", "XII", False),
+     ("business_name", "XII", False), ("other", "HOLLOWAY VIII", False), ("other", "XL", False), ("other", "12", False)],
+)  # fmt: skip
+def test_the_hours_on_a_clock_are_no_clue(kind, text, everyday):
+    """Every numeral of a church clock was a clue of its own once, and some came back as small words (Dec 23)."""
+    assert is_everyday(ClueFinding(kind, text, STOP)) is everyday
 
 
 @pytest.mark.parametrize(
@@ -115,9 +153,12 @@ class Moves(FakePlanner):
         return Plan(status=Status.OK, edits=[], decoy=self.decoy)
 
 
-@pytest.mark.parametrize(("decoy", "changed"), [("uk", [CORNER]), ("spain_med", [STOP, CORNER])])
-async def test_the_fix_leaves_a_stop_sign_alone_unless_the_photo_moves_abroad(decoy, changed):
-    clues = [ClueFinding("other", "STOP", STOP), ClueFinding("street_sign", "EXAMPLE ST", CORNER)]
+@pytest.mark.parametrize(
+    ("text", "decoy", "changed"),
+    [("STOP", "uk", [CORNER]), ("STOP", "spain_med", [STOP, CORNER]), ("XII", "spain_med", [CORNER])],
+)
+async def test_the_fix_leaves_an_everyday_sign_alone_unless_it_says_something_else_abroad(text, decoy, changed):
+    clues = [ClueFinding("other", text, STOP), ClueFinding("street_sign", "EXAMPLE ST", CORNER)]
     planner, editor = Moves(decoy), CountingEditor()
     lp = EditLoop(settings=Settings(providers="fake"), check=check([]), planner=planner, editor=editor, spotter=FakeSpotter(clues))
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON, level="max")

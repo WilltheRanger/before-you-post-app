@@ -82,7 +82,7 @@ async def test_step_limit_and_budget_are_unknown_not_pass():
     def pricey(req):
         parts = [{"functionCall": {"name": "geocode", "args": {"query": "x"}}}]
         return httpx.Response(
-            200, json={"candidates": [{"content": {"parts": parts}}], "usageMetadata": {"promptTokenCount": 10_000_000}}
+            200, json={"candidates": [{"content": {"parts": parts}}], "usageMetadata": {"promptTokenCount": 1_000_000}}
         )
 
     res = await searcher(pricey, max_cost_usd=0.05).attack(make_jpeg(), ocr_texts=[])

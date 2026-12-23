@@ -4,10 +4,10 @@
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
   Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
-  buttons and links. The signature gradient appears once per screen: as one crisp diagonal band behind
-  the landing's hero photo, and as the scan sweep in the app. The nav is the one frosted-glass element
-  (the owner asked for it). Verdicts are tinted chips, never traffic-light green. The page opens light;
-  a navy dark mode is one switch away in the footer, and the same navy is the contrast band further down.
+  buttons and links. The landing opens and closes on a dusk sky, and the verdicts take their colours
+  from it, never traffic-light green. The nav is the one frosted-glass element (the owner asked for
+  it). The page opens light; a navy dark mode is one switch away in the footer, and the landing's
+  dark sections use the same tokens (.scheme-night).
   Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
 */
 
@@ -23,12 +23,14 @@
   --slot: #cbd5e1;
   --hairline: rgb(10 37 64 / 0.1);
   --hairline-strong: rgb(10 37 64 / 0.18);
+  --edge: rgb(10 37 64 / 0.52); /* the outline that makes a field a field: at least 3:1, where a hairline only divides */
   --ink-1: #0a2540;
   --ink-2: #425466;
   --ink-3: #5a6b7e;
 
   /* one accent, for buttons and links only */
   --brand: #3a5bff;
+  --focus: var(--brand);
   --brand-hover: #2a47e0;
   --brand-ink: #3a5bff;
   --brand-tint: #e8eeff;
@@ -46,6 +48,7 @@
   --band-town-tint: #f08a52;
   --band-far: #ffffff;
   --band-far-tint: #3d50aa;
+  --found: #d9642a; /* the town's orange, dark enough for a small dot on white (3.6:1) */
 
   /* marks drawn on photos: clues in ink, changes in the pass hue, each with a halo */
   --marker: #0a2540;
@@ -68,13 +71,12 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app */
-  --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
   /* the owner's two picks from the background experiments (Dec 20), each with film grain. Dusk, an
      evening sky from navy to an orange horizon (warmed toward orange at the owner's ask): the hero's
      sky and the closing share these stops, drawn parallel to their 6 degree edges (hero.tsx, nav.tsx).
-     It echoes the porch photo, shot at dusk. Grain, navy to the brand blue: the app's start and the
-     "Swapped, not blurred" band */
+     It echoes the porch photo, shot at dusk. Grain, navy to a clean blue that stays darker than the
+     accent, so a button is still the brightest thing on the page: the app's start and the "Screenshots
+     get a decoy town" band */
   --dusk-navy: #0a2540;
   --dusk-blue: #1f3478;
   --dusk-indigo: #3d50aa;
@@ -82,7 +84,8 @@
   --dusk-orange: #f08a52;
   --dusk-amber: #fbb263;
   --dusk-glow: #ffc879;
-  --start-gradient: linear-gradient(160deg, #0a2540 0%, #2a46d8 55%, #3a5bff 100%);
+  --dusk-ink: #c9d6ff; /* the words on a sky that aren't white, and the changes marked on a photo */
+  --start-gradient: linear-gradient(160deg, #0a2540 0%, #1b3088 52%, #2a3fb6 100%);
 
   /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
      it see-through (Dec 20): at 0.56 the darkest backdrop still leaves ink-1 at 4.6:1 */
@@ -94,7 +97,6 @@
   --shadow-float: 0 1px 2px var(--shadow-1), 0 12px 32px -12px var(--shadow-3);
   /* the hero photo only: two long, soft layers. Everything else uses --shadow-card */
   --shadow-deep: 0 50px 100px -20px rgb(10 37 64 / 0.22), 0 30px 60px -30px rgb(10 37 64 / 0.28);
-  --chip-highlight: rgb(255 255 255 / 0.7);
 
   /* shadcn variables, all overridden */
   --background: var(--page);
@@ -116,8 +118,8 @@
   /* error words and the edge of a wrong field: the block red on paper, a light red on navy (6:1 on a dark card) */
   --danger-ink: #b3261e;
   --border: var(--hairline);
-  --input: var(--hairline-strong);
-  --ring: var(--brand);
+  --input: var(--edge);
+  --ring: var(--focus);
   --chart-1: var(--brand);
   --chart-2: var(--band-town-tint);
   --chart-3: var(--band-block-tint);
@@ -130,7 +132,7 @@
   --sidebar-accent: var(--brand-tint);
   --sidebar-accent-foreground: var(--ink-1);
   --sidebar-border: var(--hairline);
-  --sidebar-ring: var(--brand);
+  --sidebar-ring: var(--focus);
   --radius: 0.75rem;
 
   /* motion: one curve, a few durations */
@@ -153,11 +155,13 @@
   --slot: #24466f;
   --hairline: rgb(246 249 252 / 0.1);
   --hairline-strong: rgb(246 249 252 / 0.2);
+  --edge: rgb(246 249 252 / 0.4);
   --ink-1: #f6f9fc;
   --ink-2: #adbdcc;
   --ink-3: #8fa3b8;
-  --brand: #3a5bff;
-  --brand-hover: #2a47e0;
+  --brand: #4367ff; /* a step lighter, so that a switch can be seen on a card; its white words stay at 4.5:1 */
+  --focus: #f6f9fc; /* the accent is too dark to see on navy or on the sky */
+  --brand-hover: #3a5bff;
   --brand-ink: #9db0ff;
   --brand-tint: #1d2d6b;
   --logo: #7d93ff;
@@ -167,6 +171,7 @@
   --marker-halo: rgb(10 37 64 / 0.85);
   --change: #9db0ff;
   --change-ink: #0a2540;
+  --found: #f08a52;
   --night: #061a2e;
   --night-ink-1: #f6f9fc;
   --night-ink-2: #adbdcc;
@@ -177,7 +182,6 @@
   --shadow-2: rgb(0 0 0 / 0.3);
   --shadow-3: rgb(0 0 0 / 0.5);
   --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
-  --chip-highlight: rgb(255 255 255 / 0.06);
   --glass: rgb(15 45 79 / 0.64);
   --glass-edge: rgb(246 249 252 / 0.1);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
@@ -185,6 +189,11 @@
 /* the navy band inside a light page: dark tokens, and text that follows them */
 .scheme-night {
   color: var(--ink-1);
+}
+/* the nav over those bands and skies: their blue. The dark theme's navy looked green on them, and where
+   an edge let paper through, its words fell to 4.4:1 */
+:root:not([data-theme='dark']) .scheme-night {
+  --glass: rgb(17 36 78 / 0.66);
 }
 
 /* Dark turns the dusk into night: the same sky after the sun has gone, deeper blues over an ember
@@ -199,9 +208,8 @@
   --dusk-orange: #9a4a3a;
   --dusk-amber: #c4683e;
   --dusk-glow: #e08a4e;
-  /* the grain bands (the app's start, "Swapped, not blurred") go from electric blue to night indigo,
-     so they no longer glow against the night around them (the audit, Dec 20). White words on them
-     only gain contrast */
+  /* the grain bands (the app's start, "Screenshots get a decoy town") go a step deeper, so they don't
+     glow against the night around them (the audit, Dec 20) */
   --start-gradient: linear-gradient(160deg, #030c18 0%, #15276e 58%, #24399e 100%);
 }
 
@@ -210,7 +218,7 @@
   --marker: #ffffff;
   --marker-ink: #0a2540;
   --marker-halo: rgb(10 37 64 / 0.55);
-  --change: #c9d4ff;
+  --change: var(--dusk-ink);
   --change-ink: #0a2540;
 }
 @theme inline {
@@ -258,6 +266,7 @@
   --color-town-tint: var(--band-town-tint);
   --color-far: var(--band-far);
   --color-far-tint: var(--band-far-tint);
+  --color-found: var(--found);
   --color-marker: var(--marker);
   --color-marker-ink: var(--marker-ink);
   --color-change: var(--change);
@@ -266,6 +275,7 @@
   --color-night: var(--night);
   --color-night-ink-1: var(--night-ink-1);
   --color-night-ink-2: var(--night-ink-2);
+  --color-dusk-ink: var(--dusk-ink);
   --color-bezel: var(--bezel);
 
   --radius-sm: 6px;
@@ -320,13 +330,6 @@
       --text-lead--line-height: 26px;
     }
   }
-  /* Messages stay clear of a phone's button bar: one row under an answer, two on the first steps. */
-  :root:has([data-bar]) {
-    --toast-bottom: 104px;
-  }
-  :root:has([data-bar] > :nth-child(2)) {
-    --toast-bottom: 164px;
-  }
   h1,
   h2,
   h3 {
@@ -336,7 +339,7 @@
     text-wrap: pretty;
   }
   :focus-visible {
-    outline: 2px solid var(--brand);
+    outline: 2px solid var(--focus);
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -441,7 +444,7 @@
     transform: translateX(-50%);
   }
 }
-/* the scan sweep: the signature gradient crossing the photo, top to bottom */
+/* the scan sweep: a line crossing the photo, top to bottom */
 @keyframes scan-sweep {
   from {
     transform: translateY(-100%);
@@ -455,7 +458,8 @@
   Film grain over a gradient: a tiled picture of black and white specks, one speck per device pixel
   at 2x, blended soft-light so it lifts and darkens the colour beneath by about the same amount.
   The element it sits on must be positioned and clip or isolate (the hero band and the start band
-  both have a clip-path). --grain sets how strong.
+  both have a clip-path). --grain sets how strong, as seen at one pixel to a point: there each pixel
+  blends four specks. A sharper screen shows every speck by itself, like video noise, so it gets less.
 */
 .grain::after {
   content: '';
@@ -465,6 +469,11 @@
   background: url('../assets/texture/grain.png') 0 0 / 128px 128px;
   mix-blend-mode: soft-light;
   opacity: var(--grain, 0.3);
+}
+@media (min-resolution: 1.5dppx) {
+  .grain::after {
+    opacity: calc(var(--grain, 0.3) * 0.4);
+  }
 }
 
 /* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
@@ -568,6 +577,22 @@
   transform: translateY(40%);
 }
 
+/* on paper nothing waits to be scrolled to, and a dark band keeps its colour, since its words are white */
+@media print {
+  html {
+    print-color-adjust: exact;
+  }
+  [data-reveal],
+  [data-reveal][data-stagger] > * {
+    transition: none !important;
+  }
+  [data-reveal='hidden'],
+  [data-reveal='hidden'][data-stagger] > * {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* 3 · nav links: a hairline draws in from the left under the hovered link, and back out to the right */
 .nav-link {
   background: linear-gradient(currentColor, currentColor) no-repeat right bottom / 0 1.5px;
@@ -620,6 +645,20 @@
   from {
     opacity: 0;
     transform: translateY(10px);
+  }
+}
+/* the same step with more in it: old and new add up, so the words that stay keep their full colour */
+html.same-step::view-transition-old(flow-panel),
+html.same-step::view-transition-new(flow-panel) {
+  animation: vt-fade 300ms var(--ease) both;
+  mix-blend-mode: plus-lighter;
+}
+html.same-step::view-transition-new(flow-panel) {
+  animation-name: overlay-in;
+}
+@keyframes vt-fade {
+  to {
+    opacity: 0;
   }
 }
 
@@ -769,5 +808,41 @@ html.theme-swap::view-transition-new(root) {
 @media (prefers-reduced-motion: reduce) {
   .pin-drop {
     animation: none;
+  }
+}
+
+/* Windows' high contrast mode drops fills and shadows, and with them the edges of controls, what is chosen
+   and where the keyboard is. They come back as outlines, in the colours the reader picked. */
+@media (forced-colors: active) {
+  input,
+  [role='radio'],
+  [role='switch'],
+  [role='checkbox'],
+  [aria-haspopup='menu'],
+  :where(.inline-flex).rounded-md /* Button */ {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  [aria-current] {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+  [aria-checked='true'],
+  [aria-checked='true'] * {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+  }
+  [role='switch'] > span {
+    background: ButtonText;
+  }
+  [role='switch'][aria-checked='true'] > span {
+    background: HighlightText;
+  }
+  :focus-visible,
+  label:has(> [type='file']:focus-visible) {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
   }
 }

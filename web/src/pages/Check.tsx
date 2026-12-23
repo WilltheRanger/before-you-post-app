@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useSearch } from 'wouter'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { X } from 'lucide-react'
 import { Wordmark } from '@/components/brand/band'
 import {
@@ -18,18 +18,22 @@ import { Button } from '@/components/ui/button'
 import { FIX_STEPS, LIVE_STEPS, SCAN_STEPS, getSample, type Clue, type Sample } from '@/lib/samples'
 import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
-import { isLevel, type Level } from '@/components/product/privacy-level'
+import { LEVEL_NAME, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
-import { afterError, type Sent } from '@/lib/outcome'
+import { afterError, asksFirst, fixed as isFixed, unsaved, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
-import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
+import { copyToSend, openPicked, refusal } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
-import { capabilities, type Capabilities } from '@/lib/server'
+import { capabilities, closed, type Capabilities } from '@/lib/server'
+import { download, share } from '@/lib/share'
+import { spoken } from '@/lib/spoken'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
 import { AccountMenu } from '@/components/account/account-menu'
-import { readPrefs } from '@/lib/preferences'
+import { toHeading } from '@/lib/heading'
+import { useLosable } from '@/lib/leave'
+import { levelAt } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
 // in-app camera, or with a location saved in the file to compare with theirs.
@@ -38,10 +42,11 @@ type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean; sa
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
   photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
-  simply change step.
+  simply change step. With `more`, the step stays and gets more in it: the words that were there don't dim.
 */
-function softly(update: () => void) {
+function softly(update: () => void, more = false) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
+  document.documentElement.classList.toggle('same-step', more)
   // a change that comes before the last one has settled skips it, which is fine and not an error
   document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
 }
@@ -73,11 +78,7 @@ export default function Check() {
   const [step, setStep] = React.useState<StepId>(opened.step)
   const [progress, setProgress] = React.useState(0)
   const [agreed, setAgreed] = React.useState(false) // to what the step before the photo leaves says
-  // a level on the link wins; otherwise the one picked in Settings for new photos
-  const [level, setLevel] = React.useState<Level>(() => {
-    const asked = params.get('level')
-    return isLevel(asked) ? asked : readPrefs().level
-  })
+  const [level, setLevel] = React.useState<Level>(() => levelAt('start', params.get('level')))
   const [hovered, setHovered] = React.useState<number | null>(null)
   const desktop = useMedia('(min-width: 1024px)', true)
   const [capturing, setCapturing] = React.useState(false)
@@ -87,13 +88,27 @@ export default function Check() {
   // from the moment there is a photo it runs edge to edge down the left side, and stays there
   const bleed = step !== 'start' && desktop
 
+  const view = capturing ? 'camera' : step
+  const last = React.useRef<string>(view)
+  React.useLayoutEffect(() => {
+    if (last.current !== view) toHeading()
+    last.current = view
+  }, [view])
+
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
   const [again, setAgain] = React.useState(false) // it is swapping what its last attack still found
   const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
+  const [kept, setKept] = React.useState<File | null>(null) // the same one, once they have it
+  const [saved, setSaved] = React.useState<File | null>(null) // and once it is in their account
   const [why, setWhy] = React.useState('')
+  const [over, setOver] = React.useState<string>()
   const [demo, setDemo] = React.useState(false)
+  const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
+  const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
+  const lost = copy && copy !== kept ? unsaved(sample.clues, !!upload?.camera) : undefined
+  const mayDrop = useLosable(upload && step === 'scan' ? 'Your photo is still being fixed.' : lost)
   const server = React.useRef<Promise<Capabilities> | null>(null)
   const bot = React.useRef<HTMLDivElement>(null)
   const library = React.useRef<HTMLInputElement>(null)
@@ -143,7 +158,7 @@ export default function Check() {
       setProgress((at) => Math.max(at, p.type === 'checking' ? 2 : 1))
       if (p.type === 'again' || p.type === 'checking') setAgain(p.type === 'again')
     }
-    if (p.type === 'found') softly(show) // the list of clues moves the words
+    if (p.type === 'found') softly(show, true) // the list of clues moves the words
     else show()
   }
   const lastTick = async () => {
@@ -172,12 +187,14 @@ export default function Check() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, upload, sample])
 
-  const go = (s: StepId, at?: Level) =>
+  const go = (s: StepId, at?: Level) => {
+    if (s === 'start' && asksFirst(step, over) && !mayDrop.current()) return
     softly(() => {
+      setLevel((now) => levelAt(s, params.get('level'), at ?? now))
       if (s === 'start') return reset()
-      if (at) setLevel(at)
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan') {
+        had.current = at && { sample, step, why, level }
         if (step === 'consent') setAgreed(true) // "Agree and fix"
         setClues([])
         setAgain(false)
@@ -189,6 +206,7 @@ export default function Check() {
       setStep(s)
       window.scrollTo({ top: 0 })
     })
+  }
 
   // The person's own photo leaves here, once they have agreed. Their location is read now, only once
   // and only if the photo can get a score.
@@ -201,7 +219,8 @@ export default function Check() {
       const can = await (server.current ?? capabilities()).catch(capabilities)
       server.current = null
       if (signal.aborted) return
-      if (!can.fixes) throw new ApiError('Our photo fixer is switched off right now.', 0)
+      const shut = closed(can)
+      if (shut) throw new ApiError(shut, 0, true)
       const proof = can.turnstile ? await challenge(bot.current, signal) : null
       if (signal.aborted) return
       if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)
@@ -218,19 +237,30 @@ export default function Check() {
       if (signal.aborted) return
       await lastTick()
       if (signal.aborted) return
+      if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
-      setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
+      const name = isFixed(result.sample.clues) ? 'fixed-photo.jpg' : 'photo-copy.jpg'
+      // a check that didn't finish leaves nothing to save
+      setCopy(result.outcome === 'unknown' ? null : new File([fixed], name, { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
+      setOver(undefined)
       setDemo(can.fake)
+      setAccounts(can.accounts)
       setSent({ size: copied.size, located: !!where, saved })
       go(result.outcome)
     }
     fix(upload).catch((e: unknown) => {
       if (signal.aborted) return
       const reason = e instanceof ApiError ? e.message : 'We couldn’t reach the checker.'
-      const next = afterError(e)
-      go(next)
-      if (next === 'consent') toast(reason)
+      setOver(e instanceof ApiError && e.over ? reason : undefined)
+      const last = had.current
+      const next = afterError(e, last?.step)
+      go(next, last?.level)
+      if (last) {
+        setSample(last.sample)
+        setWhy(last.why)
+        toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { duration: 8000 })
+      } else if (next === 'consent') toast(reason)
       else setWhy(reason)
     })
     // leaving the step (Close, another photo) drops the answer
@@ -240,7 +270,8 @@ export default function Check() {
 
   const onPhoto = async (file: File, camera = false) => {
     if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
-    if (!file.size || file.size > MAX_MB * 1024 * 1024) return void toast(`Choose a photo up to ${MAX_MB} MB.`)
+    const no = refusal(file)
+    if (no) return void toast(no)
     const id = ++sequence.current
     const opening = `opening-${id}`
     const [photo, position, saved] = await Promise.all([
@@ -259,12 +290,16 @@ export default function Check() {
     server.current = capabilities()
     server.current.catch(() => {})
     const s = uploadSample(photo.url, photo.size, !!position)
-    setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
-    setCapturing(false)
-    setAgreed(false)
-    setCopy(null)
-    setSample(s)
-    go('consent')
+    // in one step, or the start shows for a moment behind the camera
+    softly(() => {
+      setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
+      setCapturing(false)
+      setAgreed(false)
+      setCopy(null)
+      setSample(s)
+      setStep('consent')
+      window.scrollTo({ top: 0 })
+    })
   }
 
   // a phone opens its share sheet, which can also save the photo; a computer downloads it
@@ -274,18 +309,18 @@ export default function Check() {
     if (!copy) return
     // the better the fix, the easier it is to post the wrong one later
     const remind = (which: string) => toast(`${which} The original looks the same.`, { duration: 8000 })
-    if (shares)
-      return void navigator.share({ files: [copy] }).then(
-        () => remind('If you saved it, it’s the newest of your photos.'),
-        (e: unknown) => {
-          if (!(e instanceof DOMException && e.name === 'AbortError')) toast('We couldn’t open the share sheet. Try again.')
-        },
-      )
-    const a = document.createElement('a')
-    a.href = sample.photo!.fixed
-    a.download = copy.name
-    a.click()
-    remind(`Look for ${copy.name}.`)
+    const save = () => {
+      if (!download(sample.photo!.fixed, copy.name)) return
+      setKept(copy)
+      remind(`Look for ${copy.name}.`)
+    }
+    if (!shares) return save()
+    void share(copy).then((how) => {
+      if (how === 'refused') save()
+      if (how !== 'shared') return
+      setKept(copy)
+      remind('If you saved it, it’s the newest of your photos.')
+    })
   }
 
   const ctx: FlowCtx = {
@@ -314,10 +349,15 @@ export default function Check() {
     share: shareFixed,
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
-    own: upload ? { scored: upload.scored, clues, again, shares, demo, why, sent } : undefined,
+    own: upload ? { scored: upload.scored, clues, again, shares, demo, accounts, why, over, sent } : undefined,
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
+    saved: !!copy && copy === saved,
+    onSaved: () => {
+      setKept(copy)
+      setSaved(copy)
+    },
   }
 
   return (
@@ -334,8 +374,8 @@ export default function Check() {
         )}
       >
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
-          <Link href="/" className="rounded-md" aria-label="Before You Post, home">
-            <Wordmark />
+          <Link href="/" className="-my-2.5 rounded-md py-2.5" aria-label="Before You Post, home">
+            <Wordmark className="max-[349px]:text-body" />
           </Link>
           <div className="flex items-center gap-2">
             {/* logged in, the account menu; logged out the header stays quiet, and saving asks */}
@@ -374,8 +414,11 @@ export default function Check() {
               <main className="flex w-full flex-1 flex-col px-[var(--gutter)] [--gutter:16px] md:[--gutter:48px]">
                 {step === 'start' ? null : <Stage ctx={ctx} className="vt-stage w-full" />}
                 <div className="vt-panel flex flex-1 flex-col pt-6">
-                  <Panel ctx={ctx} />
-                  {step === 'scan' && upload && <div ref={bot} />}
+                  {/* a box here too, as on a desktop: a tablet that is turned keeps its panel, and what was saved or typed */}
+                  <div className="contents">
+                    <Panel ctx={ctx} />
+                    {step === 'scan' && upload && <div ref={bot} />}
+                  </div>
                 </div>
               </main>
             )}
@@ -397,6 +440,10 @@ export default function Check() {
           }}
         />
       </GuardProvider>
+      {/* here through every step: words are only read out where there was something before them */}
+      <p role="status" className="sr-only">
+        {spoken(ctx)}
+      </p>
     </div>
   )
 }

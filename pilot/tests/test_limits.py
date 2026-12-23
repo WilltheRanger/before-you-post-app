@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 
@@ -20,6 +21,7 @@ from byp.providers.editor import EST_COST_PER_EDIT_USD, EditResult, FakeEditor
 from .conftest import make_jpeg
 from .test_app import client, post
 from .test_edit_loop import FORM as FIX_FORM
+from .test_store import FakeRest, store
 
 RED = (220, 30, 30)  # the fakes find a house number and a street sign in a red photo
 
@@ -69,13 +71,20 @@ def test_old_visitors_are_forgotten():
     assert lim.allow("somebody new") and len(lim._hits) == 1
 
 
+def said(why: str, status: int = 200) -> httpx.Response:
+    return httpx.Response(status, json={"success": False, "error-codes": [why]})
+
+
 @pytest.mark.parametrize(
     ("answer", "code"),
-    [(httpx.ConnectTimeout("down"), 503), (httpx.Response(502), 503), (httpx.Response(200, text="<html>"), 503),
+    [(httpx.ConnectTimeout("down"), 502), (httpx.Response(502), 502), (httpx.Response(200, text="<html>"), 502),
+     (httpx.Response(200, json=[]), 502), (httpx.Response(500, json={"success": True}), 502),
+     (said("invalid-input-secret"), 502), (said("invalid-input-secret", 400), 502), (said("internal-error"), 502),
+     (said("invalid-input-response"), 403), (said("invalid-input-response", 400), 403), (said("timeout-or-duplicate"), 403),
      (httpx.Response(200, json={"success": False}), 403), (httpx.Response(200, json={"success": "yes"}), 403),
      (httpx.Response(200, json={"success": True}), 200)],
 )  # fmt: skip
-def test_the_bot_check_being_down_is_not_the_visitors_fault_and_never_a_way_in(monkeypatch, answer, code):
+def test_the_bot_check_being_down_is_not_the_visitors_fault_and_never_a_way_in(monkeypatch, caplog, answer, code):
     class Cloudflare:
         def __init__(self, **_):
             pass
@@ -91,10 +100,13 @@ def test_the_bot_check_being_down_is_not_the_visitors_fault_and_never_a_way_in(m
                 raise answer
             return answer
 
-    c = client(turnstile_secret="secret")
+    c = client(turnstile_secret="hush")
     monkeypatch.setattr(byp.app.httpx, "AsyncClient", Cloudflare)
-    assert post(c, make_jpeg(seed=1), turnstile_token="t").status_code == code
+    assert post(c, make_jpeg(seed=1), turnstile_token="a token").status_code == code
+    assert ("the bot check gave no answer: " in caplog.text) == (code == 502)  # or nobody would find a wrong secret
+    assert "hush" not in caplog.text and "a token" not in caplog.text
     assert post(c, make_jpeg(seed=1)).status_code == 403  # no token at all
+    assert post(c, make_jpeg(seed=1), turnstile_token="t" * 2049).status_code == 403  # longer than any real one
 
 
 # --- money ------------------------------------------------------------------------
@@ -128,6 +140,27 @@ def test_a_request_that_ran_past_midnight_does_not_touch_the_new_day():
     guard.record(0.1)
     r.settle()
     assert guard.spent_today == pytest.approx(0.1)
+
+
+def check_app(rest: FakeRest, checks: float, per_week: int = 2) -> FastAPI:
+    """A server with money for this many checks, and the weekly limit in ``rest``."""
+    s = Settings(providers="fake", server_fix=False, daily_spend_limit_usd=checks * CHECK_USD)
+    return create_app(s, store=store(rest, per_week))
+
+
+async def test_a_check_that_cannot_be_paid_for_uses_up_no_weekly_result():
+    rest = FakeRest()
+    app = check_app(rest, checks=1.5)
+    files = {"image": ("p.jpg", make_jpeg(seed=5), "image/jpeg")}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as c:
+        both = await asyncio.gather(*(c.post("/v1/check", files=files, data=FIX_FORM) for _ in range(2)))
+    assert sorted(r.status_code for r in both) == [200, 503] and list(rest.slots.values()) == [1]
+
+
+@pytest.mark.parametrize(("down", "code"), [(False, 429), (True, 502)])
+def test_a_check_refused_for_its_weekly_results_keeps_no_money(down, code):
+    c = TestClient(check_app(FakeRest(down=down), checks=99, per_week=0))
+    assert post(c, make_jpeg(seed=6)).status_code == code and c.app.state.spend.spent_today == 0
 
 
 async def test_no_edit_is_made_once_the_money_is_gone():
@@ -195,8 +228,8 @@ class SlowEditor(FakeEditor):
         return out
 
 
-def fix_app(editor):
-    app = create_app(Settings(providers="fake", server_fix=True, fix_engine="edit"))
+def fix_app(editor, store=None, **settings):
+    app = create_app(Settings(providers="fake", server_fix=True, fix_engine="edit", **settings), store=store)
     # The app's own budgeted editor, around ours.
     fixer = next(c.cell_contents for r in app.routes if getattr(r, "path", "") == "/v1/fix"
                  for c in r.endpoint.__closure__ if hasattr(c.cell_contents, "editor"))  # fmt: skip
@@ -207,12 +240,13 @@ def fix_app(editor):
 @pytest.mark.parametrize("stream", ["true", "false"])
 def test_a_fix_that_crashes_keeps_no_money_and_says_so_in_our_words(stream, caplog):
     app = fix_app(SlowEditor(breaks=True))
-    c = TestClient(app, raise_server_exceptions=False)
+    c = TestClient(app)
     r = c.post("/v1/fix", files={"image": ("p.jpg", make_jpeg(RED, seed=2), "image/jpeg")}, data={**FIX_FORM, "stream": stream})
     if stream == "true":
         assert [e for e in map(json.loads, r.text.split("\n")[:-1])][-1] == {"type": "error", "detail": OUR_FAULT}
     else:
-        assert r.status_code == 500
+        assert (r.status_code, r.json()) == (500, {"detail": OUR_FAULT})
+    assert "error=RuntimeError < " in caplog.text
     assert "private words" not in r.text and "private words" not in caplog.text
     # Only the edit that broke off stays counted: it may still be billed.
     assert app.state.spend.spent_today == pytest.approx(EST_COST_PER_EDIT_USD, abs=0.01)

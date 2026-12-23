@@ -68,6 +68,12 @@ def test_a_garbled_entry_spoils_the_verdict_but_not_the_rest_of_the_list():
     assert out.status is Status.ERROR and [c.text for c in out.clues] == ["Example St"]
 
 
+@pytest.mark.parametrize("missing", ["kind", "text"])
+def test_a_clue_that_comes_without_its_kind_or_its_words_does_too(missing):
+    out = parse_spot(reply({"clues": [{k: v for k, v in clue().items() if k != missing}]}))
+    assert out.status is Status.ERROR and out.clues[0].box is not None
+
+
 @pytest.mark.parametrize("finish", ["SAFETY", "PROHIBITED_CONTENT", "IMAGE_SAFETY"])
 def test_a_safety_stop_is_blocked(finish):
     assert parse_spot(reply({"clues": []}, finish)).status is Status.BLOCKED
@@ -77,7 +83,7 @@ def test_a_safety_stop_is_blocked(finish):
 # --- boxes and words ----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("box", [None, (1, 2, 3), ("a", 1, 2, 3)])
+@pytest.mark.parametrize("box", [None, (1, 2, 3), ("a", 1, 2, 3), (10**400, 1, 2, 3)], ids=["none", "three", "a word", "huge"])
 def test_a_readable_sign_with_a_broken_box_still_counts(box):
     c = one(box=box)
     assert c.text == "Example St" and c.box is None
@@ -210,6 +216,22 @@ async def test_every_model_client_survives_a_reply_that_is_not_ours(junk):
     assert plan.status is Status.ERROR
     status, read, _ = await GeminiReader(api_key="k", model="m", client=fresh()).read(RGB, [Box(0, 0, 1, 1)])
     assert status is Status.ERROR and read == [None]
+
+
+@pytest.mark.parametrize(
+    ("items", "read"),
+    [
+        ([(1, "EXAMPLE ST"), (1, "OAK ST")], "EXAMPLE ST OAK ST"),  # two signs on one post, each listed by itself
+        ([(1, "")], ""),
+        ([(1, None)], None),
+        ([(2, "OAK ST")], None),
+    ],
+)
+async def test_the_reader_leaves_out_nothing_that_was_read_on_a_sign(items, read):
+    server = Server(httpx.Response(200, json=reply({"items": [{"n": n, "text": text} for n, text in items]})))
+    async with server.client() as client:
+        status, got, _ = await GeminiReader(api_key="k", model="m", client=client).read(RGB, [Box(0, 0, 1, 1)])
+    assert status is Status.OK and got == [read]
 
 
 def test_the_attackers_missing_clue_list_is_an_error_too():

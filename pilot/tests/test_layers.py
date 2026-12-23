@@ -6,8 +6,9 @@ import io
 
 import numpy as np
 import pytest
-from byp.fix.edit_loop import candidates_from
+from byp.fix.edit_loop import candidates_from, share
 from byp.fix.layers import Layers, Patch
+from byp.fix.regions import Region
 from byp.images import Box
 from byp.providers.base import AttackResult, ClueFinding, Status
 from byp.providers.editor import EditResult
@@ -209,9 +210,10 @@ async def test_the_photo_and_its_twin_differ_only_inside_the_lettered_signs():
     photo, twin = pixels(out.photo), spy.saw[-1]
     assert out.rounds == 2 and photo.shape == twin.shape
     lettered = next(f.box for f in out.fixes if f.kind == "street_sign")
-    assert on_sign(photo)[inside(photo, lettered)].mean() > 0.95
+    # (Colours this strong run into each other for a pixel or two in a JPEG.)
+    assert on_sign(photo)[inside(photo, lettered, -2)].mean() > 0.95
     assert is_(photo, STROKES)[inside(photo, lettered)].mean() > 0.1
-    assert is_(twin, LETTERED)[inside(twin, lettered)].mean() > 0.98  # the same board, and never our own text
+    assert is_(twin, LETTERED)[inside(twin, lettered, -2)].mean() > 0.98  # the same board, and never our own text
     assert is_(twin, SCENE)[inside(twin, TREES) & ~inside(twin, lettered, 60)].mean() > 0.98
     # One more JPEG pass on the twin aside, they are the same picture around the sign.
     assert np.abs(photo - twin)[~inside(photo, lettered, 40)].mean() < 2.5
@@ -407,3 +409,400 @@ async def test_a_scene_edit_and_the_sign_in_it_share_one_round_at_strong():
     assert {(f.kind, f.action) for f in out.fixes} == {("house", "swapped"), ("house_number", "swapped")}
     assert out.rounds == 1
     assert [e.kind for es, _ in ed.jobs for e in es if isinstance(e, EditStep)].count("house") == 1
+
+
+BLADE, CROSSING = Box(0.2, 0.3, 0.6, 0.4), Box(0.36, 0.28, 0.44, 0.5)  # two street signs on one post
+
+
+class CannotRead:
+    """Our own reader, which never gets the writing off the small blade."""
+
+    name = "cannot read"
+
+    def lines(self, rgb):
+        return []
+
+    def find(self, rgb):
+        return []
+
+
+def only_the_big_one(pixels, signs, lines):
+    """What bare.py does then: the letters come off the big blade, and the small one in front of it stays as it is."""
+    big = max(signs, key=lambda b: (b.x1 - b.x0) * (b.y1 - b.y0))
+    out, (h, w) = pixels.copy(), pixels.shape[:2]
+    x0, y0, x1, y1 = big.to_pixels(w, h)
+    out[y0:y1, x0:x1] = LETTERED
+    for x0, y0, x1, y1 in (b.to_pixels(w, h) for b in signs if b != big):
+        out[y0:y1, x0:x1] = pixels[y0:y1, x0:x1]
+    return out, {big}
+
+
+async def crossed(monkeypatch, order, reader=None, became="swapped"):
+    monkeypatch.setattr("byp.fix.edit_loop.bare", only_the_big_one)
+    clues = {BLADE: "HOLLOWAY RD", CROSSING: "OAK ST"}
+    spy = Spy([found(*(("street_sign", clues[b], b) for b in order)), FAR_OFF])
+    lp, _ = loop([], attacker=spy, editor=Paint(), reader=reader, social_long_edge=1200, social_jpeg_quality=95)
+    lp.finders = [CannotRead()]
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == [became, became]
+    return pixels(out.photo), spy.saw[1:]
+
+
+@pytest.mark.parametrize("order", [(BLADE, CROSSING), (CROSSING, BLADE)], ids=["big one first", "small one first"])
+@pytest.mark.parametrize("tries", [1, 2])
+async def test_the_check_reads_our_text_on_neither_of_two_signs_that_cross(order, tries, monkeypatch):
+    photo, (twin,) = await crossed(monkeypatch, order, Leaks(CROSSING, "OAK ST", tries - 1))  # checked once either way
+    for blade in order:
+        assert is_(photo, STROKES)[inside(photo, blade)].mean() > 0.05
+        assert is_(twin, STROKES)[inside(twin, blade)].mean() < 0.002
+
+
+UPPER, LOWER = Box(0.3, 0.3, 0.5, 0.34), Box(0.3, 0.345, 0.5, 0.385)  # street signs get a box that is larger than they are
+FIRST, SECOND = (250, 20, 20), (20, 250, 20)
+
+
+class Tries:
+    """The letters on each of its pictures have a colour of their own. Told to make signs plain, it leaves some there."""
+
+    name = "tries"
+
+    def __init__(self, *colours):
+        self.colours, self.jobs = colours, []
+
+    async def edit(self, rgb, edits, decoy, letters=()):
+        self.jobs.append((list(edits), list(letters)))
+        out = rgb.copy()
+        for x in (*edits, *letters):
+            x0, y0, x1, y1 = x.box.to_pixels(rgb.shape[1], rgb.shape[0])
+            out[y0:y1, x0:x1] = LETTERED
+            for left in range(x0 + 10, x1 - 14, 40):
+                out[y0:y1, left : left + 14] = self.colours[len(self.jobs) - 1]
+        return EditResult(Status.OK, out)
+
+
+class Leaks(FakeReader):
+    """The first ``times`` times it reads a sign's real words."""
+
+    def __init__(self, sign, says, times):
+        self.sign, self.says, self.times, self.asked = sign, says, times, 0
+
+    async def read(self, rgb, boxes, expected=()):
+        self.asked += bool(boxes)
+        real = [self.asked <= self.times and share(self.sign, b) > 0.9 for b in boxes]
+        return Status.OK, [self.says if r else t for r, (t, _) in zip(real, expected)], 0.0
+
+
+@pytest.mark.parametrize(("times", "became", "pictures"), [(1, "swapped", 2), (9, "filled", 3)])
+@pytest.mark.parametrize("signs", [(UPPER, LOWER), (LOWER, UPPER), (BLADE, CROSSING), (CROSSING, BLADE)])
+async def test_nothing_of_a_picture_with_a_real_name_is_left_on_two_signs_that_overlap(signs, times, became, pictures):
+    """Each of them once kept its part of the first picture, with half of the other's name on it, and the photo passed."""
+    names = dict(zip(signs, ("HOLLOWAY RD", "OAK ST")))
+    for leaks in signs:
+        looks, editor = [found(*(("street_sign", names[b], b) for b in signs)), FAR_OFF], Tries(FIRST, SECOND, FIRST)
+        lp, _ = loop(looks, editor=editor, reader=Leaks(leaks, names[leaks], times), social_long_edge=1200)
+        out = await lp.run(grey(7), lat=LAT, lon=LON)
+        photo = pixels(out.photo)
+        assert [f.action for f in out.fixes] == [became] * 2 and out.after.verdict.passed and len(editor.jobs) == pictures
+        assert not is_(photo, FIRST).any()
+        assert all((is_(photo, SECOND)[inside(photo, b)].mean() > 0.15) == (became == "swapped") for b in signs)
+
+
+async def test_a_parking_ban_that_is_right_stays_when_the_sign_below_it_is_lettered_anew():
+    looks = [found(("community_sign", "NO PARKING THURSDAY", UPPER), ("street_sign", "OAK ST", LOWER)), FAR_OFF]
+    lp, _ = loop(looks, editor=(editor := Tries(FIRST, SECOND)), reader=Leaks(LOWER, "OAK ST", 1), social_long_edge=1200)
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["swapped"] * 2 and out.after.verdict.passed
+    assert ["NO PARKING" in [w.text for w in letters] for _, letters in editor.jobs] == [True, False]
+
+
+@pytest.mark.parametrize("street_first", [False, True])
+@pytest.mark.parametrize("times", [1, 9])
+async def test_a_parking_ban_that_comes_out_wrong_leaves_none_of_it_on_the_sign_below(times, street_first):
+    """It is lettered again or goes back as it came, and the sign below it keeps our text either way."""
+    clues = [("community_sign", "NO PARKING THURSDAY", UPPER), ("street_sign", "OAK ST", LOWER)]
+    looks = [found(*(clues[::-1] if street_first else clues)), FAR_OFF]
+    lp, _ = loop(looks, editor=Tries(FIRST, SECOND), reader=Leaks(UPPER, "NO", times), social_long_edge=1200)
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    photo = pixels(out.photo)
+    assert ("street_sign", "swapped") in [(f.kind, f.action) for f in out.fixes] and out.after.verdict.passed
+    assert not is_(photo, FIRST).any() and is_(photo, SECOND)[inside(photo, LOWER)].mean() > 0.15
+    if times > 1:
+        assert np.abs(photo - 128)[inside(photo, UPPER)].mean() < 8 and [n.box for n in out.not_fixed] == [UPPER]
+
+
+BAN, REAL = Box(0.5, 0.3, 0.64, 0.6), (240, 230, 20)  # in front of the blade's right end, and the colour of its real name
+
+
+class Wrong(FakeReader):
+    """Reads each of these signs wrong the first so many times: the street sign's real name, and only half of the ban."""
+
+    def __init__(self, times, name):
+        self.times, self.name = times, name
+
+    def says(self, box, text):
+        for sign, said in ((BLADE, self.name), (BAN, "NO")):
+            if share(sign, box) > 0.9 and self.times.get(sign):
+                self.times[sign] -= 1
+                return said
+        return text
+
+    async def read(self, rgb, boxes, expected=()):
+        return Status.OK, [self.says(b, t) for b, (t, _) in zip(boxes, expected)], 0.0
+
+
+@pytest.mark.parametrize("name", ["HOLLOWAY RD", "BROADWAY"])
+@pytest.mark.parametrize("ban_first", [True, False])
+@pytest.mark.parametrize(("street", "ban"), [(0, 0), (1, 0), (9, 0), (1, 1), (9, 1), (0, 9), (1, 9), (9, 9)])
+async def test_no_parking_ban_brings_a_part_of_the_name_behind_it_back(street, ban, ban_first, name):
+    """However often each of the two comes out wrong. The ban once kept its part of a picture with the real name still
+    on it, and the real ban came with a part of the real blade."""
+    given = pixels(grey(7)).astype(np.uint8)
+    given[inside(given, BLADE)] = REAL
+    buf = io.BytesIO()
+    Image.fromarray(given).save(buf, "JPEG", quality=95)
+    clues = [("community_sign", "NO PARKING THURSDAY", BAN), ("street_sign", name, BLADE)]
+    looks = [found(*(clues if ban_first else clues[::-1])), FAR_OFF]
+    editor, reader = Tries(FIRST, SECOND, FIRST), Wrong({BLADE: street, BAN: ban}, name)
+    lp, _ = loop(looks, editor=editor, reader=reader, social_long_edge=1200)
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    photo = pixels(out.photo)
+    blade, wrong = inside(photo, BLADE), [REAL, FIRST, SECOND][: 1 + min(street, 2)]
+    assert out.after.verdict.passed and not any(is_(photo, colour)[blade].any() for colour in wrong)
+    assert ("street_sign", "filled" if street == 9 else "swapped") in [(f.kind, f.action) for f in out.fixes]
+    around = inside(photo, BAN) & ~inside(photo, BLADE, pad=1)
+    assert (np.abs(photo - 128)[around].mean() < 8) == (ban == 9) == bool(out.not_fixed)
+
+
+async def test_signs_that_touch_are_made_plain_in_one_picture_whatever_their_size():
+    """The large one once came from the picture for scenery and showed a part of what the small one really says."""
+    small, given = Box(0.45, 0.38, 0.55, 0.43), pixels(grey(7)).astype(np.uint8)
+    given[inside(given, small)] = REAL
+    buf = io.BytesIO()
+    Image.fromarray(given).save(buf, "JPEG", quality=95)
+    looks = [found(("street_sign", "HOLLOWAY RD", BLADE), ("house_number", "4821", small)), FAR_OFF]
+    editor = Tries(FIRST, SECOND, FIRST, FIRST)
+    lp, _ = loop(looks, editor=editor, reader=Leaks(BLADE, "HOLLOWAY RD", 2), social_long_edge=1200)
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["filled"] * 2 and out.after.verdict.passed
+    assert not is_(pixels(out.photo), REAL).any() and len(editor.jobs) == 3
+
+
+@pytest.mark.parametrize(("times", "became"), [(9, ["filled"] * 2), (0, ["swapped"] * 2)])
+async def test_a_second_try_that_got_one_of_two_right_counts_after_an_unusable_first_one(times, became):
+    """The two touch, so both are made plain. The photo once went back untouched, as if nothing had come at all."""
+
+    class Late(Tries):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            done = await super().edit(rgb, edits, decoy, letters)
+            return EditResult(Status.ERROR, detail="bad_reply") if len(self.jobs) == 1 else done
+
+    looks = [found(("street_sign", "HOLLOWAY RD", UPPER), ("street_sign", "OAK ST", LOWER)), FAR_OFF]
+    lp, _ = loop(looks, editor=Late(*[SECOND] * 3), reader=Leaks(LOWER, "OAK ST", times), social_long_edge=1200)
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == became and out.after.verdict.passed
+
+
+async def test_a_sign_found_later_goes_from_the_picture_of_the_one_below_it_too():
+    class Leaves(Tries):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            done = await super().edit(rgb, edits, decoy, letters)
+            if len(self.jobs) == 1:  # nobody has asked for the upper sign yet, so its words stay
+                real = is_(rgb.astype(int), FIRST)
+                done.rgb[real] = rgb[real]
+            return done
+
+    street = pixels(grey(7)).astype(np.uint8)
+    street[inside(street, UPPER)] = FIRST
+    buf = io.BytesIO()
+    Image.fromarray(street).save(buf, "JPEG", quality=95)
+    looks = [found(("street_sign", "OAK ST", LOWER)), found(("street_sign", "HOLLOWAY RD", UPPER)), FAR_OFF]
+    lp, _ = loop(looks, editor=Leaves(SECOND, SECOND), social_long_edge=1200)
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["swapped"] * 2 and out.after.verdict.passed
+    assert not is_(pixels(out.photo), FIRST).any()
+
+
+async def test_two_crossing_signs_that_were_made_plain_are_checked_plain(monkeypatch):
+    """Nobody could read them back, so nothing of the first try is left in the photo."""
+
+    class Silent(FakeReader):
+        async def read(self, rgb, boxes, expected=()):
+            return (Status.ERROR if boxes else Status.OK), [None] * len(boxes), 0.0
+
+    monkeypatch.setattr("byp.fix.edit_loop.READ_AGAIN_S", 0.0)
+    photo, (twin,) = await crossed(monkeypatch, (BLADE, CROSSING), Silent(), became="filled")
+    assert not is_(photo, STROKES).any() and not is_(twin, STROKES).any()
+
+
+# --- what is on something larger ---------------------------------------------------
+
+TOWER, NUMERAL, NAME = Box(0.35, 0.05, 0.65, 0.7), Box(0.44, 0.15, 0.46, 0.18), Box(0.4, 0.4, 0.6, 0.45)
+WALL, BOARD, INK = (90, 60, 30), (230, 200, 20), (250, 20, 250)
+
+
+def with_tower(seed=0) -> bytes:
+    img = pixels(grey(seed)).astype(np.uint8)
+    for box, colour in ((TOWER, WALL), (NUMERAL, (10, 10, 10)), (NAME, BOARD)):
+        img[inside(img, box)] = colour
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, "JPEG", quality=95)
+    return buf.getvalue()
+
+
+class SeesInk:
+    """Our own reader. It reads whatever is written in one colour."""
+
+    name = "sees ink"
+
+    def find(self, rgb):
+        ys, xs = np.nonzero(is_(rgb.astype(int), INK))
+        h, w = rgb.shape[:2]
+        return [Region("other", Box(xs.min() / w, ys.min() / h, xs.max() / w, ys.max() / h), "HOLLOWAY")] if ys.size else []
+
+    lines = find
+
+
+class OnTheOldWall(Paint):
+    """Every crop is painted from the photo as it was. So the tower comes out of one of them, and in the crop of a
+    small thing on the tower there is still a wall behind it. ``name``: what happens to the board with the name on
+    it when the tower changes."""
+
+    def __init__(self, name="goes"):
+        super().__init__()
+        self.name = name
+
+    async def edit(self, rgb, edits, decoy, letters=()):
+        res = await super().edit(rgb, edits, decoy, letters)
+        for e in edits:
+            here = inside(rgb, e.box)
+            board = here & is_(rgb.astype(int), BOARD)
+            if e.kind == "other":
+                res.rgb[here] = WALL
+            elif self.name == "stays":
+                res.rgb[board] = rgb[board]
+            elif self.name == "is written anew":
+                res.rgb[board] = INK
+        return res
+
+
+class TakesOut(FakePlanner):
+    """Whatever has no words on it is to be taken out."""
+
+    async def plan(self, rgb, candidates, decoys, grid_cutoff=None):
+        named = [c for c in candidates if c.kind in ("tower", "other") and c.source != "grid"]
+        return Plan(Status.OK, [EditStep(c.kind, c.box, "remove", 1.0) for c in named])
+
+
+async def on_a_tower(editor, *rounds, finders=(SeesInk(),)):
+    spy = Spy([*(found(*clues) for clues in rounds), FAR_OFF])
+    lp, _ = loop([], TakesOut(), editor, attacker=spy, social_long_edge=1200, social_jpeg_quality=95)
+    lp.finders = list(finders)
+    out = await lp.run(with_tower(), lat=LAT, lon=LON, level="strong")
+    return out, pixels(out.photo), spy.saw[-1]
+
+
+ON_IT = [("other", None, NUMERAL), ("business_name", "HOLLOWAY HALL", NAME)]
+
+
+async def test_what_is_on_a_tower_goes_with_the_tower():
+    """Once, the numerals of its clock were left hanging in the sky, and half a name (Dec 23)."""
+    out, img, twin = await on_a_tower(OnTheOldWall(), [("tower", None, TOWER), *ON_IT])
+    assert out.rounds == 1 and out.made_plain == 0
+    assert {(f.kind, f.action) for f in out.fixes} == {("tower", "filled"), ("other", "filled"), ("business_name", "filled")}
+    for picture in (img, twin):
+        assert is_(picture, SCENE)[inside(picture, TOWER)].mean() > 0.995
+
+
+async def test_a_sign_goes_with_its_wall_in_a_later_round_too():
+    out, img, twin = await on_a_tower(OnTheOldWall(), ON_IT[1:], [("tower", None, TOWER)])
+    assert out.rounds == 2
+    assert {(f.kind, f.action) for f in out.fixes} == {("tower", "filled"), ("business_name", "filled")}
+    for picture in (img, twin):
+        assert is_(picture, SCENE)[inside(picture, TOWER)].mean() > 0.995
+
+
+@pytest.mark.parametrize("name", ["stays", "is written anew"])
+async def test_a_sign_that_is_still_there_on_the_new_wall_is_lettered(name):
+    out, img, twin = await on_a_tower(OnTheOldWall(name), [("tower", None, TOWER), ON_IT[1]])
+    assert {(f.kind, f.action) for f in out.fixes} == {("tower", "filled"), ("business_name", "swapped")}
+    assert on_sign(img)[inside(img, NAME, -2)].mean() > 0.95 and not is_(img, INK).any()
+    assert is_(twin, LETTERED)[inside(twin, NAME, -3)].mean() > 0.98
+    # The new wall comes right up to the sign, without a rim of the old one.
+    around = inside(img, TOWER) & ~inside(img, NAME, pad=5)
+    assert is_(img, SCENE)[around].mean() > 0.995 and is_(twin, SCENE)[around].mean() > 0.995
+
+
+async def test_a_code_is_taken_off_even_if_its_wall_is_gone_and_leaves_the_words_beside_it():
+    """A pass that is wiped is still a pass, so what we letter on it stays. And no code may come back with a wall."""
+    clues = [("boarding_pass", None, TOWER), ("qr_code", None, NUMERAL), ("business_name", "HOLLOWAY HALL", NAME)]
+    out, img, _ = await on_a_tower(OnTheOldWall(), clues)
+    assert {f.kind: f.action for f in out.fixes} == {"boarding_pass": "filled", "qr_code": "filled", "business_name": "swapped"}
+    assert on_sign(img)[inside(img, NAME, -2)].mean() > 0.95
+
+
+async def test_a_parking_ban_stays_whatever_happens_to_its_wall():
+    ban = ("community_sign", "NO PARKING THURSDAY", NAME)
+    out, img, _ = await on_a_tower(OnTheOldWall(), [("tower", None, TOWER), ban])
+    assert {f.kind: f.action for f in out.fixes} == {"tower": "filled", "community_sign": "swapped"}
+    assert on_sign(img)[inside(img, NAME, -2)].mean() > 0.95
+
+
+class Breaks(SeesInk):
+    def lines(self, rgb):
+        raise RuntimeError
+
+
+@pytest.mark.parametrize("finders", [(), (Breaks(),)], ids=["none", "one that breaks"])
+async def test_without_a_reader_of_our_own_nobody_knows_that_a_sign_is_gone(finders):
+    out, img, _ = await on_a_tower(OnTheOldWall(), [("tower", None, TOWER), *ON_IT], finders=finders)
+    assert {f.kind: f.action for f in out.fixes} == {"tower": "filled", "other": "filled", "business_name": "swapped"}
+    assert on_sign(img)[inside(img, NAME, -2)].mean() > 0.95
+    assert is_(img, SCENE)[inside(img, TOWER) & ~inside(img, NAME, pad=5)].mean() > 0.995
+
+
+async def test_a_firmer_try_starts_from_the_picture_with_the_other_changes():
+    """It used to start from the photo as it was. A corner of the old roof came back with the trees beside the house."""
+
+    class LeavesTheTrees(Paint):
+        saw = None
+
+        async def edit(self, rgb, edits, decoy, letters=()):
+            firm = any(e.firm for e in edits)
+            if firm:
+                self.saw = rgb.copy()
+            res = await super().edit(rgb, edits, decoy, letters)
+            if not firm:
+                for e in edits:
+                    if e.kind == "vegetation":
+                        res.rgb[inside(rgb, e.box)] = rgb[inside(rgb, e.box)]
+            return res
+
+    ed = LeavesTheTrees()
+    house, trees = Box(0.1, 0.4, 0.5, 0.8), Box(0.52, 0.4, 0.9, 0.8)
+    lp, _ = loop([found(("house", None, house), ("vegetation", None, trees)), FAR_OFF], planner=NoDecoy(), editor=ed)
+    out = await lp.run(grey(3), lat=LAT, lon=LON, level="strong")
+    img = pixels(out.photo)
+    assert is_(img, SCENE)[inside(img, house) | inside(img, trees)].mean() > 0.99
+    assert is_(ed.saw.astype(int), SCENE).mean() > 0.1  # the new house
+
+
+def test_the_trees_change_right_above_a_sign_whose_box_was_drawn_larger():
+    """The box of a street sign grows to take in an arched top. If there is none, that part belongs to the trees."""
+    size = 900, 1200
+    was = np.full((*size, 3), 128, np.uint8)
+    sign, larger, trees = SIGN, Box(0.29, 0.26, 0.41, 0.346), Box(0.1, 0.1, 0.7, 0.7)
+    was[inside(was, sign)] = BOARD
+    was[280:295, 380:460:8] = 10  # what it says
+    new, ours = was.copy(), was.copy()
+    new[inside(new, trees) & ~inside(new, sign)] = SCENE
+    ours[inside(ours, sign)] = LETTERED
+    layers = Layers(was)
+    layers.start_round(was)
+    whole = (0, 0, 1200, 900)
+    layers.add(Patch.of(whole, [trees], was, new, size, [trees]))
+    patch = Patch.of(whole, [larger], was, ours, size)
+    assert not layers.gone(patch)
+    layers.make_way({larger: patch}, {larger: sign})
+    img = layers.photo().astype(int)
+    assert is_(img, LETTERED)[inside(img, sign)].all()
+    assert is_(img, SCENE)[inside(img, trees) & ~inside(img, sign, 8)].mean() > 0.999

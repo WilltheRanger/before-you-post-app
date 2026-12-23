@@ -8,6 +8,8 @@ Dec 22). So we look for what is different, paste just that, and follow it for as
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import cv2
 import numpy as np
 
@@ -163,11 +165,17 @@ class Compared:
         keep[0] = False
         return keep[piece].astype(np.uint8)
 
-    def share(self, box: Box) -> float:
-        """How much of the box is different, in percent."""
+    def share(self, box: Box, beside: Iterable[Box] = ()) -> float:
+        """How much of the box is different, in percent. What lies under the boxes ``beside`` it doesn't count, unless
+        that is nearly all of it."""
         x0, y0, x1, y1 = box.to_pixels(self.w, self.h)
-        part = self._changed[y0:y1, x0:x1]
-        return 100.0 * float(part.mean()) if part.size else 0.0
+        own = np.ones((self.h, self.w), bool)
+        for left, top, right, bottom in (b.to_pixels(self.w, self.h) for b in beside):
+            own[top:bottom, left:right] = False
+        part, own = self._changed[y0:y1, x0:x1], own[y0:y1, x0:x1]
+        if not part.size:
+            return 0.0
+        return 100.0 * float((part[own] if own.mean() > 0.2 else part).mean())
 
     def reach(self, box: Box) -> float:
         """How far across the box the longest changed piece goes, in percent. A mean over the box missed a wire
@@ -186,3 +194,33 @@ def weights(mask: np.ndarray, height: int, width: int) -> np.ndarray:
     big = cv2.resize(mask, (width, height), interpolation=cv2.INTER_LINEAR).astype(np.float32) / 255
     soft = cv2.GaussianBlur(big, (0, 0), max(0.8, 1.2 * width / mask.shape[1]))
     return np.clip(1.5 * soft - 0.25, 0, 1)
+
+
+LOOK = 96  # pixels: two small parts are compared at this size, or a tiny shift would count as another picture
+
+
+def likeness(old: np.ndarray, new: np.ndarray, where: np.ndarray) -> float:
+    """How much of what was in a part of the photo is still there, 0 to 1: the same lines in the same places, give or
+    take a few pixels, whatever their colours are now. ``where``: the pixels that count.
+
+    On drawn examples, words and numbers on a wall of another colour came to 0.95 or more, and what had gone with
+    its wall to less than 0.3. Another sign in the place of the old one was in between."""
+    h, w = old.shape[:2]
+    k = min(1.0, LOOK / max(h, w))
+    size = max(8, round(w * k)), max(8, round(h * k))
+
+    def lines(x: np.ndarray) -> np.ndarray:
+        grey = cv2.cvtColor(np.ascontiguousarray(x), cv2.COLOR_RGB2GRAY)
+        small = cv2.resize(grey, size, interpolation=cv2.INTER_AREA).astype(np.float32)
+        return small - cv2.GaussianBlur(small, (0, 0), max(size) / 8)
+
+    weight = cv2.resize(where.astype(np.float32), size, interpolation=cv2.INTER_AREA)
+    total = max(float(weight.sum()), 1e-6)
+
+    def even(x: np.ndarray) -> np.ndarray:
+        x = (x - (x * weight).sum() / total) * np.sqrt(weight)
+        return x / max(float(np.sqrt((x * x).sum())), 1e-6)
+
+    was, now = even(lines(old)), lines(new)
+    reach = range(-round(0.05 * max(size)), round(0.05 * max(size)) + 1)
+    return max(abs(float((was * even(np.roll(now, (dy, dx), (0, 1)))).sum())) for dy in reach for dx in reach)

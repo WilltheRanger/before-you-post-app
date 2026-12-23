@@ -1,7 +1,8 @@
 # Team guide
 
-How we build Before You Post: scope, rules, roles, schedule and conventions. This was the root README
-until Dec 21. The [README](../README.md) now introduces the project to judges and visitors.
+How we build Before You Post: scope, rules, roles, schedule and conventions. We wrote it for ourselves
+before the build week and keep it up to date where it matters. The [README](../README.md) introduces the
+project to judges and visitors.
 
 We are building it for **ForgeHacks, AI + Cybersecurity track**, during build week
 **Sun Dec 20 to Sat Dec 26, 2026**. We submit by **8:00 PM on Dec 26**; the real Devpost deadline
@@ -60,9 +61,8 @@ Before You Post, for someone about to share a photo:
 Every fix runs on our server (owner, Dec 21). When it can't be reached, the app says that it couldn't
 check the photo.
 
-The strongest models (Claude Opus 5.5 with a browser, Gemini 3.1 Pro) test the fixes offline so
-the writeup can say, with numbers and confidence intervals, how well the fix holds up, including
-where it fails.
+Strong AIs that the app doesn't use test the fixes offline. So we can say with numbers and intervals how
+well a fix holds up, and where it fails ([what came out](thursday.md#the-results)).
 
 **Why now:**
 
@@ -77,10 +77,6 @@ where it fails.
   a model. Fixing the photo helps against all of them.
 - The OECD's AI incident tracker lists photo location-finding as a doxxing risk
   ([Apr 2025](https://oecd.ai/en/incidents/2025-04-21-5e35)).
-
-**Why it can win:** judging weighs real-world impact and technical implementation equally. Past
-winners beat a baseline on real data and showed where they lost. We do both, and add real
-(adult) users.
 
 ---
 
@@ -134,7 +130,8 @@ from that evidence:
 | `far` | The AI was far off | none of the above |
 | `unknown` | We couldn't check | a model refused, was safety-blocked or errored. **Never** treated as a pass |
 
-A photo **passes** only when none of those fire: the file has no GPS saved in it, no clue checks out
+A photo **passes** only when none of those fire: the file has no GPS saved in it and nothing that was
+erased from the picture, no clue checks out
 on the map, no readable street sign, house number or address text is left (these fail **on their
 own**), Decision 2 says it isn't searchable, and its confidence on the true town and street is near
 chance (at most 2x chance to start). The old guess-distance rule (`BYP_ATTACK_MODE=flash`) is kept
@@ -159,10 +156,11 @@ Code, not either model, decides the result.
 
 - `/v1/enhance` can make one more masked edit or a bounded GeoCLIP adjustment to a fixed copy. The app
   doesn't use it. The final check can still reject the adjusted copy.
-- Screenshot-specific decoys, the learned scoring layer and a signed privacy signal remain
-  separate parts of the build plan.
 - We trained our own [detector for street furniture](../training/README.md). It ran on the phone until
   Dec 21 and isn't in the app now.
+- **Planned, and not built:** decoys made for screenshots, a learned scoring layer, a second and third
+  scorer beside Decision 2 (GLiDE, OpenAI Decisions), a signed privacy signal in the photo, apps for the
+  phone's own store (Capacitor), and an edit of the whole scene on our own GPU.
 
 ---
 
@@ -176,7 +174,7 @@ threat-model bugs, not crashes.
 The attacker is a **tool-using agent**: a strong model with web search, maps and Street View that
 reads every sign in the photo and looks it up. On Dec 19, an AI agent with a browser read a small
 street sign in a photo our first checker had passed and found the curb within about
-10 m. Single-shot models with no tools are **not** the benchmark; they are only our fast pre-screen.
+10 m. A model that gets one look and no tools is easier to beat. It is our fast pre-screen.
 
 Consequences:
 
@@ -186,8 +184,9 @@ Consequences:
   signs, business names, and so on).
 - **Unknown is never a pass.** Refusals, safety blocks (HTTP 400 safety codes), timeouts and parse
   errors all give `unknown`.
-- The headline number in the writeup comes from the **worst** attacker, not the one we run in the
-  app.
+- How well a fix hides a place is never for our own check to say, but for a separate, stronger AI.
+  [The main test](thursday.md) used one that sees only the picture and can't search. An agent with a
+  browser may well find more.
 
 ### Who might abuse *us*
 
@@ -222,12 +221,10 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
   that they are likely to use. The consent screen says "For ages 18 and over" and agreeing covers it,
   without a box to tick (owner, Dec 22); creating an account asks. There is no student build. The app says
   plainly that an AI does the checking, and the consent screen comes before any photo leaves the phone.
-- **Accounts and outreach:**
-  - **Adults own every API and cloud account** (Google AI Studio, Anthropic Console, Modal,
-    Supabase, Cloudflare, any OpenAI key). Nobody under 18 signs up for, owns or holds the keys of a paid
-    or 18+ service.
+- **Adults own every API and cloud account** (Google AI Studio, Anthropic Console, Modal, Supabase,
+  Cloudflare). Nobody under 18 signs up for, owns or holds the keys of a paid or 18+ service.
   - An adult runs anything whose licence or terms require 18+ (for example DoxBench).
-  - An adult handles any outreach to strangers (testers, GeoGuessr players, lab disclosures).
+  - An adult handles any outreach to strangers (testers, lab disclosures).
 
 ### API keys
 
@@ -235,11 +232,12 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
   that is git-ignored. **Never in code, never committed, never pasted in chat, issues or PRs.**
 - Use the **paid tier only**, from the first outside photo. Google doesn't train on paid-tier
   prompts; Anthropic's terms bar training on API customer content.
+- Google [keeps what we send for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look for
+  abuse, paid tier included. The app tells people so before a photo is sent.
 - **`store=false` on every Gemini call**, and Gemini logging turned off in AI Studio
   (aistudio.google.com/logs, Settings). If an endpoint rejects `store` (the Decisions API
   currently does), drop the field for that endpoint only, and note it.
-- Spend limits are set by the adult account owners (Google $40, Anthropic $60 at prep time), plus
-  the server's own daily kill switch.
+- Spend limits are set by the adults who own the accounts, plus the server's own daily kill switch.
 
 ### Data
 
@@ -264,31 +262,30 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
 
 ## Architecture and stack
 
+What is built. What was planned and isn't there is under [optional and later parts](#optional-and-later-parts).
+
 | Part | Choice |
 |---|---|
-| **App** | Vite + React + TypeScript web app for phones, with an in-app camera, on Cloudflare Pages. It runs no models: about 2.4 MB in all, sample photos included. |
-| **Phone builds** | Capacitor around the same web app, only to block capture of originals. Pin Capacitor 8.7.0 or 9.2.0+ (advisory GHSA-7h4g-wwcm-g79w). The PWA stays as the web demo. |
-| **Server** | One Python **FastAPI** app on **Modal**, scaling to zero, capped at one container. Holds the API keys, calls the models, runs the OpenStreetMap checks, rules and limits, and calls the GPU functions. |
+| **App** | Vite + React + TypeScript web app for phones, with an in-app camera, on Cloudflare Pages. It runs no models. |
+| **Server** | One Python **FastAPI** app on **Modal**, scaling to zero, capped at one container. Holds the API keys, calls the models, and runs the map checks, rules and limits. |
 | **Location** | Browser geolocation, fresh and high accuracy at check time. No pins. |
 | **Metadata** | `exifr` reads the GPS in the file on the phone. The copy that is sent is drawn again, so the EXIF, its thumbnail, XMP history and maker notes stay there. The server rebuilds what it is sent from pixels too. |
-| **Finding clues** | Gemini Flash boxes and reads them in the whole photo and four close-ups. Decision 2 picks the ones that matter, from those boxes and a 3 x 3 grid. RapidOCR, zxing-cpp and a plate finder can be added on the server (`BYP_FINDERS`). |
+| **Finding clues** | Gemini Flash boxes and reads them in the whole photo and four close-ups. Decision 2 picks the ones that matter. [Our own reader](../pilot/README.md#a-second-reader-that-isnt-googles) (RapidOCR and ZXing) reads every photo too. |
 | **Edits** | Nano Banana (`BYP_EDIT_MODEL`), each clue on its own small crop. Only what changed there is pasted back. `BYP_FIX_ENGINE=fill` uses OpenCV, MI-GAN or LaMa instead. |
 | **Stand-ins** | Lettered in the same edit: made-up numbers, street names checked absent nearby, and one look-alike place per photo so the clues agree. |
 | **Attacker (in app)** | Gemini Decision 2 judges whether the place is searchable from the clues. Gemini Flash only boxes and reads them. Refusal = unknown. |
-| **Leak score + checklist** | Gemini Decision 2 on the server; GLiDE v1.3 (Fastino) as second scorer; OpenAI Decisions as an optional third. |
+| **Leak score + checklist** | Gemini Decision 2 on the server. |
 | **Clue checks** | [Overture's open map files](../pilot/README.md#the-map) with OpenStreetMap's streets, Overpass as the spare, and [bounded business probes](photo-fixer.md#business-names) using Overture, Places and Maps. |
-| **Offline judges** | Claude Opus 5.5 and Gemini 3.1 Pro via Batch APIs. **Never in the app.** |
-| **Image quality** | SSIM in the offline eval. LPIPS is planned. |
+| **Offline judges** | Claude and Gemini models ([`eval/run_attack.py`](../pilot/eval/run_attack.py)). **Never in the app.** |
+| **Image quality** | SSIM in the offline eval. |
 | **Optional GeoCLIP adjustment** | Local hardware or a Modal L4. Check the final export and three social re-encodes. A lower peak does not guarantee a miss. |
-| **Counts** | Supabase: counts and bands, plus salted fingerprints kept 7 days. While the spot-the-edit test runs, also what people picked in it, with nothing about them. With accounts on, also each account's email address (Supabase Auth, until the person deletes it) and salted keys for the login limits, kept a day. Nothing else. |
-| **Privacy signal** | c2patool / c2pa library signs a credential with `cawg.ai_inference`; PixelSeal watermark on the server. |
-| **UI kit** | shadcn/ui, 21st.dev components (compare slider), MapLibre, Inter, lucide icons. See [SKILLS.md](../SKILLS.md). |
+| **Counts** | Supabase: counts and bands, the day's paid calls and dollars, plus salted fingerprints kept 7 days. While the spot-the-edit test runs, also what people picked in it, with nothing about them. With accounts on, also each account's email address (Supabase Auth, until the person deletes it) and salted keys for the login limits, kept a day. Nothing else. |
+| **UI kit** | shadcn/ui, 21st.dev components (compare slider), Inter, lucide icons. See [SKILLS.md](../SKILLS.md). |
 
-**Languages:** TypeScript for the app. Python for the server, GeoCLIP, PixelSeal, the deep fix and the
-eval.
+**Languages:** TypeScript for the app. Python for the server, the eval and the detector's training.
 
-**Hosting:** app on Cloudflare Pages; server and GPU functions on Modal ($30 monthly credit at demo
-volume); counts on Supabase's free tier. Keep containers warm only for filming and judging.
+**Hosting:** app on Cloudflare Pages; server on Modal; counts on Supabase's free tier. Keep containers
+warm only for filming and judging.
 
 **Look up current model IDs and request formats in the Gemini and Claude docs before coding
 against them.** They change, and several things in our notes are marked unverified.
@@ -341,9 +338,9 @@ curl -F image=@photo.jpg -F lat=10.0 -F lon=-140.31 -F consent=true \
 ### Run it live
 
 1. Copy `.env.example` to `.env` (git-ignored) and set `BYP_PROVIDERS=live`.
-2. Get the Gemini key from the adult who owns the account. In the Claude Code cloud environment
-   the key is injected by the network proxy for `generativelanguage.googleapis.com`, so set
-   `GEMINI_API_KEY=dummy` there.
+2. Get the Gemini key from the adult who owns the account, or use a paid key of your own. In the Claude
+   Code cloud environment the key is injected by the network proxy for `generativelanguage.googleapis.com`, so
+   set `GEMINI_API_KEY=dummy` there.
 3. Confirm logging is off in AI Studio before sending any real photo.
 
 Key settings (all env vars, see `.env.example`):
@@ -356,10 +353,11 @@ Key settings (all env vars, see `.env.example`):
 | `BYP_DECISION_MODEL` | `gemini-decision-2` | leak score and checklist |
 | `BYP_PASS_MARGIN_M` | `4828` | 3 miles; tuned by the eval |
 | `BYP_NEAR_CHANCE_MULTIPLE` | `2.0` | set from Decision 2's pilot outputs |
-| `BYP_ROUND_LOCATION_M` | `100` | location rounding (open owner decision) |
-| `BYP_DAILY_SPEND_LIMIT_USD` | `5` | kill switch |
-| `BYP_FINGERPRINT_SALT` | | random, secret, per deployment |
-| `TURNSTILE_SECRET` | | set before any public link goes out |
+| `BYP_ROUND_LOCATION_M` | `100` | how coarsely the location is rounded, in metres |
+| `BYP_DAILY_SPEND_LIMIT_USD` | `5` | kill switch: the most a day may cost ([a judging day](environment.md#a-judging-day)) |
+| `BYP_GEMINI_DAILY_MAX` | `500` | paid calls a day for everybody, usually reached before the dollars |
+| `BYP_FINGERPRINT_SALT` | | random, secret, per deployment. Left out, the live server makes one from `SUPABASE_SECRET_KEY`. A change of either [starts the weekly photo limits again](environment.md#cost-guards) |
+| `TURNSTILE_SECRET` | | the [bot check](photo-fixer.md#bot-check). The site needs its key first |
 | `BYP_ALLOWED_ORIGINS` | `http://localhost:5173` | CORS for the app |
 
 Live model IDs confirmed on Dec 20: `gemini-3.8-flash`, `gemini-decision-2`. Known quirks: the
@@ -373,7 +371,12 @@ modal secret create byp-pilot GEMINI_API_KEY=... BYP_PROVIDERS=live \
     BYP_FINGERPRINT_SALT=$(openssl rand -hex 32) BYP_DAILY_SPEND_LIMIT_USD=5
 modal serve modal_app.py      # temporary URL while testing
 modal deploy modal_app.py     # stable URL
+modal app rollover byp-pilot  # restart it, after a change to a secret
 ```
+
+The server reads its secrets when it starts, and a deploy with nothing new in the code
+[does nothing](https://modal.com/docs/guide/managing-deployments). So a changed setting needs the last line
+(Modal's client 1.4.2 or newer).
 
 Only the adult account owner creates secrets. Deploys go through the attack and rules owner.
 
@@ -400,7 +403,7 @@ Pages preview URL for your branch, or a tunnel.
 
 | Field | Notes |
 |---|---|
-| `image` | the already-fixed photo; JPEG, PNG or WebP, at most 15 MB and 48 MP |
+| `image` | the already-fixed photo; JPEG, PNG or WebP, not animated, at most 15 MB and 51 MP |
 | `lat`, `lon` | phone's live location; snapped to a ~100 m grid |
 | `mode` | `photo` (default) or `screenshot` |
 | `ocr_texts` | Optional JSON array of up to 60 remaining text strings, at most 120 characters each. Treat as quoted, untrusted evidence. |
@@ -454,11 +457,12 @@ the yes of the person who pays. Results for a single AI model go to its maker fi
 
 ## Team roles
 
-Four roles. Each owner makes the call in their area; the product lead makes final calls on scope.
+Four roles, as we split them before the build week. Each owner makes the call in their area; the product
+lead makes final calls on scope.
 
 | Role | Owns | Also |
 |---|---|---|
-| **Product and pitch lead** | Spec, design, video, writeup, final calls on scope | Real users, the spot-the-edit test, Devpost, organiser questions, permission forms |
+| **Product and pitch lead** | Spec, design, video, writeup, final calls on scope | Real users, the spot-the-edit test, Devpost, organiser questions |
 | **Attack and rules owner** | Server, in-app attacker, OpenStreetMap checks, rules, bands, limits, deploys | **The only person who merges to `main`**; checks the live site daily Dec 28 to Jan 2 |
 | **On-device ML owner** | PaddleOCR, SlimSAM, LaMa/MI-GAN, stand-ins, barcode redraw, phone speed, Capacitor, app deployment | Our own clue detector (labels Mon night, training Tue night, in the app Thu) |
 | **Evaluation owner** | Pilot, test sets, offline Opus and Gemini Pro runs, quality scores, tuning the margin | The deep fix, the learned layer and the threat model |
@@ -469,13 +473,16 @@ Barcode work goes to whoever knows Java (zxing-cpp began as a port of Java's ZXi
 
 ## Build week schedule
 
+This was the plan when we started. Some of it went another way: [decisions](decisions.md) says what and why, and
+[status](status.md) where things are.
+
 The must-haves are the six steps on the live site, stand-ins for house numbers and barcodes, the
 deep fix on Modal (running and timed on one photo by Monday) and screenshot mode. **Nothing is cut
 for time: days run long instead. Nothing new goes in after the Thu Dec 24, 6:00 PM freeze.**
 
 | Day | Headline |
 |---|---|
-| **Sun Dec 20** | 9:00 AM first commit, tag `kickoff`. Strip EXIF thumbnail/XMP/maker notes and HDR gain map. GeoNames prior for GeoCLIP. Pin Capacitor. Workshops covered. |
+| **Sun Dec 20** | Building opens at 9:00 AM. Strip EXIF thumbnail/XMP/maker notes and HDR gain map. GeoNames prior for GeoCLIP. Pin Capacitor. Workshops covered. |
 | **Mon Dec 21** | One photo works end to end: scan, LaMa fill, Flash attack, OSM check, band. Decision 2 wired in. Record a backup demo that night. Night: label ~3,000 photos for our clue detector. |
 | **Tue Dec 22** | Stand-ins, SlimSAM outlines, the re-attack loop, bands and limits. 10 adult friends and family try it. Set B through the cheap models; start Opus and Pro batches. Fill auto-reject check. Night: train the clue detector. |
 | **Wed Dec 23** | Send the adult link. Tune the margin. Privacy signal. Deep-fix speedups. Capacitor + capture blocking. Grounded attacker. Evening: 4-hour red team (everyone attacks a part they didn't build). |
@@ -505,8 +512,8 @@ The day-by-day task list with owners is in the build plan.
   commit messages.
 - **Every change goes through a PR.** Only the attack
   and rules owner merges to `main`. No force-pushes to `main`, ever.
-- **Kickoff rule:** product code is written from the Dec 20 kickoff on. Pre-kickoff code (the
-  pilot) stays on its branch. Keep the `kickoff` tag and a compare link from it for the writeup.
+- **Older than the opening:** some of the code is from the day before building opened on Dec 20. The
+  [README](../README.md#what-was-built-when) says what, and `python docs/built_when.py` counts it from the commits.
 - **Small PRs, early.** A PR that touches one step (OCR, rules, a provider) is easy to review at
   midnight. Say what you tested and on which phone.
 - **Commit messages:** imperative, one line under ~72 characters, body if the why isn't obvious.
@@ -562,11 +569,12 @@ UI work follows the ui-forge-kit skills; see [SKILLS.md](../SKILLS.md).
 ## What it can't do
 
 - A place given away by the whole scene (a famous view, a one-of-a-kind house) can't be fixed
-  quietly. Deep fix tries; if it fails, the app says so instead of blurring.
+  quietly. Strong and Max change more of the view. If that isn't enough, the app says so instead of blurring.
 - The in-app model is weaker than the best agents, so some photos it passes can still be placed.
-  We publish that rate.
+  [In the main test](thursday.md#the-results) that happened with 2 of the 4 DoxBench photos that had passed, and with
+  none of the 3 new ones.
 - Future models may see through today's fixes, and a series of posts can still give a place away.
-- All test photos are from California, so accuracy elsewhere is untested.
+- All test photos are from the United States, and half of them from California. Other countries are untested.
 - It needs our server. Offline, or while the server is down, it can only say that it couldn't check.
 
 ---
@@ -598,10 +606,9 @@ The plan docs are private to the team; ask the product lead for access.
 | **Near chance** | Decision 2's confidence on the true town/street is at most 2x random |
 | **Quiet fix** | Filling or swapping a clue so the photo looks unedited |
 | **Stand-in** | A believable fake replacing a clue (house number, street name, barcode) |
-| **Deep fix** | Optional GPU edit of the whole scene when quiet fixes can't pass |
+| **Deep fix** | An edit of the whole scene on our own GPU, when quiet fixes can't pass. Planned, not built |
 | **Pre-screen** | The fast in-app check (Flash + Decision 2 + rules) |
 | **Searching attacker** | A tool-using Gemini agent; opt-in deep check and eval only, too slow for the fast path |
 | **Leak-through** | Photos we passed that a stronger attacker still placed |
 | **Set A/B** | DoxBench / open photos from Wikimedia Commons |
 | **Sealed test set** | The photos of [Thursday's test](thursday.md). The list is fixed and published before the first guess |
-| **Kickoff tag** | Git tag on the first build-week commit, to prove what was built during the hackathon |

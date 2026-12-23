@@ -77,6 +77,7 @@ HILLS = Thing("skyline", Box(0.24, 0.05, 0.56, 0.20))
 TOWERS = Thing("skyline", Box(0.24, 0.24, 0.40, 0.29))  # far off: 0.8% of the photo
 PEAK = Thing("landmark", Box(0.24, 0.24, 0.58, 0.62))
 DECOR = Thing("yard_decor", Box(0.06, 0.55, 0.16, 0.68))
+HOUSE = Thing("house", Box(0.42, 0.42, 0.90, 0.92))
 
 DRAWINGS = {
     "nothing to fix": Drawing(()),
@@ -84,8 +85,11 @@ DRAWINGS = {
     "house with trees": Drawing((SIGN, STREET, TREES), common=True),
     "house with palms": Drawing((SIGN, STREET, TREES)),
     "house with towers": Drawing((SIGN, STREET, TOWERS)),
+    "unusual house": Drawing((SIGN, STREET, TOWERS, HOUSE)),
     "front porch": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR), common=True),
     "porch with palms": Drawing((SIGN, STREET, YARD, PLATE, TREES, DECOR)),
+    # As busy as Thursday's photos: until Dec 23 it took about eight pictures and 41 cents, too, at Normal and then Strong.
+    "busy street": Drawing((SIGN, STREET, YARD, TOWERS, DECOR, TREES), stubborn=True),
     "shy image model": Drawing((SIGN, STREET, TREES, HILLS), timid=True),
     "never passes": Drawing((SIGN, STREET, TREES, HILLS), stubborn=True),
     "famous mountain": Drawing((PEAK, HILLS, TREES)),

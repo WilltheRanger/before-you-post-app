@@ -1,3 +1,4 @@
+import type { StepId } from '@/components/product/flow'
 import { isLevel, type Level } from '@/components/product/privacy-level'
 import { createStore, isRecord } from './store'
 
@@ -24,3 +25,8 @@ const prefs = createStore<Prefs>('byp-prefs', DEFAULTS, (raw) =>
 export const readPrefs = prefs.read
 export const setPrefs = (change: Partial<Prefs>) => prefs.write({ ...prefs.read(), ...change })
 export const usePrefs = prefs.use
+
+/* The level at a step. Every photo starts on the person's own, the one a link asks for or the one picked in Settings:
+   a stronger one was only for the photo it was tried on. */
+export const levelAt = (step: StepId, asked: string | null, now?: Level): Level =>
+  step !== 'start' && now ? now : isLevel(asked) ? asked : readPrefs().level

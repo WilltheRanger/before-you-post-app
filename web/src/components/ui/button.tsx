@@ -7,13 +7,15 @@ import { cn } from '@/lib/utils'
 const buttonVariants = cva(
   'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium ' +
     'transition-[background-color,color,box-shadow,transform] duration-[var(--dur-press)] ease-[var(--ease)] ' +
-    'active:translate-y-0 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:shrink-0',
+    'active:translate-y-0 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:shrink-0 ' +
+    // the words are medium, so every icon beside them gets the same slightly heavier line
+    '[&_svg]:[stroke-width:1.75]',
   {
     variants: {
       variant: {
-        // disabled reads as "not yet": a plain surface step, not a washed-out green
+        // disabled reads as "not yet": a plain surface step, not a washed-out blue
         primary:
-          'bg-brand text-white shadow-[0_1px_2px_var(--shadow-1)] hover:-translate-y-px hover:bg-brand-hover hover:shadow-[0_1px_2px_var(--shadow-1),0_8px_18px_-8px_rgb(58_91_255/0.55)] disabled:bg-sunken disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
+          'bg-brand text-white shadow-[0_1px_2px_var(--shadow-1)] hover:-translate-y-px hover:bg-brand-hover hover:shadow-[0_1px_2px_var(--shadow-1),0_6px_14px_-8px_var(--shadow-3)] disabled:bg-sunken disabled:text-ink-3 disabled:opacity-100 disabled:shadow-none',
         // white on a colour block, accent text, a faint lift
         onBlock:
           'bg-surface text-brand-ink shadow-[var(--shadow-card)] hover:-translate-y-px hover:text-ink-1 hover:shadow-[var(--shadow-float)]',
@@ -33,6 +35,8 @@ const buttonVariants = cva(
         tall: 'h-12 px-5 text-body',
       },
     },
+    // a link lines up with the words around it; set after the size, whose padding would win
+    compoundVariants: [{ variant: 'link', class: 'px-0' }],
     defaultVariants: { variant: 'primary', size: 'md' },
   },
 )

@@ -61,6 +61,13 @@ const library = createStore<Record<string, SavedPhoto[]>>('byp-saved', {}, (raw)
   return out
 })
 
+/* The login, for as long as it lasts: one that ran out in an open tab is none, so the person can log in again. */
+const lasting = (s: Session) => (s && (ACCOUNT_PREVIEW || isProof(s)) ? s : null)
+export const currentSession = () => lasting(session.read())
+export const useSession = () => lasting(session.use())
+
+const RUN_OUT = 'Your login has run out. Log in again.'
+
 /* ---------- sign in ---------- */
 
 export const normaliseEmail = (email: string) => email.trim().toLowerCase()
@@ -69,7 +76,7 @@ export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.tes
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // The code was right, but the person hasn't said they are 18 or older yet. Kept for this visit only.
-let unfinished: ({ email: string } & Proof) | null = null
+let unfinished: ({ email: string; code: string } & Proof) | null = null
 
 /* A code is emailed whether or not the address has an account, so the form never says which addresses
    have one. The preview sends nothing. */
@@ -89,10 +96,12 @@ export async function verifyCode(email: string, code: string): Promise<'ok' | 'n
     session.write({ email: address })
     return 'ok'
   }
+  // a code works once: when only the step after it failed, it isn't sent again
+  if (unfinished?.email === address && unfinished.code === code && isProof(unfinished)) return 'new'
   const answer = await tryCode(address, code)
   if (answer.status === 'wrong') return 'wrong'
   const { status, ...proof } = answer
-  if (status === 'new') unfinished = { email: address, ...proof }
+  if (status === 'new') unfinished = { email: address, code, ...proof }
   else session.write({ email: address, ...proof })
   return status
 }
@@ -113,16 +122,21 @@ export async function createAccount(email: string) {
 export const logOut = () => session.write(null)
 
 export async function deleteAccount() {
-  const current = session.read()
-  if (!current) return
+  const current = currentSession()
+  if (!current) throw new LoginError(RUN_OUT)
   // the server first: if it can't, the person still has their account and their photos
-  if (!ACCOUNT_PREVIEW) await removeAccount(current.session ?? '')
-  await deleteAllSaved()
+  if (!ACCOUNT_PREVIEW)
+    await removeAccount(current.session ?? '').catch((e: unknown) => {
+      if (!(e instanceof LoginError && e.status === 401)) throw e
+      logOut() // the server doesn't take this login any more
+      throw new LoginError(RUN_OUT)
+    })
+  await deleteAllSaved().catch(() => {
+    throw new LoginError('Your account is gone, but we couldn’t delete the photos in this browser. Try again.')
+  })
   accounts.write(accounts.read().filter((e) => e !== current.email))
   session.write(null)
 }
-
-export const useSession = session.use
 
 /* ---------- saved photos ---------- */
 
@@ -134,11 +148,18 @@ export function useSaved(): SavedPhoto[] {
   return (current && all[current.email]) || EMPTY
 }
 
+function mine(): SavedPhoto[] {
+  const current = currentSession()
+  return (current && library.read()[current.email]) || EMPTY
+}
+
 function setList(change: (list: SavedPhoto[]) => SavedPhoto[]) {
-  const current = session.read()
-  if (!current) throw new Error('Log in first')
-  const all = library.read()
-  library.write({ ...all, [current.email]: change(all[current.email] ?? []) })
+  const current = currentSession()
+  if (!current) throw new LoginError(RUN_OUT)
+  const { [current.email]: mine = [], ...others } = library.read()
+  const list = change(mine)
+  // no photos, no entry: the address isn't kept once its photos or the account are deleted
+  return library.write(list.length ? { ...others, [current.email]: list } : others)
 }
 
 const newId = () =>
@@ -161,50 +182,55 @@ export async function savePhoto(input: {
     ...(input.sample ? { sample: input.sample } : {}),
     ...(input.after ? { after: input.after } : {}),
   }
+  // The file first: another tab looks for it as soon as the list has the photo. Saved means both are kept.
   if (input.file) await files.put(item.id, input.file)
-  setList((list) => [item, ...list])
+  try {
+    if (!setList((list) => [item, ...list])) throw new Error('storage')
+  } catch (e) {
+    await remove([item])
+    throw e
+  }
   return item
 }
 
-export async function deleteSaved(id: string) {
-  setList((list) => list.filter((p) => p.id !== id))
-  await files.remove([id]).catch(() => {})
+/* The files go first: a photo whose file can't be deleted stays in the list, where it can be tried again. */
+async function remove(photos: SavedPhoto[]) {
+  const own = photos.filter((p) => !p.sample).map((p) => p.id) // a sample has no file here
+  if (own.length) await files.remove(own)
+  setList((list) => list.filter((p) => !photos.some((gone) => gone.id === p.id)))
 }
 
-export async function deleteAllSaved() {
-  const current = session.read()
-  if (!current) return
-  const ids = (library.read()[current.email] ?? []).map((p) => p.id)
-  setList(() => [])
-  await files.remove(ids).catch(() => {})
-}
+export const deleteSaved = (id: string) => remove(mine().filter((p) => p.id === id))
+export const deleteAllSaved = () => remove(mine())
 
 export const savedName = (p: SavedPhoto) => (p.sample ? getSample(p.sample).name : p.kind === 'screenshot' ? 'Your screenshot' : 'Your photo')
 
-/* The picture to show: a sample's fixed photo from the site, or the saved file. A sample drawn in
-   code (the ride screenshot) has no file, so this stays empty and the caller draws it. */
-export function useSavedUrl(p: SavedPhoto | null | undefined): string | undefined {
+/* The picture to show: a sample's fixed photo from the site, or the saved file; null when this browser doesn't
+   have that file any more. A sample drawn in code (the ride screenshot) has none, so this stays empty and the
+   caller draws it. */
+export function useSavedUrl(p: SavedPhoto | null | undefined): string | null | undefined {
   const fromSite = p?.sample ? getSample(p.sample).photo?.fixed : undefined
-  const [url, setUrl] = React.useState<string>()
+  const [made, setMade] = React.useState<{ id: string; url: string | null }>()
   const id = p && !p.sample ? p.id : null
   React.useEffect(() => {
-    if (!id) return setUrl(undefined)
+    if (!id) return
     let alive = true
-    let made: string | undefined
+    let url: string | undefined
     files
       .get(id)
+      .catch(() => undefined)
       .then((blob) => {
-        if (!alive || !blob) return
-        made = URL.createObjectURL(blob)
-        setUrl(made)
+        if (!alive) return
+        url = blob && URL.createObjectURL(blob)
+        setMade({ id, url: url ?? null })
       })
-      .catch(() => {})
     return () => {
       alive = false
-      if (made) URL.revokeObjectURL(made)
+      if (url) URL.revokeObjectURL(url)
     }
   }, [id])
-  return fromSite ?? url
+  // never the last photo's address, which is released by now
+  return fromSite ?? (made?.id === id ? made?.url : undefined)
 }
 
 export async function savedFile(p: SavedPhoto): Promise<Blob | undefined> {
@@ -230,7 +256,11 @@ const files = (() => {
       }
     }))
   const run = async <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void) => {
-    const tx = (await db()).transaction('photos', mode)
+    const begin = async () => (await db()).transaction('photos', mode)
+    const tx = await begin().catch(() => {
+      opening = null // the browser may have closed the store since: opened again, it takes the next one
+      return begin()
+    })
     const req = work(tx.objectStore('photos'))
     return new Promise<T | undefined>((resolve, reject) => {
       tx.oncomplete = () => resolve(req ? req.result : undefined)

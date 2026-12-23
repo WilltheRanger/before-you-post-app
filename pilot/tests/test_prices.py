@@ -72,6 +72,13 @@ def test_a_reply_that_does_not_say_counts_as_the_estimate(says):
     assert reply_cost(FLASH, says, unknown=0.007) == 0.007
 
 
+@pytest.mark.parametrize("many", [10**400, 10**12], ids=["400 zeros", "12 zeros"])
+def test_a_count_no_reply_can_have_ends_no_fix_and_uses_up_no_day(many):
+    assert reply_cost(FLASH, usage(sent=many), unknown=0.007) == 0.007
+    assert reply_cost(FLASH, usage(sent=1000, made=many), unknown=9) == reply_cost(FLASH, usage(sent=1000), unknown=9)
+    assert decision_cost("gemini-decision-2", {"usage": {"total_input_tokens": many}}, unknown=0.004) == 0.004
+
+
 def test_a_model_we_have_no_price_for_counts_as_the_estimate():
     assert price_of("gemini-of-tomorrow") is None
     assert reply_cost("gemini-of-tomorrow", usage(sent=1000), unknown=0.007) == 0.007

@@ -29,8 +29,8 @@ from .spotter import SCENERY, Spotted, Spotter
 SHARED = 0.2
 # In a photo smaller than this, one look already has a token for every 30 x 30 pixels.
 MIN_PIXELS = 1_000_000
-# Clues without letters that a closer look can still find.
-_NO_LETTERS = {"qr_code", "boarding_pass", "reflection"}
+# Clues without letters that a closer look can still find. (A plate's colours alone can name its region.)
+_NO_LETTERS = {"license_plate", "qr_code", "boarding_pass", "reflection"}
 
 
 def parts(n: int) -> list[Box]:

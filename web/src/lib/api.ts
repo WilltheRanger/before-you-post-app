@@ -32,9 +32,11 @@ export type FixProgress =
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  readonly over: boolean // no photo gets a check for now, so there is nothing to try again
+  constructor(message: string, status: number, over = false) {
     super(message)
     this.status = status
+    this.over = over
   }
 }
 
@@ -42,9 +44,20 @@ const SAY: Record<number, string> = {
   400: 'We couldn’t read that photo. Try a JPEG or PNG.',
   403: 'We couldn’t verify this browser. Reload the page and try again.', // the app always sends 18+
   404: 'Fixing isn’t switched on for this server.',
+  408: 'The photo took too long to arrive. Check your connection and try again.',
   429: 'That’s the limit for now. Try again in an hour.',
-  503: 'We’ve used up today’s checks. Please try again tomorrow.',
+  503: 'We’ve used up today’s checks. Try again tomorrow.', // the day's limits are for everybody together
 }
+
+/* What a refusal means for the person. The hourly limit comes without this header. */
+export const refused = (res: Response) =>
+  new ApiError(
+    res.status === 429 && res.headers.has('Retry-After')
+      ? 'Too many photos are on their way from your network. Try again in a minute.'
+      : (SAY[res.status] ?? 'Something went wrong on our side. Try again in a few minutes.'),
+    res.status,
+    res.status === 404 || res.status === 503,
+  )
 
 type Place = { lat: number; lon: number }
 
@@ -75,7 +88,7 @@ export async function fixPhoto(
 ): Promise<FixResponse> {
   let res: Response
   try {
-    res = await fetch(`${endpoint()}/v1/fix`, {
+    const answer = fetch(`${endpoint()}/v1/fix`, {
       method: 'POST',
       body: fixForm(photo, where, proof, level),
       // as events: the server's host may hold any other kind of line back until the answer is complete
@@ -86,11 +99,27 @@ export async function fixPhoto(
       referrerPolicy: 'no-referrer',
       redirect: 'error',
     })
+    res = await heard(answer, 36) // three minutes: the photo has 90 seconds to arrive, and the server may be waking up
   } catch {
     throw new ApiError('We couldn’t reach the checker. Check your connection and try again.', 0)
   }
-  if (!res.ok) throw new ApiError(SAY[res.status] ?? 'Something went wrong on our side. Nothing was saved.', res.status)
+  if (!res.ok) throw refused(res)
   return readFix(res, onProgress)
+}
+
+const lost = () => new ApiError('We lost the connection to the checker. Try again.', 0)
+
+/* The server is never quiet for more than ten seconds. A phone between two networks isn't always told that its
+   connection is gone, so 45 of them mean it is: nine turns of a clock that stands still while the phone sleeps. */
+function heard<T>(next: Promise<T>, turns = 9): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const clock = setInterval(() => {
+      if (--turns) return
+      clearInterval(clock)
+      reject(lost())
+    }, 5000)
+    next.then(resolve, () => reject(lost())).finally(() => clearInterval(clock))
+  })
 }
 
 /* The answer: one JSON object, or a stream with one a line, progress first and the result last. The stream comes as
@@ -104,12 +133,7 @@ export async function readFix(res: Response, onProgress?: (p: FixProgress) => vo
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buf = ''
   for (;;) {
-    let chunk: ReadableStreamReadResult<string>
-    try {
-      chunk = await reader.read()
-    } catch {
-      throw new ApiError('We lost the connection to the checker. Try again.', 0)
-    }
+    const chunk = await heard(reader.read())
     if (chunk.done) break
     buf += chunk.value
     let nl: number
@@ -127,7 +151,7 @@ export async function readFix(res: Response, onProgress?: (p: FixProgress) => vo
       onProgress?.(ev)
     }
   }
-  throw new ApiError('We lost the connection to the checker. Try again.', 0)
+  throw lost()
 }
 
 // Confirm the exact bytes that will be saved. A data URL alone says nothing
@@ -176,7 +200,7 @@ const MADE_UP: Record<string, string> = {
 export const PART_OF_VIEW = 'Kept'
 // "Kept" leads, so the endings show these as what the fix had to leave
 const KEPT: Record<FixResponse['not_fixed'][number]['reason'], string> = {
-  too_big: 'Kept: too big to change quietly',
+  too_big: 'Kept: too big to change',
   still_found: 'Kept: it still gives a clue',
   part_of_the_scene: PART_OF_VIEW,
 }
@@ -273,8 +297,8 @@ export function drawAnswer(
   }
   const checked = fake ? null : verdict(r.after)
   const why = checked?.state === 'unscored' ? UNSCORED[r.after.reasons[0]] : undefined
-  // sent without a location, nothing was looked up near the person
-  const placed = r.after?.reasons?.[0] !== 'no_location'
+  // sent without a location, nothing was looked up near the person, and a sample's house is near nobody
+  const placed = !original.recording && r.after?.reasons?.[0] !== 'no_location'
   const did = ({ kind, action }: FixResponse['fixes'][number]) => {
     if (action === 'filled' && TAKEN_OUT.includes(kind)) return 'Taken out'
     if (action === 'filled') return FIXED.filled

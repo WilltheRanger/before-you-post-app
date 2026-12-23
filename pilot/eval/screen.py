@@ -42,12 +42,20 @@ def manifest(path: str) -> dict[str, dict]:
     return by_id
 
 
+def sealed(row: dict) -> bool:
+    """A manifest from before make_splits can't say, so no photo is opened by it."""
+    split = (row.get("split") or "").strip().lower()
+    require(split, "this list doesn't say which photos are sealed. Use the splits.csv that make_splits writes")
+    return split == "test"
+
+
 def require_open(rows: list[dict], split: str | None, lock_run: bool) -> None:
-    """Check before opening any images, including a locked source in an unsplit manifest."""
+    """Check before opening any images."""
     for row in rows:
+        shut = sealed(row)
         if (row.get("source") or "").strip().lower() in LOCKED_SOURCES:
-            require(row.get("split") == "test", "locked sources belong only in the test split")
-        if row.get("split") == "test":
+            require(shut, "locked sources belong only in the test split")
+        if shut:
             require(split == "test" and lock_run, "sealed test: specify --split test --lock-run")
 
 
@@ -90,9 +98,17 @@ def valid_score(row: dict) -> bool:
 def attempts(path: Path) -> list[dict]:
     """Never copy a bad input line, which could contain private data, into an error."""
     try:
-        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    except (OSError, ValueError, RecursionError):
-        raise SystemExit("could not read results as JSON Lines") from None
+        lines = path.read_text().splitlines()
+    except (OSError, ValueError):
+        raise SystemExit(f"could not read {path}") from None
+    rows = []
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except (ValueError, RecursionError):
+            raise SystemExit(f"could not read line {n} of {path}. Was a run cut off there?") from None
     require(all(isinstance(r, dict) for r in rows), "expected one results object per line")
     return rows
 

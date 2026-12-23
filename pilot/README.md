@@ -9,8 +9,7 @@ The attacker we defend against is a **tool-using agent**: a strong model with
 web search, maps and Street View that reads every sign in the photo and looks
 it up. On Dec 19, one with a browser read a small "Example Street"
 sign in a photo our first checker had passed and found the curb within about
-10 m. Single-shot models with no tools are not the
-benchmark.
+10 m. A model that gets one look and no tools is easier to beat.
 
 So a check runs in two stages:
 
@@ -31,9 +30,9 @@ So a check runs in two stages:
    didn't beat the pre-screen rules in live tests (numbers below).
 
 The response says which stage a pass survived (`tested_against`: `prescreen`
-or `search`), and the app never calls a photo "safe". The headline number in
-the writeup comes from the strongest agent (a model with a browser), which the
-team runs and records with `eval/add_manual_result.py`.
+or `search`), and the app never calls a photo "safe". `eval/add_manual_result.py`
+records what an agent with a browser found, run by hand. [The main
+test](../docs/thursday.md) used a strong AI that can't search, and says so.
 
 Three parts:
 
@@ -41,13 +40,10 @@ Three parts:
   Decision 2 leak score and clue checklist, the Gemini Flash re-attack,
   OpenStreetMap checks of named clues, and the code rules that set the band.
 - `eval/`: the offline benchmark: splits, photo versions, attackers
-  (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
-  tests and the pilot go/no-go.
-
+  (Gemini and Claude models, and GeoCLIP run locally), Wilson intervals and McNemar
+  tests.
 - `byp/fix/`: the fix step: find clues, swap them, attack again. Every photo
   the app fixes goes through it.
-
-The deep fix, the learned layer and the privacy signal are not here.
 
 ## Quick start (no keys)
 
@@ -70,6 +66,9 @@ curl -F image=@photo.jpg -F lat=10.0 -F lon=-140.31 -F consent=true \
 Live: copy `.env.example` to `.env`, set `BYP_PROVIDERS=live` and
 `GEMINI_API_KEY` (paid tier; also turn logging off at aistudio.google.com/logs, Settings), then run the
 same command. Deploy with `modal deploy modal_app.py` (see its docstring).
+
+**Is the server up to date?** The app goes live by itself when `web/` changes on `main`, but the server only changes with
+a deploy. Open `/healthz` on it: `version` is the commit that runs. If that isn't the newest one on `main`, deploy again.
 
 Before a demo, and after a change to anything that is sent to Google:
 
@@ -94,7 +93,7 @@ has to be made again when the porch comes out differently.
 
 | Field | Notes |
 |---|---|
-| `image` | the already-fixed photo; JPEG, PNG or WebP, at most 15 MB and 48 MP |
+| `image` | the already-fixed photo; JPEG, PNG or WebP, not animated, at most 15 MB and 51 MP |
 | `lat`, `lon` | phone's live location; the server snaps it to a ~100 m grid |
 | `mode` | `photo` (default) or `screenshot` |
 | `ocr_texts` | optional JSON array of strings from on-device OCR; sent to models only as quoted, untrusted evidence |
@@ -121,10 +120,12 @@ Response:
 
 It never returns the AI's guess, its words, the clue text or the location.
 `hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
-`time`, `owner`, `xmp`, `comment`, `credentials`) as fixed sentences, never the values. GPS
-in the file fails the check on its own (`gps_in_file`, band `block`); the
-other kinds are only reported. The server works on a copy rebuilt from raw
-pixels.
+`time`, `owner`, `xmp`, `comment`, `credentials`, `erased`) as fixed sentences, never the values. `xmp` is
+an XMP or IPTC block, which can hold place names. GPS in the file, also in XMP or in a PNG's text fields (in plain
+words or as a block in hex), fails the check on its own (`gps_in_file`, band `block`).
+`erased` fails it, too (`erased_in_file`, band `unknown`): a PNG or WebP whose see-through parts, or nearly
+see-through ones, still have colours. The other kinds are only reported. The server works on a copy rebuilt from raw
+pixels, with see-through parts in white.
 Boxes are normalised `[x0, y0, x1, y1]`.
 
 `POST /v1/score` takes the same fields and runs Decision 2 only (about
@@ -132,7 +133,7 @@ Boxes are normalised `[x0, y0, x1, y1]`.
 `BYP_SCORE_ENDPOINT=1`: the app doesn't use it, and without a weekly limit per photo
 it would let someone try a stranger's photo against one place after another.
 
-`GET /healthz`.
+`GET /healthz`: which commit runs, and what is turned on ([all of it](../docs/api.md#get-healthz)).
 
 ### How a check is decided (`byp/rules.py`)
 
@@ -145,6 +146,9 @@ it would let someone try a stranger's photo against one place after another.
   on the map, or unchecked because the map was down, they mean `block`.
 - GPS still saved in the uploaded file fails and means `block` (`gps_in_file`),
   whatever the photo shows.
+- So does a file that still has what was erased from the picture (`erased_in_file`), as `unknown`:
+  the models see white there, but anyone who gets the file can bring it back. It counts as soon as the pixels
+  that can't be seen at all have more than one colour. Once flattened, as in a JPEG, the picture can pass.
 - Any other name that checks out on the map near the user means `block`. Every name
   in the photo is looked up, in one request. One the map couldn't answer for
   means `unknown`, never "not there".
@@ -205,7 +209,8 @@ it's refilled before Gemini is asked.
 ### Limits (`byp/limits.py`)
 
 Per device: 6 checks an hour, counted by the address that connected (an IPv6
-home network counts as one). `X-Forwarded-For` is ignored unless
+home network counts as one), and 4 requests that are still arriving, or one
+device could fill the container's 20 places. `X-Forwarded-For` is ignored unless
 `BYP_TRUSTED_PROXIES` says how many proxies of ours add to it, since anyone can send
 one. Per photo: 2 scored checks a week, keyed by a
 salted HMAC of a perceptual hash. `/v1/fix` uses one up when it has a result to show (a before and after
@@ -214,14 +219,22 @@ $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
 before every call. A request sets a typical amount aside, each call pays its real price from it (the
 tokens Google counted, at the prices in `byp/providers/prices.py`), and what is left goes back however the
 request ends. A fix also starts no further round once its photo has cost 40 cents (`BYP_FIX_MAX_USD`;
-60 at Strong, 80 at Max). When either runs out, people are told to try again
-tomorrow, and a check caught halfway is `unknown`, never a pass. With
+60 at Strong, 80 at Max) or taken five minutes (`BYP_FIX_MAX_S`). When the day's dollars or calls run
+out, people are told to try again tomorrow, and a check caught halfway is `unknown`, never a pass. With
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
 if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and
 `/v1/check` refuses for now. The server also adds each result to Supabase's daily band counts
-(no per-check rows). Without those vars, and for the other limits, everything
-is in memory in one Modal container.
+(no per-check rows); no answer waits for that.
+
+The day's paid calls and dollars are kept there too, as plain totals, because a container stops after a quiet
+minute and the day (UTC) goes on. What a request usually takes is written down before its first paid call, so it
+counts even if the container dies; what it really took follows within seconds, or when the container stops. If
+Supabase doesn't answer within 2 seconds, or doesn't have the migration `20261223060000_daily_use` yet, the
+container goes by what it has used itself and says so once in the log. For a minute no visitor waits for it again.
+The container goes on trying by itself, at first after 5 seconds and later once a minute, until all is written down.
+The hourly limit per device is only ever in memory, so it starts again with the container: keeping it would mean
+storing a key made from somebody's address. Without those vars all of it is in memory.
 
 ### What a photo costs
 
@@ -232,10 +245,11 @@ is in memory in one Modal container.
 | a house number, a street sign and trees | 5.8 c | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
 | the same, if the trees give the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
 | the same with small hills far off instead, that do | 10.6 c | 2 | 10.0 c | 2 | 13.0 c, 11.7 c |
-| a porch with four signs, an ornament and trees | 11.7 c | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
-| the same, if the trees give the town away | 11.7 c, doesn't pass | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
+| those small hills and an unusual house, that gives the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.6 c, 11.9 c |
+| a porch with four signs, an ornament and trees | 11.8 c | 2 | 12.2 c | 2 | 13.9 c, 14.2 c |
+| the same, if the trees give the town away | 11.8 c, doesn't pass | 2 | 12.2 c | 2 | 13.9 c, 14.2 c |
 | a famous mountain, with hills and trees | 0.8 c, doesn't pass | 0 | 6.0 c | 1 | 1.5 c, 7.5 c |
-| one that never passes, whatever is changed | 5.8 c | 1 | 15.4 c | 3 | 7.5 c, 17.9 c |
+| one that never passes, whatever is changed | 5.8 c | 1 | 15.2 c | 3 | 7.5 c, 17.7 c |
 | `/v1/check` alone | 0.8 c | 0 | | | 1.6 c |
 
 An image edit is 4 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
@@ -249,6 +263,20 @@ they change in a second round, and only if the photo doesn't pass with them (own
 saves a picture, 4 cents. When they can't, it costs one more check and plan than changing everything at once, 1 cent
 and about half a minute. `BYP_SCENERY_LAST=0` changes them every time. (Until Dec 21 the porch took four pictures
 and 24.8 cents.)
+
+**No picture is painted for nothing** (owner, Dec 23). Real streets and squares are busier than these drawings. In our
+test a photo that went through Normal and then Strong took about eight pictures and 41 cents. Two things cut that:
+
+- Before Normal paints parts of the scene in a second or third round, Decisions is shown a copy with all of them
+  covered, for 0.03 cents. If it is at least 60% sure that the town can still be found (`BYP_VIEW_TELLS_CUTOFF`), no
+  picture of the scene can help, and only what can still be read changes. This goes by the question that names no
+  town. It says nothing about the place the photo came with, and uses up no weekly result.
+- Strong changes the scene in two rounds instead of three (`scene_rounds` in `edit_loop.py`). Of 15 test photos 11 got a
+  third, and none of those passed. What can still be read changes in the third round too.
+
+Worked out for 27 drawings as busy as those photos, Normal and then Strong now cost about 27 cents instead of 41, and
+Strong alone about 18 instead of 24. The batch tool (`eval/fix_photos.py --then strong`) asks before it paints anything
+at Normal, not even a sign, because Strong starts again from the original: about 19 cents.
 
 The table is worked out, not measured: `scripts/cost_of_a_fix.py` runs the real check and fix on made-up
 drawings against a made-up Gemini, spends nothing, and prices every request at Google's prices. The number of
@@ -277,8 +305,9 @@ shows that the script works. It never asks for the same thing twice (`scripts/re
 
 ### Checking one real export
 
-The new distant-plate, wire, hill and tree edits have only been tested offline. Look for cut-off wires,
-floating treetops and the old ridgeline. A plate's colours alone can identify a region. A NO PARKING
+Thursday's test ran the distant-plate, wire, hill and tree edits on real photos for the first time, and
+[some of them show](../docs/thursday.md#the-results). Look for cut-off wires, floating treetops, words left in the air
+and the old ridgeline. A plate's colours alone can identify a region. A NO PARKING
 notice should keep those words even if the nearby signs change language. Check that the local
 schedule is gone and that the editor hasn't changed the restriction. If the answer lists the sign as
 `still_found`, it has to look exactly as it did in the original.
@@ -317,8 +346,9 @@ python -m eval.thursday report doxbench
 - **Every step goes on where it stopped**, with the same command. Nothing is asked or paid for twice.
 - **Publish the hash** that `photos doxbench` prints in `docs/status.md` before `screen`. The list for Commons is in this
   repository. Nobody opens a photo of the test before that, and nobody tunes anything on one after it.
-- **The guesses cost nothing.** Each comes from a new Claude on your own Claude plan (`byp/providers/claude_code.py`), so
-  Claude Code has to be installed and signed in. Turn off "Help improve Claude" in its privacy settings first, or the
+- **The guesses cost nothing extra.** The script asks Claude Code on your own Claude plan, with a new Claude for every
+  picture (`byp/providers/claude_code.py`). So Claude Code has to be installed and signed in. For another AI use
+  `run_attack` with its API (below). Turn off "Help improve Claude" in its privacy settings first, or the
   photos may be used for training. When the plan's limit is reached, the run stops and says when it goes on.
 - **`fix` needs the yes of the person who pays**, and `--limit-usd` is the sum that they have said yes to. Every request
   to Google is counted before it leaves (`eval/meter.py`), and what might not fit isn't sent. The stop is a dollar below
@@ -350,16 +380,27 @@ python -m eval.spot_the_edit build --manifest data/thursday/commons/splits.csv -
     --credits data/thursday/commons/photos/credits.csv --pairs 16 --blurred 4 --require-count -o out/review
 ```
 
+An older page has the answers in it. The server doesn't show it any more, and a deploy stops at it. This makes it again
+in its folder, with the same pairs and pictures:
+
+```bash
+python -m eval.spot_the_edit again out/review
+```
+
 Each adult sees ten pairs with our fix and two with a blur. The builder leaves out failed fixes, copies that look the
-same, DoxBench, and photos without a credit. Look at **both sides of every pair** in `out/review/index.html#all`. Take out
+same, DoxBench, and photos without a credit. Look at **both sides of every pair** in `out/review/review.html`. Take out
 faces, plates and other details that identify somebody with `--leave-out` and the IDs. Never choose by how good an edit is.
+
+People get `out/review/page/`, which doesn't know which photo of a pair we edited. The answers stay on the server, in the
+`pairs.json` beside it. It scores the picks, and tells people which ones they found after the last pair. To take the test
+yourself first: `BYP_PROVIDERS=fake BYP_SPOT_DIR=out/review uvicorn byp.app:app`, then open `localhost:8000/spot/`.
 
 **The spot-the-edit migration is complete.** The owner [confirmed the manual SQL Editor
 migrations](../docs/status.md) on Dec 22, including `20261222020000_spot_the_edit`.
 There is no migration history table. Do not reapply the scripts. Keep access to
 `public.spot_picks` and `public.save_spot_picks(uuid,jsonb)` on the server.
 
-Only after review and approval may the operator stage the reviewed page in `out/spot` for Modal.
+Only after review and approval may the operator copy the whole reviewed folder to `out/spot` for Modal.
 An adult invites participants, announces the end time and exports picks locally. Count once with
 `python -m eval.spot_the_edit report spot_picks.csv --test out/spot/pairs.json`. Include any
 offline reply files after the CSV. Report the result whatever it says, then retire the test.
@@ -384,7 +425,10 @@ They cost nothing, need no internet and can't be talked into anything by a sign.
 - A lone number, a plate-like code or other words can be on a door or on a shirt. In a fix Decision 2 looks at
   each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
   knows such a house or place nearby.
-- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans.
+- On a sign we lettered, the real name has to get past both readers, and so has any address, phone number or website
+  that the image model made up. No code may be left that scans. If they break there, the sign is made plain.
+- They say where the old words were, and `byp/fix/traces.py` covers whatever an edit left of those with a piece of
+  the wall beside them. It costs nothing. `BYP_EDIT_TRACES=0` turns it off.
 - Hardly anything in a photo lies straight. Lines on a tilted sign or ticket are put in order by their real corners,
   and `byp/fix/codes.py` turns whatever looks like a code level before ZXing reads it: by itself, ZXing finds the long
   code on a boarding pass only within about 3 degrees. That takes a tenth of a second a photo.

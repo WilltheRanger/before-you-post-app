@@ -9,6 +9,9 @@ import { useGuard } from './guard'
   screenshot; anything without either keeps a single flat fill, so an empty slot reads as a frame
   waiting for a picture, not a loading skeleton. On a photo, marks switch to white with a navy halo
   (the .on-photo tokens), which reads on any picture; on the light screenshot they stay ink.
+
+  A screen reader finds one image, named by `slot`, and after it what lies on the photo: the label with the
+  answer can't be inside the image, where nobody would hear it.
 */
 export function PhotoSlot({
   aspect = '4 / 5',
@@ -21,7 +24,6 @@ export function PhotoSlot({
   radius = 'rounded-xl',
   eager = false,
   view,
-  hiddenAs = 'empty',
 }: {
   aspect?: string
   slot: string
@@ -34,26 +36,20 @@ export function PhotoSlot({
   eager?: boolean
   /** A crop of the photo or the drawn screenshot, in its own pixels (x, y, w, h of W × H); the slot's aspect should be w / h. */
   view?: { x: number; y: number; w: number; h: number; W: number; H: number }
-  /** With screen security on, an original is drawn only while held (guard.tsx). Until then the
-      frame stays empty, without its marks: before the fix there is nothing else to show. 'fixed'
-      lets the fixed copy stand in, where one exists and nothing beside it shows it already. */
-  hiddenAs?: 'fixed' | 'empty'
 }) {
   const guard = useGuard()
+  // with screen security on, an original is drawn only while held (guard.tsx); until then its frame stays empty
   const hidden = tone === 'original' && guard.on && !guard.shown
-  const fixedExists = photo ? photo.fixed !== photo.original : !!screen
-  const shown: 'original' | 'fixed' | null = !hidden ? tone : hiddenAs === 'fixed' && fixedExists ? 'fixed' : null
-  const src = photo && shown ? (shown === 'fixed' ? photo.fixed : photo.original) : undefined
+  const src = photo && !hidden ? photo[tone] : undefined
   // an original under screen security has no long-press menu, so it can't be saved from the page
   const locked = tone === 'original' && guard.on
   return (
     <div
       data-slot={slot}
-      role="img"
-      aria-label={slot}
       className={cn('relative w-full overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
       style={{ aspectRatio: aspect }}
     >
+      {slot ? <span role="img" aria-label={slot} className="absolute inset-0" /> : null}
       {src ? (
         <img
           src={src}
@@ -78,7 +74,7 @@ export function PhotoSlot({
               : undefined
           }
         />
-      ) : screen === 'ride' && shown ? (
+      ) : screen === 'ride' && !hidden ? (
         view ? (
           <div
             className="absolute"
@@ -89,15 +85,15 @@ export function PhotoSlot({
               height: `${(view.H / view.h) * 100}%`,
             }}
           >
-            <ScreenShot version={shown} />
+            <ScreenShot version={tone} />
           </div>
         ) : (
-          <ScreenShot version={shown} />
+          <ScreenShot version={tone} />
         )
       ) : null}
       {/* an empty frame standing in for a hidden original carries no marks: boxes over nothing read as
           a broken picture, and the list beside it names the clues */}
-      {hidden && !shown ? null : children}
+      {hidden ? null : children}
     </div>
   )
 }
@@ -198,8 +194,10 @@ export function ClueOutline({
           background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
         }}
       />
+      {/* data-whole: the divider of a before and after keeps off it (compare-slider.tsx) */}
       {label ? (
         <span
+          data-whole
           className={cn(
             'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
             labelBelow && 'top-full mt-1.5',
@@ -212,6 +210,7 @@ export function ClueOutline({
       ) : null}
       {n ? (
         <span
+          data-whole
           className={cn(
             // size comes from --badge / --badge-text so scaled previews can keep the numbers readable
             'tabular absolute grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none shadow-[0_0_0_1.5px_var(--marker-halo)]',

@@ -6,20 +6,25 @@
     modal secret create byp-supabase SUPABASE_URL=https://<project>.supabase.co SUPABASE_SECRET_KEY=...
     modal serve modal_app.py      # temporary URL while you test
     modal deploy modal_app.py     # stable URL
+    modal app rollover byp-pilot  # after a change to a secret alone, for which a deploy does nothing
 
 The same address also serves the web app, so the link works on a phone (HTTPS, so the
 location prompt shows). Build it first, pointed at its own address:
 
     (cd ../web && npm ci && VITE_API_BASE_URL=/ npm run build)
 
-Capped at one container: the weekly photo limit lives in Supabase, but the
-per-device limit and spend guard are still in memory and hold per process, and it bounds cost (Modal's Starter plan has no budget cap).
+With the bot check on (TURNSTILE_SECRET), add VITE_TURNSTILE_SITE_KEY=... to that build, or it can't send a photo.
+
+Capped at one container: the weekly photo limit and the day's budget live in Supabase, but the
+per-device limit is in memory and holds per process, and it bounds cost (Modal's Starter plan has no budget cap).
 """
 
 import os
 from pathlib import Path
 
 import modal
+
+from byp.version import commit
 
 
 def prepare_backbone():
@@ -61,10 +66,13 @@ if gpu:
         .run_function(prepare_backbone)
         .env({"BYP_GEOCLIP_TRAP": "true", "BYP_CLIP_PATH": "/opt/clip", "HF_HUB_OFFLINE": "1"})
     )
-image = image.add_local_python_source("byp")
+# Last of what is built, because it changes with every commit.
+image = image.env({"BYP_VERSION": commit()}).add_local_python_source("byp")
 if WEB_DIST.is_dir():
     image = image.add_local_dir(WEB_DIST, "/web")
 if SPOT_TEST.is_dir():
+    if not (SPOT_TEST / "page").is_dir():
+        raise SystemExit("The page in out/spot has the answers in it. First: python -m eval.spot_the_edit again out/spot")
     image = image.add_local_dir(SPOT_TEST, "/spot")
 
 
@@ -77,7 +85,7 @@ app = modal.App("byp-pilot")
 
 @app.function(
     image=image,
-    # byp-supabase holds SUPABASE_URL and SUPABASE_SECRET_KEY (weekly photo limit + counts).
+    # byp-supabase holds SUPABASE_URL and SUPABASE_SECRET_KEY (weekly photo limit, counts and the day's budget).
     secrets=[modal.Secret.from_name("byp-pilot"), modal.Secret.from_name("byp-supabase")],
     gpu=gpu,
     volumes=volumes,
@@ -96,6 +104,7 @@ app = modal.App("byp-pilot")
 @modal.concurrent(max_inputs=20)
 @modal.asgi_app()
 def web():
-    from byp.app import app as api
+    from byp.app import app as api, log_to_stderr
 
+    log_to_stderr()
     return api

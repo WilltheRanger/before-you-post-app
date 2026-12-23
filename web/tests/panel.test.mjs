@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createElement } from 'react'
+import { components, heard } from './render.mjs'
+
+globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+
+/** What the buttons on a page say. */
+const buttons = (page) => [...page.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, inside]) => inside.replace(/<[^>]+>/g, ''))
+
+test('a photo that broke can be tried again, unless no photo gets a check before tomorrow', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { refused } = await load('lib/api.ts')
+  const after = (status) => {
+    const { message, over } = refused(new Response('', { status }))
+    const own = { scored: true, clues: [], shares: false, why: message, over: over ? message : undefined }
+    const page = html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'unknown', own }) })
+    assert.ok(page.includes(message))
+    return buttons(page)
+  }
+  assert.deepEqual(after(500), ['Try again', 'Choose another photo'])
+  // the day's limits are for everybody together, so another photo would end here too
+  assert.deepEqual(after(503), ['Back to the start'])
+})
+
+test('an answer whose stronger level met the day’s limit says so, and leads back to the start', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { PART_OF_VIEW, refused } = await load('lib/api.ts')
+  const porch = getSample('porch')
+  const view = { ...porch, clues: [porch.clues[0], { ...porch.clues[3], fix: PART_OF_VIEW }] }
+  const { message } = refused(new Response('', { status: 503 }))
+  /** The lead, and the buttons that lead on. */
+  const ending = (step, sample, over) => {
+    const own = { scored: true, clues: [], shares: false, accounts: false, over }
+    const page = html(Panel, { ctx: staticCtx({ sample, step, level: 'normal', own }) })
+    return [heard(page), buttons(page).filter((b) => !/^Save/.test(b))]
+  }
+  for (const [step, sample, next] of [
+    ['miss', porch, ['Try Strong', 'Choose another photo']],
+    ['miss', view, ['Try Strong', 'Choose another photo']],
+    ['unscored', view, ['Try Strong']],
+  ]) {
+    const [words, on] = ending(step, sample)
+    assert.match(words, /Strong changes/)
+    assert.deepEqual(on, next)
+    const [then, back] = ending(step, sample, message)
+    assert.ok(then.includes(message) && !then.includes('Strong'), then)
+    assert.deepEqual(back, ['Back to the start'])
+  }
+  assert.deepEqual(ending('result', view)[1], ['Choose another photo'])
+  assert.deepEqual(ending('result', view, message)[1], ['Back to the start'])
+})
+
+test('a fixed photo offers no account where nobody can log in', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  for (const accounts of [true, false]) {
+    const own = { scored: true, clues: [], shares: false, accounts }
+    const page = html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'result', own }) })
+    assert.equal(buttons(page).includes('Save to your account'), accounts)
+    assert.ok(buttons(page).includes('Save fixed photo'))
+  }
+})
+
+test('what left the device can be read after every answer', async (t) => {
+  const { load, html } = await components(t)
+  const { CompactContext, Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const porch = getSample('porch')
+  const own = { scored: true, clues: [], shares: false, accounts: false, sent: { size: [1650, 2048], located: false, saved: [] } }
+  for (const phone of [false, true])
+    for (const step of ['result', 'unscored', 'miss'])
+      for (const clues of [porch.clues, []]) {
+        const ctx = staticCtx({ sample: { ...porch, clues }, step, own })
+        const page = html(CompactContext.Provider, { value: phone }, createElement(Panel, { ctx }))
+        const links = buttons(page).filter((b) => b === 'What left this device')
+        assert.equal(links.length, 1, `${step} on a ${phone ? 'phone' : 'computer'}, ${clues.length} clues`)
+      }
+})
+
+test('a photo nothing was changed in is not called fixed', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { PART_OF_VIEW } = await load('lib/api.ts')
+  const porch = getSample('porch')
+  const [sign] = porch.clues
+  const first = (clues, step, shares) =>
+    buttons(html(Panel, { ctx: staticCtx({ sample: { ...porch, clues }, step, own: { scored: true, clues: [], shares } }) })).find((b) => /^(Save|Share) (?!to)/.test(b))
+  for (const step of ['result', 'unscored']) {
+    assert.equal(first([sign], step, false), 'Save fixed photo')
+    assert.equal(first([{ n: 1, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }], step, false), 'Save fixed photo')
+    for (const clues of [[], [{ ...sign, fix: PART_OF_VIEW }]]) {
+      assert.equal(first(clues, step, false), 'Save this copy')
+      assert.equal(first(clues, step, true), 'Share this copy')
+    }
+  }
+})
+
+test('a photo with nothing to swap is checked as it is, and the wait says so', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel, Stage } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { track } = await load('lib/api.ts')
+  /** The running step, the label on the photo, and whether the list's place is held by words or by empty frames. */
+  const wait = (clues, progress, again) => {
+    const own = { scored: true, shares: false, clues: track([], { type: 'found', clues }), again }
+    const ctx = staticCtx({ sample: getSample('porch'), step: 'scan', progress, own })
+    const page = html(Panel, { ctx })
+    const list = /Nothing to swap so far/.test(page) ? 'none' : /aria-label="Clues"/.test(page) ? 'list' : ''
+    return [/aria-valuetext="([^"]*)"/.exec(page)[1], /(Checking|Fixing)$/.exec(heard(html(Stage, { ctx })))?.[1], list]
+  }
+  const sign = { kind: 'street_sign', box: [0.1, 0.1, 0.3, 0.2] }
+  const hills = { kind: 'vegetation', box: [0, 0.4, 1, 0.7], stays: true }
+
+  assert.deepEqual(wait([], 0), ['Finding what gives you away', 'Checking', 'list'])
+  assert.deepEqual(wait([sign], 1), ['Swapping each clue', 'Fixing', 'list'])
+  assert.deepEqual(wait([sign], 2), ['Checking the fixed photo again', 'Checking', 'list'])
+  // the name is the same to the end, so it doesn't change for the last half second
+  for (const progress of [1, 2, 3]) {
+    assert.deepEqual(wait([], progress), ['Checking the photo as it is', 'Checking', 'none'])
+    // what Normal leaves in is no work either
+    assert.deepEqual(wait([hills], progress), ['Checking the photo as it is', 'Checking', 'list'])
+  }
+  // the first look can break and the check still find something: then there is a clue, if not yet which
+  assert.deepEqual(wait([], 2, true), ['Swapping what still showed', 'Fixing', 'list'])
+})

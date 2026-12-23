@@ -8,13 +8,14 @@ from byp.fix.edit_loop import DECOYS
 from byp.fix.regions import is_notice
 from byp.fix.standins import (
     US_STREETS,
+    everyday_words,
     fake_house_number,
     lettering_leaks,
     plate_for,
     strange_names,
 )
 from byp.images import Box
-from byp.names import ordinary, street
+from byp.names import close, ordinary, street, words
 from byp.providers.base import ClueFinding
 from byp.providers.fake import FakeOsm
 
@@ -91,6 +92,18 @@ async def test_names_like_the_real_ones_are_never_picked():
     for seed in range(20):
         c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), near=near, seed=seed)
         assert street((await c.write("street_sign", A))[0]).core == "birch"
+
+
+async def test_a_street_map_holds_nobody_else_up(monkeypatch):
+    # When names ran low, each was compared with every street in the photo again, for every sign: 70 took 12 seconds.
+    compared, rng = [], random.Random(0)
+    monkeypatch.setattr("byp.fix.cast.close", lambda a, b: compared.append(a) or close(a, b))
+    boxes = [Box(x / 10, y / 10, x / 10 + 0.08, y / 10 + 0.05) for x in range(10) for y in range(6)]
+    names = ["".join(rng.choice("BDFGKLMNPRSTV") + rng.choice("AEIOU") for _ in range(3)) for _ in boxes]
+    c = cast(*(("street_sign", f"{name} ST", box) for name, box in zip(names, boxes)))
+    for box in boxes:
+        await c.write("street_sign", box)
+    assert len(compared) < len(US_STREETS) * 2 * len(boxes)  # each once, with the real names and the new ones
 
 
 async def test_every_ending_is_as_likely_as_any_other():
@@ -173,6 +186,53 @@ async def test_a_post_with_a_street_name_and_a_notice_keeps_a_street_name():
     assert street((await c.write("street_sign", A))[0]).kind
 
 
+@pytest.mark.parametrize(
+    ("kind", "says"),
+    [
+        ("business_name", "KESTREL BAKERY"),
+        ("business_name", "CHURCH"),  # a shop's name, whatever it is
+        ("yard_sign", "WRENFIELD ROWERS"),
+        ("street_sign", "OAK ST"),
+        ("map_or_address_text", "4821 OAK ST"),
+        ("house_number", "4821"),
+    ],
+)
+@pytest.mark.parametrize("ban", [Box(0.4, 0.12, 0.54, 0.24), Box(0.4, 0.11, 0.48, 0.19)], ids=["at its edge", "inside"])
+async def test_a_parking_ban_in_front_of_another_sign_is_a_sign_of_its_own(ban, kind, says):
+    """Both were taken for a ban, or neither, and the photo couldn't be fixed."""
+    sign = Box(0.1, 0.1, 0.5, 0.2)
+    c = cast((kind, says, sign), ("community_sign", "NO PARKING THURSDAY", ban))
+    assert c.no_parking(ban) and not c.no_parking(sign) and not c.notice(sign)
+    assert (await c.write("community_sign", ban))[0] == "NO PARKING" != (await c.write(kind, sign) or [""])[0]
+
+
+def test_a_parking_ban_that_was_read_in_pieces_is_one_ban():
+    c = cast(("community_sign", "TOW AWAY ZONE 8AM 6PM", A), ("yard_sign", "NO PARKING", Box(0.1, 0.1, 0.3, 0.115)))
+    assert c.no_parking(A)
+
+
+@pytest.mark.parametrize("kind", ["house_number", "map_or_address_text"])
+@pytest.mark.parametrize("real", ["4821 OAK ST", "4821\nOAK ST", "OAK ST 4821", "12A OAK ST", ("4821", "OAK ST")])
+async def test_a_plate_with_its_street_on_it_gets_our_number_and_our_street(kind, real):
+    """Asked for other digits, the image model left the street."""
+    top, below = Box(0.1, 0.1, 0.3, 0.12), Box(0.12, 0.12, 0.28, 0.14)
+    signs = [(kind, real, A)] if isinstance(real, str) else [(kind, None, A), (kind, real[0], top), ("street_sign", real[1], below)]
+    c = cast(*signs, ("street_sign", "OAK ST", C))
+    (made, _), (blade, _) = await c.write(kind, A), await c.write("street_sign", C)
+    number, _, name = made.partition(" ")
+    assert number.isdigit() and street(name).core == street(blade).core
+    assert not any(lettering_leaks(kind, made, said) for said in c.readings(A))
+
+
+@pytest.mark.parametrize("language", ["English", "Spanish"])
+@pytest.mark.parametrize("kind", ["business_name", "yard_sign", "community_sign", "bin_hauler", "utility_tag"])
+def test_our_everyday_words_are_not_the_ones_on_the_sign(kind, language):
+    # (A bin in Spain has only one wording.)
+    says = {everyday_words(kind, language, random.Random(n)) for n in range(30)}
+    for real in says if len(says) > 1 else ():
+        assert not any(set(words(everyday_words(kind, language, random.Random(n), real))) & set(words(real)) for n in range(30))
+
+
 async def test_a_second_try_uses_a_short_name():
     long = {n for n in SPAIN.names if len(n) > SHORT_NAME}
     assert long and len(long) < len(SPAIN.names)
@@ -181,6 +241,20 @@ async def test_a_second_try_uses_a_short_name():
         first, _ = await c.write("street_sign", A)
         second, _ = await c.write("street_sign", A, again=True)
         assert len(second) <= SHORT_NAME and (second == first or len(first) > SHORT_NAME)
+        address, _ = await cast(("house_number", "4821 OAK ST", A), decoy=SPAIN, seed=seed).write("house_number", A, again=True)
+        assert len(address.partition(" ")[2]) <= SHORT_NAME
+
+
+@pytest.mark.parametrize("kind", ["house_number", "street_sign"])
+async def test_a_street_shown_twice_keeps_one_name(kind):
+    """The second sign got a shorter one on its second try, so the photo had two names for one street."""
+    says = "4821 OAK ST" if kind == "house_number" else "OAK ST"
+    for seed in range(10):
+        c = cast(("street_sign", "OAK ST", A), (kind, says, C), decoy=SPAIN, seed=seed)
+        name, _ = await c.write("street_sign", A)
+        await c.write(kind, C)
+        again, _ = await c.write(kind, C, again=True)
+        assert again.endswith(name)
 
 
 def test_a_made_up_number_is_never_near_the_real_one():
@@ -221,6 +295,12 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("house_number", "482", "4821", True),
         ("house_number", "14821", "4821", True),
         ("house_number", "4377", "4821", False),
+        # Two doors in one box are two numbers. Behind one new number, the other went unseen.
+        ("house_number", "7350 4823", "4821 4823", True),
+        ("house_number", "4821", "4821 4823", True),
+        ("house_number", "7350 482", "4821 4823", True),
+        ("house_number", "7350 6118", "4821 4823", False),
+        ("house_number", "48 21", "4821", True),
         ("license_plate", "7ABC", "7ABC123", True),
         ("license_plate", "3XKD902", "7ABC123", False),
         # Words found on signs everywhere are nobody's secret: these used to end up blank.
@@ -229,6 +309,106 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("community_sign", "WELCOME TO RIVERBEND", "RIVERBEND ESTATES", True),
         ("business_name", "OPEN CAFE", "HOLLOWAY CAFE", False),
         ("yard_sign", "CALL 555 0134", "CALL 555 0199", True),
+        # One name that is left among other words, or nearly.
+        ("business_name", "KESTRE COFFEE", "KESTREL BAKERY", True),
+        ("yard_sign", "WRENFIEL GARDEN CLUB SUMMER FAIR", "WRENFIELD ROWERS", True),
+        ("community_sign", "DUNMORES HOME OF THE EAGLES", "DUNMORE ELEMENTARY SCHOOL HOME OF THE HAWKS", True),
+        ("yard_sign", "FRESH BREAD AND FLOWERS", "WRENFIELD ROWERS", False),
+        # A street or a station can be called what is on signs everywhere.
+        ("community_sign", "CHURCH ST PARKING", "CHURCH ST PARKING", True),
+        ("business_name", "2ND ST MARKET", "2ND ST MARKET", True),
+        ("community_sign", "SOUTH STATION", "SOUTH STATION", True),
+        ("community_sign", "PRIVATE DRIVE ONE WAY FIRE LANE", "PRIVATE DRIVE ONE WAY FIRE LANE", False),
+        ("community_sign", "WELCOME TO PARK CITY", "WELCOME TO PARK CITY", True),
+        ("community_sign", "WELCOME TO VILLAGE CROSSING", "VILLAGE CROSSING APARTMENTS", True),
+        ("yard_sign", "HOUSE FOR SALE", "HOUSE FOR RENT", False),
+        ("community_sign", "WELCOME TO THE GROVE", "THE GROVE", True),
+        ("business_name", "PARK", "PARK", True),
+        ("business_name", "H-E-B", "H-E-B", True),
+        ("map_or_address_text", "LI 9916", "LI 4821", True),
+        ("map_or_address_text", "US MAIL 9916", "US MAIL 4821", False),
+        ("house_number", "MAY 9916", "MAY 4821", True),
+        ("house_number", "9916 WEST", "4821 WEST", True),
+        ("house_number", "9916 B", "4821 B", False),
+        ("house_number", "9916 LEASING OFFICE", "4821 LEASING OFFICE", False),
+        ("house_number", "US MAIL MAY 9916", "US MAIL MAY 4821", True),
+        ("house_number", "9916 HILLSIDE AVENUE", "4821 HOLLOWAY AVENUE", False),
+        ("house_number", "9916 COURT", "4821 COURT", True),
+        # The number of a flat is no door's.
+        ("house_number", "9916 APT 2", "4821 APT 2", False),
+        ("house_number", "9916 1/2", "4821 1/2", False),
+        ("map_or_address_text", "9916 LOCUST ST APT 2", "4821 HOLLOWAY RD APT 2", False),
+        ("house_number", "7 35", "7 12", True),
+        # One that a sign begins with is, whatever longer number follows.
+        ("map_or_address_text", "7 LOCUST ST 40213", "7 HOLLOWAY RD 28801", True),
+        ("house_number", "7 1951", "7 1924", True),
+        ("house_number", "9 1951", "7 1924", False),
+        # Plain words may stay beside a new name, as the image model was told. On their own they may be the name.
+        ("business_name", "FERNDELL BAKERY", "HOLLOWAY BAKERY", False),
+        ("business_name", "FERNDELL BAKERY", ["BAKERY", "HOLLOWAY BAKERY"], False),
+        ("community_sign", "FERNDELL APARTMENTS LEASING OFFICE", "HOLLOWAY APARTMENTS LEASING OFFICE", False),
+        ("community_sign", "FERNDELL PARK DOGS MUST BE ON LEASH", "HOLLOWAY PARK DOGS MUST BE ON LEASH", False),
+        ("yard_sign", "FERNDELL FOR SHERIFF", "HOLLOWAY FOR SHERIFF", False),
+        ("yard_sign", "MARY FLOWERS FOR SHERIFF", "JANE FLOWERS FOR SHERIFF", True),
+        ("yard_sign", "ELECT MARY PARK", "ELECT JANE PARK", True),
+        ("business_name", "FERNDELL FLOWER SHOP", "HOLLOWAY FLOWER SHOP", False),
+        ("yard_sign", "FERNDELL ROOFING CALL 555 0134", "HOLLOWAY ROOFING CALL 555 0134", True),
+        ("business_name", "HOLLOWAY BAKERY OPEN", "HOLLOWAY BAKERY", True),
+        ("business_name", "FERNDELL AND KESTREL BAKERY", "HOLLOWAY AND KESTREL BAKERY", True),
+        ("business_name", "CITY PIZZA FERNDELL", "CITY PIZZA", True),
+        ("business_name", "BAKERY", "HOLLOWAY BAKERY", True),
+        ("community_sign", "VILLAGE CROSSING LTI", "VILLAGE CROSSING IIL", True),
+        # A town, a gate or a family with an everyday name is still one beside a new name.
+        ("community_sign", "SOUTH GATE APARTMENTS FERNDELL PROPERTIES", "SOUTH GATE APARTMENTS KESTREL PROPERTIES", True),
+        ("business_name", "VILLAGE DENTAL PETRA FERNDELL", "VILLAGE DENTAL JANE HOLLOWAY DDS", True),
+        ("business_name", "VILLAGE DENTAL GENTLE SMILES", "VILLAGE DENTAL VILLAGEDENTAL.COM", True),
+        ("community_sign", "FERNDELL BAPTIST CHURCH OF COLLEGE PARK", "KESTREL BAPTIST CHURCH OF COLLEGE PARK", True),
+        ("business_name", "FERNDELL PHARMACY LAKE CITY", "KESTREL PHARMACY LAKE CITY", True),
+        ("business_name", "FERNDELL PHARMACY LAKE CITY", ["KESTREL PHARMACY", "LAKE CITY"], True),
+        ("community_sign", "LAKE ELEMENTARY SCHOOL HOME OF THE OTTERS", "LAKE ELEMENTARY SCHOOL HOME OF THE HAWKS", True),
+        ("yard_sign", "FERNDELL FOR MAYOR OF UNION", "OLSON FOR MAYOR OF UNION", True),
+        ("yard_sign", "PETRA SWEET FOR SHERIFF", "JANE SWEET FOR SHERIFF", True),
+        ("yard_sign", "FOR SALE PETRA CASH REALTY", "FOR SALE JANE CASH REALTY", True),
+        ("business_name", "PARKS AND FERNDELL PLUMBING", "PARKS & HOLLOWAY PLUMBING", True),
+        ("business_name", "FERNDELL AND PARKS PLUMBING", "HOLLOWAY AND PARKS PLUMBING", True),
+        ("business_name", "PETRA PARK DENTIST", "JANE PARK DDS FAMILY DENTISTRY", True),
+        ("community_sign", "ALL WELCOME PASTOR LANE", "KESTREL CHAPEL PASTOR LANE", True),
+        # The same words when they only say what the place is.
+        ("community_sign", "FERNDELL PARK", "KESTREL PARK", False),
+        ("community_sign", "FERNDELL PARK", ["PARK", "KESTREL PARK"], False),
+        ("community_sign", "CITY OF FERNDELL", "CITY OF HOLLOWAY", False),
+        ("community_sign", "LAKE FERNDELL", "LAKE KESTREL", False),
+        ("community_sign", "FERNDELL HIGH SCHOOL", "KESTREL HIGH SCHOOL", False),
+        ("community_sign", "ST CLARE HIGH SCHOOL", "ST MARY HIGH SCHOOL", False),
+        ("community_sign", "FERNDELL LAKE ESTATES", "KESTREL LAKE ESTATES", False),
+        ("community_sign", "TOWN OF FERNDELL TOWN HALL", "TOWN OF HOLLOWAY TOWN HALL", False),
+        ("business_name", "FERNDELL REAL ESTATE", "KESTREL REAL ESTATE", False),
+        ("business_name", "FERNDELL ANIMAL HOSPITAL", "KESTREL ANIMAL HOSPITAL", False),
+        ("business_name", "FERNDELL AND SONS PLUMBING", "HOLLOWAY & SONS PLUMBING", False),
+        ("business_name", "FERNDELL LAUNDROMAT OPEN 24 HOURS", "HOLLOWAY LAUNDROMAT OPEN 24 HOURS", False),
+        ("yard_sign", "FERNDELL FOR CITY COUNCIL", "HOLLOWAY FOR CITY COUNCIL", False),
+        ("yard_sign", "FERNDELL REALTY OPEN HOUSE", "HOLLOWAY REALTY OPEN HOUSE", False),
+        # NO OUTLET hangs under a street's name anywhere. It once made a sign blank that was right.
+        ("street_sign", "LOCUST ST NO OUTLET", "HOLLOWAY RD NO OUTLET", False),
+        ("street_sign", "LOCUST ST DEER XING", "HOLLOWAY RD DEER XING", False),
+        ("street_sign", "LOCUST ST DEER PARK", "HOLLOWAY RD DEER PARK", True),
+        ("street_sign", "LOCUST ST WELCOME LN", "HOLLOWAY RD WELCOME LN", True),
+        ("street_sign", "LOCUST ST PRIVATE RD", "HOLLOWAY RD PRIVATE RD", False),
+        ("street_sign", "LOCUST ST AVENUE A", "HOLLOWAY RD AVENUE A", True),
+        ("street_sign", "LOCUST ST CR 26", "HOLLOWAY RD CR 26", True),
+        # A plate that says more than its number.
+        ("house_number", "9916 HOLLOWAY RD", "4821 HOLLOWAY RD", True),
+        ("house_number", "9916 CHURCH ST", "4821 CHURCH ST", True),
+        ("house_number", "9916 WELCOME", "4821 WELCOME", False),
+        # However short, a number in front of a street is on somebody's door.
+        ("map_or_address_text", "12 LOCUST ST", "12 HOLLOWAY RD", True),
+        ("map_or_address_text", "7 LOCUST ST", "7 HOLLOWAY RD", True),
+        ("map_or_address_text", "12 LOCUST ST", "12A HOLLOWAY RD", True),
+        ("street_sign", "48 LOCUST ST", "48 HOLLOWAY RD", True),
+        ("map_or_address_text", "48 LOCUST ST", "48 BATH AVE", True),
+        ("map_or_address_text", "12 LOCUST ST", "12 FT GREENE PL", True),
+        ("yard_sign", "2 HOUR PARKING 8AM TO 6PM", "2 HOUR PARKING 8AM TO 6PM", False),
+        ("community_sign", "SPEED LIMIT 25 ONE WAY", "SPEED LIMIT 25 ONE WAY", False),
         # Nobody could read the real one: only our own text is known to be fine.
         ("house_number", "4821", None, True),
         ("house_number", "4821", "", False),

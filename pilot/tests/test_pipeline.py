@@ -265,13 +265,16 @@ async def test_a_check_that_got_no_answer_is_asked_once_more_instead_of_editing_
     # Down for good: two tries, no more edits, never a pass.
 
     class Down(FakeScorer):
+        asked = 0
+
         async def score(self, *a, **k):
+            self.asked += 1
             return ScoreResult(status=Status.ERROR)
 
-    check = pipe(NOTHING, FakeOsm(set()), scorer=Down())
+    check = pipe(NOTHING, FakeOsm(set()), scorer=(down := Down()))
     lp = fixing(check, FakeSpotter([clue]))
     out = await lp.run(make_jpeg(seed=5), lat=LAT, lon=LON)
-    assert out.after.verdict.band is Band.UNKNOWN and check.attacker.calls == 2
+    assert out.after.verdict.band is Band.UNKNOWN and (down.asked, check.attacker.calls) == (2, 1)
     assert out.rounds == 1 and out.stopped == "check_unanswered" and lp.editor.calls == 1
 
 

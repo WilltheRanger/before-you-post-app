@@ -163,6 +163,7 @@ def parse_spot(body: Any) -> Spotted:
         if not isinstance(c, dict):
             odd = True  # keep what can be read, but the list can't vouch for the photo
             continue
+        odd = odd or not {"kind", "text"} <= c.keys()  # nobody said that nothing on it is legible
         kind = normalize_kind(c.get("kind") or "other")
         words = _legible(kind, c.get("text"))
         clues.append(ClueFinding(kind_of_writing(kind, words), words, _usable(box_from_gemini(c.get("box_2d")))))

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Dialog } from 'radix-ui'
-import { Download, Share2, X } from 'lucide-react'
-import { toast } from 'sonner'
+import { Download, ImageOff, Share2, X } from 'lucide-react'
+import { barRef, toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { PageTitle, titleSize } from '@/components/account/page-title'
@@ -11,6 +11,9 @@ import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
 import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { backTo } from '@/lib/heading'
+import { LoginError } from '@/lib/login'
+import { share } from '@/lib/share'
 import { cn } from '@/lib/utils'
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -33,6 +36,8 @@ export function SavedPicture({ item }: { item: SavedPhoto }) {
     </span>
   ) : url ? (
     <img src={url} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full select-none object-cover" />
+  ) : url === null ? (
+    <ImageOff aria-hidden className="absolute inset-0 m-auto size-5 text-ink-3" strokeWidth={1.5} />
   ) : null
 }
 
@@ -78,8 +83,8 @@ export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (i
           'mt-6 flex flex-wrap gap-2',
           !compact && 'mt-10 gap-3',
           height,
-          // takes the room left in the last row (on a phone, two photos fill their row)
-          !(compact && few) && "after:grow-[999] after:content-['']",
+          // takes the room left in the last row (on a phone, one or two photos fill it)
+          !(compact && items.length < 3) && "after:grow-[999] after:content-['']",
         )}
       >
         {items.map((item) => (
@@ -89,7 +94,7 @@ export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (i
               type="button"
               onClick={() => onOpen(item)}
               aria-label={`${savedName(item)}, saved ${when.format(item.savedAt)}`}
-              className="relative block w-full overflow-hidden rounded-lg bg-slot outline-none transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]"
+              className="relative block w-full overflow-hidden rounded-lg bg-slot outline-none transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]"
               style={{ aspectRatio: ratio(item) }}
             >
               <SavedPicture item={item} />
@@ -121,6 +126,7 @@ export function SavedViewer({
   onClose: () => void
 }) {
   const [asking, setAsking] = React.useState(false)
+  if (asking && !item) setAsking(false) // gone by itself, deleted in another tab: the next photo isn't asked about
   const last = React.useRef(item)
   if (item) last.current = item
   const step = (by: number) => {
@@ -134,10 +140,10 @@ export function SavedViewer({
           <Dialog.Overlay className="fixed inset-0 z-50 bg-page" />
           <Dialog.Content
             className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-page outline-none data-[state=open]:animate-[overlay-in_240ms_var(--ease)]"
-            // back to the wall, on the photo that was open last
+            // back to the wall, on the photo that was open last, or on the next one if that was deleted
             onCloseAutoFocus={(e) => {
               e.preventDefault()
-              if (last.current) document.getElementById(tileId(last.current))?.focus()
+              backTo(last.current && document.getElementById(tileId(last.current)))
             }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight') step(1)
@@ -146,7 +152,7 @@ export function SavedViewer({
           >
             <header className="sticky top-0 z-20 shrink-0 bg-page">
               <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
-                <Wordmark />
+                <Wordmark className="max-[349px]:text-body" />
                 <Dialog.Close asChild>
                   <Button variant="ghost" size="sm" className="-mr-3 px-3">
                     <X strokeWidth={1.5} /> Close
@@ -179,9 +185,15 @@ export function SavedViewer({
         action="Delete photo"
         onAction={async () => {
           if (!item) return
-          await deleteSaved(item.id)
-          onClose()
-          toast('Photo deleted')
+          const at = items.indexOf(item)
+          try {
+            await deleteSaved(item.id)
+            last.current = items[at + 1] ?? items[at - 1] ?? null
+            onClose()
+            toast('Photo deleted')
+          } catch (e) {
+            toast(e instanceof LoginError ? e.message : 'We couldn’t delete this photo. Try again.')
+          }
         }}
       />
     </>
@@ -204,34 +216,26 @@ export function ViewerBody({
 }) {
   const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
-  const [canShare, setCanShare] = React.useState(false)
+  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
+  const [copy, setCopy] = React.useState<File | null>()
   React.useEffect(() => {
     let alive = true
-    setCanShare(false)
+    setCopy(undefined)
     savedFile(item)
-      .then((blob) => {
-        if (!alive || !blob) return
-        setCanShare(!!navigator.canShare?.({ files: [new File([blob], 'fixed-photo.jpg', { type: blob.type })] }))
-      })
-      .catch(() => {})
+      .catch(() => undefined)
+      .then((blob) => alive && setCopy(blob ? new File([blob], file, { type: blob.type }) : null))
     return () => {
       alive = false
     }
-  }, [item])
-  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
-  async function share() {
-    try {
-      const blob = await savedFile(item)
-      if (!blob) return
-      await navigator.share({ files: [new File([blob], file, { type: blob.type })] })
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) toast('Couldn’t share. Download the copy instead.')
-    }
+  }, [item, file])
+  const canShare = !!copy && !!navigator.canShare?.({ files: [copy] })
+  async function shareCopy() {
+    if (copy && (await share(copy)) === 'refused') toast('Couldn’t share. Download the copy instead.')
   }
 
   const r = ratio(item)
-  const answer = item.after ? (
-    <VerdictChip state={item.after} live={false} size={compact ? 'app' : 'hero'} corner="bl" radius="none" className="pointer-events-none absolute bottom-0 left-0" />
+  const answer = item.after && url !== null ? (
+    <VerdictChip state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0" />
   ) : null
   const picture = (
     <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
@@ -240,11 +244,11 @@ export function ViewerBody({
   )
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
   const photo = compact ? (
-    <div className={cn('relative flex justify-center bg-sunken', drawn(item) && 'py-5')}>
-      <div className={cn('w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
+    <div className={cn('flex justify-center bg-sunken', drawn(item) && 'py-5')}>
+      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
         {picture}
+        {answer}
       </div>
-      {answer}
     </div>
   ) : (
     <div
@@ -252,21 +256,24 @@ export function ViewerBody({
       style={{ width: `min(62vw, calc((100dvh - 64px) * ${drawn(item) ? 0.8 : r}))` }}
     >
       <div
-        className={cn('w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
+        className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
         style={drawn(item) ? { maxWidth: `calc((100dvh - 64px) * 0.88 * ${r})` } : undefined}
       >
         {picture}
+        {answer}
       </div>
-      {answer}
     </div>
   )
 
   const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
   const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
-  const actions = (
+  // the ride screenshot is drawn by the page: there is no picture to save or share
+  const actions = drawn(item) ? null : url === null ? (
+    <p className="text-body text-ink-2">This browser no longer has this photo’s file.</p>
+  ) : (
     <div className="flex gap-2">
       {canShare ? (
-        <Button size="tall" variant="secondary" className="flex-1" onClick={share}>
+        <Button size="tall" variant="secondary" className="flex-1" onClick={shareCopy}>
           <Share2 strokeWidth={1.5} /> Share
         </Button>
       ) : null}
@@ -277,8 +284,8 @@ export function ViewerBody({
           </a>
         </Button>
       ) : (
-        // the drawn sample screenshot has no file of its own
-        <Button size="tall" className="flex-1" onClick={() => toast('Fixed screenshot ready to share')}>
+        // its file is being read
+        <Button size="tall" className="flex-1" disabled>
           <Download strokeWidth={1.5} /> Download
         </Button>
       )}
@@ -292,13 +299,15 @@ export function ViewerBody({
   )
   if (compact)
     return (
-      <div className="flex flex-1 flex-col">
+      <div className="@container flex flex-1 flex-col">
         {photo}
-        <div className="flex flex-1 flex-col px-4 pt-5">
+        <div className="flex flex-1 flex-col px-4 pt-5 @2xl:px-12">
           {words ? words(name, saved) : <>{name}{saved}</>}
           {others ? <div className="mt-3">{others}</div> : null}
           <div className="flex">{remove}</div>
-          <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]">{actions}</div>
+          {actions ? (
+            <div ref={barRef} className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12">{actions}</div>
+          ) : null}
         </div>
       </div>
     )
@@ -308,7 +317,7 @@ export function ViewerBody({
       <div className="flex px-8 xl:px-12">
         <div className="mx-auto flex w-full max-w-[440px] flex-col justify-center py-6">
           {words ? words(name, saved) : <>{name}{saved}</>}
-          <div className="mt-8">{actions}</div>
+          {actions ? <div className="mt-8">{actions}</div> : null}
           <div className="mt-2 flex">{remove}</div>
           {others ? <div className="mt-8">{others}</div> : null}
         </div>
@@ -336,8 +345,8 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
             className={cn(
               'relative block h-16 w-[52px] overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
               i.id === item.id
-                ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]'
-                : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+                ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand),0_0_0_6px_var(--focus)]'
+                : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
             )}
           >
             <SavedPicture item={i} />

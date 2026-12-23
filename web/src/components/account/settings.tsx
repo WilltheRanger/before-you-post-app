@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { RadioGroup } from 'radix-ui'
 import { ChevronRight } from 'lucide-react'
-import { toast } from 'sonner'
+import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { Confirm } from '@/components/ui/confirm'
@@ -25,6 +25,8 @@ import { cn } from '@/lib/utils'
 export type SettingsState = {
   session: Session
   saved: SavedPhoto[]
+  /** the screens board draws a made-up account: Log out and the deletes there leave the real one alone */
+  board?: boolean
   screenSecurity: boolean
   setScreenSecurity: (on: boolean) => void
   level: Level
@@ -39,6 +41,9 @@ export function SettingsScreen(s: SettingsState) {
   const [asking, setAsking] = React.useState<'photos' | 'account' | null>(null)
   const ids = React.useId()
   const count = s.saved.length
+  // the question keeps its number while it closes: the list is empty by then
+  const asked = React.useRef(count)
+  if (count) asked.current = count
   return (
     <div className={cn('flex flex-col gap-8', !compact && 'grid grid-cols-3 gap-12')}>
       <PageTitle title="Settings" lead="Your account, and how photos are shown and fixed" />
@@ -58,6 +63,7 @@ export function SettingsScreen(s: SettingsState) {
                     {s.saved.slice(0, 3).map((item) => (
                       <span key={item.id} aria-hidden className="relative block h-10 w-8 overflow-hidden rounded-sm bg-slot">
                         <SavedPicture item={item} />
+                        {item.sample === 'screenshot' ? <span className="absolute inset-0 rounded-sm shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
                       </span>
                     ))}
                     <span className="tabular ml-1.5 text-body text-ink-2">{count}</span>
@@ -70,6 +76,7 @@ export function SettingsScreen(s: SettingsState) {
                   type="button"
                   className="w-full text-left hover:bg-raised"
                   onClick={() => {
+                    if (s.board) return
                     logOut()
                     toast('Logged out')
                   }}
@@ -97,24 +104,27 @@ export function SettingsScreen(s: SettingsState) {
 
         <Group id={`${ids}-device`} title="On this device" Sub={Sub}>
           <Card>
-            <div className={cn('flex gap-4 px-5 py-5', compact && 'flex-wrap')}>
-              <Caught fixed={s.screenSecurity} className={compact ? 'order-last aspect-[3/1] w-full max-w-[420px]' : 'aspect-[7/4] w-[168px]'} />
-              <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1">
-                <span id={`${ids}-guard-name`} className="text-body text-ink-1">
-                  Keep originals off screen
-                </span>
-                <span id={`${ids}-guard-desc`} className="text-pretty text-small text-ink-2">
-                  Your original shows only while you press and hold it, so a screenshot or a recording catches the fixed
-                  copy. Browsers can’t block either one.
-                </span>
-              </label>
-              <Switch
-                id={`${ids}-guard`}
-                aria-labelledby={`${ids}-guard-name`}
-                aria-describedby={`${ids}-guard-desc`}
-                checked={s.screenSecurity}
-                onCheckedChange={s.setScreenSecurity}
-              />
+            <div className="@container">
+              {/* the close-up stands beside the words, and under them in a narrow card */}
+              <div className="flex gap-4 px-5 py-5 @max-xl:flex-wrap">
+                <Caught fixed={s.screenSecurity} className="aspect-[7/4] w-[168px] @max-xl:order-last @max-xl:aspect-[3/1] @max-xl:w-full" />
+                <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1">
+                  <span id={`${ids}-guard-name`} className="text-body text-ink-1">
+                    Keep originals off screen
+                  </span>
+                  <span id={`${ids}-guard-desc`} className="text-pretty text-small text-ink-2">
+                    Your original shows only while you press and hold it, so a screenshot or a recording catches the fixed
+                    copy. Browsers can’t block either one.
+                  </span>
+                </label>
+                <Switch
+                  id={`${ids}-guard`}
+                  aria-labelledby={`${ids}-guard-name`}
+                  aria-describedby={`${ids}-guard-desc`}
+                  checked={s.screenSecurity}
+                  onCheckedChange={s.setScreenSecurity}
+                />
+              </div>
             </div>
             <div className={cn('flex flex-col gap-4 px-5 py-4', !compact && 'flex-row items-center justify-between')}>
               <span className="flex flex-col gap-1">
@@ -157,12 +167,17 @@ export function SettingsScreen(s: SettingsState) {
       <Confirm
         open={asking === 'photos'}
         onOpenChange={(o) => !o && setAsking(null)}
-        title={`Delete ${count === 1 ? 'your saved photo' : `all ${count} saved photos`}?`}
+        title={`Delete ${asked.current === 1 ? 'your saved photo' : `all ${asked.current} saved photos`}?`}
         description="They’re removed from your account. Copies you downloaded stay where you put them. This can’t be undone."
         action="Delete photos"
         onAction={async () => {
-          await deleteAllSaved()
-          toast('Saved photos deleted')
+          if (s.board) return
+          try {
+            await deleteAllSaved()
+            toast('Saved photos deleted')
+          } catch (e) {
+            toast(e instanceof LoginError ? e.message : 'We couldn’t delete these photos. Try again.')
+          }
         }}
       />
       <Confirm
@@ -172,6 +187,7 @@ export function SettingsScreen(s: SettingsState) {
         description="Your email and every saved photo are deleted. This can’t be undone."
         action="Delete account"
         onAction={async () => {
+          if (s.board) return
           try {
             await deleteAccount()
             toast('Account deleted')
@@ -272,7 +288,7 @@ function ThemePicker({
           value={t}
           className={
             'h-9 rounded-full px-4 text-[15px] font-medium text-ink-3 outline-none transition-[color,background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)] ' +
-            'hover:text-ink-2 focus-visible:shadow-[0_0_0_2px_var(--brand)] data-[state=checked]:bg-surface data-[state=checked]:text-ink-1 data-[state=checked]:shadow-[0_1px_2px_rgb(10_37_64/0.12),0_2px_8px_-2px_rgb(10_37_64/0.18)]'
+            'hover:text-ink-2 focus-visible:shadow-[0_0_0_2px_var(--focus)] data-[state=checked]:bg-surface data-[state=checked]:text-ink-1 data-[state=checked]:shadow-[0_1px_2px_rgb(10_37_64/0.12),0_2px_8px_-2px_rgb(10_37_64/0.18)] focus-visible:data-[state=checked]:shadow-[0_0_0_2px_var(--focus)]'
           }
         >
           {t === 'light' ? 'Light' : 'Dark'}

@@ -1,12 +1,14 @@
 import * as React from 'react'
-import { Link } from 'wouter'
+import { Link, useSearch } from 'wouter'
 import { AccountMenu } from '@/components/account/account-menu'
+import { AccountsOff, useAccountsOff } from '@/components/account/accounts-off'
 import { AppHeader } from '@/components/account/app-header'
 import { SavedNone, SavedScreen, SavedViewer } from '@/components/account/saved'
 import { AccountSplit } from '@/components/account/split'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
 import { Button } from '@/components/ui/button'
 import { useSaved, useSession, type SavedPhoto } from '@/lib/account'
+import { closePhoto, openPhoto } from '@/lib/photo-address'
 import { useMedia } from '@/lib/use-media'
 
 /* #/photos: the fixed copies saved to the account. */
@@ -16,8 +18,15 @@ export default function Photos() {
     window.scrollTo({ top: 0 })
   }, [])
   const session = useSession()
+  const off = useAccountsOff(!session)
   const items = useSaved()
-  const [open, setOpen] = React.useState<SavedPhoto | null>(null)
+  // looked up each time, so a photo that is deleted, here or in another tab, closes
+  const openId = new URLSearchParams(useSearch()).get('photo')
+  const open = items.find((i) => i.id === openId) ?? null
+  React.useEffect(() => {
+    if (openId && !open) closePhoto()
+  }, [openId, open])
+  const setOpen = (item: SavedPhoto) => openPhoto(item.id, !!open)
   const desktop = useMedia('(min-width: 1024px)', true)
   const any = !!session && items.length > 0
   return (
@@ -29,7 +38,7 @@ export default function Photos() {
             right={
               <>
                 {/* one main button on the page: with nothing to show, it is the one under the words */}
-                {any || !session ? (
+                {any || (!session && !off) ? (
                   <Button asChild size="sm" variant={any ? 'primary' : 'secondary'} className="px-3 max-[379px]:px-2 md:px-4">
                     <Link href="/check">Fix a photo</Link>
                   </Button>
@@ -45,11 +54,11 @@ export default function Photos() {
           ) : (
             <main className="flex flex-1 flex-col">
               <AccountSplit>
-                <SavedNone loggedIn={!!session} />
+                {off ? <AccountsOff /> : <SavedNone loggedIn={!!session} />}
               </AccountSplit>
             </main>
           )}
-          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={() => setOpen(null)} />
+          <SavedViewer items={items} item={open} onOpen={setOpen} onClose={closePhoto} />
         </div>
       </PageHeadingContext.Provider>
     </CompactContext.Provider>

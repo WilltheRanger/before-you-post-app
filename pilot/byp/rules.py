@@ -14,6 +14,8 @@ agent would find, so these rules are strict:
 - A strong checklist "yes" for signage an agent can search fails the check.
 - A file that still has GPS saved in it fails: anyone who gets the file can
   read the exact spot, no AI needed.
+- A file that still has what was erased from the picture is "unknown": anyone who
+  gets it can bring that back, and the models weren't shown it.
 - Refusals, safety blocks and errors are "unknown", never a pass.
 - A plate, pole tag, ticket or QR code that can still be read fails: each leads
   to a person or a spot through a lookup, no map search needed.
@@ -53,6 +55,7 @@ NO_CHECKS_LEFT = "no_checks_left"  # it has had its scored results for this week
 NO_ANSWER = "no_answer"  # part of the check gave no answer
 UNSCORED = {NO_LOCATION, NO_CHECKS_LEFT, NO_ANSWER}
 OWN_READER_FAILED = "own_reader_unanswered"  # the text reader on our own server broke or took too long
+IN_THE_FILE = {"gps_in_file", "erased_in_file"}  # wrong with the file and not with what it shows, so gone from our copy
 
 
 @dataclass(frozen=True)
@@ -136,6 +139,7 @@ def decide(
     require_score: bool = True,
     require_street: bool = False,
     gps_in_file: bool = False,
+    erased_in_file: bool = False,
     own_reader_failed: bool = False,
 ) -> Verdict:
     reasons: list[str] = []
@@ -158,6 +162,9 @@ def decide(
     if gps_in_file:
         reasons.append("gps_in_file")
         floor = Band.BLOCK
+    if erased_in_file:
+        reasons.append("erased_in_file")
+        band = Band.UNKNOWN
 
     # 1. Readable street signs, house numbers and address text: hard fail.
     hard = [c for c in clues if c.kind in HARD_TEXT_CLUES and c.has_text]
@@ -257,6 +264,7 @@ def decide_searchable(
     searchable_cutoff: float,
     searchable_spot_cutoff: float,
     gps_in_file: bool = False,
+    erased_in_file: bool = False,
     require_street: bool = False,
     unscored: str = "",
     own_reader_failed: bool = False,
@@ -273,7 +281,8 @@ def decide_searchable(
       place near the user; a plate, tag, ticket or code that can still be read.
     - "far": the clues were looked at, Decisions answered, and none of the above fired.
     - "unknown": the clue finder, our own reader, Decisions or a map lookup failed, or the town or (for photos,
-      ``require_street``) street question went unanswered. Never a pass.
+      ``require_street``) street question went unanswered, or the file still has what was erased from the
+      picture. Never a pass.
 
     ``unscored`` (one of ``UNSCORED``) is why the photo gets no band. The band is then always
     "unknown", and the reasons after this one only say what can be seen in the photo itself: what can
@@ -301,6 +310,9 @@ def decide_searchable(
     if gps_in_file:
         reasons.append("gps_in_file")
         raise_to(Band.BLOCK)
+    if erased_in_file:
+        reasons.append("erased_in_file")
+        band = Band.UNKNOWN
 
     hard = [c for c in clues if c.kind in HARD_TEXT_CLUES and c.has_text]
     if hard:
@@ -394,6 +406,20 @@ def decide_searchable(
         town_near_chance=town_nc,
         street_near_chance=street_nc,
     )
+
+
+def view_tells(score: ScoreResult | None, cutoff: float) -> bool:
+    """Whether a photo leads to its town by what a fix leaves in. ``score``: what Decisions says about a copy on which
+    everything that would change is covered. If so, painting those parts can't get the photo past
+    ``decide_searchable``, which goes by the same two answers.
+
+    Those questions name no place, so nothing here tells whether a photo fits the one it came with. No answer is no
+    reason to give up on a photo.
+    """
+    if cutoff <= 0 or score is None or score.status is not Status.OK:
+        return False
+    said = [score.checklist.get(q) for q in SEARCHABLE_QUESTIONS]
+    return None not in said and max(said) >= cutoff
 
 
 _ORDER = {Band.FAR: 0, Band.TOWN: 1, Band.BLOCK: 2}

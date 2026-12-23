@@ -19,7 +19,7 @@ const FILL: Record<ChipState, string> = {
 const TEXT: Record<ChipState, string> = {
   ...BAND_LABEL,
   checking: 'Checking',
-  fixing: 'Fixing quietly',
+  fixing: 'Fixing',
   unscored: 'Not scored',
   unknown: 'Couldn’t check',
 }
@@ -36,6 +36,9 @@ const SIZE = {
   'br' sits over the fixed half of a before and after slider. 'b' is the middle of a photo's bottom
   edge, for a phone screenshot narrower than the label.
   Without a corner it stands on its own, as a plain rounded label.
+
+  With a line `over` it, which says whose answer it is, the words are a size larger: on the landing page,
+  where nothing has explained the label yet.
 */
 type Corner = 'tl' | 'bl' | 'br' | 'b'
 const SHAPE: Record<Corner, Record<'none' | 'xl' | '2xl', string>> = {
@@ -46,7 +49,7 @@ const SHAPE: Record<Corner, Record<'none' | 'xl' | '2xl', string>> = {
 }
 
 /*
-  The verdict: a flat tinted label, flush in the photo's corner like a label on a print. No pill,
+  The verdict: a flat solid label, flush in the photo's corner like a label on a print. No pill,
   no status dot, no shadow (the owner found the floating pill AI-looking and picked this, Dec 20).
   While a check or a fix runs it turns ink and shows Signal's typing dots. Its words roll when the
   answer changes.
@@ -54,34 +57,45 @@ const SHAPE: Record<Corner, Record<'none' | 'xl' | '2xl', string>> = {
 export function VerdictChip({
   state,
   size = 'app',
+  over,
   corner,
   radius = '2xl',
-  live = true,
   className,
 }: {
   state: ChipState
   size?: keyof typeof SIZE
+  over?: string
   corner?: Corner
   radius?: 'none' | 'xl' | '2xl'
-  /** a status that can change (the flow); a grid of saved photos shows still labels instead */
-  live?: boolean
   className?: string
 }) {
   const busy = state === 'checking' || state === 'fixing'
+  const words = (
+    <>
+      {busy ? <Dots className="opacity-80" /> : null}
+      <RollText text={TEXT[state]} />
+    </>
+  )
   return (
     <span
-      role={live ? 'status' : undefined}
+      data-corner={corner}
       className={cn(
-        'inline-flex items-center whitespace-nowrap font-semibold tracking-[-0.005em]',
-        'transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
-        SIZE[size],
+        'whitespace-nowrap font-semibold transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
+        // as wide as its longest words, so it holds still while they change
+        over ? 'flex min-w-[10.75rem] flex-col px-4 pb-2.5 pt-2.5' : cn('inline-flex items-center tracking-[-0.005em]', SIZE[size]),
         corner ? SHAPE[corner][radius] : 'rounded-lg',
         FILL[state],
         className,
       )}
     >
-      {busy ? <Dots className="opacity-80" /> : null}
-      <RollText text={TEXT[state]} />
+      {over ? (
+        <>
+          <span className="text-small font-medium leading-5">{over}</span>
+          <span className="flex items-center gap-2 text-lead leading-7 tracking-[-0.01em]">{words}</span>
+        </>
+      ) : (
+        words
+      )}
     </span>
   )
 }

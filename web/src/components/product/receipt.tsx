@@ -20,7 +20,7 @@ export function Receipt({ sent, unscored }: { sent: Sent; unscored?: string }) {
       <ResponsiveSheet open={open} onOpenChange={setOpen} title="What left this device" width={480}>
         <dl className="flex flex-col gap-3 text-body">
           {rows.map(([name, lines]) => (
-            <div key={name} className="grid grid-cols-[100px_minmax(0,1fr)] gap-x-4">
+            <div key={name} className="grid grid-cols-[100px_minmax(0,1fr)] gap-x-4 gap-y-1.5">
               <dt className="text-ink-1">{name}</dt>
               {lines.map((line) => (
                 <dd key={line} className="col-start-2 text-ink-2">

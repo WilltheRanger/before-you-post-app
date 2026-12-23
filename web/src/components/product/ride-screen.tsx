@@ -6,8 +6,10 @@ import { cn } from '@/lib/utils'
 /*
   A ride app screenshot drawn in code (390 × 844), in two versions: the original, and the fixed one
   where the map, the pickup address, the driver's name, photo and plate all come from one decoy town,
-  so everything still lines up. Places and people are made up. It is the ride sample's "photo":
-  PhoneFrame shows it on the landing, ScreenShot scales it into any photo slot in the app.
+  so everything still lines up. Places and people are made up. The decoy town has a street plan of its own,
+  so nobody takes its map for the first one turned round, and no line or marker touches a street's name.
+  It is the ride sample's "photo": Phone3D shows it on the landing, ScreenShot scales it into any photo slot
+  in the app.
 */
 export type Version = 'original' | 'fixed'
 
@@ -15,11 +17,12 @@ const TOWN: Record<
   Version,
   {
     streets: { d: string; w: number }[]
-    labels: { x: number; y: number; r?: number; t: string }[]
-    park: { x: number; y: number; w: number; h: number }
+    labels: { x: number; y: number; r?: number; w: number; t: string }[] // x and y: the middle of its line
+    park: string
     route: string
     car: [number, number]
     pickup: [number, number]
+    close: [number, number] // the corner that a close-up of the map starts at
     address: string
     driver: string
     plate: string
@@ -36,69 +39,79 @@ const TOWN: Record<
       { d: 'M-10 40 L400 190', w: 12 },
     ],
     labels: [
-      { x: 252, y: 252, t: 'Wrenfield Ln' },
-      { x: 238, y: 520, r: -90, t: 'Oak St' },
-      { x: 120, y: 68, r: 20, t: 'Larkin Ave' },
+      { x: 128, y: 297, w: 79, t: 'Wrenfield Ln' },
+      { x: 253, y: 205, r: -90, w: 41, t: 'Oak St' },
+      { x: 172, y: 88, r: 20, w: 65, t: 'Larkin Ave' },
     ],
-    park: { x: 248, y: 286, w: 82, h: 120 },
+    park: 'M258 286 h62 a10 10 0 0 1 10 10 v100 a10 10 0 0 1 -10 10 h-62 a10 10 0 0 1 -10 -10 v-100 a10 10 0 0 1 10 -10 Z',
     route: 'M74 150 V262 H190',
     car: [74, 150],
     pickup: [190, 262],
+    close: [14, 26],
     address: '2817 Wrenfield Ln',
     driver: 'Dana M.',
     plate: '8KTX104',
   },
   fixed: {
     streets: [
-      { d: 'M-10 310 H400', w: 18 },
-      { d: 'M150 -10 V560', w: 18 },
-      { d: 'M-10 150 H400', w: 10 },
-      { d: 'M-10 452 H400', w: 10 },
-      { d: 'M36 -10 V560', w: 10 },
-      { d: 'M300 -10 V560', w: 10 },
-      { d: 'M400 60 L-10 236', w: 12 },
+      { d: 'M206 -10 C198 60, 222 112, 290 134 S396 150, 410 152', w: 12 },
+      { d: 'M312 140 C302 200, 326 258, 318 317', w: 10 },
+      { d: 'M122 158 C112 226, 58 286, 68 372 S92 480, 84 570', w: 10 },
+      { d: 'M66 356 C120 392, 196 378, 238 254', w: 10 },
+      { d: 'M262 286 C250 360, 268 430, 256 570', w: 10 },
+      { d: 'M40 -10 C50 50, 28 100, 40 153', w: 10 },
+      { d: 'M-10 152 C70 156, 130 142, 186 188 S246 312, 330 318 S400 316, 410 314', w: 18 },
     ],
     labels: [
-      { x: 176, y: 300, t: 'Ashcombe St' },
-      { x: 162, y: 530, r: -90, t: 'Elm St' },
-      { x: 236, y: 96, r: -23, t: 'Harper Ave' },
+      { x: 154, y: 134, r: 11, w: 83, t: 'Ashcombe St' },
+      { x: 74, y: 244, r: -69, w: 39, t: 'Elm St' },
+      { x: 246, y: 141, r: 32, w: 70, t: 'Harper Ave' },
     ],
-    park: { x: 44, y: 330, w: 90, h: 108 },
-    route: 'M300 176 V310 H214',
-    car: [300, 176],
-    pickup: [214, 310],
+    park: 'M226 176 C250 160 288 166 296 196 C302 226 306 262 284 272 C256 278 240 236 228 214 C220 200 214 186 226 176 Z',
+    route: 'M84 153.4 C121.2 155.1, 154.2 161.9, 186 188 C223.4 218.8, 237.6 263.8, 268 292.1', // along the main street
+    car: [268, 292],
+    pickup: [84, 153],
+    close: [42, 26],
     address: '4352 Ashcombe St',
     driver: 'Sam K.',
     plate: '6RBN271',
   },
 }
 
-export function RideScreen({ version, marks = false }: { version: Version; marks?: boolean }) {
+/* A line and a tint round what gives the place away, or round what stands in for it. */
+const MARK = 'rounded-[7px] bg-[color-mix(in_srgb,var(--mark)_18%,transparent)] ring-2 ring-[var(--mark)]'
+
+/*
+  `marks` shows what changes between the two versions, each in its own colour: on the landing nobody should have
+  to look for it. `close` leaves out what stays the same and draws the rest half as large again, for a phone
+  that is small on the page.
+*/
+export function RideScreen({ version, marks = false, close = false }: { version: Version; marks?: boolean; close?: boolean }) {
   const t = TOWN[version]
-  const change = (cls: string) =>
-    marks ? cn(cls, 'rounded-[8px] outline-[1.5px] outline-dashed outline-[color:var(--change)] outline-offset-[3px]') : cls
-  return (
-    <div className="absolute inset-0 bg-raised">
-      {/* the map */}
-      <svg viewBox="0 0 390 560" className="absolute inset-x-0 top-0 h-[560px] w-[390px]" aria-hidden>
+  const mark = (cls: string) => (marks ? cn(cls, '-mx-1.5 px-1.5', MARK) : cls)
+  const map = (
+    <>
+      <svg viewBox="0 0 390 560" className="absolute left-0 top-0 h-[560px] w-[390px]" aria-hidden>
         <rect width="390" height="560" fill="var(--raised)" />
-        <rect x={t.park.x} y={t.park.y} width={t.park.w} height={t.park.h} rx="10" fill="var(--sunken)" />
+        <path d={t.park} fill="var(--sunken)" />
         {t.streets.map((s) => (
           <path key={s.d} d={s.d} stroke="var(--card-surface)" strokeWidth={s.w} strokeLinecap="round" fill="none" />
         ))}
+        {marks ? (
+          <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+            <path d={t.route} stroke="var(--mark)" strokeWidth="24" />
+            <path d={t.route} stroke="color-mix(in srgb, var(--mark) 18%, var(--card-surface))" strokeWidth="20" />
+          </g>
+        ) : null}
         {t.labels.map((l) => (
-          <text
-            key={l.t}
-            x={l.x}
-            y={l.y}
-            transform={l.r ? `rotate(${l.r} ${l.x} ${l.y})` : undefined}
-            fill="var(--ink-3)"
-            fontSize="13"
-            fontWeight="500"
-            fontFamily="inherit"
-          >
-            {l.t}
-          </text>
+          <g key={l.t} transform={`translate(${l.x} ${l.y}) rotate(${l.r ?? 0})`}>
+            {marks ? (
+              <rect x={-l.w / 2 - 6} y="-15" width={l.w + 12} height="21" rx="6" fill="var(--mark)" fillOpacity="0.18" stroke="var(--mark)" strokeWidth="2" />
+            ) : null}
+            <text textAnchor="middle" fill={marks ? 'var(--ink-1)' : 'var(--ink-3)'} fontSize="13" fontWeight="500" fontFamily="inherit">
+              {l.t}
+            </text>
+          </g>
         ))}
         <path d={t.route} stroke="var(--brand)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" fill="none" />
         <circle cx={t.pickup[0]} cy={t.pickup[1]} r="9" fill="var(--card-surface)" stroke="var(--ink-1)" strokeWidth="4" />
@@ -111,53 +124,74 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
       >
         <Car className="size-[18px]" strokeWidth={2} />
       </span>
-      {marks ? (
-        <span aria-hidden className="absolute inset-x-3 top-[62px] h-[396px] rounded-[16px] outline-[1.5px] outline-dashed outline-[color:var(--change)]" />
-      ) : null}
+    </>
+  )
+  const pickup = (
+    <>
+      <span className={cn('grid shrink-0 place-items-center rounded-full bg-raised', close ? 'size-9' : 'size-10')}>
+        <span className="size-3 rounded-full border-[3px] border-ink-1" />
+      </span>
+      <span className={cn('flex flex-col items-start whitespace-nowrap', marks && 'gap-0.5')}>
+        <span className="text-[13px] text-ink-3">Pickup</span>
+        <span className={mark('text-[17px] font-medium text-ink-1')}>{t.address}</span>
+      </span>
+    </>
+  )
+  const driver = (
+    <>
+      <span
+        className={cn(
+          'grid shrink-0 place-items-center rounded-full',
+          close ? 'size-9' : 'size-12',
+          // fixed colours like the grey one, so the initials read at 5.9:1 in either theme (the
+          // brand blue on its tint was 4.4)
+          version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-[#e8eeff] text-[#2a47e0]',
+          marks && 'outline-2 outline-offset-2 outline-[var(--mark)]',
+        )}
+      >
+        {version === 'original' ? (
+          <UserRound className={close ? 'size-6' : 'size-7'} strokeWidth={1.5} aria-hidden />
+        ) : (
+          <span className="text-[17px] font-semibold">SK</span>
+        )}
+      </span>
+      <span className={cn('flex flex-col items-start whitespace-nowrap', marks && 'gap-1')}>
+        <span className={mark('text-[17px] font-medium text-ink-1')}>{t.driver}</span>
+        <span className="text-[14px] text-ink-3">
+          Grey Civic · <span className={cn('tabular', marks && ['px-1.5 text-ink-1', MARK])}>{t.plate}</span>
+        </span>
+      </span>
+    </>
+  )
+  const colour = { '--mark': `var(--${version === 'original' ? 'found' : 'change'})` } as React.CSSProperties
+  if (close)
+    return (
+      <div className="absolute left-0 top-0 h-[563px] w-[260px] origin-top-left scale-150 overflow-hidden bg-raised" style={colour}>
+        <div className="absolute" style={{ left: -t.close[0], top: -t.close[1] }}>
+          {map}
+        </div>
+        <div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-surface px-4 pb-8 pt-5 shadow-[0_-8px_24px_-12px_var(--shadow-2)]">
+          <div className="flex items-center gap-4">{pickup}</div>
+          <div className="mt-4 flex items-center gap-4">{driver}</div>
+        </div>
+      </div>
+    )
+  return (
+    <div className="absolute inset-0 bg-raised" style={colour}>
+      {map}
       <div className="absolute inset-x-0 top-0">
         <StatusBar />
       </div>
-      {/* the sheet */}
-      <div className="absolute inset-x-0 bottom-0 h-[372px] rounded-t-[28px] bg-surface px-6 pt-3 shadow-[0_-8px_24px_-12px_var(--shadow-2)]">
+      {/* the sheet, with room at its foot for the answer's label where the screenshot is drawn small */}
+      <div className="absolute inset-x-0 bottom-0 h-[392px] rounded-t-[28px] bg-surface px-6 pt-3 shadow-[0_-8px_24px_-12px_var(--shadow-2)]">
         <div className="mx-auto h-1.5 w-10 rounded-full bg-sunken" />
         <p className="mt-5 text-[22px] font-semibold leading-7 tracking-[-0.01em] text-ink-1">Your driver is 3 min away</p>
         <p className="mt-1 text-[15px] text-ink-3">Meet them at the pickup spot</p>
-        <div className="mt-5 flex items-center gap-4 border-t border-hairline pt-5">
-          <span className="grid size-10 place-items-center rounded-full bg-raised">
-            <span className="size-3 rounded-full border-[3px] border-ink-1" />
-          </span>
-          <span className="flex flex-col">
-            <span className="text-[13px] text-ink-3">Pickup</span>
-            <span className={change('text-[17px] font-medium text-ink-1')}>{t.address}</span>
-          </span>
-        </div>
-        <div className="mt-5 flex items-center gap-4">
-          <span
-            className={change(
-              cn(
-                'grid size-12 place-items-center rounded-full',
-                // fixed colours like the grey one, so the initials read at 5.9:1 in either theme (the
-                // brand blue on its tint was 4.4)
-                version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-[#e8eeff] text-[#2a47e0]',
-              ),
-            )}
-          >
-            {version === 'original' ? (
-              <UserRound className="size-7" strokeWidth={1.5} aria-hidden />
-            ) : (
-              <span className="text-[17px] font-semibold">SK</span>
-            )}
-          </span>
-          <span className="flex flex-col">
-            <span className={change('text-[17px] font-medium text-ink-1')}>{t.driver}</span>
-            <span className="text-[14px] text-ink-3">
-              Grey Civic · <span className={change('tabular')}>{t.plate}</span>
-            </span>
-          </span>
-        </div>
+        <div className="mt-5 flex items-center gap-4 border-t border-hairline pt-5">{pickup}</div>
+        <div className="mt-5 flex items-center gap-4">{driver}</div>
         <div className="mt-6 flex h-12 items-center justify-center gap-2 rounded-xl bg-raised text-[16px] font-medium text-ink-1">
           <MessageCircle className="size-5" strokeWidth={1.75} aria-hidden />
-          Message {t.driver.split(' ')[0]}
+          Message driver
         </div>
       </div>
     </div>
@@ -177,7 +211,8 @@ export function ScreenShot({ version }: { version: Version }) {
     return () => ro.disconnect()
   }, [])
   return (
-    <div ref={ref} className="absolute inset-0 overflow-hidden">
+    // its words belong to a picture, and whoever draws it names that
+    <div ref={ref} aria-hidden className="absolute inset-0 overflow-hidden">
       <div
         className="relative h-[844px] w-[390px] origin-top-left"
         style={{ transform: `scale(${k})`, visibility: k ? undefined : 'hidden' }}

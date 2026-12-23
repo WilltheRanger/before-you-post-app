@@ -33,7 +33,7 @@ To fix a photo of your own, set `VITE_API_BASE_URL` to the check server's addres
 | `#/check` | Camera, photo picker and the fix |
 | `#/check?sample=porch` | Plays a sample: a made-up photo with our server's recorded answer. `pass` and `screenshot` have prepared answers. Nothing is sent, and the screens say which it is. |
 | `#/login`, `#/signup` | Log in and create an account with an emailed code |
-| `#/photos` | Saved fixed copies |
+| `#/photos` | Saved fixed copies; `?photo=` opens one |
 | `#/settings` | Account, screen security, the default privacy level, theme and delete |
 | `#/screens` | Design previews in phone frames |
 
@@ -43,7 +43,7 @@ The check server emails the codes and keeps the accounts (`src/lib/login.ts`, [A
 
 The sample photos and names are fictional. See [asset notes](design/assets.md) and [design guidance](design/DESIGN.md). The footer saves the selected theme on this device.
 
-Keep `public/_headers` on static hosts. Camera and geolocation need HTTPS or localhost.
+Keep `public/_headers` and `public/assets/404.html` on static hosts: browsers keep the built files for a year, and a missing one has to answer 404 for that to be right. Camera and geolocation need HTTPS or localhost.
 
 A build that is connected to a server carries a policy in its page ([content-policy.ts](content-policy.ts)): the browser lets the app talk to that server and to Cloudflare's robot check, and to nobody else. So fonts, pictures and scripts have to be part of the build, and a new outside address has to be added there first. `npm run dev` runs without the policy: after a change like that, try a build too (`npm run build && npm run preview`).
 

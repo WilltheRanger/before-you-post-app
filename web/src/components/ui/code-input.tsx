@@ -11,7 +11,7 @@ export function CodeInput({
   onChange,
   onComplete,
   invalid = false,
-  disabled = false,
+  readOnly = false,
   autoFocus = false,
   id,
   describedBy,
@@ -20,26 +20,43 @@ export function CodeInput({
   onChange: (v: string) => void
   onComplete?: (v: string) => void
   invalid?: boolean
-  disabled?: boolean
+  readOnly?: boolean // while the code is checked: a field that is switched off loses the keyboard
   autoFocus?: boolean
   id?: string
   describedBy?: string
 }) {
+  // The library reports a code that becomes whole, so not one that takes the place of another
+  const replace = (v: string) => {
+    onChange(v)
+    if (value.length === 6) onComplete?.(v)
+  }
   return (
     <OTPInput
       id={id}
       maxLength={6}
       value={value}
-      onChange={onChange}
+      onChange={(v) => {
+        const others = [...v].filter((digit, i) => digit !== value[i]).length
+        // filled in by the phone. Typing over a code changes one digit at a time, and isn't done after the first
+        if (v.length === 6 && others > 1) replace(v)
+        else onChange(v)
+      }}
+      onPasteCapture={(e) => {
+        const pasted = e.clipboardData.getData('text/plain').replace(/\D/g, '')
+        if (readOnly || pasted.length !== 6) return
+        e.preventDefault() // at the caret it would mix with the code before it
+        e.stopPropagation()
+        replace(pasted)
+      }}
       onComplete={onComplete}
       pattern={REGEXP_ONLY_DIGITS}
       inputMode="numeric"
       autoComplete="one-time-code"
       autoFocus={autoFocus}
-      disabled={disabled}
+      readOnly={readOnly}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
-      containerClassName="flex items-center gap-2 has-[:disabled]:opacity-60"
+      containerClassName="flex items-center gap-2 has-[input:read-only]:opacity-60"
       render={({ slots }) => (
         <>
           <div className="flex flex-1 gap-2">
@@ -64,9 +81,10 @@ function Slot({ char, isActive, hasFakeCaret, invalid }: SlotProps & { invalid: 
     <div
       className={cn(
         'tabular relative grid h-14 min-w-0 flex-1 place-items-center rounded-lg bg-surface text-[24px] font-semibold leading-none text-ink-1',
-        'shadow-[inset_0_0_0_1px_var(--hairline-strong)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
+        'shadow-[inset_0_0_0_1px_var(--edge)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
         invalid && 'shadow-[inset_0_0_0_1.5px_var(--danger-ink)]',
-        isActive && 'shadow-[inset_0_0_0_1.5px_var(--brand),0_0_0_3px_var(--brand-tint)]',
+        isActive && 'shadow-[inset_0_0_0_1.5px_var(--focus),0_0_0_3px_var(--brand-tint)]',
+        isActive && invalid && 'shadow-[inset_0_0_0_1.5px_var(--danger-ink),0_0_0_3px_var(--brand-tint)]',
       )}
     >
       {char}

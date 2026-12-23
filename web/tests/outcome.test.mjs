@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const { PART_OF_VIEW, resultSample, uploadSample } = await import('../src/lib/api.ts')
+const { listed } = await import('../src/lib/listed.ts')
+const { asksFirst, missLead, unsaved } = await import('../src/lib/outcome.ts')
+
+const after = {
+  band: 'town',
+  passed: false,
+  reasons: ['searchable_town'],
+  clues: [],
+  checklist_hits: [],
+  hidden_data: [],
+  near_chance: { town: true, street: true },
+  tested_against: 'prescreen',
+}
+const still = (kind, box) => ({ kind, box, reason: 'still_found' })
+
+const sign = { n: 1, type: 'Street sign', group: 'Text', rect: { x: 10, y: 10, w: 20, h: 10 }, fix: 'A street not near you' }
+const hills = { n: 2, type: 'Skyline', group: 'Landmarks', rect: { x: 0, y: 40, w: 100, h: 20 }, fix: PART_OF_VIEW }
+const file = { n: 3, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }
+
+test('leaving asks about a copy that was changed, and about every photo from the app’s own camera', () => {
+  for (const clues of [[], [hills]]) {
+    assert.equal(unsaved(clues, false), undefined) // it is still where they picked it
+    assert.equal(unsaved(clues, true), 'Your photo isn’t saved.')
+  }
+  for (const clues of [[sign], [hills, file]])
+    for (const camera of [false, true]) assert.equal(unsaved(clues, camera), 'Your fixed photo isn’t saved.')
+})
+
+test('the way back to the start asks first, except after a miss that another photo can follow', () => {
+  assert.deepEqual(['result', 'unscored', 'miss'].map((step) => asksFirst(step)), [true, true, false])
+  assert.equal(asksFirst('miss', 'We’ve used up today’s checks. Try again tomorrow.'), true)
+})
+
+test('two clues of one kind that still show are named once, with a verb to match', () => {
+  const lead = (not_fixed, next) => {
+    const answer = { photo: 'data:image/jpeg;base64,/9j/2Q==', fixes: [], not_fixed, before: { band: 'block' }, after }
+    const { sample, outcome } = resultSample(uploadSample('blob:test', [150, 120]), answer, false)
+    assert.equal(outcome, 'miss')
+    return missLead(listed(sample.clues), sample.after, next)
+  }
+  const shops = [still('business_name', [0.1, 0.1, 0.2, 0.2]), still('business_name', [0.6, 0.6, 0.8, 0.7])]
+  assert.equal(lead(shops, 'strong'), 'The business name still shows. Strong changes more of the photo.')
+  assert.equal(lead(shops), 'The business name still gives your town away, and painting it out would show.')
+  // two kinds are two names
+  assert.equal(
+    lead([...shops, still('yard_sign', [0.3, 0.8, 0.4, 0.9])]),
+    'The business name and the yard sign still give your town away, and painting them out would show.',
+  )
+  // and so are some that are one kind
+  const plants = [still('vegetation', [0, 0.4, 1, 0.7])]
+  assert.equal(lead(plants, 'strong'), 'The trees or plants still show. Strong changes more of the photo.')
+  assert.equal(lead(plants), 'The trees or plants still give your town away, and painting them out would show.')
+  assert.match(lead([still('yard_decor', [0.3, 0.8, 0.4, 0.9])]), /^The yard decorations still give /)
+})
+
+const left = (type) => ({ ...sign, n: 9, type, fix: 'Kept: it still gives a clue' })
+
+test('what still shows beside a swapped clue of its kind is another one', () => {
+  const lead = (type) => missLead([{ ...sign, type }, left(type)], 'town', 'strong')
+  assert.equal(lead('Street sign'), 'We swapped the street sign. Another street sign still shows. Strong changes more of the photo.')
+  // several things by their name, and one that can't be counted
+  assert.match(lead('Trees or plants'), /^We swapped the trees or plants\. Other trees or plants still show\. /)
+  assert.match(lead('Yard decorations'), /\. Other yard decorations still show\. /)
+  assert.match(lead('Address text'), /\. Other address text still shows\. /)
+  assert.equal(
+    missLead([sign, left('Skyline'), left('Street sign')], 'town'),
+    'We swapped the street sign. The skyline and another street sign still give your town away, and painting them out would show.',
+  )
+})
+
+test('a clue’s name keeps its capitals within a sentence, save the first', () => {
+  const lead = (type) => missLead([left(type)], 'town', 'strong')
+  assert.match(lead('Note aimed at AI checkers'), /^The note aimed at AI checkers still shows\. /)
+  assert.match(lead('QR code'), /^The QR code still shows\. /)
+})

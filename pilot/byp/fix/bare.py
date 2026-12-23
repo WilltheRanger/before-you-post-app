@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 from ..images import Box
-from .regions import Region
+from .regions import Region, area
 from .seams import carried
 
 # How a sign is looked at: how many pixels it gets, and how much wider it is made. At the first size our reader
@@ -33,7 +33,9 @@ def bare(picture: np.ndarray, signs: dict[Box, tuple[str, ...]], lines: Lines) -
     it takes what we wrote on it and what may be there as well (a cross street). If the image model chose the
     words, that is empty."""
     out, done = picture.copy(), set()
-    for box, (text, *also) in signs.items():
+    # The smallest first: where two blades on a post cross, clearing the big one takes letters off the small one in
+    # front of it, and what is left of those can't be read any more.
+    for box, (text, *also) in sorted(signs.items(), key=lambda sign: area(sign[0])):
         if any(_wipe(out, box, _letters(text), list(map(_letters, also)), lines, *look) for look in LOOKS):
             done.add(box)
     return out, done

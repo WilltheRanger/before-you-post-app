@@ -78,6 +78,12 @@ def test_a_readable_sign_fails_even_when_decisions_says_not_searchable():
     assert v.band is Band.BLOCK and v.reasons == ["gps_in_file"]
 
 
+def test_what_was_erased_but_is_still_in_the_file_is_unknown_and_hides_nothing_worse():
+    v = rule(erased_in_file=True)
+    assert (v.band, v.passed, v.reasons) == (Band.UNKNOWN, False, ["erased_in_file"])
+    assert rule(score(town=0.6), erased_in_file=True).band is Band.TOWN
+
+
 def test_failures_are_unknown_never_a_pass():
     for v in (
         rule(finder=Status.REFUSED),

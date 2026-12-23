@@ -173,7 +173,7 @@ export function Stage3D({
   const cam = React.useMemo(() => ({ cx: width / 2, cy: height / 2, d: depth }), [width, height, depth])
   return (
     <CameraContext.Provider value={cam}>
-      <div className={cn('relative', className)} style={{ width, height }}>
+      <div className={cn('relative isolate', className)} style={{ width, height }}>
         {children}
       </div>
     </CameraContext.Provider>
@@ -296,102 +296,107 @@ export function Phone3D({
 
   const transform = `translate3d(0px, 0px, ${z}px) rotateZ(${rz}deg) rotateY(${ry}deg) rotateX(${rx}deg) scale3d(${s}, ${s}, ${s})`
 
-  return (
-    <div
-      className="pointer-events-none absolute inset-0"
-      style={{
-        perspective: `${cam.d}px`,
-        perspectiveOrigin: `${cam.cx}px ${cam.cy}px`,
-        // a soft shadow on the backdrop, falling down and right, away from the key light
-        filter: shadow
-          ? `drop-shadow(${30 * s}px ${60 * s}px ${60 * s}px rgb(3 8 36 / 0.55)) drop-shadow(${8 * s}px ${16 * s}px ${16 * s}px rgb(3 8 36 / 0.35))`
-          : undefined,
-      }}
-    >
-      <div
-        role="group"
-        aria-label={label}
-        className="pointer-events-auto absolute"
-        style={{ left: x - W / 2, top: y - H / 2, width: W, height: H, transform, transformStyle: 'preserve-3d' }}
-      >
-        {/* the band: every facet stands T deep, centred on the body's middle plane */}
-        {look.facets.map((f) => (
-          <div
-            key={f.key}
-            aria-hidden
-            className="absolute"
-            style={{
-              left: f.cx - T / 2,
-              top: f.cy - f.len / 2,
-              width: T,
-              height: f.len,
-              transform: `rotateZ(${f.phi}deg) rotateY(90deg)`,
-              backfaceVisibility: 'hidden',
-              transformStyle: f.side ? 'preserve-3d' : undefined,
-              background: f.layers[0].bg,
-            }}
-          >
-            {/* the next samples along the facet, each fading in over the stretch before it */}
-            {f.layers.slice(1).map((l, i) => {
-              const from = f.layers[i].t * 100
-              const mask = `linear-gradient(180deg, transparent ${from.toFixed(1)}%, #000 ${(l.t * 100).toFixed(1)}%)`
-              return <span key={l.t} className="absolute inset-0" style={{ background: l.bg, maskImage: mask, WebkitMaskImage: mask }} />
-            })}
-            {f.side
-              ? ANTENNA.map((yy) => (
-                  <span
-                    key={yy}
-                    className="absolute inset-x-0 h-[3px] bg-[#1a2130]/80"
-                    style={{ top: (f.side === 'left' ? H - R - yy : yy - R) + 0.75 }}
-                  />
-                ))
-              : null}
-            {f.side
-              ? BUTTONS.filter((b) => b.side === f.side).map((b) => {
-                  // the left side runs bottom to top in its own frame
-                  const top = f.side === 'left' ? H - R - b.y1 : b.y0 - R
-                  return (
-                    <span
-                      key={b.y0}
-                      className="absolute rounded-[4px]"
-                      style={{
-                        left: T * 0.24,
-                        width: T * 0.52,
-                        top: top + 0.75,
-                        height: b.y1 - b.y0,
-                        transform: 'translateZ(2.5px)',
-                        background: `linear-gradient(0deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.08)), ${look.button(f.side!, (b.y0 + b.y1) / 2)}`,
-                        boxShadow: '0 0 0 1px rgb(3 6 14 / 0.6)',
-                      }}
-                    />
-                  )
-                })
-              : null}
-          </div>
-        ))}
+  const camera = { perspective: `${cam.d}px`, perspectiveOrigin: `${cam.cx}px ${cam.cy}px` }
+  const body = { left: x - W / 2, top: y - H / 2, width: W, height: H, transform }
 
-        {/* the front: metal rim, black glass, the screen, and the glass's sheen over all of it */}
+  return (
+    <>
+      {/* a soft shadow on the backdrop, falling down and right, away from the key light. It lies under every
+          phone on the stage: drawn with its own phone, it greyed the edge of its neighbour's screen */}
+      {shadow ? (
         <div
-          className="absolute inset-0 rounded-[60px]"
-          style={{ transform: `translateZ(${T / 2}px)`, backfaceVisibility: 'hidden', background: look.rim.outer }}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -z-10"
+          style={{
+            ...camera,
+            filter: `drop-shadow(${30 * s}px ${60 * s}px ${60 * s}px rgb(3 8 36 / 0.55)) drop-shadow(${8 * s}px ${16 * s}px ${16 * s}px rgb(3 8 36 / 0.35))`,
+          }}
         >
-          <div className="absolute rounded-[58.5px]" style={{ inset: 1.5, background: look.rim.inner }} />
-          <div className="absolute rounded-[56px] bg-[#04060a]" style={{ inset: RIM }} />
-          <div className="absolute overflow-hidden rounded-[48px] bg-page" style={{ inset: INSET }}>
-            {children}
-            <div aria-hidden className="absolute left-1/2 top-3 z-20 h-[34px] w-[120px] -translate-x-1/2 rounded-full bg-black" />
-          </div>
+          <div className="absolute rounded-[60px] bg-black" style={body} />
+        </div>
+      ) : null}
+      {/* the filter changes no colour: with one, the browser draws the phone as a single picture, with smooth edges */}
+      <div className="pointer-events-none absolute inset-0" style={{ ...camera, filter: 'brightness(1)' }}>
+        <div role="group" aria-label={label} className="pointer-events-auto absolute" style={{ ...body, transformStyle: 'preserve-3d' }}>
+          {/* the band: every facet stands T deep, centred on the body's middle plane */}
+          {look.facets.map((f) => (
+            <div
+              key={f.key}
+              aria-hidden
+              className="absolute"
+              style={{
+                left: f.cx - T / 2,
+                top: f.cy - f.len / 2,
+                width: T,
+                height: f.len,
+                transform: `rotateZ(${f.phi}deg) rotateY(90deg)`,
+                backfaceVisibility: 'hidden',
+                transformStyle: f.side ? 'preserve-3d' : undefined,
+                background: f.layers[0].bg,
+              }}
+            >
+              {/* the next samples along the facet, each fading in over the stretch before it */}
+              {f.layers.slice(1).map((l, i) => {
+                const from = f.layers[i].t * 100
+                const mask = `linear-gradient(180deg, transparent ${from.toFixed(1)}%, #000 ${(l.t * 100).toFixed(1)}%)`
+                return <span key={l.t} className="absolute inset-0" style={{ background: l.bg, maskImage: mask, WebkitMaskImage: mask }} />
+              })}
+              {f.side
+                ? ANTENNA.map((yy) => (
+                    <span
+                      key={yy}
+                      className="absolute inset-x-0 h-[3px] bg-[#1a2130]/80"
+                      style={{ top: (f.side === 'left' ? H - R - yy : yy - R) + 0.75 }}
+                    />
+                  ))
+                : null}
+              {f.side
+                ? BUTTONS.filter((b) => b.side === f.side).map((b) => {
+                    // the left side runs bottom to top in its own frame
+                    const top = f.side === 'left' ? H - R - b.y1 : b.y0 - R
+                    return (
+                      <span
+                        key={b.y0}
+                        className="absolute rounded-[4px]"
+                        style={{
+                          left: T * 0.24,
+                          width: T * 0.52,
+                          top: top + 0.75,
+                          height: b.y1 - b.y0,
+                          transform: 'translateZ(2.5px)',
+                          background: `linear-gradient(0deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.08)), ${look.button(f.side!, (b.y0 + b.y1) / 2)}`,
+                          boxShadow: '0 0 0 1px rgb(3 6 14 / 0.6)',
+                        }}
+                      />
+                    )
+                  })
+                : null}
+            </div>
+          ))}
+
+          {/* the front: metal rim, black glass, the screen, and the glass's sheen over all of it */}
           <div
-            aria-hidden
-            className="absolute rounded-[56px]"
-            style={{
-              inset: RIM,
-              background:
-                'linear-gradient(115deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0.06) 22%, rgb(255 255 255 / 0) 44%)',
-            }}
-          />
+            className="absolute inset-0 rounded-[60px]"
+            style={{ transform: `translateZ(${T / 2}px)`, backfaceVisibility: 'hidden', background: look.rim.outer }}
+          >
+            <div className="absolute rounded-[58.5px]" style={{ inset: 1.5, background: look.rim.inner }} />
+            <div className="absolute rounded-[56px] bg-[#04060a]" style={{ inset: RIM }} />
+            <div className="absolute overflow-hidden rounded-[48px] bg-page" style={{ inset: INSET }}>
+              {children}
+              <div aria-hidden className="absolute left-1/2 top-3 z-20 h-[34px] w-[120px] -translate-x-1/2 rounded-full bg-black" />
+            </div>
+            <div
+              aria-hidden
+              className="absolute rounded-[56px]"
+              style={{
+                inset: RIM,
+                background:
+                  'linear-gradient(115deg, rgb(255 255 255 / 0.16) 0%, rgb(255 255 255 / 0.06) 22%, rgb(255 255 255 / 0) 44%)',
+              }}
+            />
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }

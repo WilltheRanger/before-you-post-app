@@ -5,6 +5,7 @@ import { PhoneScreen, staticCtx } from '@/components/product/phone-screen'
 import { PhoneFrame, StatusBar, AppBar } from '@/components/product/phone'
 import { CompactContext, Panel, Stage, WhichOneGoesOut, type FlowCtx } from '@/components/product/flow'
 import { GuardContext } from '@/components/product/guard'
+import { AccountsOff } from '@/components/account/accounts-off'
 import { AuthLayout, useAuthFlow, type AuthMode, type AuthStep } from '@/components/account/auth'
 import { useSaveAuth } from '@/components/account/save-to-account'
 import { SavedScreen, ViewerBody } from '@/components/account/saved'
@@ -37,7 +38,7 @@ const BOARD = [
   { title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
   { title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', own }) },
   { title: 'Fixing your photo', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, own }) },
-  { title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result', own }) },
+  { title: 'The AI couldn’t place it', ctx: staticCtx({ sample: porch, step: 'result', own }) },
   {
     title: 'Fixed, not scored',
     ctx: staticCtx({
@@ -47,17 +48,17 @@ const BOARD = [
     }),
   },
   { title: 'It still shows, one level up to try', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', own }) },
-  { title: 'Can’t fix quietly', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
+  { title: 'Can’t hide it', ctx: staticCtx({ sample: { ...porch, after: 'town' }, step: 'miss', level: 'max', own }) },
   { title: 'Couldn’t check', ctx: staticCtx({ sample: porch, step: 'unknown', own }) },
   { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', level: 'max', own }) },
   { title: 'A recorded sample', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, recorded }) },
   {
-    title: 'A recorded sample, the AI missed',
+    title: 'A recorded sample, the AI couldn’t place it',
     ctx: staticCtx({ sample: played(porch, porch.recording!).sample, step: 'result', recorded }),
   },
   { title: 'A prepared sample, checking', ctx: staticCtx({ sample: pass, step: 'scan' }) },
   { title: 'A prepared sample, what gives it away', ctx: staticCtx({ sample: pass, step: 'found' }) },
-  { title: 'A prepared sample, fixing quietly', ctx: staticCtx({ sample: pass, step: 'fixing', progress: 1 }) },
+  { title: 'A prepared sample, fixing', ctx: staticCtx({ sample: pass, step: 'fixing', progress: 1 }) },
   { title: 'Screenshot, swapped', ctx: staticCtx({ sample: shot, step: 'result' }) },
 ]
 
@@ -73,7 +74,11 @@ const SAVED: SavedPhoto[] = [
 
 /* Every app screen in journey order, rendered from the same components as the live flow.
    Phones are drawn at real size; on a phone-width screen they shrink so the board never scrolls sideways. */
-const useBoardScale = () => (useMedia('(width < 30rem)') ? 0.74 : 1)
+function useBoardScale() {
+  const phone = useMedia('(width < 30rem)')
+  const small = useMedia('(width < 22.5rem)')
+  return small ? 0.65 : phone ? 0.74 : 1
+}
 
 export default function Screens() {
   const scale = useBoardScale()
@@ -122,6 +127,7 @@ export default function Screens() {
         <Board n={22} title="Settings">
           <AccountPhone label="Settings">
             <SettingsScreen
+              board
               session={{ email: 'you@example.com' }}
               saved={SAVED}
               screenSecurity
@@ -148,6 +154,9 @@ export default function Screens() {
         </Board>
         <Board n={26} title="Phone app, while recording (planned)">
           <RecordingPhone />
+        </Board>
+        <Board n={27} title="No accounts yet">
+          <AuthPhone label="No accounts yet" mode="login" off />
         </Board>
       </main>
     </div>
@@ -201,13 +210,15 @@ function AuthPhone({
   label,
   mode,
   initial,
+  off = false,
 }: {
   label: string
   mode: AuthMode
   initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean }
+  off?: boolean // the server has no accounts
 }) {
   const scale = useBoardScale()
-  const flow = useAuthFlow({ mode, onDone: () => {}, initial: initial ?? {} })
+  const flow = useAuthFlow({ mode, onDone: () => {}, initial: initial ?? {}, board: true })
   return (
     <PhoneFrame scale={scale} label={label}>
       <CompactContext.Provider value={true}>
@@ -215,22 +226,26 @@ function AuthPhone({
         <AppBar />
         <div className="flex flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
           <AccountSplit>
-            <AuthLayout
-              flow={flow}
-              switcher={
-                flow.step === 'email' ? (
-                  mode === 'login' ? (
-                    <>
-                      New here? <span className="text-brand-ink underline underline-offset-4">Create an account</span>
-                    </>
-                  ) : (
-                    <>
-                      Have an account? <span className="text-brand-ink underline underline-offset-4">Log in</span>
-                    </>
-                  )
-                ) : null
-              }
-            />
+            {off ? (
+              <AccountsOff />
+            ) : (
+              <AuthLayout
+                flow={flow}
+                switcher={
+                  flow.step === 'email' ? (
+                    mode === 'login' ? (
+                      <>
+                        New here? <span className="text-brand-ink underline underline-offset-4">Create an account</span>
+                      </>
+                    ) : (
+                      <>
+                        Have an account? <span className="text-brand-ink underline underline-offset-4">Log in</span>
+                      </>
+                    )
+                  ) : null
+                }
+              />
+            )}
           </AccountSplit>
         </div>
       </CompactContext.Provider>
@@ -270,7 +285,7 @@ function PhoneHeader() {
 function SavePromptPhone() {
   const ctx = staticCtx({ sample: porch, step: 'result', own })
   const scale = useBoardScale()
-  const { flow, body } = useSaveAuth(() => {}, {})
+  const { flow, body } = useSaveAuth(() => {}, {}, true)
   return (
     <PhoneFrame scale={scale} label="Save to your account">
       <CompactContext.Provider value={true}>

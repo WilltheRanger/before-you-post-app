@@ -2,12 +2,13 @@ import * as React from 'react'
 import { Brush, Camera, Download, Locate, Server, Share, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { AGAIN, FIX_STEPS, LIVE_STEPS, LIVE_USUAL, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
+import { FIX_STEPS, LIVE_USUAL, SAMPLES, SCAN_STEPS, liveSteps, type Clue, type Rect, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
 import { VerdictChip, type ChipState } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
 import { StepBar } from './step-bar'
 import { Clues } from './clues'
+import { CompareHandle } from './compare-handle'
 import { CompareSlider } from './compare-slider'
 import { ScreenShot } from './ride-screen'
 import { LEVELS, LEVEL_NAME, PrivacyLevel, type Level } from './privacy-level'
@@ -16,9 +17,11 @@ import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard } from './guard'
 import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
-import type { savePhoto } from '@/lib/account'
+import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
+import { alike as lookAlike, fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLead, viewLeft, type Sent } from '@/lib/outcome'
+import { AI_DAYS } from '@/lib/keeps'
+import { barRef } from '@/lib/toast'
 
 export { CompactContext, PageHeadingContext }
 
@@ -47,7 +50,9 @@ export type FlowCtx = {
     again?: boolean // it is swapping what its last attack still found
     shares: boolean // this device opens its share sheet; others download the copy
     demo?: boolean // the server gives example answers
+    accounts?: boolean // false: nobody can log in yet, so there is no account to save the copy to
     why?: string // why the check didn't finish, or why there is no score
+    over?: string // why no photo gets a check for now, a stronger level included
     sent?: Sent // what left this device, once there is an answer
   }
   /** Set for a sample that plays what the server answered about it (lib/recording.ts). */
@@ -58,6 +63,8 @@ export type FlowCtx = {
   }
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
+  saved?: boolean // this copy is in their account
+  onSaved?: () => void
 }
 
 /* ---------- stage: what sits in the photo area ---------- */
@@ -87,7 +94,9 @@ export const isEnding = (s: StepId) => ENDINGS.includes(s)
    A sample with prepared answers stops at every step. */
 function fromServer(ctx: FlowCtx) {
   const live = ctx.own ?? ctx.recorded
-  return live && { ...live, clues: listed(live.clues) }
+  if (!live) return undefined
+  const clues = listed(live.clues)
+  return { ...live, clues, swaps: clues.filter((c) => !inView(c)) } // what Normal leaves in is no work to wait for
 }
 
 /*
@@ -112,25 +121,26 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const screenshot = sample.mode === 'screenshot'
   // every ending with a fixed copy compares the two: with a score, without one, and when it wasn't enough
   const compared = step === 'result' || step === 'unscored' || step === 'miss'
+  const alike = lookAlike(sample.clues)
   /*
     On a phone the photo leaves room for what has to show with it: the header, the headline with three lines
     and the buttons take 296 px (svh: with the browser's bars showing), and a drawn phone leaves it the same.
     A tall tablet has room to spare, so there it stops at two thirds. A sample's clues are listed above its
     buttons, which takes 108 more; for those its photo may lose a strip of ground at the foot, so it still
-    fills the width of a tall phone.
+    fills the width of a tall phone. A drawn screenshot never gets narrower than its label.
   */
   const listed = !fromServer(ctx) && !isEnding(step)
-  const room = listed ? (given.compact ? '416px' : 'max(220px, 100svh - 404px)') : given.compact ? '516px' : 'min(68svh, max(240px, 100svh - 296px))'
+  const room = listed ? (given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`) : given.compact ? '516px' : 'min(68svh, max(240px, 100svh - 296px))'
   const trim = compact && listed && !screenshot
   // the fixed copy's label steps away while screen security shows the original
   const swappedOut = compared && guard.on && guard.shown
   const big = !compact && !screenshot // the label is a size larger on a photo that fills half a window
   // each answer rides on its own copy: how close the AI got before on the left, and after on the right
-  const first = compared && ctx.sample.before ? <Label state={ctx.sample.before} corner="bl" boxed={screenshot} live={false} big={big} /> : null
+  const first = compared && ctx.sample.before ? <Label state={ctx.sample.before} corner="bl" boxed={screenshot} big={big} /> : null
   const answer: ChipState = step === 'unknown' ? 'unknown' : step === 'miss' && !ctx.own ? 'town' : (sample.after ?? 'unscored')
   const label = isEnding(step) ? (
     swappedOut ? null : (
-      <Label state={answer} corner="br" boxed={screenshot} big={big} />
+      <Label state={answer} corner={compared && !alike ? 'br' : 'bl'} boxed={screenshot} big={big} />
     )
   ) : step === 'consent' ? null : (
     <Label
@@ -155,11 +165,16 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           step === 'miss'
             ? sample.clues
                 .filter((c) => c.rect && showing(c))
+                .sort((a, b) => b.rect!.w - a.rect!.w) // the widest first, so its line runs under the labels of the others
                 .map((c) => <ClueOutline key={c.n} rect={{ ...pad(c.rect!), b: 'bl' }} n={c.n} tone="clue" label="Still shows" />)
             : undefined
         }
-        initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
+        initial={compact && step !== 'miss' ? 46 : 50}
+        clear
         from={fromServer(ctx) ? 100 : 0}
+        alike={alike}
+        changed={fixed(sample.clues)}
+        handle={CompareHandle}
         className="w-full"
         radius="rounded-none"
         eager
@@ -220,18 +235,17 @@ const byNumber = (clues: Clue[]) => [...clues].sort((a, b) => a.n - b.n)
 /* A sample with prepared answers has a step for fixing; for the others it is a part of the wait. */
 const working = (ctx: FlowCtx) => {
   const live = fromServer(ctx)
-  return ctx.step === 'fixing' || (ctx.step === 'scan' && !!live && (ctx.progress === 1 || !!live.again))
+  return ctx.step === 'fixing' || (ctx.step === 'scan' && !!live && ((ctx.progress === 1 && live.swaps.length > 0) || !!live.again))
 }
 
 /* The label in the photo's corner. An edge-to-edge photo has no radius to follow; a screenshot has. */
-function Label({ state, corner, boxed, live, big }: { state: ChipState; corner: 'bl' | 'br' | 'b'; boxed: boolean; live?: boolean; big: boolean }) {
+function Label({ state, corner, boxed, big }: { state: ChipState; corner: 'bl' | 'br' | 'b'; boxed: boolean; big: boolean }) {
   return (
     <VerdictChip
       state={state}
       size={big ? 'hero' : 'app'}
       corner={corner}
       radius={boxed ? 'xl' : 'none'}
-      live={live}
       className={cn(
         'pointer-events-none absolute bottom-0',
         corner === 'br' ? 'right-0' : corner === 'bl' ? 'left-0' : 'left-1/2 -translate-x-1/2',
@@ -298,21 +312,6 @@ function bounds({ x, y, w, h, r = 0 }: Rect, aspect: number, room = 1) {
   const left = Math.max(0, x + w / 2 - W / 2)
   const top = Math.max(0, y + h / 2 - H / 2)
   return { x: left, y: top, w: Math.min(100 - left, W), h: Math.min(100 - top, H) }
-}
-
-/* Where the divider rests when some clues still show: the place nearest the middle that keeps its handle off
-   their boxes and labels, which take more of a phone's small photo. */
-function clear(clues: Clue[], compact: boolean) {
-  const [label, handle] = compact ? [26, 6] : [15, 4]
-  const taken = clues.flatMap(({ rect }) => {
-    if (!rect) return []
-    const { x, w } = pad(rect)
-    const right = x + w / 2 > 58 // these labels end where their box does (ClueOutline)
-    return [[Math.min(x, right ? x + w - label : x) - handle, Math.max(x + w, right ? 0 : x + label) + handle]]
-  })
-  const free = (at: number) => taken.every(([from, to]) => at <= from || at >= to)
-  for (let off = 0; off <= 26; off += 2) for (const at of [50 + off, 50 - off]) if (free(at)) return at
-  return 50
 }
 
 // A little room around the clue, as far as the photo goes.
@@ -391,7 +390,7 @@ export function WhichOneGoesOut({
   )
 }
 
-const START_LEAD = 'We find what gives your place away and swap it for something believable'
+const START_LEAD = 'We find what gives your place away and swap it for a stand-in'
 
 /*
   The desktop start: one centred column of the heading, the drop area (which is also the button
@@ -410,7 +409,7 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
       {/* on a shorter window the card is less tall, so the samples stay in view on a laptop */}
       <div className="relative mt-10 w-full max-w-[760px] [@media(max-height:860px)]:mt-8">
         <StartBand />
-        <PhotoDrop className="py-20 [@media(max-height:860px)]:py-12 [@media(max-height:720px)]:!py-8" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
+        <PhotoDrop className="py-16 [@media(max-height:860px)]:py-8 [@media(max-height:720px)]:!py-4" onPhoto={(f) => (ctx.onPhoto ? ctx.onPhoto(f) : ctx.go('consent'))} />
       </div>
       <p className="mt-12 text-body text-ink-3 [@media(max-height:860px)]:mt-10 [@media(max-height:720px)]:!mt-8">Or try a sample</p>
       {/* as wide as the card above it, so the column keeps its two edges down the page */}
@@ -420,7 +419,7 @@ export function StartScreen({ ctx }: { ctx: FlowCtx }) {
 }
 
 /*
-  The start's band, the owner's grain pick (Dec 20): navy to the brand blue at 160 degrees with
+  The start's band, the owner's grain pick (Dec 20): navy to a clean blue at 160 degrees with
   film grain, from the top of the page down to an edge that rises 6 degrees across the page, like
   the landing's bands. The edge crosses the middle of the page 24 px under the drop card, so it
   passes behind the card's lower right corner and stays clear of "Or try a sample" at any width.
@@ -450,7 +449,7 @@ function StartBand() {
     <div
       ref={ref}
       aria-hidden
-      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.3]"
+      className="grain pointer-events-none absolute bottom-[calc(-24px-5.255vw)] left-[calc(50%-50vw)] -z-10 w-screen [--grain:0.16]"
       style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 10.51vw), 0 100%)' }}
     />
   )
@@ -480,8 +479,8 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
         style={{ objectPosition: `50% ${VIEW[s.id]}%` }}
       />
     ) : s.screen === 'ride' ? (
-      // the pickup, the driver and the plate; a phone's close-up is too small for words, so there it is the map
-      <span className={cn('absolute inset-x-0 block text-left', rows ? 'top-0' : 'bottom-0')} style={{ aspectRatio: s.aspect, translate: rows ? '0 -6.5%' : '0 12.3%' }}>
+      // the car, its route and the street's name, which is too small to read in a row
+      <span className="absolute left-[-4.7%] top-0 block w-[130%] text-left" style={{ aspectRatio: s.aspect, translate: rows ? '0 -13.5%' : '0 -14.9%' }}>
         <ScreenShot version="original" />
       </span>
     ) : null
@@ -508,7 +507,7 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
                 {picture(s)}
                 {s.screen ? <span className="absolute inset-0 rounded-md shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
               </span>
-              <span className="min-w-0 flex-1 [&>:last-child]:truncate">{words(s)}</span>
+              <span className="min-w-0 flex-1">{words(s)}</span>
             </button>
           </li>
         ))}
@@ -527,7 +526,7 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
               data-slot={s.slot}
               className={cn(
                 'relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-slot transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] [@media(max-height:720px)]:aspect-[5/3]',
-                'group-hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] group-focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+                'group-hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)] group-focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
               )}
             >
               {picture(s)}
@@ -572,6 +571,7 @@ const PREPARED = Array(4).fill(0.3)
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
+  const session = useSession()
   const sample = numbered(ctx)
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
@@ -603,6 +603,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       </div>
     )
   const another = () => other(compact ? 'Another photo' : 'Choose another photo', () => ctx.go('start'))
+  const home = (as = main) => as('Back to the start', () => ctx.go('start')) // where the samples are, which need no check
   switch (step) {
     case 'start':
       // phones only: a desktop starts on StartScreen. A phone leads with its camera.
@@ -612,14 +613,15 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           lead={START_LEAD}
           band
           actions={
-            <div className="flex flex-col gap-2">
+            <>
               <Button size="tall" className="w-full" onClick={() => (ctx.choose ? ctx.choose(true) : ctx.go('consent'))}>
                 <Camera strokeWidth={1.75} /> Take a photo
               </Button>
-              <Button size="tall" variant="secondary" className="w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
+              <Button size="tall" variant="secondary" className="mt-1 w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
                 Choose from your photos
               </Button>
-            </div>
+              <p className="-mb-2 mt-1 text-center text-small text-ink-3">Your photo stays on this device until you agree</p>
+            </>
           }
         >
           <div>
@@ -645,6 +647,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title="Your photo will be sent to our server"
+          steady
           pinned={false} // every line above the button is there to be read first
           actions={
             <>
@@ -666,7 +669,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
                 : 'Our server gets a copy of the picture, without the details saved in the file.'}
             </Fact>
-            <Fact icon={Brush}>AI services see the photo and edit what gives you away. We may look up visible names with map services.</Fact>
+            <Fact icon={Brush}>
+              AI services see the photo and edit what gives you away. They may keep it for up to {AI_DAYS} days to look for abuse. We may
+              look up visible names with map services.
+            </Fact>
             <Fact icon={Locate}>
               {own?.scored === false
                 ? 'We only score a photo taken where you are now. This one has no location saved in it, so we fix it without a score.'
@@ -680,25 +686,30 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     }
     case 'scan': {
       const live = fromServer(ctx)
-      const swaps = live?.clues.filter((c) => !inView(c)) ?? [] // what Normal leaves in is no work to wait for
       return live ? (
         <PanelShell
           title={own ? 'Fixing your photo' : `Fixing a sample ${word}`}
           lead={
             recorded
               ? `A recording of our server fixing this made-up ${word} on ${recorded.on}. Your own takes about a minute.`
-              : 'This usually takes about a minute'
+              : 'Takes about a minute'
           }
           steady
         >
           <StepBar
-            steps={live.again ? [...LIVE_STEPS.slice(0, -1), AGAIN] : LIVE_STEPS}
+            steps={liveSteps(live.swaps.length > 0, live.again)}
             usual={recorded ? RECORDED : LIVE_USUAL}
             active={ctx.progress}
             // of the clues it will swap, how many it has so far
-            part={ctx.progress === 1 ? swaps.filter((c) => c.changed).length / Math.max(1, swaps.length) : 0}
+            part={ctx.progress === 1 ? live.swaps.filter((c) => c.changed).length / Math.max(1, live.swaps.length) : 0}
           />
-          <Clues sample={sample} clues={live.clues} waiting={ctx.progress === 0} onHover={ctx.setHovered} />
+          <Clues
+            sample={sample}
+            clues={live.clues}
+            // also where the first look broke and the check found something: it is named once it is swapped
+            waiting={!ctx.progress || (!!live.again && !live.clues.length)}
+            onHover={ctx.setHovered}
+          />
         </PanelShell>
       ) : (
         <PanelShell title={`Checking a sample ${word}`} lead={`The ${word} is made up and its answers are prepared, so nothing is sent`} steady>
@@ -716,9 +727,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           lead={
             compact
               ? `An AI could place it from these ${n} clues` // short on phones so every clue fits above the actions
-              : `An AI could place it from ${n} clues. Each one can be swapped for a believable stand-in.`
+              : `An AI could place it from ${n} clues. We can swap each one for a stand-in.`
           }
-          actions={row(main('Fix quietly', () => ctx.go('fixing')), another())}
+          actions={row(main('Fix it', () => ctx.go('fixing')), another())}
           steady
         >
           <Clues sample={sample} clues={sample.clues} onHover={ctx.setHovered} />
@@ -727,7 +738,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     }
     case 'fixing':
       return (
-        <PanelShell title="Fixing quietly" lead="Only the pixels inside each clue change" steady>
+        <PanelShell title={`Fixing the ${word}`} lead="Only the clues change" steady>
           <StepBar steps={FIX_STEPS} active={ctx.progress} usual={PREPARED} />
           <Clues
             sample={sample}
@@ -751,24 +762,26 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         ? left
           ? step === 'result'
             ? `${view ? `${view} stayed, and` : left} can still hint at the area`
-            : view && VIEW_LEAD
+            : view && viewLead(own.over)
           : nothing && step === 'result' && 'We found nothing to swap'
         : [
-            sample.mode === 'screenshot' && 'Every leak now points to one decoy town.',
+            sample.mode === 'screenshot' && 'Everything now points to one decoy town.',
             recorded
               ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
-              : 'These answers were prepared, not checked live.',
+              : 'These answers were prepared ahead of time.',
           ]
             .filter(Boolean)
             .join(' ')
       const next = SAMPLES[(SAMPLES.findIndex((s) => s.id === sample.id) + 1) % SAMPLES.length]
-      const account = own ? (
+      const account = own && (session || own.accounts !== false) ? (
         <SaveToAccount
           className={sample.clues.length ? 'my-0 -mr-2' : undefined}
           input={
             ctx.saveInput ??
             (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
           }
+          already={ctx.saved}
+          onSaved={ctx.onSaved}
         />
       ) : null
       return (
@@ -776,8 +789,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           title={
             step === 'result'
               ? sample.mode === 'screenshot'
-                ? 'Swapped, not blurred'
-                : 'The AI missed'
+                ? 'Swapped for stand-ins'
+                : 'The AI couldn’t place it'
               : left
                 ? `${left} can still give the place away`
                 : nothing
@@ -789,9 +802,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           actions={
             own
               ? row(
-                  main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share),
+                  main(`${own.shares ? 'Share' : 'Save'} ${fixed(sample.clues) ? `fixed ${word}` : 'this copy'}`, ctx.share),
                   // with nothing else in the way, the next step is the level that changes the view
-                  view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
+                  own.over ? home(other) : view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
                 )
               : // a made-up photo is nothing to share or save, so a sample leads on to their own
                 row(
@@ -827,11 +840,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title={missTitle(sample.clues, band, next)}
-          lead={missLead(sample.clues, band, next)}
+          lead={missLead(sample.clues, band, next, own?.over)}
           actions={
-            next
-              ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
-              : main('Choose another photo', () => ctx.go('start'))
+            own?.over
+              ? home()
+              : next
+                ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
+                : main('Choose another photo', () => ctx.go('start'))
           }
           foot={own?.sent ? <Receipt sent={own.sent} /> : null}
           steady
@@ -858,10 +873,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             own?.demo
               ? 'This server uses example results. Your photo has no live verdict.'
               : own?.why
-                ? `${own.why} A check that didn’t finish never counts as a pass.`
-                : 'The check didn’t finish. That never counts as a pass. Nothing was saved.'
+                ? `${own.why} A check that didn’t finish isn’t a pass.`
+                : 'The check didn’t finish, so this photo hasn’t passed. Nothing was saved.'
           }
-          actions={own?.demo ? main('Choose another photo', () => ctx.go('start')) : row(main('Try again', () => ctx.go('scan')), another())}
+          actions={
+            own?.demo
+              ? main('Choose another photo', () => ctx.go('start'))
+              : own?.over
+                ? home()
+                : row(main('Try again', () => ctx.go('scan')), another())
+          }
           steady
         />
       )
@@ -909,11 +930,12 @@ export function PanelShell({
         {onBand ? (
           <div
             aria-hidden
-            className="grain pointer-events-none absolute bottom-0 left-[calc(-1*var(--gutter,16px))] right-[calc(-1*var(--gutter,16px))] top-[-240px] -z-10 [--grain:0.3]"
+            className="grain pointer-events-none absolute bottom-0 left-[calc(-1*var(--gutter,16px))] right-[calc(-1*var(--gutter,16px))] top-[-240px] -z-10 [--grain:0.16]"
             style={{ backgroundImage: 'var(--start-gradient)', clipPath: 'polygon(0 0, 100% 0, 100% calc(100% - 41px), 0 100%)' }}
           />
         ) : null}
         <Heading
+          key={title} // a new one, so that the focus moves to it and it is read out
           className={cn(
             'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
@@ -924,10 +946,10 @@ export function PanelShell({
           {title}
         </Heading>
         {/* on the band the lead is as light as the heading: the band is brightest at its foot, where
-            the softer ink fell to 3:1 */}
+            the softer ink falls to 4.4:1 */}
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
-      {children ? (
+      {children || (compact && foot) ? (
         <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
           {children}
           {compact ? foot : null}
@@ -935,13 +957,13 @@ export function PanelShell({
       ) : null}
       {actions ? (
         <div
-          data-bar={(compact && onPage) || undefined}
+          ref={compact && onPage ? barRef : undefined}
           className={cn(
             'flex flex-col gap-2',
             // on phones the actions sit in a bar at the bottom; on desktop they follow the content, and in
             // a short window the content fades out under them
             compact
-              ? 'sticky bottom-0 z-10 -mx-4 mt-auto gap-1 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
+              ? 'sticky bottom-0 z-10 mx-[calc(-1*var(--gutter,16px))] mt-auto gap-1 bg-page px-[var(--gutter,16px)] pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
               : 'pt-8 [@media(max-height:720px)]:pt-6',
             !compact &&
               onPage &&
@@ -963,7 +985,7 @@ function Fact({ icon: Icon, children }: { icon: React.ComponentType<{ className?
   return (
     <li className="flex gap-3">
       <Icon className="mt-0.5 size-[18px] shrink-0 text-ink-3" strokeWidth={1.5} />
-      <span className="text-body text-ink-2">{children}</span>
+      <span className="text-pretty text-body text-ink-2">{children}</span>
     </li>
   )
 }

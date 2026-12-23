@@ -3,20 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Before You Post checks a photo the way a stalker's AI would, quietly fixes what gives your place away, then checks it again." />
+    <meta name="description" content="Before You Post finds what in a photo shows where you live, swaps it for a stand-in, then checks the photo again." />
     <meta name="theme-color" content="#F6F9FC" />
     <!-- the card a link unfurls into (messages, Slack, X); the picture is the landing's hero -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="%VITE_SITE_URL%" />
     <meta property="og:site_name" content="Before You Post" />
     <meta property="og:title" content="Before You Post" />
-    <meta property="og:description" content="Checks a photo the way a stalker's AI would, quietly fixes what gives your place away, then checks it again." />
+    <meta property="og:description" content="Finds what in a photo shows where you live, swaps it for a stand-in, then checks the photo again." />
     <meta property="og:image" content="%VITE_SITE_URL%og-image.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A front porch at dusk with its street signs, house number and skyline outlined as clues" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Before You Post" />
-    <meta name="twitter:description" content="Checks a photo the way a stalker's AI would, quietly fixes what gives your place away, then checks it again." />
+    <meta name="twitter:description" content="Finds what in a photo shows where you live, swaps it for a stand-in, then checks the photo again." />
     <meta name="twitter:image" content="%VITE_SITE_URL%og-image.jpg" />
     <link rel="icon" href="./favicon.ico" sizes="48x48" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -26,6 +27,7 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript><p class="p-6">Before You Post needs JavaScript. Turn it on, then load this page again.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

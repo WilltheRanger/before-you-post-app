@@ -11,7 +11,7 @@ import io
 import math
 from dataclasses import dataclass
 
-from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, ImageCms, UnidentifiedImageError
 
 # MPO: a JPEG with a second picture behind the first, as many phones save. We keep only the first.
 ALLOWED_FORMATS = {"JPEG", "MPO", "PNG", "WEBP"}
@@ -66,7 +66,7 @@ def box_from_gemini(box_2d: list[float]) -> Box | None:
         return None
     try:
         ymin, xmin, ymax, xmax = (float(v) / 1000.0 for v in box_2d)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return Box(xmin, ymin, xmax, ymax).clamp()
 
@@ -89,8 +89,12 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
         with Image.open(io.BytesIO(data)) as probe:
             if probe.format not in ALLOWED_FORMATS:
                 raise ImageRejected("unsupported image format")
+            if probe.format in ("PNG", "WEBP") and probe.is_animated:  # we would look at the first picture only
+                raise ImageRejected("animated pictures are not supported")
             w, h = probe.size
-            if w * h > max_pixels or w < 16 or h < 16:
+            narrow, wide = sorted((w, h))
+            # As it is or once it is shrunk: our own copy has to get through here too.
+            if w * h > max_pixels or narrow < 16 or (long_edge and narrow * long_edge < 16 * wide):
                 raise ImageRejected("image dimensions out of range")
             probe.verify()
         with Image.open(io.BytesIO(data)) as img:
@@ -99,10 +103,12 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
             img.load()
             if img.mode == "RGB":  # turning and recolouring each take a copy, so do them on a small one
                 img = shrink(img, long_edge)
-            rgb = shrink(_to_srgb(ImageOps.exif_transpose(img)), long_edge)
+            img = _upright(img)
+            rgb = shrink(_on_white(img, _to_srgb(img)), long_edge)
     except ImageRejected:
         raise
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+    # (TypeError: a PNG's text field called "transparency", in place of what the file says about it)
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, TypeError, ValueError, SyntaxError) as exc:
         raise ImageRejected("not a readable image") from exc
     # Re-create from raw pixels so no info dict (EXIF, XMP, ICC, thumbnails,
     # gain maps, depth maps) survives.
@@ -113,19 +119,50 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
 # what is needed, so that the last step down is a good one.
 SPARE = 1.5
 
+# How a photo is turned for each way of holding the camera that EXIF knows.
+_TURNS = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+def _upright(img: Image.Image) -> Image.Image:
+    """The photo, turned the way it was taken. ``ImageOps.exif_transpose`` also writes the EXIF block back, and
+    fails on a tag it could read but can't write; nothing of that block is kept here."""
+    try:
+        turn = _TURNS.get(img.getexif().get(ExifTags.Base.Orientation))
+    except Exception:  # noqa: BLE001 - whatever is wrong with that block, the picture is fine
+        turn = None
+    return img if turn is None else img.transpose(turn)
+
 
 def _to_srgb(img: Image.Image) -> Image.Image:
     """Plain RGB that looks the same. Phones save wide-gamut colours with a
     profile; dropping the profile without converting would dull the photo."""
     icc = img.info.get("icc_profile")
-    if icc and img.mode in ("RGB", "RGBA"):
+    if isinstance(icc, bytes) and img.mode in ("RGB", "RGBA"):
         try:
             return ImageCms.profileToProfile(
                 img.convert("RGB"), ImageCms.ImageCmsProfile(io.BytesIO(icc)), ImageCms.createProfile("sRGB")
             )
         except (ImageCms.PyCMSError, OSError, ValueError):
             pass
+    if img.mode.startswith("I"):  # 16 bits of grey, which convert() cuts off at 255: nearly all of it would be white
+        img = img.point(lambda v: v * (1 / 257)).convert("L")
     return img.convert("RGB")
+
+
+def _on_white(img: Image.Image, rgb: Image.Image) -> Image.Image:
+    """``rgb`` with the see-through parts of ``img`` white, like in the app. In the file, what somebody erased
+    often still has its colours."""
+    if not img.has_transparency_data:
+        return rgb
+    return Image.composite(rgb, Image.new("RGB", rgb.size, "white"), img.convert("RGBA").getchannel("A"))
 
 
 def shrink(img: Image.Image, long_edge: int) -> Image.Image:
