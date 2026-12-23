@@ -42,6 +42,13 @@ _TAG_KINDS = {
     "Artist": "owner",
     "Copyright": "owner",
     "ImageUniqueID": "owner",
+    "XPAuthor": "owner",
+    "ImageDescription": "comment",
+    "UserComment": "comment",
+    "XPTitle": "comment",
+    "XPComment": "comment",
+    "XPSubject": "comment",
+    "XPKeywords": "comment",
 }
 # Standard PNG text keywords; any other text counts as a comment.
 _PNG_TEXT_KINDS = {"author": "owner", "copyright": "owner", "software": "device", "source": "device", "creation time": "time"}
@@ -107,6 +114,8 @@ def _exif_kinds(exif: Image.Exif) -> set[str]:
     tags = {**dict(exif.items()), **exif.get_ifd(ExifTags.IFD.Exif)}
     for tag_id, value in tags.items():
         kind = _TAG_KINDS.get(ExifTags.TAGS.get(tag_id, ""))
+        if isinstance(value, bytes):  # (a user comment starts with the name of its alphabet)
+            value = value[8 if tag_id == ExifTags.Base.UserComment else 0 :].decode("latin-1")
         if kind and str(value).strip("\x00 "):
             kinds.add(kind)
     return kinds

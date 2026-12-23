@@ -85,6 +85,24 @@ def test_place_names_in_iptc_fields_are_reported_and_not_in_our_copy(field):
     assert kinds(ours) == [] and name not in ours
 
 
+@pytest.mark.parametrize(
+    ("tag", "value", "found"),
+    [
+        (0x010E, "private note", ["comment"]),  # a description
+        (0x9286, b"ASCII\x00\x00\x00private note", ["comment"]),
+        (0x9286, b"ASCII\x00\x00\x00" + b" " * 40 + bytes(40), []),  # what a camera leaves when nobody wrote one
+        (0x9C9C, "private note\x00".encode("utf-16le"), ["comment"]),  # typed in on a computer
+        (0x9C9D, "Pat Example\x00".encode("utf-16le"), ["owner"]),
+        (0x9C9D, bytes(4), []),
+    ],
+)
+def test_text_in_the_exif_block_is_reported(tag, value, found):
+    exif, out = Image.Exif(), io.BytesIO()
+    (exif.get_ifd(0x8769) if tag == 0x9286 else exif)[tag] = value
+    Image.new("RGB", (64, 64)).save(out, "JPEG", exif=exif)
+    assert kinds(out.getvalue()) == found
+
+
 def test_content_credentials_are_reported():
     jpeg = make_jpeg()
     segment = b"\x00\x00\x00\x20jumb...c2pa"
