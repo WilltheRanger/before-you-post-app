@@ -90,7 +90,7 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .layers import Layers, Patch, covered, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
-from .regions import Region, area, overlap
+from .regions import Region, alike, area, overlap, share
 from .shape import Frame
 from .standins import (
     STREET_ABSENT_RADIUS_M,
@@ -342,18 +342,6 @@ def collect_candidates(outcome: CheckOutcome | None, grid: int) -> list[Candidat
     return candidates_from(outcome.attack.clues if outcome and outcome.attack else [], grid)
 
 
-def share(a: Box, b: Box) -> float:
-    """How much of ``a`` lies inside ``b``."""
-    w = min(a.x1, b.x1) - max(a.x0, b.x0)
-    h = min(a.y1, b.y1) - max(a.y0, b.y0)
-    return w * h / area(a) if w > 0 and h > 0 and area(a) > 0 else 0.0
-
-
-def alike(a: Box, b: Box) -> bool:
-    """Two boxes around the same thing: each holds at least half of the other."""
-    return share(a, b) >= 0.5 and share(b, a) >= 0.5
-
-
 def same_clue(kind_a: str, a: Box, kind_b: str, b: Box) -> bool:
     """Whether two boxes mark one clue. A sign in front of the trees is not part of the trees: each
     gets its own edit (before Dec 21, whichever was listed first swallowed the other)."""
@@ -498,8 +486,10 @@ class EditLoop:
         # NO PARKING THURSDAY is no street's name. It keeps its sign and doesn't become a green blade.
         kind = "community_sign" if e.kind == "street_sign" and (cast.notice(e.box) or cast.no_parking(e.box)) else e.kind
         box = _blade_box(e.box) if kind == "street_sign" else e.box
-        look = _look(kind, cast.decoy)
         text = await cast.write(kind, e.box, again)
+        if kind == "house_number" and not (text[0].isdigit() and cast.only_a_number(e.box)):
+            kind = "map_or_address_text"  # asked for other digits only, the model would leave the street on the plate
+        look = _look(kind, cast.decoy)
         if text is None:
             return Write(kind, box, "", generic=True, **look)
         return Write(kind, box, text[0], text[1], restyle=kind in STAND_IN_KINDS, **look)
@@ -512,6 +502,7 @@ class EditLoop:
         original: np.ndarray,
         lat: float | None,
         lon: float | None,
+        reading: Reading,
     ) -> tuple[set[Box] | None, float]:
         """Keep every lettering that doesn't give the real sign away. Misspelled or garbled is fine
         (owner, Dec 21); the real text, any part of it, a code that still scans, or a street or place that
@@ -540,18 +531,27 @@ class EditLoop:
         if status is not Status.OK or lines is None:
             return None, cost
 
-        # Nor did anybody see a house number or a name that only shows up beside our text. The check won't either, because
-        # it gets the whole sign in one colour. The original says whether it was there before.
+        # Nor did anybody see a house number or a name that only shows up now, beside our text or among the words the image
+        # model chose. The check won't either, because it gets the whole sign in one colour. The original says whether it
+        # was there before.
+        def ours_say(w: Write) -> str:
+            here = [r for r in lines if overlap(r.box, w.box) > 0.3]
+            return " ".join(r.text for r in in_order(here, rgb.shape[1], rgb.shape[0]) if r.text)
+
         odd = {}
         for w, got in zip(letters, reads):
-            texts = [got or "", *(r.text or "" for r in lines if overlap(r.box, w.box) > 0.3)]
-            known = [w.text, w.also, *cast.readings(w.box), *cast.numbers, *cast.streets]
-            if w.text not in ("", NO_PARKING) and (new := {x for text in texts for x in unheard_of(text, known)}):
+            known = [w.text, w.also, *cast.readings(w.box), *cast.numbers, *cast.streets, *reading.beside(w.box, harmless=True)]
+            new = {x for text in (got or "", ours_say(w)) for x in unheard_of(text, known)}
+            if new and w.text != NO_PARKING:
                 odd[w] = new
         if odd:
             _, before, more = await self.reader.read(original, [w.box for w in odd], [("", "")] * len(odd))
             cost += more
-            odd = {w: new for (w, new), was in zip(odd.items(), before) if was is None or were_there(new, was)}
+            odd = {
+                w: new
+                for (w, new), was in zip(odd.items(), before)
+                if was is None or were_there(new, " ".join([was, *reading.beside(w.box)]))
+            }
 
         async def stays(w: Write, got: str | None) -> bool:
             if w in odd:
@@ -568,7 +568,7 @@ class EditLoop:
             if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):
                 return False
             here = [r for r in lines if overlap(r.box, w.box) > 0.3]
-            second = " ".join(r.text for r in in_order(here, rgb.shape[1], rgb.shape[0]) if r.text)
+            second = ours_say(w)
             # A blank, a translation or a different restriction is not a valid replacement.
             # (On a small sign our own reader may get only one of the two words. That is no other restriction.)
             agrees = matches(second, NO_PARKING) or set(words(second)) <= set(words(NO_PARKING))
@@ -618,11 +618,13 @@ class EditLoop:
         cast: Cast,
         lat: float | None,
         lon: float | None,
+        reading: Reading,
     ) -> tuple[set[Box], set[Box], bool, float]:
         """Proofread the lettering in ``photo``, give what leaked or never came back one more go, and
         make the rest plain (``flat``). Returns the signs that keep our text, those that have to stay as they
         came, and whether the image model got anything right. ``was``: the photo before this round."""
-        good, cost = await self._proofread(photo, [w for w in letters if w.box in came_back], cast, layers.base, lat, lon)
+        proofread = lambda rgb, signs: self._proofread(rgb, signs, cast, layers.base, lat, lon, reading)  # noqa: E731
+        good, cost = await proofread(photo, [w for w in letters if w.box in came_back])
         answered, good = good is not None, good or set()
         leaked = {w.box for w in letters} - good
         # (A parking ban that is right can stay: nothing of it lies on the others. See ``Layers``.)
@@ -636,9 +638,7 @@ class EditLoop:
         # Without an answer from a reader there would be none on other lettering either.
         redo = await self._edit_crops(photo, [], again, cast.decoy, one_by_one=True) if answered else CropEdits()
         trial = await asyncio.to_thread(layers.photo, redo.patches)
-        kept, read_cost = await self._proofread(
-            trial, [w for w in again if w.box in redo.patches], cast, layers.base, lat, lon
-        )
+        kept, read_cost = await proofread(trial, [w for w in again if w.box in redo.patches])
         cost += redo.cost_usd + read_cost
         answered, kept = answered and kept is not None, kept or set()
         right = bool(good or kept)  # also if it has to go with the one beside it
@@ -1287,7 +1287,7 @@ class EditLoop:
                 letters = [w for w in letters if w.box not in real]
 
             t = time.perf_counter()
-            settle = self._settle(photo, was, letters, sign_of, fresh, flat, layers, cast, lat, lon)
+            settle = self._settle(photo, was, letters, sign_of, fresh, flat, layers, cast, lat, lon, reading)
             if main.patches:
                 # One full check of the twin, while our lettering is proofread and, if need be, redone.
                 written = {w: fresh[w.box] for w in letters if w.box in fresh}

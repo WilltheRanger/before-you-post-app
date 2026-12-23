@@ -332,29 +332,46 @@ other identifying details. If the editor can't do that in two tries, the real si
 or another restriction could mislead somebody. It is listed as `still_found`, with no `fixed` line, and the check
 that counts looks at the photo with the real sign in it. The rest of the photo is fixed as usual.
 
-Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
-signs, get made-up wording, or everyday words (WELCOME) in two cases. While the map isn't answering, because it has
-to say that no such place is near before made-up wording may stay. And on a sign in another script, such as Greek
-or Japanese, because wording made up in that script would still tell the country. Wording never stays if either of our
-two readers sees an address, a phone number, an e-mail address or a website in it. Every country writes those in its
-own way, so any number counts, unless the rest is found on signs everywhere (2 HOUR PARKING). A house number that we
-made up may show from beside the sign, but not in front of a street that the image model named.
-Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
-it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
-back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
-only rejected when either of our two readers sees the real text, any one name or number of it or something close to
-it, when there is another script than ours on it, when it is unreadable to judge, when a code on it still scans,
-or (for street signs) when it names a street that exists within 25 miles. A number or a name beside our lettering that
-nobody had seen before is looked up in the original. A rejected decoy is retried once with a shorter name, and only then made
-plain. Signs that touch, such as two blades on one post, share a picture, so they are lettered again, or made plain,
-together. A parking ban is laid on after the other signs and stays off them, because its picture, like the real one,
-can still show what they said. When a reader gives no answer, nobody could judge other lettering either, so none is
-bought: the reader at Google is asked once more after five seconds, and without an answer the signs of that round are
-made plain. Decoy street names come from names common all over the
-country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
-the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
-painted on the road are worn off. A plate is repainted too, in that place's plain design and number
-pattern: with only its characters changed, its design would still name the state.
+A ban that hangs in front of another sign is a sign of its own: neither takes on the other's words.
+
+Street signs, house numbers and plates get made-up text. A plate that names its street, too, gets both from
+us, and the image model is asked to replace all of its lettering: asked for other digits, it would leave the
+street.
+
+Other signs, such as yard and business signs, get made-up wording, or everyday words (WELCOME) in two cases.
+While the map isn't answering, because it has to say that no such place is near before made-up wording may
+stay. And on a sign in another script, such as Greek or Japanese, because wording made up in that script would
+still tell the country. Wording never stays if either of our two readers sees an address, a phone number, an
+e-mail address or a website in it. Every country writes those in its own way, so any number counts, unless the
+rest is found on signs everywhere (2 HOUR PARKING). A house number that we made up may show from beside the
+sign, but not in front of a street that the image model named.
+
+Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until it has one of
+the fourteen shapes the image model makes pictures in: a picture of any other shape can come back stretched,
+with its lettering beside the sign. A misspelled or garbled decoy is kept; it is only rejected when either of
+our two readers sees the real text, any one name or number of it or something close to it, when there is
+another script than ours on it, when it is unreadable to judge, when a code on it still scans, or (for street
+signs) when it names a street that exists within 25 miles.
+
+Words are compared one by one, and one letter in four may differ. What stands on signs everywhere is a name,
+too, in front of a street type (CHURCH ST), and a number is somebody's door there, however short. A number or
+a name that nobody had seen before, beside our lettering or among the words that the image model chose, is
+looked up in the original. What hangs on doors and beside street signs in any town (NO JUNK MAIL, SNOW ROUTE)
+doesn't count.
+
+A rejected decoy is retried once with a shorter name, and only then made plain. The check runs meanwhile. If
+it finds something and a sign was changed again after that, it looks once more, at the photo as it goes back.
+Signs that touch, such as two blades on one post, share a picture, so they are lettered again, or made plain,
+together. A parking ban is laid on after the other signs and stays off them, because its picture, like the
+real one, can still show what they said.
+
+When a reader gives no answer, nobody could judge other lettering either, so none is bought: the reader at
+Google is asked once more after five seconds, and without an answer the signs of that round are made plain.
+
+Decoy street names come from names common all over the country, so a search for the pair returns hundreds of
+towns. The sign blade is also repainted in the look-alike place's plain style (a city's own sign shape or
+emblem gives it away), and words painted on the road are worn off. A plate is repainted too, in that place's
+plain design and number pattern: with only its characters changed, its design would still name the state.
 
 One photo keeps one cast of decoys (`fix/cast.py`): the same real street, number or plate becomes the
 same made-up one everywhere in it, two real streets never become one, and each sign on a corner post

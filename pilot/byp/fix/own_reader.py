@@ -151,6 +151,14 @@ class Reading:
             if r.sure or on(r, self._leads) or not on(r, self._harmless)
         ]
 
+    def beside(self, box: Box, harmless: bool = False) -> list[str]:
+        """What could be read on a sign in the photo as it came, and as far around it as a close-up of it reaches.
+        ``harmless``: only what leads nowhere, by the planner's word."""
+        w, h = 0.15 * (box.x1 - box.x0), 0.15 * (box.y1 - box.y0)
+        near = Box(box.x0 - w, box.y0 - h, box.x1 + w, box.y1 + h)
+        lines = [r for r in self.first or [] if r.text and overlap(r.box, near) > 0.3]
+        return [r.text for r in lines if not harmless or any(overlap(r.box, b) > 0.5 for b in self._harmless or [])]
+
     async def _judge(self, photo: np.ndarray, unsure: list[Read]) -> None:
         self._harmless = []
         if not unsure:

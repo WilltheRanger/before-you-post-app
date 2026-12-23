@@ -26,7 +26,7 @@ from byp.providers.fake import FakeOsm, FakeScorer
 from byp.providers.planner import EditStep, FakePlanner, Plan
 from byp.providers.spotter import FakeSpotter
 from byp.rules import NO_CHECKS_LEFT
-from scripts.cost_of_a_fix import DRAWINGS, cost_of
+from scripts.cost_of_a_fix import DRAWINGS, YARD, cost_of
 
 from .conftest import make_jpeg
 from .test_edit_loop import LAT, LON, SequenceAttacker
@@ -71,7 +71,8 @@ async def test_what_a_photo_takes(name, level, edits, checks, asked, passed):
     # A check is five looks and one question. The one before the fix shares its looks with the fix. ``asked``: how
     # often Decisions was also shown what would be left of the photo (test_view_tells.py).
     assert (bill.calls["look"], bill.calls["decision"]) == (5 * checks, checks + asked)
-    assert bill.calls["plan"] <= checks and bill.calls["proofread"] <= 1
+    # The lettering is read once. A name that the image model chose is looked for on the original, too.
+    assert bill.calls["plan"] <= checks and bill.calls["proofread"] <= 1 + (YARD in DRAWINGS[name].things)
     # What the server says a photo cost is what it was billed.
     assert bill.outcome.cost_usd == pytest.approx(bill.usd)
 

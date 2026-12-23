@@ -722,6 +722,27 @@ def test_edit_prompt_letters_only_our_text():
     text = edit_prompt([], None, [Write("house_number", NUMBER, "5170")])
     assert 'exactly "5170"' in text and "Never add any other letters" in text
     assert "Keep the house number itself exactly as it is" in text
+    text = edit_prompt([], None, [Write("map_or_address_text", NUMBER, "5170 MAPLE LN")])
+    assert "Keep the printed address or map text itself exactly as it is" in text
+
+
+@pytest.mark.parametrize(
+    ("says", "asked_for"),
+    [
+        (None, "digits"),
+        ("4821", "digits"),
+        ("No. 4821", "digits"),
+        ("WELCOME 4821", "digits"),
+        ("4821 OAK ST", "lettering"),
+        ("THE HOLLOWAYS 4821", "lettering"),
+    ],
+)
+async def test_a_plate_that_says_more_than_its_number_gets_other_words_too(says, asked_for):
+    plate = ClueFinding("house_number", says, SIGN)
+    lp, ed = loop([AttackResult(Status.OK, NEAR, [plate]), AttackResult(Status.OK, FAR)])
+    out = await lp.run(make_jpeg(), lat=LAT, lon=LON)
+    assert f"change only its {asked_for} to exactly" in edit_prompt([], None, ed.letters)
+    assert [(f.kind, f.action) for f in out.fixes] == [("house_number", "swapped")]
 
 
 # --- privacy levels ---------------------------------------------------------

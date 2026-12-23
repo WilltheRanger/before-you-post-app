@@ -232,6 +232,91 @@ def telling_words(text: str) -> list[str]:
     return [w for w in words(text) if _telling(w)]
 
 
+# These stand on signs everywhere, and streets and stations are named after them all the same: CHURCH ST, COURT ST.
+_NAMES_TOO = frozenset(
+    "church market park school station high middle center centre state city county town village library hospital club "
+    "community estate estates house home court grove circle terrace square plaza point place row gardens loop trail "
+    "highway parkway avenue boulevard crescent alley".split()
+)
+_BEHIND_NORTH = _NAMES_TOO | {"end", "side"}
+_NO_NAMES = (GENERIC - _DIRECTIONS - _NAMES_TOO) | set(
+    "my us is it up go so be we if as hi ok wrong right left turn through thru traffic before icy hidden bike bicycle "
+    "truck foot".split()
+)
+_NUMBERED = {"street", "avenue", "road", "drive", "lane", "court", "place", "terrace", "circle", "boulevard"}
+
+
+def _names_street(word: str, kind: str) -> bool:
+    """Whether a street can be called this, by the word in front of ST or LN: CHURCH, OX or 2ND, but not ONE (WAY), FIRE
+    (LANE) or PRIVATE (DRIVE)."""
+    if word[0].isdigit():
+        return TYPES[kind] in _NUMBERED and bool(re.fullmatch(r"\d{1,3}(st|nd|rd|th)?", word))
+    return word not in _NO_NAMES
+
+
+def plain_names(text: str) -> set[str]:
+    """The names on a sign that may have no telling word: the CHURCH of CHURCH ST, the 2ND of 2ND AVE, and SOUTH STATION,
+    closed up."""
+    out, toks = set(), _street_words(text)
+    for a, b in zip(toks, toks[1:]):
+        if b in TYPES and b not in _LEADING:
+            if _names_street(a, b):
+                out.add(a)
+        elif a in _DIRECTIONS and b in _BEHIND_NORTH:
+            out.add(a + b)
+    return out
+
+
+DOOR = re.compile(r"\d+[a-z]?")  # 7, 12A, 4821
+# What a number counts, and what it is the end of: 2 HOUR PARKING, 4 WAY, 3 TONS, SPEED LIMIT 25, 8 TO 6.
+_COUNTED = frozenset(
+    "hour hours hr hrs minute minutes min mins day days week weeks month months year years am pm mph kph km mile miles "
+    "ft feet ton tons lb lbs kg cent cents item items bed beds bedroom bedrooms bath baths car cars acre acres block "
+    "blocks way off for to thru through sale rent".split()
+)
+_UP_TO = frozenset("limit speed to thru through till until zone exit route".split())
+_NO_ADDRESS = {"in", "ins", "up", "thru", "through"}  # WALK IN, DRIVE THRU
+_COMPOUND = re.compile(r".{3,}(strasse|str|gasse|straat|laan|plein|platz|allee|weg)")
+
+
+def _at_a_street(said: list[str], i: int) -> bool:
+    """Whether the number at ``i`` is in front of a street (12 CHURCH CLOSE, 12 RUE DE LA GARE) or behind one (CALLE MAYOR
+    12, HAUPTSTRASSE 12)."""
+    for j in range(i + 1, min(i + 5, len(said))):
+        before, w, then = said[j - 1], said[j], "".join(said[j + 1 : j + 2])
+        if w not in TYPES:
+            continue
+        if j == i + 1:
+            if then and (w in _LEADING or TYPES[w] in _EITHER_END):
+                return True
+        elif (_names_street(before, w) or (before == "the" and j == i + 2)) and then not in _NO_ADDRESS:
+            return True
+    behind = said[max(0, i - 4) : i]
+    if not behind:
+        return False
+    named = len(behind) > 1 and behind[-1] in TYPES and _names_street(behind[-2], behind[-1])
+    return named or bool(_COMPOUND.fullmatch(behind[-1])) or any(w in _LEADING for w in behind[:-1])
+
+
+def address_numbers(text: str) -> set[str]:
+    """The numbers in a text that stand where an address has one. However short, they are on somebody's door, and words
+    from signs everywhere name a street beside them. (24 HOURS WALK IN has none.)"""
+    said = words(text)
+    return {said[i] for i in _doors(said) if _at_a_street(said, i)}
+
+
+def door_numbers(text: str, every: bool = False) -> set[str]:
+    """Those, and one that a sign begins with (12 KESTREL BAKERY). ``every``: all that aren't the hours or the like."""
+    said = words(text)
+    first = len(said) > 1 and not said[1][0].isdigit()
+    return address_numbers(text) | {said[i] for i in _doors(said) if every or (i == 0 and first)}
+
+
+def _doors(said: list[str]) -> list[int]:
+    then, before = [*said[1:], ""], ["", *said]
+    return [i for i, w in enumerate(said) if DOOR.fullmatch(w) and then[i] not in _COUNTED and before[i] not in _UP_TO]
+
+
 # --- words found in every town ----------------------------------------------------
 
 # Road orders, doors, warnings and greetings read the same in any English-speaking town. They don't
@@ -258,6 +343,7 @@ def _bare(text: str) -> str:
 
 
 ORDINARY = frozenset(_bare(phrase) for phrase in _ORDINARY.split(","))
+ORDINARY_WORDS = frozenset(words(_ORDINARY))
 _ROAD_NUMBER = re.compile(r"[234]WAY|(SPEED)?LIMIT\d{1,2}")
 # OCR reads ST0P and EX1T. Undone only to compare with the list above.
 _LOOKALIKES = str.maketrans("015", "OIS")

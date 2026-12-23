@@ -19,14 +19,14 @@ from __future__ import annotations
 
 import random
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from ..images import Box
-from ..names import close, foreign_letters, ordinary, street, streets_in, words
+from ..names import DOOR, close, foreign_letters, ordinary, street, streets_in, telling_words, words
 from ..providers.base import OSM_CHECKABLE, ClueFinding
 from ..providers.planner import Decoy
-from .regions import classify_text, is_notice, overlap
+from .regions import alike, classify_text, is_notice, overlap, share
 from .standins import (
     EVERY_TOWN,
     NOTICE,
@@ -37,11 +37,13 @@ from .standins import (
     lettering_leaks,
     no_street_words,
     plate_for,
+    unheard_of,
 )
 
 # Second tries use short names: they letter more cleanly on a small sign.
 SHORT_NAME = 10
 NO_PARKING = "NO PARKING"
+_BAN = re.compile(r"\bno\s+parking\b", re.IGNORECASE)
 NUMBER_TRIES = 500  # a wall of letterboxes can use up every number of two digits
 
 
@@ -87,16 +89,30 @@ class Cast:
     def notice(self, box: Box) -> bool:
         """Whether this tells drivers what to do (NO PARKING THURSDAY), whatever the clue finder calls it. A post
         may hold both, and then the street's name is what matters."""
-        read = self.readings(box)
+        read = self._itself(box, is_notice)
         return any(map(is_notice, read)) and not any(classify_text(text) == "street_sign" for text in read)
 
     def no_parking(self, box: Box) -> bool:
         """A parking ban keeps its wording, even when the rest of the scene changes language."""
-        read = self.readings(box)
-        parking = [t for t in read if re.search(r"\bno\s+parking\b", t, re.I)]
+        read = self._itself(box, _BAN.search)
+        parking = [t for t in read if _BAN.search(t)]
         # Drop a local street printed on the notice. A separate street sign on the same
         # post still needs the full street-sign edit, including its shape and lettering.
         return bool(parking) and not any(classify_text(t) == "street_sign" for t in read if t not in parking)
+
+    def _itself(self, box: Box, order: Callable[[str], object]) -> list[str]:
+        """What is read here, but for what is on another sign that this one overlaps: a name behind an ``order``, or an
+        order that hangs in front of a name. (Whoever boxed this very sign read only one of them.)"""
+        here = [(kind, text) for kind, b, text in self._signs if text and alike(b, box)]
+        if any(order(text) for _, text in here):
+            return [text for _, b, text in self._signs if text and share(b, box) >= 0.5]
+        leads = lambda kind, t: kind == "business_name" or telling_words(t) or classify_text(t) != "business_name"  # noqa: E731
+        named = any(leads(kind, text) for kind, text in here)
+        return [text for text in self.readings(box) if not (named and order(text))]
+
+    def only_a_number(self, box: Box) -> bool:
+        """Whether nothing else on the plate of a house could point somewhere. 4821 HOLLOWAY RD says more."""
+        return all(DOOR.fullmatch(w) for text in self.readings(box) for w in unheard_of(text))
 
     def _real(self, box: Box) -> str:
         """All of them, one per line."""
@@ -135,25 +151,22 @@ class Cast:
             return NO_PARKING, ""
         if self.notice(box):
             return everyday_words(NOTICE, self._language, self._rng), ""
-        if kind == "house_number":
+        named = self._address(box) if kind in ("house_number", "map_or_address_text") else None
+        if kind == "house_number" or named:
             if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
                 return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name
-            return self._number(box), ""
+            if self._lat is None or not named:
+                return self._number(box), ""
+            return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
         if kind == "license_plate":
             return self._plate(box), ""
         if kind == "street_sign":
             return await self._corner(box, again)
-        if kind == "map_or_address_text" and (named := self._address(box)):
-            if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
-                return everyday_words(kind, self._language, self._rng), ""  # as for a house number above
-            if self._lat is None:
-                return self._number(box), ""
-            return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
         unasked = kind in OSM_CHECKABLE and self._lat is not None and getattr(self._osm, "silent", False)
         # Made up in the script of the sign, the wording would still tell the country.
         # (A single odd letter may be a misreading.)
         foreign = any(foreign_letters(text) > 1 for text in self.readings(box))
-        return (everyday_words(kind, self._language, self._rng), "") if again or unasked or foreign else None
+        return (everyday_words(kind, self._language, self._rng, self._real(box)), "") if again or unasked or foreign else None
 
     @property
     def _language(self) -> str:
@@ -192,12 +205,18 @@ class Cast:
         )
 
     def _address(self, box: Box) -> Any:
-        """The street in a written address ("4821 Oak St"), if that is what this says."""
+        """The street in a written address ("4821 Oak St", "Calle Mayor 12"), if that is what this says."""
         for line in self._real(box).splitlines():
-            number, _, rest = line.strip().partition(" ")
-            named = streets_in(rest) if number.isdigit() else []
-            if named and named[0].kind:
-                return named[0]
+            first, _, rest = line.strip().partition(" ")
+            ahead, _, last = line.strip().rpartition(" ")
+            for number, name in ((first, rest), (last, ahead)):
+                named = streets_in(name) if DOOR.fullmatch(number.lower()) else []
+                if named and named[0].kind:
+                    return named[0]
+        # The two lines of a plate may have been read one by one.
+        lines = [line for _, b, text in self._signs if text and share(b, box) > 0.6 for line in text.splitlines()]
+        if any(DOOR.fullmatch("".join(words(line))) for line in lines):
+            return next((s for line in lines for s in streets_in(line) if s.kind), None)
         return None
 
     async def _corner(self, box: Box, again: bool) -> tuple[str, str]:

@@ -8,13 +8,14 @@ from byp.fix.edit_loop import DECOYS
 from byp.fix.regions import is_notice
 from byp.fix.standins import (
     US_STREETS,
+    everyday_words,
     fake_house_number,
     lettering_leaks,
     plate_for,
     strange_names,
 )
 from byp.images import Box
-from byp.names import close, ordinary, street
+from byp.names import close, ordinary, street, words
 from byp.providers.base import ClueFinding
 from byp.providers.fake import FakeOsm
 
@@ -185,6 +186,53 @@ async def test_a_post_with_a_street_name_and_a_notice_keeps_a_street_name():
     assert street((await c.write("street_sign", A))[0]).kind
 
 
+@pytest.mark.parametrize(
+    ("kind", "says"),
+    [
+        ("business_name", "KESTREL BAKERY"),
+        ("business_name", "CHURCH"),  # a shop's name, whatever it is
+        ("yard_sign", "WRENFIELD ROWERS"),
+        ("street_sign", "OAK ST"),
+        ("map_or_address_text", "4821 OAK ST"),
+        ("house_number", "4821"),
+    ],
+)
+@pytest.mark.parametrize("ban", [Box(0.4, 0.12, 0.54, 0.24), Box(0.4, 0.11, 0.48, 0.19)], ids=["at its edge", "inside"])
+async def test_a_parking_ban_in_front_of_another_sign_is_a_sign_of_its_own(ban, kind, says):
+    """Both were taken for a ban, or neither, and the photo couldn't be fixed."""
+    sign = Box(0.1, 0.1, 0.5, 0.2)
+    c = cast((kind, says, sign), ("community_sign", "NO PARKING THURSDAY", ban))
+    assert c.no_parking(ban) and not c.no_parking(sign) and not c.notice(sign)
+    assert (await c.write("community_sign", ban))[0] == "NO PARKING" != (await c.write(kind, sign) or [""])[0]
+
+
+def test_a_parking_ban_that_was_read_in_pieces_is_one_ban():
+    c = cast(("community_sign", "TOW AWAY ZONE 8AM 6PM", A), ("yard_sign", "NO PARKING", Box(0.1, 0.1, 0.3, 0.115)))
+    assert c.no_parking(A)
+
+
+@pytest.mark.parametrize("kind", ["house_number", "map_or_address_text"])
+@pytest.mark.parametrize("real", ["4821 OAK ST", "4821\nOAK ST", "OAK ST 4821", "12A OAK ST", ("4821", "OAK ST")])
+async def test_a_plate_with_its_street_on_it_gets_our_number_and_our_street(kind, real):
+    """Asked for other digits, the image model left the street."""
+    top, below = Box(0.1, 0.1, 0.3, 0.12), Box(0.12, 0.12, 0.28, 0.14)
+    signs = [(kind, real, A)] if isinstance(real, str) else [(kind, None, A), (kind, real[0], top), ("street_sign", real[1], below)]
+    c = cast(*signs, ("street_sign", "OAK ST", C))
+    (made, _), (blade, _) = await c.write(kind, A), await c.write("street_sign", C)
+    number, _, name = made.partition(" ")
+    assert number.isdigit() and street(name).core == street(blade).core
+    assert not any(lettering_leaks(kind, made, said) for said in c.readings(A))
+
+
+@pytest.mark.parametrize("language", ["English", "Spanish"])
+@pytest.mark.parametrize("kind", ["business_name", "yard_sign", "community_sign", "bin_hauler", "utility_tag"])
+def test_our_everyday_words_are_not_the_ones_on_the_sign(kind, language):
+    # (A bin in Spain has only one wording.)
+    says = {everyday_words(kind, language, random.Random(n)) for n in range(30)}
+    for real in says if len(says) > 1 else ():
+        assert not any(set(words(everyday_words(kind, language, random.Random(n), real))) & set(words(real)) for n in range(30))
+
+
 async def test_a_second_try_uses_a_short_name():
     long = {n for n in SPAIN.names if len(n) > SHORT_NAME}
     assert long and len(long) < len(SPAIN.names)
@@ -247,6 +295,27 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("community_sign", "WELCOME TO RIVERBEND", "RIVERBEND ESTATES", True),
         ("business_name", "OPEN CAFE", "HOLLOWAY CAFE", False),
         ("yard_sign", "CALL 555 0134", "CALL 555 0199", True),
+        # One name that is left among other words, or nearly.
+        ("business_name", "KESTRE COFFEE", "KESTREL BAKERY", True),
+        ("yard_sign", "WRENFIEL GARDEN CLUB SUMMER FAIR", "WRENFIELD ROWERS", True),
+        ("community_sign", "DUNMORES HOME OF THE EAGLES", "DUNMORE ELEMENTARY SCHOOL HOME OF THE HAWKS", True),
+        ("yard_sign", "FRESH BREAD AND FLOWERS", "WRENFIELD ROWERS", False),
+        # A street or a station can be called what is on signs everywhere.
+        ("community_sign", "CHURCH ST PARKING", "CHURCH ST PARKING", True),
+        ("business_name", "2ND ST MARKET", "2ND ST MARKET", True),
+        ("community_sign", "SOUTH STATION", "SOUTH STATION", True),
+        ("community_sign", "PRIVATE DRIVE ONE WAY FIRE LANE", "PRIVATE DRIVE ONE WAY FIRE LANE", False),
+        # A plate that says more than its number.
+        ("house_number", "9916 HOLLOWAY RD", "4821 HOLLOWAY RD", True),
+        ("house_number", "9916 CHURCH ST", "4821 CHURCH ST", True),
+        ("house_number", "9916 WELCOME", "4821 WELCOME", False),
+        # However short, a number in front of a street is on somebody's door.
+        ("map_or_address_text", "12 LOCUST ST", "12 HOLLOWAY RD", True),
+        ("map_or_address_text", "7 LOCUST ST", "7 HOLLOWAY RD", True),
+        ("map_or_address_text", "12 LOCUST ST", "12A HOLLOWAY RD", True),
+        ("street_sign", "48 LOCUST ST", "48 HOLLOWAY RD", True),
+        ("yard_sign", "2 HOUR PARKING 8AM TO 6PM", "2 HOUR PARKING 8AM TO 6PM", False),
+        ("community_sign", "SPEED LIMIT 25 ONE WAY", "SPEED LIMIT 25 ONE WAY", False),
         # Nobody could read the real one: only our own text is known to be fine.
         ("house_number", "4821", None, True),
         ("house_number", "4821", "", False),

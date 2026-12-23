@@ -3,6 +3,7 @@
 import asyncio
 import random
 
+import numpy as np
 import pytest
 
 from byp.config import Settings
@@ -20,6 +21,7 @@ from byp.providers.planner import FakePlanner
 from byp.providers.spotter import FakeSpotter
 
 from .conftest import make_jpeg
+from .test_bare import opened
 from .test_edit_loop import CountingEditor, SequenceAttacker
 
 LAT, LON = 10.0001, -140.3102
@@ -90,15 +92,23 @@ class Map(FakeOsm):
         return self.found
 
 
+def as_it_came(rgb):
+    """Whether this is the photo that every test here sends, before anything was changed."""
+    return np.array_equal(rgb, opened(make_jpeg(seed=1)))
+
+
 class Reads:
-    """Reads our own text back as it was lettered, and ``made_up`` where the image model chose the words."""
+    """Reads our own text back as it was lettered, ``made_up`` where the image model chose the words, and what the sign
+    ``said`` in the photo as it came."""
 
     name = "reads"
 
-    def __init__(self, made_up):
-        self.made_up = made_up
+    def __init__(self, made_up, said="WRENFIELD ROWERS"):
+        self.made_up, self.said = made_up, said
 
     async def read(self, rgb, boxes, expected=()):
+        if as_it_came(rgb):
+            return Status.OK, [self.said] * len(boxes), 0.0
         return Status.OK, [f"{t} {a}".strip() or self.made_up for t, a in expected], 0.0
 
 
@@ -128,6 +138,13 @@ async def worded(made_up, osm, lat=LAT, lon=LON, kind="yard_sign"):
 async def test_wording_the_image_model_made_up_stays_only_if_the_map_says_no_such_place_is_near(found, ours):
     # Lettered once in the model's own words and, unless the map vouches for them, once more in everyday ones of ours.
     assert await worded("OAKDALE GARDENERS", Map(found)) == ([True, False] if ours else [True])
+
+
+@pytest.mark.parametrize(("said", "stays"), [("OPEN HOUSE KELLER RANCH", False), (None, False), ("OPEN HOUSE", True)])
+async def test_a_name_among_the_models_words_is_looked_up_in_the_original(said, stays):
+    """Nobody had read it before the edit, so it was taken for one that the image model made up."""
+    out, lettered = await reworded(Reads("OPEN HOUSE KELLER RANCH", said), Map(False), says="OPEN HOUSE")
+    assert lettered == [True, False][: 1 if stays else 2] and [f.action for f in out.fixes] == ["swapped"]
 
 
 @pytest.mark.parametrize(
@@ -164,6 +181,7 @@ async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(
         "2 HOUR PARKING 8AM TO 6PM",
         "OPEN 24 HOURS WALK IN",
         "OPEN MON-FRI 9AM-6PM SAT 10AM-4PM",
+        "SPEED LIMIT 15 ONE WAY",
         "SALE 50% OFF",
         "0AKDALE GARDENERS",
     ],
@@ -194,6 +212,8 @@ class Beside(Reads):
     number = ""
 
     async def read(self, rgb, boxes, expected=()):
+        if as_it_came(rgb):
+            return await super().read(rgb, boxes, expected)
         self.number = next((t for t, _ in expected if t.isdigit()), self.number)
         return Status.OK, [t if t.isdigit() else f"{t or 'OAKDALE GARDENERS'} {self.made_up.format(self.number)}" for t, _ in expected], 0.0
 
@@ -219,7 +239,7 @@ async def test_our_own_house_number_makes_an_address_with_a_street_of_the_models
     assert tries.count(False) == 2  # the plate, and the yard sign once more in our words
 
 
-@pytest.mark.parametrize("beside", ["4821", "HOLLOWAY RD", "DUNMORE BAKERY"])
+@pytest.mark.parametrize("beside", ["4821", "48", "HOLLOWAY RD", "CHURCH CLOSE", "2ND AVE", "DUNMORE BAKERY"])
 @pytest.mark.parametrize(("it_was", "stays"), [("{} OAK ST", False), ("OAK ST {}.", False), (None, False), ("OAK ST", True)])
 async def test_what_only_shows_beside_our_street_name_is_looked_up_in_the_original(beside, it_was, stays):
     """Neither of the first looks had found it, and the map doesn't know every street. The photo once passed with it,
@@ -233,13 +253,34 @@ async def test_what_only_shows_beside_our_street_name_is_looked_up_in_the_origin
     assert (len(lettered), [f.action for f in out.fixes]) == ((1, ["swapped"]) if stays else (2, ["filled"]))
 
 
-@pytest.mark.parametrize("plate", ["NO OUTLET", "DEAD END", "DO NOT ENTER", "ONE WAY", "STOP 4-WAY", "BIKE LANE", "SPEED LIMIT 25"])
-async def test_a_plate_from_any_town_beside_our_street_name_does_not_empty_the_sign(plate):
+async def test_a_number_one_digit_from_ours_is_not_ours_misread():
+    class Both(Reads):
+        real = ""
+
+        async def read(self, rgb, boxes, expected=()):
+            ours = next((t for t, _ in expected if t), "")
+            self.real = self.real or ours[:-1] + str((int(ours[-1]) + 5) % 10)
+            return Status.OK, [f"{t} {self.real}" for t, _ in expected], 0.0
+
+    out, lettered = await reworded(Both(""), Map(False), kind="house_number", says="4821")
+    assert (len(lettered), [f.action for f in out.fixes]) == (2, ["filled"])
+
+
+ANY_TOWN = "NO OUTLET,DEAD END,DO NOT ENTER,ONE WAY,STOP 4-WAY,BIKE LANE,SPEED LIMIT 25,SNOW ROUTE,DEER CROSSING"
+ANY_TOWN += ",DRUG FREE ZONE,NARROW BRIDGE,WEIGHT LIMIT 10 TONS,BRIDGE ICES BEFORE ROAD,SLOW CHILDREN AT PLAY,STREET CLEANING"
+ANY_DOOR = "PUSH,DOORBELL,NO SOLICITING,NO JUNK MAIL,BEWARE OF DOG,PARCELS,US MAIL,SMILE YOU ARE ON CAMERA,MERRY CHRISTMAS"
+
+
+@pytest.mark.parametrize(
+    ("kind", "says", "plate"),
+    [("street_sign", "OAK ST", p) for p in ANY_TOWN.split(",")] + [("house_number", "4821", p) for p in ANY_DOOR.split(",")],
+)
+async def test_what_hangs_beside_such_signs_in_any_town_does_not_empty_one(kind, says, plate):
     class Both(Reads):
         async def read(self, rgb, boxes, expected=()):
-            return Status.OK, [f"{plate} {t or 'OAK ST'}" for t, _ in expected], 0.0
+            return Status.OK, [f"{plate} {t or says}" for t, _ in expected], 0.0
 
-    out, lettered = await reworded(Both(""), Map(False), kind="street_sign", says="OAK ST")
+    out, lettered = await reworded(Both(""), Map(False), kind=kind, says=says)
     assert (len(lettered), [f.action for f in out.fixes]) == (1, ["swapped"])
 
 
@@ -248,6 +289,8 @@ async def test_a_plate_from_any_town_beside_our_street_name_does_not_empty_the_s
 async def test_the_words_of_one_sign_do_not_stay_on_another(said, kind):
     class Mixed(Reads):
         async def read(self, rgb, boxes, expected=()):
+            if as_it_came(rgb):
+                return await super().read(rgb, boxes, expected)
             mixed = [(not t and kind == "yard_sign") or (t.isdigit() and kind == "house_number") for t, _ in expected]
             return Status.OK, [said if m else f"{t} {a}".strip() or "GARDENERS" for m, (t, a) in zip(mixed, expected)], 0.0
 
