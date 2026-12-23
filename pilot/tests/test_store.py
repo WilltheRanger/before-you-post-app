@@ -1,5 +1,6 @@
 """Supabase store: weekly photo limit, daily counts and totals, offline with a mock PostgREST."""
 
+import asyncio
 import json
 import re
 from datetime import date
@@ -7,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from byp.accounts import SupabaseAccounts
@@ -123,6 +125,42 @@ def test_check_uses_supabase_for_the_photo_limit_and_counts():
 def test_check_is_refused_when_the_limit_cannot_be_checked():
     c = app_with(FakeRest(down=True))
     assert post(c, make_jpeg((20, 40, 220))).status_code == 502
+
+
+def slow_to_count(rest: FakeRest, wait):
+    """The same database, but it takes its time over the statistics."""
+
+    async def answer(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith("/count_check"):
+            await wait()
+        return rest(req)
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("path", "form", "counted"),
+    [("/v1/check", {}, 1), ("/v1/fix", {"compare": "true"}, 2), ("/v1/fix", {"compare": "true", "stream": "true"}, 2)],
+)
+async def test_the_answer_does_not_wait_for_the_statistics(path, form, counted):
+    rest, well = FakeRest(), asyncio.Event()
+    app = create_app(Settings(providers="fake"), store=store(slow_to_count(rest, well.wait)))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as c:
+        files, data = {"image": make_jpeg((220, 30, 30))}, {**FORM, "consent_original": "true", **form}
+        r = await asyncio.wait_for(c.post(path, files=files, data=data), 20)
+    assert r.status_code == 200 and '"error"' not in r.text and rest.counts == {}
+    well.set()
+    async with asyncio.timeout(5):
+        while sum(rest.counts.values()) < counted:
+            await asyncio.sleep(0.01)
+
+
+def test_a_server_that_stops_writes_its_statistics_down_first():
+    rest = FakeRest()
+    s = Settings(providers="fake", server_fix=False)
+    with TestClient(create_app(s, store=store(slow_to_count(rest, lambda: asyncio.sleep(0.3))))) as c:
+        assert post(c, make_jpeg((20, 40, 220))).status_code == 200
+    assert sum(rest.counts.values()) == 1
 
 
 def test_settings_turn_supabase_on_only_with_both_vars(monkeypatch):

@@ -24,6 +24,7 @@ import logging
 import os
 import random
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -67,7 +68,7 @@ from .providers.planner import DecisionPlanner, FakePlanner
 from .providers.reader import FakeReader, GeminiReader
 from .providers.spotter import CLOSE_UP_PROMPT, SPOT_PROMPT, AttackSpotter, GeminiSpotter, SpotAttacker, Spotter
 from .providers.zoom import ZoomSpotter
-from .rules import NO_ANSWER, NO_CHECKS_LEFT
+from .rules import NO_ANSWER, NO_CHECKS_LEFT, Verdict
 from .spot import add_spot_test
 from .uploads import UploadLimit
 
@@ -87,6 +88,7 @@ CHECK_USD = 0.01
 # so the daily cap holds for every call without each fix locking up its worst case.
 TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
+COUNTED_S = 5.0  # how long a server that stops waits for its last statistics
 EVENTS = "text/event-stream"
 
 
@@ -341,7 +343,15 @@ def create_app(
     pipeline = pipeline or build_pipeline(settings, calls, spend, trap=trap)
     if fixer is None and settings.server_fix:
         fixer = build_fixer(settings, pipeline, calls)
-    app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
+    counting: set[asyncio.Task] = set()  # results on their way into the statistics
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        if counting:
+            await asyncio.wait(counting, timeout=COUNTED_S)
+
+    app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None, lifespan=lifespan)
 
     def client_key(request: Request) -> str:
         ip = visitor(request, settings.trusted_proxies)
@@ -375,6 +385,13 @@ def create_app(
     # The weekly photo limit lives in Supabase when it's set up, else in this process's memory.
     photo_slots = store or MemoryPhotoSlots(per_photo)
     counts = store or NoCounts()
+
+    def count(v: Verdict, *, after_fix: bool) -> None:
+        """Add a result to the statistics. No answer waits for the database to do it."""
+        task = asyncio.create_task(counts.count(v.band.value, v.passed, after_fix=after_fix))
+        counting.add(task)
+        task.add_done_callback(counting.discard)
+
     budget = DailyBudget(calls, spend, store)
     app.state.settings = settings
     app.state.pipeline = pipeline
@@ -622,7 +639,7 @@ def create_app(
             outcome.timings_ms.get("total"),
             pending.spent,
         )
-        await counts.count(v.band.value, v.passed, after_fix=False)
+        count(v, after_fix=False)
         return {"request_id": rid, **check_body(outcome)}
 
     @app.post("/v1/fix")
@@ -774,9 +791,9 @@ def create_app(
             pending.spent,
         )
         if out.before is not None:
-            await counts.count(out.before.verdict.band.value, out.before.verdict.passed, after_fix=False)
+            count(out.before.verdict, after_fix=False)
         if v.scored or NO_ANSWER in v.reasons:  # the others weren't checks: "unknown" would look like a failure
-            await counts.count(v.band.value, v.passed, after_fix=True)
+            count(v, after_fix=True)
         return {
             "request_id": rid,
             "photo": "data:image/jpeg;base64," + base64.b64encode(out.photo).decode(),

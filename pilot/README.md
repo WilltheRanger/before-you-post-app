@@ -221,7 +221,7 @@ tomorrow, and a check caught halfway is `unknown`, never a pass. With
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
 if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and
 `/v1/check` refuses for now. The server also adds each result to Supabase's daily band counts
-(no per-check rows).
+(no per-check rows); no answer waits for that.
 
 The day's paid calls and dollars are kept there too, as plain totals, because a container stops after a quiet
 minute and the day (UTC) goes on. What a request usually takes is written down before its first paid call, so it

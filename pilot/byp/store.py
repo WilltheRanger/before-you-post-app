@@ -20,7 +20,7 @@ the in-memory limiter and keeps no counts (local runs and tests). With them
 set, a Supabase outage fails the photo limit closed: no result is shown without
 it. ``/v1/check`` is refused for now, and ``/v1/fix`` hands the fixed photo back
 unscored. The daily limits then go by what this process has used itself. Counts
-are best effort and never block a check.
+are best effort, and no answer waits for them.
 """
 
 from __future__ import annotations
