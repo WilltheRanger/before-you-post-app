@@ -613,14 +613,14 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           lead={START_LEAD}
           band
           actions={
-            <div className="flex flex-col gap-2">
+            <>
               <Button size="tall" className="w-full" onClick={() => (ctx.choose ? ctx.choose(true) : ctx.go('consent'))}>
                 <Camera strokeWidth={1.75} /> Take a photo
               </Button>
-              <Button size="tall" variant="secondary" className="w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
+              <Button size="tall" variant="secondary" className="mt-1 w-full" onClick={() => (ctx.choose ? ctx.choose(false) : ctx.go('consent'))}>
                 Choose from your photos
               </Button>
-            </div>
+            </>
           }
         >
           <div>

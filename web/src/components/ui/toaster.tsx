@@ -4,11 +4,13 @@ import { Toaster as Sonner } from 'sonner'
 export function Toaster() {
   return (
     <Sonner
-      position="bottom-center"
-      // above a phone's button bar, where there is one (globals.css)
-      offset={{ bottom: 'var(--toast-bottom, 24px)' }}
+      // on the photo, or beside the start's column: never over the words and buttons it is about
+      position="bottom-left"
+      // above the label in a photo's corner, and above a phone's button bar (globals.css)
+      offset={{ bottom: 'var(--toast-bottom, 52px)' }}
       mobileOffset={{ bottom: 'var(--toast-bottom, 16px)' }}
       toastOptions={{
+        className: 'text-balance min-[601px]:!w-max min-[601px]:!max-w-[280px]',
         style: {
           background: 'var(--ink-1)',
           color: 'var(--page)',

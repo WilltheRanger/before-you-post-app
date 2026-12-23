@@ -327,12 +327,15 @@
       --text-lead--line-height: 26px;
     }
   }
-  /* Messages stay clear of a phone's button bar: one row under an answer, two on the first steps. */
+  /* Messages stay clear of a phone's button bar: one row under an answer, two at the start, three on the consent step. */
   :root:has([data-bar]) {
     --toast-bottom: 104px;
   }
   :root:has([data-bar] > :nth-child(2)) {
     --toast-bottom: 164px;
+  }
+  :root:has([data-bar] > :nth-child(3)) {
+    --toast-bottom: 188px;
   }
   h1,
   h2,
