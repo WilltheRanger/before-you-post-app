@@ -61,7 +61,7 @@ real nearby ones. The band comes from that evidence:
 | `block` | GPS in the file; a readable street sign, house number or address text; a name the map confirms nearby; Decisions picks your street, or one right beside it, above chance; or Decisions says the exact street or building is searchable |
 | `town` | Decisions picks your town, or a neighbour within 3 miles, above chance, or says the town is searchable; a strong yes on searchable signage; a number plate, pole tag, ticket or QR code that can still be read; readable address text the map can't place near you |
 | `far` | none of the above |
-| `unknown` | the clue finder, our own reader, Decisions or the map gave no answer, or there was nothing nearby to compare with: never a pass |
+| `unknown` | the clue finder, our own reader, Decisions or the map gave no answer, there was nothing nearby to compare with, or the file still has what was erased from the picture: never a pass |
 
 The check zooms in, as an attacker would (`byp/providers/zoom.py`). A model spends the same number of
 tokens on any picture, so a sign across the road is easily lost in one look at a whole photo. All five
@@ -208,7 +208,9 @@ nearby match. `business_lookup_unknown` means the name checks were inconclusive,
 `name_lookup_unknown` that the map couldn't be asked about a name in the photo. `own_reader_unanswered`
 means that the sign reader on our own server gave no answer. `readable_code` is a
 number plate, pole tag, ticket or QR code that can still be read. None of these
-reasons permits a pass. Missing guesses, incomplete town or street distributions
+reasons permits a pass. Neither does `erased_in_file`: the picture has see-through parts that still have colours,
+so what was erased there may not be gone. Flatten it (a JPEG has no see-through parts) and check that file. Missing
+guesses, incomplete town or street distributions
 (`town_score_*`, `street_score_*`) and partial
 checklists cannot pass either. See [business checks](photo-fixer.md#business-names).
 

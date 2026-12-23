@@ -81,7 +81,7 @@ from ..providers.planner import NO_SWAP, US_PLATE, Candidate, Decoy, EditStep, P
 from ..providers.reader import FakeReader, Reader, matches
 from ..providers.sheet import MAX_CELLS
 from ..providers.spotter import Spotter
-from ..rules import NO_ANSWER, OWN_READER_FAILED, view_tells
+from ..rules import IN_THE_FILE, NO_ANSWER, OWN_READER_FAILED, view_tells
 from .bare import bare
 from .cast import NO_PARKING, Cast
 from .finders import Finder
@@ -1282,7 +1282,7 @@ class EditLoop:
                 after = as_it_came  # nothing was edited, and these are the very bytes it looked at
             if compare:
                 before = self.check.judge(as_it_came, lat, lon, mode, hidden)
-        if after is None or (after is before and (self._done(before) or before.verdict.problems == ["gps_in_file"])):
+        if after is None or (after is before and (self._done(before) or set(before.verdict.problems) <= IN_THE_FILE)):
             after = await check_unchanged()
         after = await score.last(after)
         if compare and before is not None:

@@ -130,7 +130,8 @@ from that evidence:
 | `far` | The AI was far off | none of the above |
 | `unknown` | We couldn't check | a model refused, was safety-blocked or errored. **Never** treated as a pass |
 
-A photo **passes** only when none of those fire: the file has no GPS saved in it, no clue checks out
+A photo **passes** only when none of those fire: the file has no GPS saved in it and nothing that was
+erased from the picture, no clue checks out
 on the map, no readable street sign, house number or address text is left (these fail **on their
 own**), Decision 2 says it isn't searchable, and its confidence on the true town and street is near
 chance (at most 2x chance to start). The old guess-distance rule (`BYP_ATTACK_MODE=flash`) is kept

@@ -23,6 +23,7 @@ MESSAGES = {
     "xmp": "Your photo has an extra data block that can hold its location and edit history.",
     "comment": "Hidden text, such as a comment, is saved in this photo.",
     "credentials": "This photo carries content credentials, a signed record of how it was made.",
+    "erased": "This photo has see-through parts that can still hold what was erased there.",
 }
 
 _TAG_KINDS = {
@@ -83,6 +84,8 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
                 pass
             if img.format == "PNG":
                 text = dict(img.text)  # reads to the end: text may follow the pixels
+            if _still_there(img):
+                kinds.add("erased")
     except (OSError, ValueError, SyntaxError):
         return []
 
@@ -107,6 +110,16 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
     if (b"c2pa" in data and (b"jumb" in data or b"caBX" in data)) or _C2PA_BOX_ID in data:
         kinds.add("credentials")
     return [HiddenData(k) for k in MESSAGES if k in kinds]
+
+
+def _still_there(img: Image.Image) -> bool:
+    """Whether the pixels nobody can see have more than one colour. Where something was erased, some programs leave one
+    plain colour. Others only make it see-through, and anyone who gets the file can undo that."""
+    if not img.has_transparency_data:
+        return False
+    img = img if img.mode == "RGBA" else img.convert("RGBA")
+    count = img.histogram(img.getchannel("A").point(lambda a: 255 * (a == 0)))
+    return any(sum(n > 0 for n in count[band : band + 256]) > 1 for band in (0, 256, 512))
 
 
 def _exif_kinds(exif: Image.Exif) -> set[str]:

@@ -120,11 +120,12 @@ Response:
 
 It never returns the AI's guess, its words, the clue text or the location.
 `hidden_data` lists what is saved inside the uploaded file (`gps`, `device`,
-`time`, `owner`, `xmp`, `comment`, `credentials`) as fixed sentences, never the values. `xmp` is
+`time`, `owner`, `xmp`, `comment`, `credentials`, `erased`) as fixed sentences, never the values. `xmp` is
 an XMP or IPTC block, which can hold place names. GPS
-in the file, also in XMP or in a PNG's text fields, fails the check on its own (`gps_in_file`, band `block`); the
-other kinds are only reported. The server works on a copy rebuilt from raw
-pixels.
+in the file, also in XMP or in a PNG's text fields, fails the check on its own (`gps_in_file`, band `block`).
+`erased` fails it, too (`erased_in_file`, band `unknown`): a PNG or WebP whose see-through parts still have
+colours. The other kinds are only reported. The server works on a copy rebuilt from raw
+pixels, with see-through parts in white.
 Boxes are normalised `[x0, y0, x1, y1]`.
 
 `POST /v1/score` takes the same fields and runs Decision 2 only (about
@@ -145,6 +146,9 @@ it would let someone try a stranger's photo against one place after another.
   on the map, or unchecked because the map was down, they mean `block`.
 - GPS still saved in the uploaded file fails and means `block` (`gps_in_file`),
   whatever the photo shows.
+- So does a file that still has what was erased from the picture (`erased_in_file`), as `unknown`:
+  the models see white there, but anyone who gets the file can bring it back. It counts as soon as the pixels
+  that can't be seen at all have more than one colour. Once flattened, as in a JPEG, the picture can pass.
 - Any other name that checks out on the map near the user means `block`. Every name
   in the photo is looked up, in one request. One the map couldn't answer for
   means `unknown`, never "not there".

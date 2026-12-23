@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw
 from PIL.PngImagePlugin import PngInfo
 
 from byp.app import create_app
@@ -15,11 +15,11 @@ from byp.config import Settings
 from byp.geo import Band
 from byp.images import decode_safely, encode_jpeg
 from byp.metadata import scan_hidden_data
-from byp.providers.base import AttackResult, Status
+from byp.providers.base import AttackResult, Guess, Status
 from byp.rules import decide
 
 from .conftest import make_jpeg
-from .test_app import client, post
+from .test_app import FORM, client, post
 from .test_core import RULES, score
 
 SECRETS = ("12.5", "45.25", "TestPhone", "Model Nine", "2001:02:03", "Pat Example", "SN-000", "private note")
@@ -45,6 +45,19 @@ def tagged_photo(fmt: str = "JPEG", color=(30, 30, 220)) -> bytes:
 
 def kinds(data: bytes) -> list[str]:
     return [h.kind for h in scan_hidden_data(data)]
+
+
+def erased_sign(fmt: str = "PNG", left: bool = True, alpha: int = 0) -> bytes:
+    """A photo that would pass, and a sign on it that somebody erased. ``left``: the file still has its colours."""
+    photo, seen, sign = Image.new("RGB", (640, 480), (30, 30, 220)), Image.new("L", (640, 480), 255), (100, 100, 300, 160)
+    ImageDraw.Draw(photo).rectangle(sign, fill=(20, 90, 60) if left else 0)
+    if left:
+        ImageDraw.Draw(photo).text((120, 120), "12 Made Up", fill="white")
+    seen.paste(alpha, sign)
+    photo.putalpha(seen)
+    out = io.BytesIO()
+    photo.save(out, fmt, **({"lossless": True, "exact": True} if fmt == "WEBP" else {}))
+    return out.getvalue()
 
 
 def test_finds_every_kind_without_the_values():
@@ -142,6 +155,30 @@ def test_png_text_is_reported_by_kind_only():
     assert not clean.info and not getattr(clean, "text", None)
 
 
+@pytest.mark.parametrize("fmt", ["PNG", "WEBP"])
+def test_what_somebody_erased_and_the_file_still_has_never_passes(fmt):
+    data = erased_sign(fmt)
+    body = post(client(), data).json()
+    assert (body["band"], body["passed"], body["reasons"]) == ("unknown", False, ["erased_in_file"])
+    assert [h["kind"] for h in body["hidden_data"]] == ["erased"]
+    # The copy that a fix gives back doesn't have it.
+    fixed = client().post("/v1/fix", files={"image": data}, data={**FORM, "consent_original": "true"}).json()
+    assert [h["kind"] for h in fixed["hidden_data"]] == ["erased"]
+    assert fixed["after"]["passed"] and fixed["after"]["hidden_data"] == []
+
+
+@pytest.mark.parametrize("data", [erased_sign(left=False), erased_sign(alpha=255)], ids=["nothing left", "nothing erased"])
+def test_a_picture_that_could_have_see_through_parts_can_pass(data):
+    body = post(client(), data).json()
+    assert body["passed"] and body["hidden_data"] == []
+
+
+def test_a_see_through_colour_hides_nothing():
+    out = io.BytesIO()
+    Image.effect_noise((64, 64), 90).convert("P").save(out, "PNG", transparency=7)
+    assert kinds(out.getvalue()) == []
+
+
 @pytest.mark.skipif(importlib.util.find_spec("pi_heif") is None, reason="needs the heic extra")
 def test_iphone_heic_is_read_and_cleaned():
     """The fixture is tagged_photo() converted to HEIC: a plain blue square with made-up tags."""
@@ -190,6 +227,13 @@ def test_other_hidden_data_does_not_fail_the_check():
 def test_gps_fails_even_when_the_attacker_refuses():
     v = decide(attack=AttackResult(Status.REFUSED), score=score(0.0), clues=[], gps_in_file=True, **RULES)
     assert v.band is Band.BLOCK and not v.passed
+
+
+def test_an_erased_part_that_is_still_there_fails_a_guess_that_was_far_off():
+    far = AttackResult(Status.OK, guesses=[Guess(50.0, 60.0)] * 3)
+    for erased, band in ((False, Band.FAR), (True, Band.UNKNOWN)):
+        v = decide(attack=far, score=score(0.0), clues=[], erased_in_file=erased, **RULES)
+        assert (v.band, v.passed) == (band, not erased)
 
 
 def test_api_hidden_data_is_empty_for_a_clean_file():
