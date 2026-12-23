@@ -12,14 +12,19 @@ and in the --check file a line for each photo, as version "fix":
     name or any text from the photo. run_check.py goes by these lines and doesn't check the photos again: it
     would take our made-up street names for real ones. The fixer checks a copy on which those signs are plain.
 
---placed-by SCREEN.jsonl restricts fixes to originals placed within 3 miles. --spot-photos N
-draws N public team photos across tune and test, independent of screening. Together these form a
-union. Use the same folder and check file on resumption. These two options count earlier spend and
-never re-buy an attempted fix. Ordinary runs without either option still retry errors.
+--placed-by SCREEN.jsonl restricts fixes to originals placed within 3 miles, and --first N to the first N of those in
+the order of the lot. --spot-photos N draws N public photos across tune and test, independent of screening. Together
+these form a union. Use the same folder and check file on resumption. These options count earlier spend and never
+re-buy an attempted fix. Ordinary runs without them still retry errors.
+
+--then strong fixes a photo that doesn't pass our check once more, from the original, at that level, as the app offers
+a person. The last copy that the check had an answer for counts.
+
+--limit-usd with --meter FILE is a stop that no request gets past (meter.py). Runs that name the same file share it.
 
 This is the real thing: it needs GEMINI_API_KEY, pip install -e ".[eval,fix]", and OpenStreetMap, which our cloud
-containers can't reach, so run it on your own computer. Allow about 12 cents per fix. The budget is an
-estimate and concurrent calls can exceed it. Get approval before paying for any stage.
+containers can't reach, so run it on your own computer. Allow about 12 cents per fix. --budget-usd starts no photo
+that may take the run past it, which is an estimate. Get approval before paying for any stage.
 
 Usage:
     python -m eval.fix_photos --manifest data/splits.csv --split tune --dry-run     # free: does every photo open?
@@ -39,6 +44,8 @@ import os
 import sys
 import time
 from collections import Counter, deque
+from collections.abc import Iterable
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
@@ -46,13 +53,14 @@ from byp.app import build_fixer, build_pipeline
 from byp.config import Settings
 from byp.fix.edit_loop import LEVELS, SCENE_KINDS, alike, share
 from byp.fix.flow import FixOutcome
-from byp.geo import round_location
+from byp.geo import Band, round_location
 from byp.images import Box, ImageRejected, decode_safely, encode_jpeg
 from byp.limits import CallBudget, SpendGuard, paid_from
 
 from . import screen
 from .ledger import Lane, Purse, run_lanes, sum_up
 from .make_splits import sealed_hash
+from .meter import Meter
 from .report import load_checked
 from .run_attack import in_order
 
@@ -97,7 +105,18 @@ class Shelf:
     def __init__(self, folder: Path, check: Path) -> None:
         self.folder, self.check, self.boxes = folder, check, folder / "boxes.json"
 
-    def recorded(self, split_ids: set[str], level: str, purse: Purse) -> set[str]:
+    def forget_unfinished(self) -> None:
+        """Take out what an interrupted fix has left, so that it can start again. A meter has counted what it cost."""
+        known = json.loads(self.boxes.read_text()) if self.boxes.exists() else {}
+        recorded = load_checked(self.check)
+        for marker in self.folder.glob("*.fixing"):
+            if (marker.stem, VERSION) not in recorded:
+                (self.folder / f"{marker.stem}.jpg").unlink(missing_ok=True)
+                if known.pop(marker.stem, None) is not None:
+                    self.boxes.write_text(json.dumps(known))
+            marker.unlink()
+
+    def recorded(self, split_ids: set[str], levels: list[str], purse: Purse) -> set[str]:
         """Never infer permission to repeat a paid request from a missing or inconsistent receipt."""
         screen.require(not any(self.folder.glob("*.fixing")),
                        "a fix may have been interrupted. Reconcile its cost and receipt before continuing")
@@ -107,7 +126,7 @@ class Shelf:
                 continue
             p = row.get("photo_id")
             screen.require(isinstance(p, str) and p in split_ids and p not in attempted
-                           and row.get("level") == level and screen.number(row.get("cost_usd")),
+                           and row.get("level") in levels and screen.number(row.get("cost_usd")),
                            "use one fix ledger per split and level")
             attempted.add(p)
             purse.pay(VERSION, row["cost_usd"])
@@ -172,6 +191,8 @@ async def run(args: argparse.Namespace) -> int:
         screen.distinct(*inputs)
         source = screen.read(Path(args.placed_by), set(photos), args.split) if args.placed_by is not None else None
         hits = source.selected if source else set()
+        if args.first is not None:
+            hits = set(in_lot(hits)[: args.first])
         spot = set()
         if args.spot_photos is not None:
             # One draw across both photographers. Intersect with the requested split before opening a file.
@@ -192,10 +213,15 @@ async def run(args: argparse.Namespace) -> int:
         return dry_run(photos, settings.export_long_edge)
 
     shelf = Shelf(Path(args.out), Path(args.check))
-    purse = Purse(args.budget_usd, first_estimate=ABOUT_USD if staged else None)
-    # The order in which run_attack tries them, so if the money runs out the first ones have everything.
-    order = [p for p, _, _ in in_order([{"photo_id": p, "version": VERSION} for p in photos], 1)]
-    attempted = shelf.recorded(split_ids, args.level, purse) if staged else set()
+    levels = [args.level, *([args.then] if args.then else [])]
+    purse = Purse(args.budget_usd, first_estimate=ABOUT_USD * len(levels) if staged else None)
+    order = in_lot(photos)
+    meter = Meter(args.meter, args.limit_usd) if args.meter and not args.dry_run else None
+    if meter:
+        shelf.forget_unfinished()
+    attempted = shelf.recorded(split_ids, levels, purse) if staged else set()
+    if meter:
+        purse.spent = meter.spent_usd  # by all the runs that share it, and by fixes that were cut off
     done = {p for p in order if shelf.said(p)}
     if not staged:
         attempted = done
@@ -219,8 +245,9 @@ async def run(args: argparse.Namespace) -> int:
     # As the server is deployed (modal_app.py), without the limits that are meant for visitors.
     settings = replace(settings, providers="live", fix_engine="edit", finders=settings.finders or "text,barcodes")
     calls = CallBudget(sys.maxsize)
-    check = build_pipeline(settings, calls, SpendGuard(math.inf))
-    fixer = build_fixer(settings, check, calls)
+    with meter.listening() if meter else nullcontext():
+        check = build_pipeline(settings, calls, SpendGuard(math.inf))
+        fixer = build_fixer(settings, check, calls)
     if not check.finders:
         print('our own sign reader doesn\'t work here, and the server has one: pip install -e ".[fix]"', file=sys.stderr)
         return 2
@@ -234,30 +261,51 @@ async def run(args: argparse.Namespace) -> int:
     async def make(group: list[str]) -> bool:
         nonlocal in_vain, n
         (photo_id,) = group
-        found: list[dict] = []
-
-        async def on_event(event: dict) -> None:
-            if event["type"] == "found":
-                found.extend(event["clues"])
-
         tab = SpendGuard(math.inf).reserve(0.0)
+
+        async def fix(level: str) -> tuple[FixOutcome, list[dict]]:
+            found: list[dict] = []
+
+            async def on_event(event: dict) -> None:
+                if event["type"] == "found":
+                    found.extend(event["clues"])
+
+            with paid_from(tab):
+                return await fixer.run(jpeg, lat=lat, lon=lon, level=level, on_event=on_event), found
+
         t0 = time.perf_counter()
         marker = shelf.folder / f"{photo_id}.fixing"
         if staged:
             shelf.folder.mkdir(parents=True, exist_ok=True)
             marker.touch(exist_ok=False)
-        fixed, unfit = None, False
-        try:
-            jpeg, lat, lon = await asyncio.to_thread(as_sent, photos[photo_id], settings.export_long_edge)
-            with paid_from(tab):
-                fixed = await fixer.run(jpeg, lat=lat, lon=lon, level=args.level, on_event=on_event)
-        except ImageRejected as exc:
-            unfit, why = True, str(exc)
-        except Exception as exc:  # noqa: BLE001 - one photo that breaks something must not cost us the others
-            why = f"error_{type(exc).__name__}"
+        fixed, found, level, unfit = None, [], args.level, False
+        earlier: list[dict] = []  # what our check said about the levels before the one that counts
+        for this in levels:
+            try:
+                if this == args.level:
+                    jpeg, lat, lon = await asyncio.to_thread(as_sent, photos[photo_id], settings.export_long_edge)
+                outcome, clues = await fix(this)
+            except ImageRejected as exc:
+                unfit, why = True, str(exc)
+                break
+            except Exception as exc:  # noqa: BLE001 - one photo that breaks something must not cost us the others
+                why = f"error_{type(exc).__name__}"
+                break
+            silent = outcome.after.verdict.band is Band.UNKNOWN
+            if fixed is None or not silent:
+                if fixed:
+                    earlier.append({"level": level, "band": fixed.after.verdict.band.value, "reasons": fixed.after.verdict.reasons})
+                fixed, found, level = outcome, clues, this
+            if silent or outcome.after.verdict.passed:
+                break
         purse.pay(VERSION, tab.spent)
-        row = {"photo_id": photo_id, "version": VERSION, "level": args.level}
+        if meter and any(cut is tab for cut in meter.stopped):
+            marker.unlink(missing_ok=True)  # our own stop cut this one off, so it says nothing about the fix
+            return False
+        row = {"photo_id": photo_id, "version": VERSION, "level": level}
         row |= {"cost_usd": round(tab.spent, 5), "ms": int((time.perf_counter() - t0) * 1000)}
+        if earlier:
+            row["earlier"] = earlier
         if fixed is None:
             row |= {"band": "unknown", "passed": False, "reasons": [why], "checklist_hits": []}
         else:
@@ -280,7 +328,8 @@ async def run(args: argparse.Namespace) -> int:
         n += 1
         in_vain = 0 if answered else in_vain if unfit else in_vain + 1
         word = "passed" if row["passed"] else ("still leaks: " if answered else "no answer: ") + ", ".join(row["reasons"])
-        print(f"  {n:>3}/{total}  {photo_id:<12}{row['ms'] / 1000:4.0f} s{100 * tab.spent:6.1f} cents  {word}", flush=True)
+        at = f" at {level}" if args.then else ""
+        print(f"  {n:>3}/{total}  {photo_id:<12}{row['ms'] / 1000:4.0f} s{100 * tab.spent:6.1f} cents  {word}{at}", flush=True)
         if in_vain == IN_VAIN:
             print(f"{IN_VAIN} photos in a row got no answer, so it stops here. Are there credits left?")
         return in_vain < IN_VAIN
@@ -288,8 +337,15 @@ async def run(args: argparse.Namespace) -> int:
     await run_lanes([Lane(VERSION, waiting, make, args.concurrency)], purse)
     finished = [row for p in order if (row := shelf.said(p))]
     sum_up(purse, Counter({VERSION: len(order) - len(finished)}), "photos")
+    if meter:
+        print(f"on the meter: ${meter.spent_usd:.2f} of ${meter.limit_usd:.2f}" + (". The limit is reached" if meter.stopped else ""))
     print(f"{len(finished)} of {len(order)} photos are fixed, and {sum(r['passed'] for r in finished)} of those pass our check")
     return 0 if len(finished) == len(order) else 1
+
+
+def in_lot(photos: Iterable[str]) -> list[str]:
+    """The order in which run_attack tries them, so if the money runs out the first ones have everything."""
+    return [p for p, _, _ in in_order([{"photo_id": p, "version": VERSION} for p in photos], 1)]
 
 
 async def map_answers(check, settings: Settings, rows: list[dict]) -> bool:
@@ -310,16 +366,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--manifest", required=True, help="splits.csv with photo_id, path, lat, lon, split")
     ap.add_argument("--split", required=True, help="only photos in this split (e.g. tune)")
     ap.add_argument("--placed-by", metavar="SCREEN.jsonl", help="only originals placed within three miles in this screen")
+    ap.add_argument("--first", type=int, metavar="N", help="only the first N of those, in the order of the lot")
     ap.add_argument("--spot-photos", type=int, metavar="N",
-                    help="draw N public team photos across tune and test, alone or in addition to screen hits")
+                    help="draw N public photos across tune and test, alone or in addition to screen hits")
     ap.add_argument("--lock-run", action="store_true", help="this is the lock run: open the sealed test set")
     ap.add_argument("--dry-run", action="store_true", help="only see whether every photo opens and has a location")
     ap.add_argument("--level", choices=list(LEVELS), default="normal", help="another level needs a folder and a check file of its own")
+    ap.add_argument("--then", choices=list(LEVELS), help="and at this level what doesn't pass our check")
     ap.add_argument("--concurrency", type=int, default=3, help="photos at a time")
     ap.add_argument(
         "--budget-usd", type=float,
         help="start no photo that would take the run past this, going by what the last ones cost",
     )
+    ap.add_argument("--limit-usd", type=float, help="with --meter: send Google nothing that might go past this")
+    ap.add_argument("--meter", type=Path, metavar="FILE", help="where every request to Google is counted")
     ap.add_argument("--check", help="where our check's answers go, the same file as run_check's -o")
     ap.add_argument("-o", "--out", help="folder for the fixed photos and boxes.json")
     args = ap.parse_args(argv)
@@ -329,6 +389,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("draw spot photos from tune and test only")
     if args.budget_usd is not None and not 0 < args.budget_usd < math.inf:
         ap.error("--budget-usd must be positive and finite")
+    if (args.meter is None) != (args.limit_usd is None) or not 0 < (args.limit_usd or 1) < math.inf:
+        ap.error("--meter and a positive --limit-usd go together")
+    if args.first is not None and (args.first < 1 or args.placed_by is None):
+        ap.error("--first takes a positive number of the photos that --placed-by selects")
     if args.concurrency < 1:
         ap.error("--concurrency must be positive")
     if not args.dry_run and not (args.budget_usd and args.check and args.out):

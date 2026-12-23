@@ -26,8 +26,7 @@ import os
 import random
 import sys
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import httpx
@@ -43,10 +42,10 @@ from byp.providers.editor import EST_COST_PER_SHEET_USD  # noqa: E402
 from byp.providers.fake import FakeOsm  # noqa: E402
 from byp.providers.gemini_flash import EST_COST_PER_CALL_USD  # noqa: E402
 from byp.providers.planner import EST_COST_PER_PLAN_USD  # noqa: E402
-from byp.providers.prices import decision_cost, lost_cost, price_of, reply_cost  # noqa: E402
+from byp.providers.prices import lost_cost, price_of  # noqa: E402
+from eval.meter import PAID, listening, model_of, price  # noqa: E402
 
 HERE = Path(__file__).resolve().parents[1]
-PAID = (":generateContent", "/decisions")
 PLACE = {"lat": 10.0, "lon": -140.3}  # in the open sea
 # Names that dozens of states have. Every script asks about the same ones, so that they share each other's replies.
 TOWNS = (
@@ -117,25 +116,14 @@ class Tape:
         self._names.seed(0)
         self._order.seed(0)
 
-    @contextmanager
-    def listening(self) -> Iterator[None]:
+    def listening(self):
         """Every client made inside asks the tape first."""
-        tape, real = self, httpx.AsyncClient
-
-        class Taped(real):
-            async def send(self, request: httpx.Request, **kwargs) -> httpx.Response:
-                return await tape._reply(request, lambda: super(Taped, self).send(request, **kwargs))
-
-        httpx.AsyncClient = Taped
-        try:
-            yield
-        finally:
-            httpx.AsyncClient = real
+        return listening(self._reply)
 
     async def _reply(self, request: httpx.Request, online: Callable[[], Awaitable[httpx.Response]]) -> httpx.Response:
         if not request.url.path.endswith(PAID):
             return await online()  # the map
-        model = _model(request)
+        model = model_of(request)
         self.pictures += _paints(model)
         question = hashlib.sha256(request.url.path.encode() + b"\n" + request.content).hexdigest()[:40]
         kept = self._next(question)
@@ -143,7 +131,7 @@ class Tape:
             data = kept.read_bytes()
             self._times[question] += 1
             self.replayed += 1
-            self.saved_usd += _price(model, json.loads(data))
+            self.saved_usd += price(model, json.loads(data), unknown=_at_most(model))
             return httpx.Response(200, content=data, headers={"content-type": "application/json"}, request=request)
         most = _at_most(model)
         if self.paid_usd + most > self.budget_usd:
@@ -156,7 +144,7 @@ class Tape:
             resp = await online()
             await resp.aread()
             if resp.status_code == 200:
-                cost = _price(model, resp.json())
+                cost = price(model, resp.json(), unknown=most)
                 _keep(self._next(question), resp.content)  # the same question may have been answered meanwhile
                 self._times[question] += 1
             else:
@@ -180,27 +168,16 @@ class Tape:
         return said + (f". Stopped at the ${self.budget_usd:.2f} budget" if self.used_up else "")
 
 
-def _model(request: httpx.Request) -> str:
-    name = request.url.path.rsplit("/", 1)[-1]
-    return json.loads(request.content)["model"] if name == "decisions" else name.partition(":")[0]
-
-
 def _paints(model: str) -> bool:
-    price = price_of(model)
-    return bool(price and price.image_out)
+    known = price_of(model)
+    return bool(known and known.image_out)
 
 
 def _at_most(model: str) -> float:
-    price = price_of(model)
+    known = price_of(model)
     if _paints(model):
         return EST_COST_PER_SHEET_USD
-    return EST_COST_PER_CALL_USD if price is None or price.text_out else EST_COST_PER_PLAN_USD
-
-
-def _price(model: str, reply: dict) -> float:
-    if "usageMetadata" in reply:
-        return reply_cost(model, reply["usageMetadata"], unknown=_at_most(model))
-    return decision_cost(model, reply, unknown=_at_most(model))
+    return EST_COST_PER_CALL_USD if known is None or known.text_out else EST_COST_PER_PLAN_USD
 
 
 def _keep(file: Path, data: bytes) -> None:

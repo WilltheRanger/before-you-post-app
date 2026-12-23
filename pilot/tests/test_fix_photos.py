@@ -395,3 +395,116 @@ def test_lost_fix_receipts_block_repurchase(tmp_path, here):
     with pytest.raises(SystemExit, match="per split"):
         photos.fix(*args, gemini=gemini)
     assert not gemini.bills
+
+
+# --- Normal, then Strong ----------------------------------------------------------------
+
+
+def test_what_fails_at_normal_gets_one_more_fix_at_strong(tmp_path, here, capsys):
+    palms = DRAWINGS["house with palms"]  # Normal keeps large trees, and they give this one away
+    photos = Photos(tmp_path, {"palms": draw(palms)})
+    alone = FakeGemini(palms)
+    photos.fix(gemini=alone)
+    normal = load_checked(photos.check)["palms", "fix"]
+    assert not normal["passed"] and "earlier" not in normal
+    for used in (photos.check, photos.fixed / "palms.jpg", photos.fixed / "boxes.json"):
+        used.unlink()
+
+    both = FakeGemini(palms)
+    assert photos.fix("--then", "strong", gemini=both) == 0
+    row = load_checked(photos.check)["palms", "fix"]
+    assert row["passed"] and row["level"] == "strong" and "passed at strong" in capsys.readouterr().out
+    assert row["earlier"] == [{"level": "normal", "band": normal["band"], "reasons": normal["reasons"]}]
+    assert row["cost_usd"] == pytest.approx(sum(usd for _, usd in both.bills), abs=1e-4) and row["cost_usd"] > normal["cost_usd"]
+    kinds = {b["kind"] for b in json.loads((photos.fixed / "boxes.json").read_text())["palms"]}
+    assert "vegetation" in kinds  # the blurred version covers what the last fix changed
+
+
+def test_a_photo_that_passes_at_normal_stays_there_and_one_that_never_passes_is_kept(tmp_path, here):
+    for name, level, passed in (("one house number", "normal", True), ("never passes", "strong", False)):
+        photos = Photos(tmp_path, {"p": draw(DRAWINGS[name])})
+        photos.fix("--then", "strong", gemini=FakeGemini(DRAWINGS[name]))
+        row = load_checked(photos.check)["p", "fix"]
+        assert (row["level"], row["passed"], "earlier" in row) == (level, passed, level == "strong")
+        assert (photos.fixed / "p.jpg").exists()
+        photos.check.unlink()
+
+
+def test_when_strong_gets_no_answer_the_photo_from_normal_counts(tmp_path, here, monkeypatch):
+    palms = DRAWINGS["house with palms"]
+    photos = Photos(tmp_path, {"p": draw(palms)})
+    build = fix_photos.build_fixer
+
+    def built(*args):
+        fixer = build(*args)
+        run = fixer.run
+
+        async def not_at_strong(*args, level, **kwargs):
+            if level == "strong":
+                raise TimeoutError
+            return await run(*args, level=level, **kwargs)
+
+        fixer.run = not_at_strong
+        return fixer
+
+    monkeypatch.setattr(fix_photos, "build_fixer", built)
+    photos.fix("--then", "strong", gemini=FakeGemini(palms))
+    row = load_checked(photos.check)["p", "fix"]
+    assert row["level"] == "normal" and row["band"] == "town" and (photos.fixed / "p.jpg").exists()
+
+
+# --- the stop ---------------------------------------------------------------------------
+
+
+def test_the_stop_holds_and_a_photo_it_cut_off_starts_again(tmp_path, here, capsys):
+    photos = Photos(tmp_path, {f"p{i}": draw(HOUSE) for i in range(4)})
+    meter = tmp_path / "google.sqlite"
+    stop = ["--meter", str(meter), "--concurrency", "1", "--limit-usd"]
+    gemini = FakeGemini(HOUSE)
+    assert photos.fix(*stop, "0.36", gemini=gemini) == 1
+    said = capsys.readouterr().out
+    paid = sum(usd for _, usd in gemini.bills)
+    assert "The limit is reached" in said and f"on the meter: ${paid:.2f} of $0.36" in said and paid < 0.36
+    rows = load_checked(photos.check)
+    done = len(rows)
+    assert 0 < done < 4 and all(r["passed"] for r in rows.values())  # none that the stop has cut off
+    assert not list(photos.fixed.glob("*.fixing"))
+    assert photos.fix(*stop, "5", gemini=gemini) == 0
+    assert f"{4 - done} photos to fix ({done} already done)" in capsys.readouterr().out
+    assert sum(usd for _, usd in gemini.bills) < 0.6
+
+
+def test_an_interrupted_fix_starts_again_when_a_meter_has_counted_it(tmp_path, here):
+    photos = _screened(tmp_path, {"p0": True, "p1": True})
+    args = ["--placed-by", str(tmp_path / "screen.jsonl"), "--meter", str(tmp_path / "google.sqlite"), "--limit-usd", "5"]
+    assert photos.fix(*args) == 0
+    lines = photos.check.read_text().splitlines()
+    photos.check.write_text(lines[0] + "\n")  # stopped before the second one's line was written
+    lost = json.loads(lines[1])["photo_id"]
+    (photos.fixed / f"{lost}.fixing").touch()
+    gemini = FakeGemini(HOUSE)
+    assert photos.fix(*args, gemini=gemini) == 0 and gemini.bills
+    assert load_checked(photos.check).keys() == {("p0", "fix"), ("p1", "fix")}
+
+
+def test_only_the_first_ones_of_the_lot_are_fixed(tmp_path, here, capsys):
+    photos = _screened(tmp_path, {f"p{i}": i != 2 for i in range(6)})
+    args = ["--placed-by", str(tmp_path / "screen.jsonl"), "--first"]
+    assert photos.fix(*args, "2") == 0
+    two = {p for p, _ in load_checked(photos.check)}
+    assert photos.fix(*args, "4") == 0  # more only adds to them
+    four = {p for p, _ in load_checked(photos.check)}
+    assert len(two) == 2 and len(four) == 4 and two < four and "p2" not in four
+    assert two == set(fix_photos.in_lot({"p0", "p1", "p3", "p4", "p5"})[:2])
+
+
+def _screened(tmp_path, placed: dict[str, bool]) -> Photos:
+    """Photos that an AI has had one guess at, and whether it placed them."""
+    photos = Photos(tmp_path, {p: draw(HOUSE) for p in placed})
+    rows = [
+        {"photo_id": p, "version": "original", "attacker": "fake", "run": 0, "status": "ok", "n_guesses": 3, "cost_usd": 0,
+         "closest_m": 100.0 if hit else 90000.0, "hit_town": hit, "stage": "screen", "split": "tune"}
+        for p, hit in placed.items()
+    ]  # fmt: skip
+    (tmp_path / "screen.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return photos
