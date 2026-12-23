@@ -75,7 +75,7 @@ clues: they are not listed, looked up or changed (`byp/names.py`).
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
 took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up). A photo costs about 1 cent
-with nothing to hide, 7 with one house number and 19 with six clues
+with nothing to hide, 6 with one house number and 12 with six clues
 ([how we know](../pilot/README.md#what-a-photo-costs)).
 
 To run it live from a cloud container, where OpenStreetMap is blocked, use

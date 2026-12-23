@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Share card</title>
+<!--
+  The picture a link to the site unfurls into, web/public/og-image.jpg. To change it, edit this page, open it
+  1,200 by 630 (after npm ci in web/, which brings the font) and take a picture of the window at its own size.
+  Both crops are the app's made-up porch sample: the original, and our server's recorded fix. The sky is the
+  hero's (web/src/components/site/hero.tsx), and the boxes come from web/src/lib/samples.ts.
+-->
+<style>
+  @font-face {
+    font-family: Inter;
+    src: url(../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2);
+    font-weight: 100 900;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+  body {
+    position: relative;
+    width: 1200px;
+    height: 630px;
+    overflow: hidden;
+    background: #f6f9fc;
+    color: #fff;
+    font: 400 25px/35px Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sky {
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(0 0, 1200px 0, 1200px 484px, 0 610px);
+    background: linear-gradient(174deg, #0a2540 0, #1f3478 210px, #3d50aa 430px, #b0708e 520px, #f08a52 588px, #fbb263 640px);
+  }
+  .sky::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url(../../web/src/assets/texture/grain.png) 0 0 / 128px 128px;
+    mix-blend-mode: soft-light;
+    opacity: 0.16;
+  }
+  .words {
+    position: absolute;
+    left: 56px;
+    top: 48px;
+    width: 490px;
+  }
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font: 600 27px/34px Inter, sans-serif;
+    letter-spacing: -0.02em;
+  }
+  h1 {
+    margin-top: 86px;
+    font: 600 60px/63px Inter, sans-serif;
+    letter-spacing: -0.04em;
+    white-space: nowrap;
+  }
+  h1 svg {
+    height: 0.48em;
+    margin: 0 0.02em -0.22em 0.045em;
+    overflow: visible;
+  }
+  p {
+    margin-top: 22px;
+    color: #c9d6ff;
+  }
+  .photo {
+    position: absolute;
+    top: 54px;
+    width: 286px;
+    height: 512px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: url(../../web/src/assets/photos/porch.webp) -2px -107px / 649.6px auto;
+    box-shadow: 0 50px 100px -20px rgb(10 37 64 / 0.4), 0 30px 60px -30px rgb(10 37 64 / 0.45);
+  }
+  .fixed {
+    background-image: url(../../web/src/assets/recordings/porch.webp);
+  }
+  .box {
+    position: absolute;
+    left: calc(var(--x) * 6.496px - 2px);
+    top: calc(var(--y) * 8.064px - 107px);
+    width: calc(var(--w) * 6.496px);
+    height: calc(var(--h) * 8.064px);
+    border: 2.5px solid #fff;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1.5px rgb(10 37 64 / 0.6);
+  }
+  .fixed .box {
+    border: 2px dashed #c9d4ff;
+  }
+  .label {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 9px 20px 13px 18px;
+    border-top-right-radius: 11px;
+    font: 500 18px/24px Inter, sans-serif;
+  }
+  .label b {
+    display: block;
+    font: 600 29px/34px Inter, sans-serif;
+    letter-spacing: -0.02em;
+  }
+  .town {
+    background: #f08a52;
+    color: #0a2540;
+  }
+  .far {
+    background: #3d50aa;
+  }
+</style>
+<div class="sky"></div>
+<div class="words">
+  <div class="name">
+    <svg width="25" height="34" viewBox="26 6 45 83" fill="#8e9fff"><path fill-rule="evenodd" d="M70 29A22 22 0 1 0 31.077 43.057A32 32 0 0 1 27.053 88A62 62 0 0 0 70 29ZM56 29A8 8 0 0 0 40 29A8 8 0 0 0 56 29Z" /></svg>
+    Before You Post
+  </div>
+  <h1>
+    Post the photo<svg viewBox="26 7 44 81" fill="#fff"><path fill-rule="evenodd" d="M70 29A22 22 0 1 0 31.077 43.057A32 32 0 0 1 27.053 88A62 62 0 0 0 70 29ZM56 29A8 8 0 0 0 40 29A8 8 0 0 0 56 29Z" /></svg><br />hide the address
+  </h1>
+  <p>We swap the clues for stand-ins. <br />Then an AI looks for the place again.</p>
+</div>
+<div class="photo" style="left: 558px">
+  <span class="box" style="--x: 2; --y: 20.2; --w: 36.2; --h: 7.9"></span>
+  <span class="box" style="--x: 16.9; --y: 27.3; --w: 5.7; --h: 6.7"></span>
+  <span class="box" style="--x: 26; --y: 44.8; --w: 16.6; --h: 6.9"></span>
+  <span class="label town">Original<b>Your town</b></span>
+</div>
+<div class="photo fixed" style="left: 858px">
+  <span class="box" style="--x: 2; --y: 20.2; --w: 36.2; --h: 7.9"></span>
+  <span class="box" style="--x: 16.9; --y: 27.3; --w: 5.7; --h: 6.7"></span>
+  <span class="box" style="--x: 26; --y: 44.8; --w: 16.6; --h: 6.9"></span>
+  <span class="label far">After the fix<b>Far off</b></span>
+</div>
