@@ -1,9 +1,11 @@
 """Names on signs against names on the map: what counts as the same, and how the map is asked."""
 
+import asyncio
+
 import httpx
 import pytest
 from byp.names import coarse_filter, same_place, split_streets, street, street_on_map
-from byp.osm import OsmClient
+from byp.osm import BROKEN_TRIES, OsmClient
 
 from .fake_overpass import FakeOverpass
 
@@ -190,3 +192,88 @@ async def test_a_whole_list_of_possible_stand_ins_in_one_request():
     near = await client(server).streets_near(["Oak Ln", "Elm Ct", "Cedar Dr"], LAT, LON, 40_000)
     assert near == {"Oak Street", "Elm Avenue"}
     assert len(server.queries) == 1
+
+
+def broken(req):
+    """What one of a map service's machines answers while its own database is down."""
+    return httpx.Response(200, headers={"content-type": "text/html"}, text="<html>runtime error: open64</html>")
+
+
+async def test_a_broken_machine_is_asked_again_before_the_next_address():
+    """A service with several machines: the next request may well land on a working one."""
+    good, calls = FakeOverpass([road("Oak Street")]), []
+
+    def one_in_four(req):
+        calls.append(req.url.host)
+        return good(req) if len(calls) == 4 else broken(req)
+
+    osm = client(one_in_four, url="https://one.test/api,https://two.test/api")
+    assert await osm.street_absent("Oak St", LAT, LON, 40_000) is False
+    assert calls == ["one.test"] * 4
+
+
+async def test_a_broken_service_is_given_up_on_and_the_next_one_asked():
+    good, calls = FakeOverpass([road("Oak Street")]), []
+
+    def by_host(req):
+        calls.append(req.url.host)
+        return broken(req) if req.url.host == "one.test" else good(req)
+
+    osm = client(by_host, url="https://one.test/api,https://two.test/api")
+    assert await osm.street_absent("Oak St", LAT, LON, 40_000) is False
+    assert calls == ["one.test"] * BROKEN_TRIES + ["two.test"]
+    # The next question goes straight to the one that works, and the first gets another chance later.
+    assert await osm.street_absent("Elm St", LAT, LON, 40_000) is True
+    assert calls[BROKEN_TRIES:] == ["two.test"] * 2
+    osm._resting.clear()
+    assert await osm.street_absent("Fir St", LAT, LON, 40_000) is True
+    assert calls[BROKEN_TRIES + 2 :] == ["one.test"] * BROKEN_TRIES + ["two.test"]
+
+
+@pytest.mark.parametrize("status", [429, 502, 504])
+async def test_a_server_that_says_it_is_busy_is_left_alone(status):
+    calls = []
+
+    def busy(req):
+        calls.append(req.url.host)
+        return httpx.Response(status)
+
+    osm = client(busy, url="https://one.test/api,https://two.test/api")
+    assert await osm.street_absent("Oak St", LAT, LON, 40_000) is None
+    assert calls == ["one.test", "two.test"]
+
+
+async def test_a_broken_machine_loses_the_connection_and_a_working_one_keeps_it():
+    """Over real sockets: each connection is one machine, and only the third one works."""
+    seen: list[int] = []
+    connections = 0
+
+    async def machine(reader, writer):
+        nonlocal connections
+        connections += 1
+        me = connections
+        try:
+            while head := await reader.readuntil(b"\r\n\r\n"):
+                size = next(int(h.split(b":")[1]) for h in head.split(b"\r\n") if h.lower().startswith(b"content-length"))
+                await reader.readexactly(size)
+                seen.append(me)
+                kind, body = (b"application/json", b'{"elements": []}') if me == 3 else (b"text/html", b"<html>down</html>")
+                writer.write(
+                    b"HTTP/1.1 200 OK\r\ncontent-type: %s\r\ncontent-length: %d\r\n\r\n%s" % (kind, len(body), body)
+                )
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(machine, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    osm = OsmClient(overpass_url=f"http://127.0.0.1:{port}/api", user_agent="t", min_interval_s=0)
+    try:
+        assert await osm.nearby_towns(LAT, LON, 50, 40_000) == ([], None)
+        assert await osm.nearby_streets(LAT, LON, 50, 2_500) == ([], None)
+        assert seen == [1, 2, 3, 3]
+    finally:
+        await osm._client.aclose()
+        server.close()

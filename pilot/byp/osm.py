@@ -24,6 +24,7 @@ import re
 import time
 from collections import OrderedDict
 from collections.abc import Iterable
+from enum import Enum
 from typing import Any
 
 import httpx
@@ -37,12 +38,27 @@ TOWN_PLACE_RE = "^(city|town|village|suburb)$"
 NAME_KEYS = ("name", "official_name", "alt_name", "addr:street", "brand", "operator")
 NAME_KEYS_RE = "^(" + "|".join(NAME_KEYS) + ")$"
 _STREET_KINDS = {"street_sign", "map_or_address_text"}
-# Worth one more try: too many requests, or the server is busy.
+# Too many requests, or the server is busy: the next address, or this one once more if it's the only one.
 _BUSY = {429, 502, 503, 504}
 RETRY_WAIT_S = 2.0
+# A map service is several machines behind one address, and a connection stays with one of them. One
+# whose database is down answers at once with a web page instead of data. Then the connection is
+# dropped, because a new one may reach a machine that works. On Dec 22 one new connection in five did.
+BROKEN_TRIES = 12
+# After that many, the service is left out this long, so the other questions about a photo don't wait for it too.
+BROKEN_REST_S = 60.0
 # At most this share of the town choices lies inside the town band. In a big city the 50 nearest names
 # are all within 3 miles: whichever one Decision 2 picked, it would have found the user.
 NEXT_DOOR_SHARE = 0.2
+
+
+class Again(Enum):
+    """What to do about a question the map didn't answer."""
+
+    NEW_CONNECTION = "new connection"  # a broken machine: the one next to it may work
+    BUSY = "busy"
+    ELSEWHERE = "elsewhere"  # the same server would only be as slow again
+    NO = "no"
 
 
 def _house_number(text: str) -> str | None:
@@ -82,7 +98,10 @@ class OsmClient:
         # added is one more service that sees the (rounded) location.
         self._urls = [u.strip() for u in overpass_url.split(",") if u.strip()]
         self._client = client or httpx.AsyncClient(
-            timeout=45.0, headers={"User-Agent": user_agent}
+            timeout=45.0,
+            headers={"User-Agent": user_agent},
+            # A connection that works is worth keeping between two questions about one photo.
+            limits=httpx.Limits(max_keepalive_connections=2, keepalive_expiry=60.0),
         )
         self._min_interval = min_interval_s
         self._ttl = cache_ttl_s
@@ -91,6 +110,7 @@ class OsmClient:
         self._slots = asyncio.Semaphore(2)  # what the public server allows one visitor at a time
         self._lock = asyncio.Lock()
         self._last = 0.0
+        self._resting: dict[str, float] = {}  # address: until when
 
     async def _query(self, ql: str) -> list[dict[str, Any]] | None:
         """The elements found, or None if the map couldn't answer."""
@@ -99,24 +119,35 @@ class OsmClient:
         if hit and hit[0] > now:
             self._cache.move_to_end(ql)
             return hit[1]
-        # Every address once; with a single one, that one a second time. Never more.
-        tries = self._urls if len(self._urls) > 1 else self._urls * 2
-        for i, url in enumerate(tries):
-            if i and self._min_interval and tries[i - 1] == url:
-                await asyncio.sleep(RETRY_WAIT_S)
-            elements, again = await self._ask(url, ql)
-            if elements is not None:
-                break
-            if not again:
-                return None
-        else:
+        elements = await self._ask_all(ql)
+        if elements is None:
             return None
         self._cache[ql] = (time.monotonic() + self._ttl, elements)
         while len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)
         return elements
 
-    async def _ask(self, url: str, ql: str) -> tuple[list[dict[str, Any]] | None, bool]:
+    async def _ask_all(self, ql: str) -> list[dict[str, Any]] | None:
+        """Every address in turn, until one answers."""
+        for url in self._urls:
+            if self._resting.get(url, 0.0) > time.monotonic():
+                continue
+            for asked in range(1, BROKEN_TRIES + 1):
+                elements, again = await self._ask(url, ql)
+                if elements is not None:
+                    return elements
+                if again is Again.NO:
+                    return None
+                if again is Again.BUSY and len(self._urls) == 1 and asked == 1:
+                    if self._min_interval:
+                        await asyncio.sleep(RETRY_WAIT_S)
+                elif again is not Again.NEW_CONNECTION:
+                    break
+            else:
+                self._resting[url] = time.monotonic() + BROKEN_REST_S
+        return None
+
+    async def _ask(self, url: str, ql: str) -> tuple[list[dict[str, Any]] | None, Again]:
         """One request: the elements (None if it failed), and whether another try could help."""
         async with self._slots:
             async with self._lock:
@@ -125,22 +156,26 @@ class OsmClient:
                     await asyncio.sleep(wait)
                 self._last = time.monotonic()
             try:
-                resp = await self._client.post(url, data={"data": ql})
+                async with self._client.stream("POST", url, data={"data": ql}) as resp:
+                    if resp.status_code != 200:
+                        return None, Again.BUSY if resp.status_code in _BUSY else Again.NO
+                    if "html" in resp.headers.get("content-type", "").lower():
+                        # Left unread on purpose: that closes the connection.
+                        return None, Again.NEW_CONNECTION
+                    await resp.aread()
             except httpx.TimeoutException:
-                return None, len(self._urls) > 1  # asking the same slow server again only costs time
+                return None, Again.ELSEWHERE
             except httpx.HTTPError:
-                return None, True
-        if resp.status_code != 200:
-            return None, resp.status_code in _BUSY
+                return None, Again.BUSY
         try:
             body = resp.json()
         except (ValueError, RecursionError):
-            return None, True
+            return None, Again.BUSY
         elements = body.get("elements") if isinstance(body, dict) else None
         # Out of time or memory comes back as "200 OK" with a note and no (or half the) results.
         if not isinstance(elements, list) or "error" in str(body.get("remark") or "").lower():
-            return None, len(self._urls) > 1
-        return elements, False
+            return None, Again.ELSEWHERE
+        return elements, Again.NO
 
     async def _values(self, wanted: list[tuple[str, tuple[str, ...]]], timeout_s: int = 25) -> list[set[str]] | None:
         """The different values of some tags: one set per (what to select, which tags).
