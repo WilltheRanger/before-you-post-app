@@ -176,6 +176,9 @@ def no_more_than(read: str, text: str) -> bool:
     return all(w in whole or any(len(w) <= len(t) and _nearly(w, t) for t in words(text)) for w in words(read))
 
 
+PLATES = ("house_number", "map_or_address_text")
+
+
 def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, ours: bool = False) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 
@@ -203,8 +206,11 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
     if kind == "license_plate":
         # Half a plate and the car's make is plenty.
         return got == true or (len(true) > 1 and _shared_run(true, got) >= max(2, (len(true) + 1) // 2))
-    # On a shop THE GARAGE is a name. Elsewhere the words of notices say nothing.
-    says = lambda w, text: kind == "business_name" or w[0].isdigit() or w in names_on(text)  # noqa: E731
+    # Beside our own street or number, the words of notices say nothing. On a shop or at a gate they may be the name: THE
+    # GARAGE, VILLAGE CROSSING.
+    plate = kind in PLATES
+    ours_goes_there = plate or kind == "street_sign"
+    says = lambda w, text: not ours_goes_there or w[0].isdigit() or w in names_on(text, plate)  # noqa: E731
     left, now = ([w for w in telling_words(text) if says(w, text)] for text in (real, read))
     if kind == "house_number":
         old, new = (re.findall(r"\d+", " ".join(words(t))) for t in (real, read))
@@ -228,8 +234,15 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
     still = lambda name: name in there or (len(name) > 5 and name in run)  # noqa: E731
     if any(still(name) or any(_nearly(name, n) for n in names) for name in plain_names(real)):
         return True
-    if len("".join(names_on(real))) > 1 and names_on(real) == names_on(read):
+    was, still_there = names_on(real, plate), names_on(read, plate)
+    if plate and set(was) & set(still_there):
         return True
+    if was == still_there and len("".join(was)) > 1:
+        # HOUSE FOR RENT may become HOUSE FOR SALE. But a street or a shop can be called PARK, and a place THE GROVE.
+        the_place = lambda text: f" the {was[0]} " in f" {' '.join(words(text))} "  # noqa: E731
+        everyday = len(was) == 1 and len(was[0]) > 2 and not (the_place(real) and the_place(read))
+        if kind in ("street_sign", "business_name") or not everyday:
+            return True
     if kind in ("street_sign", "map_or_address_text"):
         # Street names can be ordinary words (Park, Church, 2nd), so they are compared as names.
         mine, theirs = (streets_in(without_notices(t)) for t in (real, read))
@@ -256,9 +269,9 @@ def slip_of(name: str, *ours: str) -> bool:
     return any(close(s.core, street(o).core) for s in streets_in(name) for o in ours if o)
 
 
-def unheard_of(read: str, known: Collection[str] = ()) -> set[str]:
+def unheard_of(read: str, known: Collection[str] = (), plate: bool = False) -> set[str]:
     """The names and numbers in what was read, if none of ``known`` has them, whole, cut off or misread. (A number is never
-    misread: 4827 is another door than 4821.)"""
+    misread: 4827 is another door than 4821.) ``plate``: it is on a letterbox or beside a door."""
     heard, runs = [w for text in known for w in words(text)], ["".join(words(text)) for text in known]
 
     def new(w: str) -> bool:
@@ -268,6 +281,8 @@ def unheard_of(read: str, known: Collection[str] = ()) -> set[str]:
     rest = " ".join(filter(new, words(read)))
     numbers = door_numbers(read) | {n for n in door_numbers(read, every=True) if len(n) > 1}
     names = plain_names(read) | plain_names(rest) | set(telling_words(" ".join(names_on(rest))))
+    if plate:
+        names |= set(names_on(read, plate))
     return set(filter(new, names | numbers))
 
 

@@ -52,6 +52,17 @@ def test_names_are_told_from_the_same_words_on_notices(says, names):
 
 
 @pytest.mark.parametrize(
+    ("says", "names"),
+    [("MAY 4821", "may"), ("4821 WEST", "west"), ("THE LANE FAMILY 4821", "lane"), ("U.S. MAIL 4821 LI", "li"), ("SWEET 12", "sweet"),
+     ("DEER CROSSING 12", "deer"), ("NORTH GATE 12", "gate"), ("BELL 4821 PLEASE RING BELL", "bell"), ("4821 CHURCH ST", "church"),
+     ("U.S. MAIL 4821", ""), ("MAIL 4821", ""), ("No. 4821", ""), ("4821 B", ""), ("LEASING OFFICE", ""), ("PLEASE RING BELL", ""),
+     ("4821 NO SOLICITING PLEASE", ""), ("2 HR PARKING 10:30AM TO 4PM", ""), ("4821 DR", "")],
+)  # fmt: skip
+def test_almost_any_word_beside_a_number_can_be_a_family(says, names):
+    assert set(names_on(says, plate=True)) == set(names.split())
+
+
+@pytest.mark.parametrize(
     ("kind", "text", "everyday"),
     [("other", "XII", True), ("other", "IIII", True), ("other", "IX X XI", True), ("house_number", "XII", False),
      ("business_name", "XII", False), ("other", "HOLLOWAY VIII", False), ("other", "XL", False), ("other", "12", False)],

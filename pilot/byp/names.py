@@ -309,9 +309,13 @@ def address_numbers(text: str) -> set[str]:
     return {said[i] for i in _doors(said) if _at_a_street(said, i)}
 
 
+_CLOCK = re.compile(r"\b\d{1,2}(:\d\d|[:.]\d\d\s*[ap]\.?m)\b", re.IGNORECASE)  # 11:30, 11.30 AM
+
+
 def door_numbers(text: str, every: bool = False) -> set[str]:
     """Those, a road's (CR 26), and one that a sign begins with (12 KESTREL BAKERY). ``every``: all that aren't the hours
     or the like."""
+    text = _CLOCK.sub(" ", text)
     said = words(text)
     first = len(said) > 1 and not said[1][0].isdigit()
     roads = re.findall(r"\b(?:co|county|state) (?:rd|road) (\d+[a-z]?)\b", " ".join(said))
@@ -400,7 +404,10 @@ _IN_FRONT_OF = frozenset(
     "closed curve curves turn turns enforced zone bus speed children voltage watch limit limits ends christmas birthday "
     "new luck wishes you day".split()
 )
-_FAMILIES = frozenset("sweet ring low fine guest free sale speed cash grass".split())  # on a letterbox
+_NO_STREETS = frozenset(
+    "fire lane,bus lane,bike lane,one way,thru street,thru road,through street,through road,private road,private drive,"
+    "private lane,private street".split(",")
+)
 _BETWEEN = frozenset("the of a an and or to at in on by for from with".split())
 _SMALL = _BETWEEN | _DIRECTIONS | _ROADS | (set(TYPES) - _NAMES_TOO) | {"family"}
 # NO OUTLET hangs under a street's name, NO SOLICITING and US MAIL beside a number, anywhere: our lettering may have them
@@ -424,8 +431,26 @@ _ON_NOTICES = (ORDINARY_WORDS | (GENERIC - _LITTLE)) - _ALSO_NAMES - _SMALL | se
     "slowly progress residence members employees staff restroom turning passing care calming press button now apartments "
     "room help wanted hiring menus advertising advertisements religion politics agents peddlers callers disturb quiet "
     "wipe feet incoming outgoing slot parcel package letter box return sender within vaping wheelchair ramp mind ceiling "
-    "hats seasons greetings polling skateboarding".split()
+    "hats seasons greetings polling skateboarding we hr hrs mins lb lbs".split()
 )
+
+# Beside a number any other word can be somebody's name: MAY 4821, THE WEST FAMILY, RED GATE.
+_PLATES = """
+  us mail, mail, letters, newspaper, newspapers, parcels, packages, deliveries, no junk mail, no flyers, no soliciting,
+  no solicitors, no trespassing, no smoking, no parking, no pets, no hunting, beware of dog, beware of the dog, keep out,
+  private, private property, private drive, private road, private residence, private parking, visitor parking, guest parking,
+  resident parking, reserved, please knock, knock, ring bell, please ring bell, doorbell, do not disturb, welcome,
+  home sweet home, merry christmas, open house, for sale, for rent, sold, open, closed, push, pull, entrance, exit, office,
+  garage, front door, side door, back door, rear, upstairs, downstairs, floor, lobby, unit, apt, suite, manager, vacancy, no
+"""
+_ON_PLATES = re.compile(r"\b(" + "|".join(sorted((p.strip() for p in _PLATES.split(",")), key=len, reverse=True)) + r")\b")
+_SHORT_TYPES = {s for s, full in TYPES.items() if s != full}
+
+
+def _beside_phrases(text: str) -> list[str]:
+    """What a plate says apart from NO SOLICITING, U.S. MAIL and the like."""
+    said = " ".join(words(re.sub(r"\bu\W{0,2}s\b", "us", text, flags=re.IGNORECASE)))
+    return _ON_PLATES.sub(" ", said).split()
 
 
 def _of_notices(said: list[str]) -> list[bool]:
@@ -439,14 +464,14 @@ def _of_notices(said: list[str]) -> list[bool]:
         elif w in TYPES:
             out[i] = i > 0 and out[i - 1]
         elif out[i] and then in TYPES and then not in _LEADING:
-            out[i] = not _names_street(w, then)
+            # FIRE LANE and PRIVATE RD, but not WELCOME LN and DEAD END RD
+            out[i] = not _names_street(w, then) and (then not in _SHORT_TYPES or f"{w} {TYPES[then]}" in _NO_STREETS)
     return out
 
 
 def only_notices(text: str) -> bool:
-    """Whether a letterbox or a plate has only words that no family is called, and numbers: U.S. MAIL 4821."""
-    said = words(re.sub(r"\bu\W{0,2}s\b", "us", text, flags=re.IGNORECASE))
-    return all((w in _ON_NOTICES or w in _BETWEEN or DOOR.fullmatch(w)) and w not in _FAMILIES for w in said)
+    """Whether a letterbox or a plate has only numbers and phrases that name nobody: U.S. MAIL 4821."""
+    return all(DOOR.fullmatch(w) or w in {"a", "and"} for w in _beside_phrases(text))
 
 
 def without_notices(text: str) -> str:
@@ -459,12 +484,19 @@ def without_notices(text: str) -> str:
     return " ".join(left or said)
 
 
-def names_on(text: str) -> list[str]:
+def names_on(text: str, plate: bool = False) -> list[str]:
     """The words on a sign that may name somebody or some place: DEER PARK, but none of DEER XING, NO OUTLET, US MAIL and
-    4821."""
-    said = words(text)
+    4821. On a house's ``plate``, DEER is a name in front of XING too, and so is a word that has only a number beside it:
+    MAY 4821."""
+    said, left = words(text), _beside_phrases(text) if plate else []
+    says = [w for w, notice in zip(said, _of_notices(said)) if not notice or (w in _ALSO_NAMES and w in left)]
     number = lambda w: DOOR.fullmatch(w) or _EVERYDAY_NUMBER.fullmatch(w)  # noqa: E731
-    return [w for w, notice in zip(said, _of_notices(said)) if not (notice or w in _SMALL or number(w))]
+    names = [w for w in says if not (w in _SMALL or number(w) or (plate and len(w) == 1))]
+    if names or not plate:
+        return names
+    alone = [w for w in said if len(w) > 1 and not number(w) and w not in _SHORT_TYPES | {"the", "and", "family"}]
+    alone = [w for w in alone if w not in _DIRECTIONS] or alone
+    return alone if len(alone) == 1 and alone[0] in left else []
 
 
 _HOURS = frozenset("I II III IIII IV V VI VII VIII IX X XI XII".split())

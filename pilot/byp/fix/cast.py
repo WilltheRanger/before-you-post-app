@@ -168,7 +168,8 @@ class Cast:
                 return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name
             if self._lat is None or not named:
                 return self._number(box), ""
-            return self._capitals(box, f"{self._number(box)} {await self._street(named, shorten=again)}"), ""
+            short = again and not self._shown_elsewhere(box, named)
+            return self._capitals(box, f"{self._number(box)} {await self._street(named, shorten=short)}"), ""
         if kind == "license_plate":
             return self._plate(box), ""
         if kind == "street_sign":
@@ -236,9 +237,15 @@ class Cast:
         # A second name in case the box holds a cross street too (corner posts usually do): the one
         # read there, else the nearest other street sign's, else a spare.
         beside = here[1] if len(here) > 1 else self._neighbour(box, mine)
-        name = await self._street(mine, shorten=again)
+        name = await self._street(mine, shorten=again and not self._shown_elsewhere(box, mine))
         also = await self._street(beside)
         return self._capitals(box, name), self._capitals(box, also)
+
+    def _shown_elsewhere(self, box: Box, real: Any) -> bool:
+        """Whether another sign in the photo has this street as well. The two must keep one name."""
+        return any(
+            overlap(b, box) <= 0.3 and any(_same(s, real) for s in streets_in(text or "")) for _, b, text in self._signs
+        )
 
     def _real_streets(self, box: Box) -> list[Any]:
         out: list[Any] = []

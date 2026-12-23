@@ -245,6 +245,18 @@ async def test_a_second_try_uses_a_short_name():
         assert len(address.partition(" ")[2]) <= SHORT_NAME
 
 
+@pytest.mark.parametrize("kind", ["house_number", "street_sign"])
+async def test_a_street_shown_twice_keeps_one_name(kind):
+    """The second sign got a shorter one on its second try, so the photo had two names for one street."""
+    says = "4821 OAK ST" if kind == "house_number" else "OAK ST"
+    for seed in range(10):
+        c = cast(("street_sign", "OAK ST", A), (kind, says, C), decoy=SPAIN, seed=seed)
+        name, _ = await c.write("street_sign", A)
+        await c.write(kind, C)
+        again, _ = await c.write(kind, C, again=True)
+        assert again.endswith(name)
+
+
 def test_a_made_up_number_is_never_near_the_real_one():
     rng = random.Random(0)
     for real in ("4821", "17", "7", "350", "12045", "221B"):
@@ -308,13 +320,23 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("community_sign", "SOUTH STATION", "SOUTH STATION", True),
         ("community_sign", "PRIVATE DRIVE ONE WAY FIRE LANE", "PRIVATE DRIVE ONE WAY FIRE LANE", False),
         ("community_sign", "WELCOME TO PARK CITY", "WELCOME TO PARK CITY", True),
+        ("community_sign", "WELCOME TO VILLAGE CROSSING", "VILLAGE CROSSING APARTMENTS", True),
+        ("yard_sign", "HOUSE FOR SALE", "HOUSE FOR RENT", False),
+        ("community_sign", "WELCOME TO THE GROVE", "THE GROVE", True),
+        ("business_name", "PARK", "PARK", True),
         ("business_name", "H-E-B", "H-E-B", True),
         ("map_or_address_text", "LI 9916", "LI 4821", True),
         ("map_or_address_text", "US MAIL 9916", "US MAIL 4821", False),
+        ("house_number", "MAY 9916", "MAY 4821", True),
+        ("house_number", "9916 WEST", "4821 WEST", True),
+        ("house_number", "9916 B", "4821 B", False),
+        ("house_number", "9916 LEASING OFFICE", "4821 LEASING OFFICE", False),
         # NO OUTLET hangs under a street's name anywhere. It once made a sign blank that was right.
         ("street_sign", "LOCUST ST NO OUTLET", "HOLLOWAY RD NO OUTLET", False),
         ("street_sign", "LOCUST ST DEER XING", "HOLLOWAY RD DEER XING", False),
         ("street_sign", "LOCUST ST DEER PARK", "HOLLOWAY RD DEER PARK", True),
+        ("street_sign", "LOCUST ST WELCOME LN", "HOLLOWAY RD WELCOME LN", True),
+        ("street_sign", "LOCUST ST PRIVATE RD", "HOLLOWAY RD PRIVATE RD", False),
         ("street_sign", "LOCUST ST AVENUE A", "HOLLOWAY RD AVENUE A", True),
         ("street_sign", "LOCUST ST CR 26", "HOLLOWAY RD CR 26", True),
         # A plate that says more than its number.

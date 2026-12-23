@@ -93,6 +93,7 @@ from .own_reader import Read, Reading, in_order, read_lines
 from .regions import Region, alike, area, overlap, share
 from .shape import Frame
 from .standins import (
+    PLATES,
     STREET_ABSENT_RADIUS_M,
     leads_to_somebody,
     lettering_leaks,
@@ -544,7 +545,7 @@ class EditLoop:
         odd = {}
         for w, got in zip(letters, reads):
             known = [w.text, w.also, *cast.readings(w.box), *cast.numbers, *cast.streets, *reading.beside(w.box, harmless=True)]
-            new = {x for text in (got or "", ours_say(w)) for x in unheard_of(text, known)}
+            new = {x for text in (got or "", ours_say(w)) for x in unheard_of(text, known, w.kind in PLATES)}
             if new and w.text != NO_PARKING:
                 odd[w] = new
         if odd:

@@ -257,6 +257,17 @@ async def test_what_only_shows_beside_our_street_name_is_looked_up_in_the_origin
     assert (len(lettered), [f.action for f in out.fixes]) == ((1, ["swapped"]) if stays else (2, ["filled"]))
 
 
+@pytest.mark.parametrize("beside", ["MAY", "LI", "WEST", "THE PARK FAMILY", "HOLLOWAY"])
+@pytest.mark.parametrize(("it_was", "stays"), [("{} 4821", False), ("4821", True)])
+async def test_a_family_that_only_shows_beside_our_number_is_looked_up_too(beside, it_was, stays):
+    class Both(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, [f"{beside} {t}" if t else it_was.format(beside) for t, _ in expected], 0.0
+
+    out, lettered = await reworded(Both(""), Map(False), kind="house_number", says="4821")
+    assert (len(lettered), [f.action for f in out.fixes]) == ((1, ["swapped"]) if stays else (2, ["filled"]))
+
+
 async def test_a_number_one_digit_from_ours_is_not_ours_misread():
     class Both(Reads):
         real = ""
@@ -273,6 +284,7 @@ async def test_a_number_one_digit_from_ours_is_not_ours_misread():
 ANY_TOWN = "NO OUTLET,DEAD END,DO NOT ENTER,ONE WAY,STOP 4-WAY,BIKE LANE,SPEED LIMIT 25,SNOW ROUTE,DEER CROSSING"
 ANY_TOWN += ",DRUG FREE ZONE,NARROW BRIDGE,WEIGHT LIMIT 10 TONS,BRIDGE ICES BEFORE ROAD,SLOW CHILDREN AT PLAY,STREET CLEANING"
 ANY_TOWN += ",NO TURN AROUND,SPEED HUMPS AHEAD,NO THRU TRUCKS,VIOLATORS WILL BE TOWED,PRIVATE ROAD,2 HOUR PARKING 8AM TO 6PM"
+ANY_TOWN += ",2 HR PARKING 10:30AM TO 4PM,PRIVATE RD"
 ANY_DOOR = "PUSH,DOORBELL,NO SOLICITING,NO JUNK MAIL,BEWARE OF DOG,PARCELS,US MAIL,SMILE YOU ARE ON CAMERA,MERRY CHRISTMAS"
 ANY_DOOR += ",PLEASE KNOCK,LEASING OFFICE,PLEASE REMOVE SHOES,ARMED RESPONSE,PLEASE RING BELL"
 
