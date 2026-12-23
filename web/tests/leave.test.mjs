@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stay } from '../src/lib/leave.ts'
+import { beforeLeaving, navigate } from '../src/lib/hash-location.ts'
+import { askOnce, stay } from '../src/lib/leave.ts'
 
 /* A tab that came to the check page from the first page. `back` is the browser's button. */
 function tab() {
@@ -49,6 +50,39 @@ test('somebody who stays is told again the next time', () => {
   page.forward() // and changes their mind
   page.back()
   assert.deepEqual([page.location.hash, said.length], ['#/check', 3])
+})
+
+test('a link on the page says it too, and leaves with the next press while the message is there', () => {
+  const said = []
+  let lose = 'being fixed'
+  const mayLeave = askOnce(() => lose, (words) => said.push(words))
+  assert.deepEqual([1000, 1150, 1800].map(mayLeave), [false, false, false]) // a double press, and a third from somebody who isn't quick
+  assert.equal(said.length, 1)
+  assert.equal(mayLeave(3000), true)
+
+  assert.deepEqual([20000, 26100].map(mayLeave), [false, false]) // the first message was gone by then
+  lose = 'not saved'
+  assert.equal(mayLeave(27500), false) // the message was about something else
+  assert.deepEqual(said, ['being fixed', 'being fixed', 'being fixed', 'not saved'])
+  lose = undefined
+  assert.equal(mayLeave(28300), true)
+})
+
+test('whatever leads to another page asks the page that is open', (t) => {
+  const location = new URL('https://site.example/#/check')
+  const history = { pushState: (_state, _title, url) => (location.href = url) }
+  Object.assign(globalThis, { location, history, HashChangeEvent: Event, dispatchEvent() {} })
+  let may = false
+  beforeLeaving(() => may)
+  navigate('/')
+  assert.equal(location.hash, '#/check')
+  may = true
+  navigate('/')
+  assert.equal(location.hash, '#/')
+  may = false
+  beforeLeaving() // that page is closed
+  navigate('/photos')
+  assert.equal(location.hash, '#/photos')
 })
 
 test('without anything to lose one press is enough, wherever the page stands in the history', () => {

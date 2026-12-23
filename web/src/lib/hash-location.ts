@@ -17,7 +17,12 @@ const readSearch = () => {
   return i >= 0 ? rawHash().slice(i + 1) : ''
 }
 
+/* A page with something to lose (leave.ts) is asked before a link leads away from it. Another tab doesn't ask. */
+let mayLeave = () => true
+export const beforeLeaving = (ask = () => true) => void (mayLeave = ask)
+
 export const navigate = (to: string, { replace = false }: { replace?: boolean } = {}) => {
+  if (!mayLeave()) return
   const url = new URL(location.href)
   url.hash = '/' + to.replace(/^#?\/?/, '')
   history[replace ? 'replaceState' : 'pushState'](null, '', url.href)

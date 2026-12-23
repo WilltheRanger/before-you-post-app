@@ -1,5 +1,9 @@
 import * as React from 'react'
+import { beforeLeaving } from './hash-location.ts'
+import { HASTE_MS } from './haste.ts'
 import { toast } from './toast.ts'
+
+const STAYS_MS = 6000 // a message
 
 /*
   A careless swipe back would throw away a photo that is being fixed, or a fixed one that isn't saved. So while there
@@ -32,19 +36,44 @@ export function stay(page: Window, lose: () => string | undefined, tell: (words:
   return { arm, stop }
 }
 
+/* The same for "Close" and every other link: the first press is told, and the next one leaves while the message is there. */
+export function askOnce(lose: () => string | undefined, tell: (words: string) => void) {
+  let told = { words: '', at: 0 }
+  let last = -Infinity
+  return (now = performance.now()) => {
+    const words = lose()
+    const again = now - last < HASTE_MS // a double press is one press
+    last = now
+    if (!words || (!again && words === told.words && now - told.at < STAYS_MS)) return true
+    if (!again) {
+      told = { words, at: now }
+      tell(words)
+    }
+    return false
+  }
+}
+
 /* `words` say what leaving this page would lose; undefined when that is nothing. */
 export function useLosable(words: string | undefined) {
   const lose = React.useRef(words)
   const told = React.useRef(0) // each message has its own name: one on its way out takes the next of its name with it
   const guard = React.useRef<ReturnType<typeof stay>>(undefined)
+  const hush = () => toast.dismiss(`leaving-${told.current}`)
   React.useEffect(() => {
     lose.current = words
-    return () => toast.dismiss(`leaving-${told.current}`) // what it said is no longer so
+    return hush // what it said is no longer so
   }, [words])
   React.useEffect(() => {
-    const tell = (what: string) => toast(`${what} Go back again to leave.`, { id: `leaving-${++told.current}`, duration: 6000 })
-    guard.current = stay(window, () => lose.current, tell)
-    return () => guard.current?.stop()
+    const tell = (how: string) => (what: string) => {
+      hush() // said in the other way a moment ago
+      toast(`${what} ${how} again to leave.`, { id: `leaving-${++told.current}`, duration: STAYS_MS })
+    }
+    guard.current = stay(window, () => lose.current, tell('Go back'))
+    beforeLeaving(askOnce(() => lose.current, tell('Press')))
+    return () => {
+      guard.current?.stop()
+      beforeLeaving()
+    }
   }, [])
   const some = !!words
   React.useEffect(() => {
