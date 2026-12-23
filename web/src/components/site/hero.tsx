@@ -59,7 +59,7 @@ export function Hero() {
             </Button>
             <Link
               href="/check?sample=porch"
-              className="group inline-flex items-center gap-2 rounded-sm text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-[#c9d6ff]"
+              className="group -my-2.5 inline-flex items-center gap-2 rounded-sm py-2.5 text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-[#c9d6ff]"
             >
               Try this photo
               <HoverArrow />
