@@ -198,6 +198,12 @@ def slip_of(name: str, *ours: str) -> bool:
     return any(close(s.core, street(o).core) for s in streets_in(name) for o in ours if o)
 
 
+def only_slips(read: str, ours: str) -> bool:
+    """Whether every word on a sign that could point somewhere is one of ours, misspelled at most."""
+    like = lambda a, b: SequenceMatcher(None, a, b, autojunk=False).ratio() > 0.6  # noqa: E731 - OPN is OPEN
+    return bool(ours) and all(any(like(w, o) for o in words(ours)) for w in telling_words(read))
+
+
 def fake_house_number(original: str, rng: random.Random) -> str:
     """Same length as the original so it fits, far from it, and with nothing of it left inside.
 

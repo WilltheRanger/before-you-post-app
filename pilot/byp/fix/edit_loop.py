@@ -90,7 +90,7 @@ from .layers import Layers, Patch, covered, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
 from .regions import Region, area, classify_text, overlap
 from .shape import Frame
-from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, slip_of, strange_names
+from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, only_slips, slip_of, strange_names
 from .traces import Old, find
 
 log = logging.getLogger("byp")
@@ -553,7 +553,9 @@ class EditLoop:
                 return False
             if ours or not (got or "").strip():
                 return True
-            if w.generic and classify_text(got) == "map_or_address_text":
+            # Words that aren't our own number, plate or street can be the image model's, also when it was asked for ours.
+            wording = w.kind not in STAND_IN_KINDS and not any(c.isdigit() for c in w.text)
+            if wording and classify_text(got) == "map_or_address_text":
                 return False  # an address, a phone number or a website leads to somebody, near or far
             if w.kind in ("street_sign", "map_or_address_text"):
                 # Garbled into something else: it must not be a real street near the user either.
@@ -561,8 +563,9 @@ class EditLoop:
                 if lat is None:  # nowhere to look a name up, so it has to be ours, misspelled
                     return all(slip_of(n, w.text, w.also) for n in strange)
                 gone = [await self.check.osm.street_absent(n, lat, lon, STREET_ABSENT_RADIUS_M) for n in strange]
-                return all(g is True for g in gone)
-            if w.generic and w.kind in OSM_CHECKABLE and lat is not None:
+                if not all(g is True for g in gone):
+                    return False
+            if wording and w.kind in OSM_CHECKABLE and lat is not None and not only_slips(got, w.text):
                 # The model made this name up; it must not be a real place near the user.
                 # (A map that gave no answer hasn't said so.)
                 found = await self.check.osm.confirm_clue(

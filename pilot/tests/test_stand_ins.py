@@ -101,8 +101,8 @@ class Reads:
         return Status.OK, [f"{t} {a}".strip() or self.made_up for t, a in expected], 0.0
 
 
-async def worded(made_up, osm, lat=LAT, lon=LON, kind="yard_sign"):
-    """Who chose the words each time a sign was lettered: the image model (True), which wrote ``made_up``, or us."""
+async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign"):
+    """One sign that is no number or street name, lettered and read back."""
     s, ed = Settings(providers="fake"), CountingEditor()
     check = CheckPipeline(settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=osm)
     lp = EditLoop(
@@ -111,11 +111,15 @@ async def worded(made_up, osm, lat=LAT, lon=LON, kind="yard_sign"):
         planner=FakePlanner(),
         editor=ed,
         spotter=FakeSpotter([ClueFinding(kind, "WRENFIELD ROWERS", LABEL)]),
-        reader=Reads(made_up),
+        reader=reader,
         rng=random.Random(3),
     )
-    await lp.run(make_jpeg(seed=1), lat=lat, lon=lon)
-    return [w.generic for w in ed.letters]
+    return await lp.run(make_jpeg(seed=1), lat=lat, lon=lon), [w.generic for w in ed.letters]
+
+
+async def worded(made_up, osm, lat=LAT, lon=LON, kind="yard_sign"):
+    """Who chose the words each time a sign was lettered: the image model (True), which wrote ``made_up``, or us."""
+    return (await reworded(Reads(made_up), osm, lat, lon, kind))[1]
 
 
 @pytest.mark.parametrize(("found", "ours"), [(False, False), (True, True), (None, True)], ids=["absent", "near", "map down"])
@@ -131,6 +135,36 @@ async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(
         assert await worded(wording, Map(False), kind=kind) == [True, False]
         assert await worded(wording, Map(False), None, None, kind) == [True, False]
     assert await worded("OAKDALE GARDENERS", Map(False), None, None) == [True]
+
+
+@pytest.mark.parametrize("kind", ["yard_sign", "map_or_address_text"])
+@pytest.mark.parametrize(
+    ("wording", "found"),
+    [
+        ("OAKDALE GARDENERS", True),
+        ("OAKDALE GARDENERS", None),
+        ("OAKDALE YARD SALE NOTICE WELCOME", True),
+        ("GARDENERS CALL 555-010-0199", False),
+        ("YARD SALE 350 EXAMPLE ST", False),
+    ],
+)
+async def test_wording_that_was_turned_down_goes_even_if_the_second_try_leaves_it(wording, found, kind):
+    class Unmoved(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, [self.made_up] * len(boxes), 0.0
+
+    out, tries = await reworded(Unmoved(wording), Map(found), kind=kind)
+    assert (tries, [f.action for f in out.fixes], out.made_plain) == ([True, False], ["filled"], 1)
+
+
+@pytest.mark.parametrize("kind", ["yard_sign", "business_name", "community_sign"])
+async def test_our_own_words_stay_misspelled_while_the_map_is_silent(kind):
+    class Slips(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, [t[:1] + t[2:] if t else self.made_up for t, _ in expected], 0.0
+
+    out, tries = await reworded(Slips("OAKDALE GARDENERS"), Map(None), kind=kind)
+    assert (tries, [f.action for f in out.fixes]) == ([True, False], ["swapped"])
 
 
 async def test_the_image_model_makes_up_no_words_in_another_script():
