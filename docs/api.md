@@ -331,8 +331,9 @@ that counts looks at the photo with the real sign in it. The rest of the photo i
 Street signs, house numbers and plates get made-up text. Other signs, such as yard and business
 signs, get made-up wording, or everyday words (WELCOME) in two cases. While the map isn't answering, because it has
 to say that no such place is near before made-up wording may stay. And on a sign in another script, such as Greek
-or Japanese, because wording made up in that script would still tell the country. Wording with an address, a phone
-number or a website in it never stays.
+or Japanese, because wording made up in that script would still tell the country. Wording never stays if either of our
+two readers sees an address, a phone number, an e-mail address or a website in it. Every country writes those in its
+own way, so any number counts, unless the rest is found on signs everywhere (2 HOUR PARKING).
 Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is

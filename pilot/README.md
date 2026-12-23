@@ -425,8 +425,8 @@ They cost nothing, need no internet and can't be talked into anything by a sign.
 - A lone number, a plate-like code or other words can be on a door or on a shirt. In a fix Decision 2 looks at
   each of those close up (one question a photo, only when there are any). In `/v1/check` they count if the map
   knows such a house or place nearby.
-- On a sign we lettered, the real name has to get past both readers, and no code may be left that scans. If they
-  break there, the sign is made plain.
+- On a sign we lettered, the real name has to get past both readers, and so has any address, phone number or website
+  that the image model made up. No code may be left that scans. If they break there, the sign is made plain.
 - They say where the old words were, and `byp/fix/traces.py` covers whatever an edit left of those with a piece of
   the wall beside them. It costs nothing. `BYP_EDIT_TRACES=0` turns it off.
 - Hardly anything in a photo lies straight. Lines on a tilted sign or ticket are put in order by their real corners,

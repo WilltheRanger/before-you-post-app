@@ -88,9 +88,16 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .layers import Layers, Patch, covered, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
-from .regions import Region, area, classify_text, overlap
+from .regions import Region, area, overlap
 from .shape import Frame
-from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, only_slips, slip_of, strange_names
+from .standins import (
+    STREET_ABSENT_RADIUS_M,
+    leads_to_somebody,
+    lettering_leaks,
+    only_slips,
+    slip_of,
+    strange_names,
+)
 from .traces import Old, find
 
 log = logging.getLogger("byp")
@@ -551,12 +558,12 @@ class EditLoop:
                 real and lettering_leaks(w.kind, second, real, matches(second, w.text, w.also))
             ):
                 return False
-            if ours or not (got or "").strip():
-                return True
             # Words that aren't our own number, plate or street can be the image model's, also when it was asked for ours.
             wording = w.kind not in STAND_IN_KINDS and not any(c.isdigit() for c in w.text)
-            if wording and classify_text(got) == "map_or_address_text":
-                return False  # an address, a phone number or a website leads to somebody, near or far
+            if wording and any(leads_to_somebody(text, cast.numbers) for text in (got or "", second)):
+                return False
+            if ours or not (got or "").strip():
+                return True
             if w.kind in ("street_sign", "map_or_address_text"):
                 # Garbled into something else: it must not be a real street near the user either.
                 strange = strange_names(got, w.text, w.also)

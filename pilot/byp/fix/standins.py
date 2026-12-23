@@ -13,14 +13,14 @@ from __future__ import annotations
 
 import random
 import re
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from difflib import SequenceMatcher
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from ..names import StreetIndex, close, split_streets, street, streets_in, telling_words, words
-from .regions import Region
+from .regions import Region, names_a_street
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
 # Whole, ordinary street-name words (one word each, so nothing comes out mashed together like
@@ -196,6 +196,21 @@ def strange_names(read: str, *ours: str) -> list[str]:
 def slip_of(name: str, *ours: str) -> bool:
     """Whether a name read off a sign is one of ours with a letter or two wrong, or something added."""
     return any(close(s.core, street(o).core) for s in streets_in(name) for o in ours if o)
+
+
+# 8, 35A, 5550199 and SW9, but not 8AM or 2ND. One digit in a longer word is mostly an O or an I.
+_NUMBER = re.compile(r"\d+[a-z]?|[a-z]{1,2}[1-9]\d?[a-z]?|.*\d.*\d.*\d.*")
+_ONLINE = re.compile(r"@|\bwww\b|\w\w\.[^\W\d_]{2}", re.IGNORECASE)
+
+
+def leads_to_somebody(wording: str, ours: Container[str] = ()) -> bool:
+    """Whether wording that the image model made up may hold an address, a phone number, a website or an e-mail address:
+    somebody has it, near or far. Every country writes them in its own way, so any number will do that isn't ``ours``,
+    unless the rest are words and hours found on signs everywhere (2 HOUR PARKING 8AM TO 6PM)."""
+    said = " ".join(w for w in words(wording) if w not in ours)
+    number = any(_NUMBER.fullmatch(w) for w in said.split())
+    told = telling_words(said) or names_a_street(said) or re.search(r"(\d ?){7}", said)
+    return bool(_ONLINE.search(wording) or (number and told))
 
 
 def only_slips(read: str, ours: str) -> bool:

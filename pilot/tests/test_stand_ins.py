@@ -8,6 +8,7 @@ import pytest
 from byp.config import Settings
 from byp.fix.cast import Cast
 from byp.fix.edit_loop import EditLoop
+from byp.fix.regions import Region
 from byp.fix.standins import EVERY_TOWN, fake_house_number, lettering_leaks, plate_for
 from byp.images import Box
 from byp.osm import EitherMap
@@ -101,7 +102,7 @@ class Reads:
         return Status.OK, [f"{t} {a}".strip() or self.made_up for t, a in expected], 0.0
 
 
-async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign"):
+async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), beside=()):
     """One sign that is no number or street name, lettered and read back."""
     s, ed = Settings(providers="fake"), CountingEditor()
     check = CheckPipeline(settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=osm)
@@ -110,8 +111,9 @@ async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign"):
         check=check,
         planner=FakePlanner(),
         editor=ed,
-        spotter=FakeSpotter([ClueFinding(kind, "WRENFIELD ROWERS", LABEL)]),
+        spotter=FakeSpotter([ClueFinding(kind, "WRENFIELD ROWERS", LABEL), *beside]),
         reader=reader,
+        finders=finders,
         rng=random.Random(3),
     )
     return await lp.run(make_jpeg(seed=1), lat=lat, lon=lon), [w.generic for w in ed.letters]
@@ -128,13 +130,65 @@ async def test_wording_the_image_model_made_up_stays_only_if_the_map_says_no_suc
     assert await worded("OAKDALE GARDENERS", Map(found)) == ([True, False] if ours else [True])
 
 
-@pytest.mark.parametrize("wording", ["YARD SALE 350 EXAMPLE ST", "GARDENERS CALL 555-010-0199", "OAKDALE.COM"])
+@pytest.mark.parametrize(
+    "wording",
+    [
+        "YARD SALE 350 EXAMPLE ST",
+        "35A EXAMPLE ROAD",
+        "SE VENDE CALLE EJEMPLO 8",
+        "GARDENERS XX9 9XX",
+        "GARDENERS CALL 555-010-0199",
+        "GARDENERS CALL (555)010-0199",
+        "GARDENERS CALL 5550100199",
+        "GARDENERS 01632 960 199",
+        "01 99 00 55 01",
+        "EXAMPLE.COM",
+        "EXAMPLE.CO.UK",
+        "GARDENERS.EXAMPLE",
+        "INFO @ GARDENERS",
+    ],
+)
 async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(wording):
     # The check doesn't see what we put on a sign, and these lead to somebody, wherever that is.
     for kind in ("yard_sign", "map_or_address_text"):
         assert await worded(wording, Map(False), kind=kind) == [True, False]
         assert await worded(wording, Map(False), None, None, kind) == [True, False]
     assert await worded("OAKDALE GARDENERS", Map(False), None, None) == [True]
+
+
+@pytest.mark.parametrize(
+    "wording",
+    ["2 HOUR PARKING 8AM TO 6PM", "OPEN 24 HOURS", "OPEN MON-FRI 9AM-6PM SAT 10AM-4PM", "SALE 50% OFF", "0AKDALE GARDENERS"],
+)
+async def test_hours_prices_and_a_misread_letter_are_no_reason_to_letter_a_sign_again(wording):
+    assert await worded(wording, Map(False)) == [True]
+
+
+@pytest.mark.parametrize("google", ["GARDENERS", ""])
+async def test_a_phone_number_that_only_our_own_reader_sees_does_not_stay(google):
+    class Ours:
+        name, looks = "ours", 0
+
+        def find(self, rgb):
+            self.looks += 1
+            x0, y0, x1, y1 = LABEL.to_pixels(rgb.shape[1], rgb.shape[0])
+            as_it_came, plain = self.looks == 1, rgb[y0:y1, x0:x1].std() < 2
+            return [] if as_it_came or plain else [Region("map_or_address_text", LABEL, "CALL 01632 960 199")]
+
+    out, tries = await reworded(Reads(google), Map(False), finders=[Ours()])
+    # The second time it is still there, below our own words.
+    assert (tries, out.made_plain) == ([True, False], 1)
+
+
+async def test_our_own_house_number_beside_a_sign_is_no_reason_to_letter_that_again():
+    class Wide(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            number = " ".join(t for t, _ in expected if t.isdigit())
+            return Status.OK, [t if t.isdigit() else f"{t or self.made_up} {number}" for t, _ in expected], 0.0
+
+    door = ClueFinding("house_number", "4821", Box(0.62, 0.3, 0.7, 0.36))
+    out, tries = await reworded(Wide("OAKDALE GARDENERS"), Map(False), beside=[door])
+    assert (sorted(tries), [f.action for f in out.fixes]) == ([False, True], ["swapped", "swapped"])
 
 
 @pytest.mark.parametrize("kind", ["yard_sign", "map_or_address_text"])
