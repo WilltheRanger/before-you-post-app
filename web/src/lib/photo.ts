@@ -10,6 +10,12 @@ export const MAX_MB = 40 // more than a phone's camera saves; a much bigger one 
 
 const LONG_EDGE = 2048 // the server works at this size, so more pixels would only slow the upload
 
+/** Why a file can't be the photo, before anything opens it. An empty one is mostly a photo that is still online. */
+export function refusal({ size }: Blob) {
+  if (!size) return 'That file is empty. If the photo is kept online, download it first.'
+  if (size > MAX_MB * 1024 * 1024) return `Choose a photo up to ${MAX_MB} MB.`
+}
+
 /* The photo as this browser shows it, upright; null when it can't open the file. */
 function openPhoto(url: string) {
   return new Promise<HTMLImageElement | null>((resolve) => {

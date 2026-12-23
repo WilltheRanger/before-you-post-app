@@ -23,7 +23,7 @@ import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type
 import { afterError, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
-import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
+import { copyToSend, openPicked, refusal } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
 import { capabilities, closed, type Capabilities } from '@/lib/server'
 import { download, share } from '@/lib/share'
@@ -255,7 +255,8 @@ export default function Check() {
 
   const onPhoto = async (file: File, camera = false) => {
     if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
-    if (!file.size || file.size > MAX_MB * 1024 * 1024) return void toast(`Choose a photo up to ${MAX_MB} MB.`)
+    const no = refusal(file)
+    if (no) return void toast(no)
     const id = ++sequence.current
     const opening = `opening-${id}`
     const [photo, position, saved] = await Promise.all([
