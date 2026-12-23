@@ -111,8 +111,7 @@ export default function Check() {
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
   const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
-  // a check that didn't finish shows no copy to save
-  const unsaved = copy && copy !== kept && step !== 'unknown'
+  const unsaved = copy && copy !== kept
   const lose = upload && step === 'scan' ? 'Your photo is still being fixed.' : unsaved ? 'Your fixed photo isn’t saved.' : undefined
   const mayDrop = useLosable(lose)
   const server = React.useRef<Promise<Capabilities> | null>(null)
@@ -246,7 +245,8 @@ export default function Check() {
       if (signal.aborted) return
       if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
-      setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
+      // a check that didn't finish leaves nothing to save
+      setCopy(result.outcome === 'unknown' ? null : new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
       setOver(false)
       setDemo(can.fake)
