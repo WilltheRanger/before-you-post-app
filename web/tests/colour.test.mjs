@@ -66,6 +66,42 @@ test("a field's outline and the focus ring can be seen on every surface", () => 
   ])
 })
 
+test("an answer's words can be read at a glance", () => {
+  atLeast(6, ['far', 'town', 'block'].map((band) => [`--band-${band}`, `--band-${band}-tint`]))
+})
+
+// what people see who can't tell some colours apart (Machado and others, 2009), on linear light
+const EYES = {
+  'full colour vision': [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+}
+const XYZ = [[0.43395, 0.37621, 0.18984], [0.21267, 0.71515, 0.07217], [0.01776, 0.10947, 0.87278]]
+const times = (matrix, v) => matrix.map((row) => row.reduce((sum, k, i) => sum + k * v[i], 0))
+// a colour in CIELAB, where the way between two colours is about as long as they look different
+function lab(eyes, [r, g, b]) {
+  const seen = times(eyes, [r, g, b].map(linear)).map((v) => Math.min(1, Math.max(0, v)))
+  const [x, y, z] = times(XYZ, seen).map((v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116))
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+
+test('the answers, and the marks for a clue and a change, look different to colour-blind people too', () => {
+  const [far, town, block] = ['far', 'town', 'block'].map((band) => `--band-${band}-tint`)
+  const photo = { ...light, ...tokens('.on-photo') }
+  const pairs = [
+    // a green and a red like a traffic light's come to 22 here for protanopia
+    [25, light, far, town], [25, light, town, block], [25, light, far, block],
+    [15, light, '--marker', '--change'], [15, dark, '--marker', '--change'], [15, photo, '--marker', '--change'],
+  ]
+  for (const [who, eyes] of Object.entries(EYES))
+    for (const [least, theme, a, b] of pairs) {
+      const from = lab(eyes, colour(theme, b))
+      const got = Math.hypot(...lab(eyes, colour(theme, a)).map((v, i) => v - from[i]))
+      assert.ok(got >= least, `${a} and ${b}, ${who}: ${got.toFixed(1)} apart, needs ${least}`)
+    }
+})
+
 test('the grain bands leave their words readable and the button the brightest thing', () => {
   const stops = THEMES.flatMap(([, theme]) => theme['--start-gradient'].match(/#[\da-f]{6}/gi))
   atLeast(5, ['#ffffff', '--dusk-ink', '--night-ink-1'].map((words) => [words, ...stops]))
