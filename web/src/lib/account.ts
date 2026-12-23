@@ -182,12 +182,12 @@ export async function savePhoto(input: {
     ...(input.sample ? { sample: input.sample } : {}),
     ...(input.after ? { after: input.after } : {}),
   }
-  // The list first, so there is never a file that nobody can see. Saved means both are kept.
+  // The file first: another tab looks for it as soon as the list has the photo. Saved means both are kept.
+  if (input.file) await files.put(item.id, input.file)
   try {
     if (!setList((list) => [item, ...list])) throw new Error('storage')
-    if (input.file) await files.put(item.id, input.file)
   } catch (e) {
-    setList((list) => list.filter((p) => p.id !== item.id))
+    await remove([item])
     throw e
   }
   return item

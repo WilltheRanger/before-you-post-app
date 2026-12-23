@@ -53,6 +53,19 @@ test('a photo is still kept after the browser has closed the store, as it does w
   await deleteAllSaved()
 })
 
+test('another tab never lists a photo whose file isn’t there yet', async (t) => {
+  t.after(() => delete kept.set)
+  await createAccount('flo@example.com')
+  const early = []
+  kept.set = (key, value) => {
+    if (key === 'byp-saved') early.push(...Object.values(JSON.parse(value)).flat().filter((p) => !files.has(p.id)))
+    return Map.prototype.set.call(kept, key, value)
+  }
+  await savePhoto(own())
+  assert.deepEqual(early, [])
+  await deleteAllSaved()
+})
+
 test("a photo this browser can't keep isn't called saved, and leaves nothing behind", async (t) => {
   t.after(() => Object.assign(trouble, { full: false, stuck: false }))
   await createAccount('di@example.com')
