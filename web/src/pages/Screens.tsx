@@ -208,7 +208,7 @@ function AuthPhone({
   initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean }
 }) {
   const scale = useBoardScale()
-  const flow = useAuthFlow({ mode, onDone: () => {}, initial: initial ?? {} })
+  const flow = useAuthFlow({ mode, onDone: () => {}, initial: initial ?? {}, board: true })
   return (
     <PhoneFrame scale={scale} label={label}>
       <CompactContext.Provider value={true}>
@@ -271,7 +271,7 @@ function PhoneHeader() {
 function SavePromptPhone() {
   const ctx = staticCtx({ sample: porch, step: 'result', own })
   const scale = useBoardScale()
-  const { flow, body } = useSaveAuth(() => {}, {})
+  const { flow, body } = useSaveAuth(() => {}, {}, true)
   return (
     <PhoneFrame scale={scale} label="Save to your account">
       <CompactContext.Provider value={true}>

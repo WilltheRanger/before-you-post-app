@@ -69,7 +69,7 @@ export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.tes
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // The code was right, but the person hasn't said they are 18 or older yet. Kept for this visit only.
-let unfinished: ({ email: string } & Proof) | null = null
+let unfinished: ({ email: string; code: string } & Proof) | null = null
 
 /* A code is emailed whether or not the address has an account, so the form never says which addresses
    have one. The preview sends nothing. */
@@ -89,10 +89,12 @@ export async function verifyCode(email: string, code: string): Promise<'ok' | 'n
     session.write({ email: address })
     return 'ok'
   }
+  // a code works once: when only the step after it failed, it isn't sent again
+  if (unfinished?.email === address && unfinished.code === code && isProof(unfinished)) return 'new'
   const answer = await tryCode(address, code)
   if (answer.status === 'wrong') return 'wrong'
   const { status, ...proof } = answer
-  if (status === 'new') unfinished = { email: address, ...proof }
+  if (status === 'new') unfinished = { email: address, code, ...proof }
   else session.write({ email: address, ...proof })
   return status
 }

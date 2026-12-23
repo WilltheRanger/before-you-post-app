@@ -31,6 +31,7 @@ export function useAuthFlow({
   onDone,
   copy,
   initial,
+  board = false,
 }: {
   mode: AuthMode
   onDone: (email: string, created: boolean) => void
@@ -38,6 +39,8 @@ export function useAuthFlow({
   copy?: { title: string; lead: string }
   /** the screens board opens a step with its fields filled */
   initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean; error?: boolean }
+  /** on that board no code is emailed and nobody is logged in */
+  board?: boolean
 }): AuthFlow {
   const [step, setStep] = React.useState<AuthStep>(initial?.step ?? 'email')
   const [email, setEmail] = React.useState(initial?.email ?? '')
@@ -57,7 +60,7 @@ export function useAuthFlow({
     setProblem('')
     setBusy(true)
     try {
-      await sendCode(address)
+      if (!board) await sendCode(address)
       setCode('')
       setStep('code')
     } catch (e) {
@@ -68,7 +71,7 @@ export function useAuthFlow({
   }
 
   async function submitCode(value = code) {
-    if (value.length < 6 || busy) return
+    if (value.length < 6 || busy || board) return
     setProblem('')
     setBusy(true)
     try {
@@ -93,7 +96,7 @@ export function useAuthFlow({
 
   async function submitAdult(e: React.FormEvent) {
     e.preventDefault()
-    if (!adult || busy) return
+    if (!adult || busy || board) return
     setProblem('')
     setBusy(true)
     try {
@@ -107,7 +110,7 @@ export function useAuthFlow({
   }
 
   async function sendAgain() {
-    if (busy) return
+    if (busy || board) return
     setProblem('')
     setBusy(true)
     try {
