@@ -948,7 +948,7 @@ export function PanelShell({
             the softer ink falls to 4.4:1 */}
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
-      {children ? (
+      {children || (compact && foot) ? (
         <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
           {children}
           {compact ? foot : null}

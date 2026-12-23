@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement } from 'react'
 import { components, heard } from './render.mjs'
 
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -43,6 +44,23 @@ test('a fixed photo offers no account where nobody can log in', async (t) => {
     assert.equal(buttons(page).includes('Save to your account'), accounts)
     assert.ok(buttons(page).includes('Save fixed photo'))
   }
+})
+
+test('what left the device can be read after every answer', async (t) => {
+  const { load, html } = await components(t)
+  const { CompactContext, Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const porch = getSample('porch')
+  const own = { scored: true, clues: [], shares: false, accounts: false, sent: { size: [1650, 2048], located: false, saved: [] } }
+  for (const phone of [false, true])
+    for (const step of ['result', 'unscored', 'miss'])
+      for (const clues of [porch.clues, []]) {
+        const ctx = staticCtx({ sample: { ...porch, clues }, step, own })
+        const page = html(CompactContext.Provider, { value: phone }, createElement(Panel, { ctx }))
+        const links = buttons(page).filter((b) => b === 'What left this device')
+        assert.equal(links.length, 1, `${step} on a ${phone ? 'phone' : 'computer'}, ${clues.length} clues`)
+      }
 })
 
 test('a photo with nothing to swap is checked as it is, and the wait says so', async (t) => {
