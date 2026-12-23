@@ -114,7 +114,8 @@ export function HowItWorks() {
         </ol>
       </Reveal>
       <p className="mt-4 text-small text-ink-2">
-        Each dot is one request. If the photo still leaks, it goes round again from Choose, twice at most.
+        Each dot is one request. If the photo still leaks, it goes round again from Choose: twice at most, or three
+        times at the Max level.
       </p>
     </section>
   )
