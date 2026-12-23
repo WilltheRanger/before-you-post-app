@@ -166,7 +166,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
                 .map((c) => <ClueOutline key={c.n} rect={{ ...pad(c.rect!), b: 'bl' }} n={c.n} tone="clue" label="Still shows" />)
             : undefined
         }
-        initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
+        initial={compact && step !== 'miss' ? 46 : 50}
+        clear
         from={fromServer(ctx) ? 100 : 0}
         alike={alike}
         handle={CompareHandle}
@@ -307,21 +308,6 @@ function bounds({ x, y, w, h, r = 0 }: Rect, aspect: number, room = 1) {
   const left = Math.max(0, x + w / 2 - W / 2)
   const top = Math.max(0, y + h / 2 - H / 2)
   return { x: left, y: top, w: Math.min(100 - left, W), h: Math.min(100 - top, H) }
-}
-
-/* Where the divider rests when some clues still show: the place nearest the middle that keeps its handle off
-   their boxes and labels, which take more of a phone's small photo. */
-function clear(clues: Clue[], compact: boolean) {
-  const [label, handle] = compact ? [26, 6] : [15, 4]
-  const taken = clues.flatMap(({ rect }) => {
-    if (!rect) return []
-    const { x, w } = pad(rect)
-    const right = x + w / 2 > 58 // these labels end where their box does (ClueOutline)
-    return [[Math.min(x, right ? x + w - label : x) - handle, Math.max(x + w, right ? 0 : x + label) + handle]]
-  })
-  const free = (at: number) => taken.every(([from, to]) => at <= from || at >= to)
-  for (let off = 0; off <= 26; off += 2) for (const at of [50 + off, 50 - off]) if (free(at)) return at
-  return 50
 }
 
 // A little room around the clue, as far as the photo goes.

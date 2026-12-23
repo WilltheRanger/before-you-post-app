@@ -194,8 +194,10 @@ export function ClueOutline({
           background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
         }}
       />
+      {/* data-whole: the divider of a before and after keeps off it (compare-slider.tsx) */}
       {label ? (
         <span
+          data-whole
           className={cn(
             'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
             labelBelow && 'top-full mt-1.5',
@@ -208,6 +210,7 @@ export function ClueOutline({
       ) : null}
       {n ? (
         <span
+          data-whole
           className={cn(
             // size comes from --badge / --badge-text so scaled previews can keep the numbers readable
             'tabular absolute grid size-[var(--badge,20px)] place-items-center rounded-full text-[length:var(--badge-text,11px)] font-semibold leading-none shadow-[0_0_0_1.5px_var(--marker-halo)]',

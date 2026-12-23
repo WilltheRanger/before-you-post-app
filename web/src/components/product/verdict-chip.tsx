@@ -78,6 +78,7 @@ export function VerdictChip({
   )
   return (
     <span
+      data-corner={corner}
       className={cn(
         'whitespace-nowrap font-semibold transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
         // as wide as its longest words, so it holds still while they change
