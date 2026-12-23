@@ -3,7 +3,7 @@
   check page's "Close" where the site's "Fix a photo" was, or "Delete photo" under the finger that only asked for it.
   So the hasty second press counts on what was there for the first one, and never on what has just come.
 */
-const HASTE_MS = 500 // a computer's own time for a double click
+const HASTE_MS = 700 // a double click may take 500 on most computers, and some people need longer
 const NEAR = 24
 
 type Press = Pick<PointerEvent, 'timeStamp' | 'clientX' | 'clientY' | 'target'>

@@ -10,9 +10,9 @@ test('a hasty second press counts on what was there for the first, and never on 
   assert.equal(press(fix, 1000), false)
   page = [close, thumb] // the first press has opened another page, with something else in the same place
   assert.equal(press(close, 1150), true)
-  assert.equal(press(close, 1400), true) // and a third one, just as fast
-  assert.equal(press(thumb, 1500), false) // was there all along: a slider's handle, taken after a press beside it
-  assert.equal(press(close, 2100), false) // time enough to have seen what is there now
+  assert.equal(press(close, 1750), true) // and a third one, from somebody who isn't quick
+  assert.equal(press(thumb, 1900), false) // was there all along: a slider's handle, taken after a press beside it
+  assert.equal(press(close, 2700), false) // time enough to have seen what is there now
 
   assert.equal(press(fix, 5000), false)
   assert.equal(press(close, 5150, 400), false) // somewhere else on the page
