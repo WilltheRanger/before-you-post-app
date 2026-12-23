@@ -48,7 +48,7 @@ export function Results() {
             <h2 id="results-title" className="max-w-[44rem] text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
               After our fix, the AI found fewer places
             </h2>
-            <p className="max-w-[44rem] text-lead text-ink-2">
+            <p className="max-w-[44rem] text-pretty text-lead text-ink-2">
               Real photos that a strong AI could place. A new copy of it looked at each one as taken, under blur boxes and
               with our fix.
             </p>
@@ -80,7 +80,7 @@ export function Results() {
                   <div key={row.name}>
                     <dt className="text-body font-medium text-ink-1">
                       <Dots photos={g.photos} placed={row.placed} />
-                      <span className="mt-3 block md:mt-5">{row.name}</span>
+                      <span className="mt-3 block whitespace-nowrap md:mt-5">{row.name}</span>
                     </dt>
                     <dd className="whitespace-nowrap text-body text-ink-2">
                       <span className="mr-1.5 text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 lg:text-section lg:leading-[46px]">
@@ -109,7 +109,7 @@ export function Results() {
           <p className="text-small text-ink-2">
             Tested on {RESULTS.on}, by rules we wrote before the first guess. The AI named three places for each picture,
             and the closest one counts. Found means the right town or closer. With this few photos, the true rate is likely
-            somewhere in the range beside the count (95% interval).
+            somewhere in the range under the count (95% interval).
           </p>
         </Reveal>
       </div>
