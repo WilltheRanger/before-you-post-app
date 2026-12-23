@@ -447,14 +447,19 @@ def create_app(
         if calls.left() < (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0):
             raise HTTPException(503, TRY_LATER)
         fp = await asyncio.to_thread(fingerprint, image_bytes)
-        slot = await photo_slots.take(fp, scored) if scored else True
-        if slot is None:
-            raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
-        if not slot:
-            raise HTTPException(429, "this photo has had its checks for this week")
+        # The money first: a check that can't be paid for must not use up one of the photo's results.
         reservation = spend.reserve(estimate)
         if reservation is None:
             raise HTTPException(503, TRY_LATER)
+        try:
+            slot = await photo_slots.take(fp, scored) if scored else True
+            if slot is None:
+                raise HTTPException(503, TRY_LATER)  # the limit couldn't be checked: never run without it
+            if not slot:
+                raise HTTPException(429, "this photo has had its checks for this week")
+        except BaseException:  # also a request that is called off
+            reservation.settle()
+            raise
         return reservation, fp
 
     @app.exception_handler(RequestValidationError)

@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.datastructures import Headers
 
@@ -20,6 +21,7 @@ from byp.providers.editor import EST_COST_PER_EDIT_USD, EditResult, FakeEditor
 from .conftest import make_jpeg
 from .test_app import client, post
 from .test_edit_loop import FORM as FIX_FORM
+from .test_store import FakeRest, store
 
 RED = (220, 30, 30)  # the fakes find a house number and a street sign in a red photo
 
@@ -128,6 +130,27 @@ def test_a_request_that_ran_past_midnight_does_not_touch_the_new_day():
     guard.record(0.1)
     r.settle()
     assert guard.spent_today == pytest.approx(0.1)
+
+
+def check_app(rest: FakeRest, checks: float, per_week: int = 2) -> FastAPI:
+    """A server with money for this many checks, and the weekly limit in ``rest``."""
+    s = Settings(providers="fake", server_fix=False, daily_spend_limit_usd=checks * CHECK_USD)
+    return create_app(s, store=store(rest, per_week))
+
+
+async def test_a_check_that_cannot_be_paid_for_uses_up_no_weekly_result():
+    rest = FakeRest()
+    app = check_app(rest, checks=1.5)
+    files = {"image": ("p.jpg", make_jpeg(seed=5), "image/jpeg")}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://x") as c:
+        both = await asyncio.gather(*(c.post("/v1/check", files=files, data=FIX_FORM) for _ in range(2)))
+    assert sorted(r.status_code for r in both) == [200, 503] and list(rest.slots.values()) == [1]
+
+
+@pytest.mark.parametrize(("down", "code"), [(False, 429), (True, 503)])
+def test_a_check_refused_for_its_weekly_results_keeps_no_money(down, code):
+    c = TestClient(check_app(FakeRest(down=down), checks=99, per_week=0))
+    assert post(c, make_jpeg(seed=6)).status_code == code and c.app.state.spend.spent_today == 0
 
 
 async def test_no_edit_is_made_once_the_money_is_gone():
