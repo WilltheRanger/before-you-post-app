@@ -197,9 +197,9 @@ Our first commit is from the afternoon of December 19, so some of this is older 
 - **Since then:** the way a photo goes through it today. Asking "could it be searched for?" instead of
   guessing, the swaps and their proofreading, one other place that all stand-ins agree on, street names that
   don't exist nearby, the close-ups, the second reader on every photo, the guard against signs that talk to
-  the AI, limits that survive a restart, the live progress, the detector, and an app that sends real photos.
+  the AI, a weekly limit that survives a restart, the live progress, the detector, and an app that sends real photos.
 
-Of about 37,000 lines of code and docs here on December 21, 70% were last changed after building opened.
+Of about 48,000 lines of code and docs here on December 22, 78% were last changed after building opened.
 `docs/built_when.py` counts them from the commits.
 
 ## How it compares
