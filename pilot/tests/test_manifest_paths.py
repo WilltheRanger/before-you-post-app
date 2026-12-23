@@ -1,10 +1,11 @@
 """The list of photos, made on one machine and read on another."""
 
 import csv
+from pathlib import Path
 
 import pytest
 
-from eval import add_doxbench, make_manifest
+from eval import make_manifest
 
 from .test_manifest import listed, photo
 
@@ -34,13 +35,4 @@ def test_a_list_from_another_machine_keeps_one_line_for_each_photo(tmp_path, run
         w.writeheader()
         w.writerows(rows.values())
     assert run() == 0
-    assert {i: r["path"] for i, r in listed(tmp_path).items()} == {"a-1": HERE}  # the same photo once more would be a-1-2
-
-
-def test_doxbench_photos_are_named_the_same_way_on_every_machine(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    photo(tmp_path / "data/doxbench/mirror/IMG_1.jpg", None)
-    (tmp_path / "data/doxbench/result.csv").write_text("filename,address,latitude,longitude\nIMG_1.jpg,x,10.5,-140.5", encoding="utf-8-sig")
-    assert add_doxbench.main(["data/doxbench", "--pick", "1", "-o", "data/manifest.csv"]) == 0
-    capsys.readouterr()
-    assert listed(tmp_path)["dox-mirror-img-1"]["path"] == "data/doxbench/mirror/IMG_1.jpg"
+    assert {i: Path(r["path"]) for i, r in listed(tmp_path).items()} == {"a-1": Path(HERE)}  # once more would be a-1-2

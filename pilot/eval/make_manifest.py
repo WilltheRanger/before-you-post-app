@@ -101,7 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             n += 1
             photo_id = f"{name}-{n}"
         row = rows.setdefault(photo_id, dict.fromkeys(FIELDS, ""))
-        row |= {"photo_id": photo_id, "path": file.as_posix(), "source": OURS, "photographer": who}
+        row |= {"photo_id": photo_id, "path": str(file), "source": OURS, "photographer": who}
         row["place_type"] = file.parent.name.lower()
         mine.append(row)
 
