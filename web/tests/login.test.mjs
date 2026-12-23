@@ -19,6 +19,41 @@ test('the code field keeps the keyboard while a code is checked', async (t) => {
   assert.doesNotMatch(field, / disabled/)
 })
 
+test('a code that takes the place of a wrong one is sent, as the first one is', async (t) => {
+  const { load, html } = await components(t)
+  const { CodeInput } = await load('components/ui/code-input.tsx')
+  let now, sent
+  const field = (value, more) => {
+    now = value
+    sent = []
+    let input
+    html(() => ((input = CodeInput({ value, onChange: (v) => (now = v), onComplete: (v) => sent.push(v), ...more })), null))
+    return input.props
+  }
+  const paste = (text, value, more) => {
+    let itself = true
+    const stop = () => (itself = false)
+    field(value, more).onPasteCapture({ clipboardData: { getData: () => text }, preventDefault: stop, stopPropagation: stop })
+    return itself
+  }
+  for (const text of ['123457', ' 123457\n', '123 457', '654321']) {
+    assert.equal(paste(text, '123456'), false) // the browser would put it where the caret is
+    assert.deepEqual([now, sent], [text.replace(/\D/g, ''), [now]])
+  }
+  assert.equal(paste('12', '123456'), true) // and does so with anything else
+  assert.equal(paste('654321', '123456', { readOnly: true }), true)
+  assert.deepEqual([now, sent], ['123456', []])
+  paste('654321', '12')
+  assert.deepEqual([now, sent], ['654321', []]) // the field itself reports the first whole one
+
+  field('123456').onChange('654321') // filled in by the phone
+  assert.deepEqual([now, sent], ['654321', ['654321']])
+  for (const typed of ['123457', '12345']) {
+    field('123456').onChange(typed)
+    assert.deepEqual([now, sent], [typed, []])
+  }
+})
+
 test('a build without a server asks nobody for a code', async (t) => {
   const { askForCode, LoginError } = await import('../src/lib/login.ts')
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('{}'))

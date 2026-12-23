@@ -25,12 +25,29 @@ export function CodeInput({
   id?: string
   describedBy?: string
 }) {
+  // The library reports a code that becomes whole, so not one that takes the place of another
+  const replace = (v: string) => {
+    onChange(v)
+    if (value.length === 6) onComplete?.(v)
+  }
   return (
     <OTPInput
       id={id}
       maxLength={6}
       value={value}
-      onChange={onChange}
+      onChange={(v) => {
+        const others = [...v].filter((digit, i) => digit !== value[i]).length
+        // filled in by the phone. Typing over a code changes one digit at a time, and isn't done after the first
+        if (v.length === 6 && others > 1) replace(v)
+        else onChange(v)
+      }}
+      onPasteCapture={(e) => {
+        const pasted = e.clipboardData.getData('text/plain').replace(/\D/g, '')
+        if (readOnly || pasted.length !== 6) return
+        e.preventDefault() // at the caret it would mix with the code before it
+        e.stopPropagation()
+        replace(pasted)
+      }}
       onComplete={onComplete}
       pattern={REGEXP_ONLY_DIGITS}
       inputMode="numeric"
