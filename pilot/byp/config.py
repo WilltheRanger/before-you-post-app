@@ -278,10 +278,12 @@ class Settings:
     # per photo, so it would let someone try a stranger's photo against one place after another.
     score_endpoint: bool = field(default_factory=lambda: _bool("BYP_SCORE_ENDPOINT", False))
 
-    # OpenStreetMap.
+    # OpenStreetMap. private.coffee welcomes any project; overpass-api.de asks apps to stay away, so it's
+    # only the spare (https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances).
     overpass_url: str = field(
         default_factory=lambda: _env(
-            "BYP_OVERPASS_URL", "https://overpass-api.de/api/interpreter"
+            "BYP_OVERPASS_URL",
+            "https://overpass.private.coffee/api/interpreter,https://overpass-api.de/api/interpreter",
         )
     )
     osm_user_agent: str = field(
