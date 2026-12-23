@@ -92,7 +92,9 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
             if probe.format in ("PNG", "WEBP") and probe.is_animated:  # we would look at the first picture only
                 raise ImageRejected("animated pictures are not supported")
             w, h = probe.size
-            if w * h > max_pixels or w < 16 or h < 16:
+            narrow, wide = sorted((w, h))
+            # As it is or once it is shrunk: our own copy has to get through here too.
+            if w * h > max_pixels or narrow < 16 or (long_edge and narrow * long_edge < 16 * wide):
                 raise ImageRejected("image dimensions out of range")
             probe.verify()
         with Image.open(io.BytesIO(data)) as img:

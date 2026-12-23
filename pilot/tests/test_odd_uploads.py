@@ -5,7 +5,8 @@ details that can be read but not written (a maker saved as a number, say) broke 
 upright was checked. And text from the phone nested thousands of lists deep, or with a number thousands of
 digits long. And a PNG with a text field called "photoshop" or "transparency".
 
-Also animated pictures, which used to get an answer about the first of them alone.
+Also animated pictures, which used to get an answer about the first of them alone, and ones so narrow that nothing is
+left of them at the size we look at.
 """
 
 import io
@@ -85,6 +86,14 @@ def test_every_photo_is_turned_the_way_its_file_says(turned, fmt):
     with Image.open(io.BytesIO(data)) as img:
         expected = ImageOps.exif_transpose(img).convert("RGB")
     assert apart(decode_safely(data, **LIMITS), expected) == 0
+
+
+@pytest.mark.parametrize("size", [(17, 7900), (9000, 40)])
+def test_a_photo_that_would_shrink_to_a_line_is_refused_before_it_costs_anything(size):
+    # Our own copy was too narrow to be checked, so the fix was paid for and then ended in an error.
+    r = fix(client(), saved(picture(*size)), stream="true")
+    assert (r.status_code, r.text) == (400, '{"detail":"image dimensions out of range"}')
+    assert decode_safely(saved(picture(1000, 60)), long_edge=1024, **LIMITS).size == (1000, 60)
 
 
 @pytest.mark.parametrize("texts", ["[" * 5000, "[" * 5000 + "]" * 5000, "[" + "9" * 5000 + "]"])
