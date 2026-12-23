@@ -303,6 +303,9 @@ function SwapBand() {
             The map, the address, the names and the photos all change to match one decoy town, so the screenshot still
             lines up.
           </p>
+          <p className="max-w-[28rem] text-small text-dusk-ink">
+            A prepared example. The app can’t do this to your own screenshots yet.
+          </p>
         </Reveal>
         <Reveal delay={80} data-settle className="max-md:-mx-4 lg:col-span-7 xl:col-span-8">
           <PhonePair />

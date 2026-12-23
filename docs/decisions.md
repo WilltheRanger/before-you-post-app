@@ -190,7 +190,8 @@ record; this is the short list. Newest first within each section.
   no score and the map credit are behind "What left this device".
 - **The porch plays our server's real answer** (review, Dec 22), recorded with `live_test.py --record` and
   shown through the same screens as an upload. Most visitors only try a sample, so it has to be true. The
-  boarding pass and the ride screenshot have prepared answers until the server can change them.
+  boarding pass and the ride screenshot have prepared answers until the server can change them, and the landing page
+  says so beside both.
 
 ### Design
 
