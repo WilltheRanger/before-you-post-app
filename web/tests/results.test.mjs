@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { range, RESULTS, rowsOf, slips } from '../src/lib/results.ts'
+import { components } from './render.mjs'
 
 const group = { name: 'made up', from: 'Nowhere', photos: 20, original: 18, blurred: 11, fixed: 3, passed: 15, passedButPlaced: 1 }
 
@@ -20,6 +21,15 @@ test('the count above the row of photos is the one in the report', () => {
   const [page, report] = ['../src/pages/Landing.tsx', '../../docs/thursday.md'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
   const [, placed, all] = page.match(/put (\d+) of (\d+) new phone photos/)
   assert.ok(report.includes(`| Wikimedia Commons | ${all} | ${placed} (${range(+placed, +all)}) |`))
+})
+
+test('from the first drawing on, each block has one dot for a photo, filled where the AI still found the place', async (t) => {
+  const app = await components(t)
+  const { Results } = await app.load('components/site/results.tsx')
+  const page = app.html(Results)
+  assert.ok(!page.includes('data-reveal')) // what lights every dot for a moment comes later, and only on a screen with motion
+  const blocks = page.split('<dt').slice(1).map((block) => ['found', 'change'].map((c) => block.split(` border-${c}`).length - 1))
+  assert.deepEqual(blocks, RESULTS.groups.flatMap((g) => rowsOf(g).map((r) => [r.placed, g.photos - r.placed])))
 })
 
 test('a slip in the counts is noticed', () => {

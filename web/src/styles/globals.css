@@ -576,6 +576,22 @@
   transform: translateY(40%);
 }
 
+/* on paper nothing waits to be scrolled to, and a dark band keeps its colour, since its words are white */
+@media print {
+  html {
+    print-color-adjust: exact;
+  }
+  [data-reveal],
+  [data-reveal][data-stagger] > * {
+    transition: none !important;
+  }
+  [data-reveal='hidden'],
+  [data-reveal='hidden'][data-stagger] > * {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
 /* 3 · nav links: a hairline draws in from the left under the hovered link, and back out to the right */
 .nav-link {
   background: linear-gradient(currentColor, currentColor) no-repeat right bottom / 0 1.5px;

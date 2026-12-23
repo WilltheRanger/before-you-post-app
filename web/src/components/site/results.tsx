@@ -14,7 +14,7 @@ const FOUND = 'border-found bg-found forced-colors:bg-[CanvasText]'
 const LOST = 'border-change'
 // it comes in lit like the photo as taken, and goes out
 const GOES_OUT =
-  'before:absolute before:-inset-0.5 before:rounded-full before:bg-found before:opacity-0 before:transition-opacity before:duration-500 before:[transition-delay:var(--wait)] in-data-[reveal=hidden]:before:opacity-100'
+  'before:absolute before:-inset-0.5 before:rounded-full before:bg-found before:opacity-0 before:transition-opacity before:duration-500 before:[transition-delay:var(--wait)] in-data-[reveal=hidden]:before:opacity-100 print:before:hidden'
 
 /* Three dots across on a wide screen; three lines on a phone, where the largest group sets the size of a dot. */
 const inLines = (photos: number) => Math.ceil(photos / 3)
@@ -67,7 +67,7 @@ export function Results() {
             <Reveal
               key={g.name}
               delay={i * 80}
-              className={cn('flex flex-col py-7 md:py-10', i ? 'border-t border-hairline md:border-l md:border-t-0 md:pl-8 lg:pl-12' : 'md:pr-8 lg:pr-12')}
+              className={cn('flex flex-col py-7 md:py-10 print:break-inside-avoid', i ? 'border-t border-hairline md:border-l md:border-t-0 md:pl-8 lg:pl-12' : 'md:pr-8 lg:pr-12')}
             >
               <h3 className="text-lead font-semibold text-ink-1">
                 {g.photos} {g.name}
