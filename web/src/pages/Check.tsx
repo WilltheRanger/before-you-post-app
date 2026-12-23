@@ -245,8 +245,9 @@ export default function Check() {
       if (signal.aborted) return
       if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
+      const name = isFixed(result.sample.clues) ? 'fixed-photo.jpg' : 'photo-copy.jpg'
       // a check that didn't finish leaves nothing to save
-      setCopy(result.outcome === 'unknown' ? null : new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
+      setCopy(result.outcome === 'unknown' ? null : new File([fixed], name, { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
       setOver(false)
       setDemo(can.fake)
