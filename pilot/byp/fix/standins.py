@@ -205,6 +205,25 @@ def slip_of(name: str, *ours: str) -> bool:
     return any(close(s.core, street(o).core) for s in streets_in(name) for o in ours if o)
 
 
+# On the plates that hang beside a street's name in any town.
+_ROADSIDE = frozenset(
+    "enter wrong outlet thru through traffic left right turn must ahead signal merge bump hump clear driveway wet floor "
+    "bike bikes truck trucks route crossing pedestrian pedestrians children play handicapped".split()
+)
+
+
+def unheard_of(read: str, known: Collection[str] = ()) -> set[str]:
+    """The words and numbers in what was read that could point somewhere, if none of ``known`` has them, whole, cut off
+    or misread."""
+    heard = [w for text in known for w in words(text)]
+    return {w for w in telling_words(read) if w not in _ROADSIDE and not any(w in h or close(w, h) for h in heard)}
+
+
+def were_there(found: Iterable[str], original: str) -> bool:
+    """Whether the original has any of these words and numbers, too."""
+    return any(x in w or close(x, w) for x in found for w in words(original))
+
+
 # 8, 35A, 5550199 and SW9, but not 8AM or 2ND. One digit in a longer word is mostly an O or an I.
 _NUMBER = re.compile(r"\d+[a-z]?|[a-z]{1,2}[1-9]\d?[a-z]?|.*\d.*\d.*\d.*")
 _ONLINE = re.compile(r"@|\bwww\b|\w\w\.[^\W\d_]{2}", re.IGNORECASE)

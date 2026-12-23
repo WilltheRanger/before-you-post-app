@@ -100,6 +100,8 @@ from .standins import (
     repeats,
     slip_of,
     strange_names,
+    unheard_of,
+    were_there,
 )
 from .traces import Old, find
 
@@ -538,7 +540,22 @@ class EditLoop:
         if status is not Status.OK or lines is None:
             return None, cost
 
+        # Nor did anybody see a house number or a name that only shows up beside our text. The check won't either, because
+        # it gets the whole sign in one colour. The original says whether it was there before.
+        odd = {}
+        for w, got in zip(letters, reads):
+            texts = [got or "", *(r.text or "" for r in lines if overlap(r.box, w.box) > 0.3)]
+            known = [w.text, w.also, *cast.readings(w.box), *cast.numbers, *cast.streets]
+            if w.text not in ("", NO_PARKING) and (new := {x for text in texts for x in unheard_of(text, known)}):
+                odd[w] = new
+        if odd:
+            _, before, more = await self.reader.read(original, [w.box for w in odd], [("", "")] * len(odd))
+            cost += more
+            odd = {w: new for (w, new), was in zip(odd.items(), before) if was is None or were_there(new, was)}
+
         async def stays(w: Write, got: str | None) -> bool:
+            if w in odd:
+                return False
             ours = matches(got, w.text, w.also)
             real = cast.readings(w.box)
             # We may only have learned what the original said while proofreading this edit.

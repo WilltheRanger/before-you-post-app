@@ -337,17 +337,20 @@ signs, get made-up wording, or everyday words (WELCOME) in two cases. While the 
 to say that no such place is near before made-up wording may stay. And on a sign in another script, such as Greek
 or Japanese, because wording made up in that script would still tell the country. Wording never stays if either of our
 two readers sees an address, a phone number, an e-mail address or a website in it. Every country writes those in its
-own way, so any number counts, unless the rest is found on signs everywhere (2 HOUR PARKING).
+own way, so any number counts, unless the rest is found on signs everywhere (2 HOUR PARKING). A house number that we
+made up may show from beside the sign, but not in front of a street that the image model named.
 Lettering is done on its own enlarged crop. Every crop takes in a little more of the photo until
 it has one of the fourteen shapes the image model makes pictures in: a picture of any other shape can come
 back stretched, with its lettering beside the sign. A misspelled or garbled decoy is kept; it is
 only rejected when either of our two readers sees the real text, any one name or number of it or something close to
 it, when there is another script than ours on it, when it is unreadable to judge, when a code on it still scans,
-or (for street signs) when it names a street that exists within 25 miles. A rejected one is retried once
-with a shorter name, and only then made plain. Signs that touch, such as two blades on one post, share a picture,
-so they are lettered again, or made plain, together. When a reader gives no answer, nobody could judge other
-lettering either, so none is bought: the reader at Google is asked once more after five seconds, and without
-an answer the signs of that round are made plain. Decoy street names come from names common all over the
+or (for street signs) when it names a street that exists within 25 miles. A number or a name beside our lettering that
+nobody had seen before is looked up in the original. A rejected decoy is retried once with a shorter name, and only then made
+plain. Signs that touch, such as two blades on one post, share a picture, so they are lettered again, or made plain,
+together. A parking ban is laid on after the other signs and stays off them, because its picture, like the real one,
+can still show what they said. When a reader gives no answer, nobody could judge other lettering either, so none is
+bought: the reader at Google is asked once more after five seconds, and without an answer the signs of that round are
+made plain. Decoy street names come from names common all over the
 country, so a search for the pair returns hundreds of towns. The sign blade is also repainted in
 the look-alike place's plain style (a city's own sign shape or emblem gives it away), and words
 painted on the road are worn off. A plate is repainted too, in that place's plain design and number

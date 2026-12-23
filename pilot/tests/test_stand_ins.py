@@ -102,7 +102,7 @@ class Reads:
         return Status.OK, [f"{t} {a}".strip() or self.made_up for t, a in expected], 0.0
 
 
-async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), beside=()):
+async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), beside=(), says="WRENFIELD ROWERS"):
     """One sign that is no number or street name, lettered and read back."""
     s, ed = Settings(providers="fake"), CountingEditor()
     check = CheckPipeline(settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=osm)
@@ -111,7 +111,7 @@ async def reworded(reader, osm, lat=LAT, lon=LON, kind="yard_sign", finders=(), 
         check=check,
         planner=FakePlanner(),
         editor=ed,
-        spotter=FakeSpotter([ClueFinding(kind, "WRENFIELD ROWERS", LABEL), *beside]),
+        spotter=FakeSpotter([ClueFinding(kind, says, LABEL), *beside]),
         reader=reader,
         finders=finders,
         rng=random.Random(3),
@@ -217,6 +217,30 @@ async def test_our_own_house_number_makes_an_address_with_a_street_of_the_models
 
     _, tries = await reworded(Address("{} " + street), Map(False), beside=[DOOR])
     assert tries.count(False) == 2  # the plate, and the yard sign once more in our words
+
+
+@pytest.mark.parametrize("beside", ["4821", "HOLLOWAY RD", "DUNMORE BAKERY"])
+@pytest.mark.parametrize(("it_was", "stays"), [("{} OAK ST", False), ("OAK ST {}.", False), (None, False), ("OAK ST", True)])
+async def test_what_only_shows_beside_our_street_name_is_looked_up_in_the_original(beside, it_was, stays):
+    """Neither of the first looks had found it, and the map doesn't know every street. The photo once passed with it,
+    because the check got the whole sign in one colour."""
+
+    class Both(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, [f"{beside} {t}" if t else it_was and it_was.format(beside) for t, _ in expected], 0.0
+
+    out, lettered = await reworded(Both(""), Map(False), kind="street_sign", says="OAK ST")
+    assert (len(lettered), [f.action for f in out.fixes]) == ((1, ["swapped"]) if stays else (2, ["filled"]))
+
+
+@pytest.mark.parametrize("plate", ["NO OUTLET", "DEAD END", "DO NOT ENTER", "ONE WAY", "STOP 4-WAY", "BIKE LANE", "SPEED LIMIT 25"])
+async def test_a_plate_from_any_town_beside_our_street_name_does_not_empty_the_sign(plate):
+    class Both(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            return Status.OK, [f"{plate} {t or 'OAK ST'}" for t, _ in expected], 0.0
+
+    out, lettered = await reworded(Both(""), Map(False), kind="street_sign", says="OAK ST")
+    assert (len(lettered), [f.action for f in out.fixes]) == (1, ["swapped"])
 
 
 @pytest.mark.parametrize("kind", ["yard_sign", "house_number"])

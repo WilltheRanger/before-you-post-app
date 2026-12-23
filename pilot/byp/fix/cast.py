@@ -109,6 +109,11 @@ class Cast:
         """The house numbers and plates made up so far, word by word. One can show at the edge of another sign."""
         return {w for made in (*self._numbers.values(), *self._plates.values()) for w in words(made)}
 
+    @property
+    def streets(self) -> list[str]:
+        """The street names made up so far."""
+        return [made for _, made in self._streets]
+
     def settle(self, decoy: Decoy | None, scene: Decoy | None = None) -> None:
         """The first look-alike place picked stays: half a photo from Spain and half from Chile fools nobody.
         The scenery may come from another place, ``scene``, if signs and plates look the same there."""
