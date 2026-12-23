@@ -169,6 +169,12 @@ def _nearly(a: str, b: str) -> bool:
     return len(long) - same <= len(short) // 4 or (short in long and 2 * len(short) > len(long))
 
 
+def no_more_than(read: str, text: str) -> bool:
+    """Whether a reader saw what ``text`` says or less of it: a word or a letter may be lost or misread, and none added."""
+    whole = "".join(words(text))
+    return all(w in whole or any(len(w) <= len(t) and _nearly(w, t) for t in words(text)) for w in words(read))
+
+
 def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, ours: bool = False) -> bool:
     """Whether what the image model lettered still gives the real sign away.
 

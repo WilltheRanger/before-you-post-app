@@ -591,8 +591,11 @@ async def test_the_rest_of_the_photo_is_fixed_around_a_real_parking_ban():
     assert _unchanged(photo, out.photo, SIGN)
 
 
-@pytest.mark.parametrize(("second", "tries"), [("PARKING", 1), ("NO", 1), ("NO PARKING", 1), ("NO STOPPING", 2)])
-def test_a_second_reader_may_miss_a_word_but_not_read_another(monkeypatch, second, tries):
+@pytest.mark.parametrize(
+    ("second", "tries"),
+    [("PARKING", 1), ("NO", 1), ("NO PARKING", 1), ("NO PARKI", 1), ("NO PARKNG", 1), ("NO STOPPING", 2), ("NO PARKINGTHU", 2)],
+)
+def test_a_second_reader_may_miss_a_word_or_a_letter_but_not_read_another(monkeypatch, second, tries):
     from byp.fix.regions import Region
 
     async def own_reader(finders, rgb):
@@ -608,7 +611,18 @@ def test_a_second_reader_may_miss_a_word_but_not_read_another(monkeypatch, secon
     assert "STOPPING" not in response.text and "THURSDAY" not in response.text
 
 
-@pytest.mark.parametrize(("above", "tries"), [("{}", 1), ("{} THURSDAY", 2), ("HOLLOWAY", 2)])
+@pytest.mark.parametrize(
+    ("above", "tries"),
+    [
+        (lambda name: name, 1),
+        (lambda name: name[2:-1], 1),  # cut off by the edge of the picture
+        (lambda name: "I", 1),
+        (lambda name: "K", 2),
+        (lambda name: f"{name} THURSDAY", 2),
+        (lambda name: "HOLLOWAY", 2),
+    ],
+    ids=["our name", "a piece of it", "a letter", "its own letter", "the day", "another name"],
+)
 async def test_our_own_name_on_the_sign_above_is_no_part_of_a_parking_ban(monkeypatch, above, tries):
     """A picture of the ban shows some of what hangs beside it. One that was right went back as it had been."""
     from byp.fix.regions import Region
@@ -618,17 +632,40 @@ async def test_our_own_name_on_the_sign_above_is_no_part_of_a_parking_ban(monkey
     class Both:
         async def read(self, rgb, boxes, expected):
             names.extend(t for t, _ in expected if t not in ("", "NO PARKING"))
-            return Status.OK, [f"{above.format(names[0])} {t}" if t == "NO PARKING" else t for t, _ in expected], 0.0
+            return Status.OK, [f"{above(names[0])} {t}" if t == "NO PARKING" else t for t, _ in expected], 0.0
 
     async def own_reader(finders, rgb):
-        return [Region("community_sign", SIGN, f"{above.format(names[0])} NO PARKING")] if names else []
+        return [Region("community_sign", SIGN, f"{above(names[0])} NO PARKING")] if names else []
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
-    clues = [PARKING_BAN, ClueFinding("street_sign", "OAK ST", blade)]
+    clues = [ClueFinding("community_sign", "NO PARKING THURSDAY ZONE K", SIGN), ClueFinding("street_sign", "OAK ST", blade)]
     lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], reader=Both())
     out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
     assert [w.text for w in ed.letters].count("NO PARKING") == tries
     assert [n.reason for n in out.not_fixed] == ["still_found"] * (tries - 1)
+
+
+@pytest.mark.parametrize(("kind", "says"), [("community_sign", "NO PARKING THURSDAY"), ("street_sign", "OAK ST")])
+async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypatch, kind, says):
+    """NO PARKI stood there before and after, so a ban that was right, or the sign behind it, was lettered again."""
+    from byp.fix.regions import Region
+
+    asked = []
+
+    class Google:
+        async def read(self, rgb, boxes, expected):
+            asked.extend(t for t, _ in expected if t)
+            return Status.OK, [t for t, _ in expected], 0.0
+
+    async def own_reader(finders, rgb):
+        ours = asked[-1].replace("NO PARKING", "") if asked else says
+        return [Region(kind, SIGN, f"{ours} NO PARKI".strip())]
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    clues = [ClueFinding(kind, says, SIGN), ClueFinding("yard_sign", "NO PARKI", SIGN)]
+    lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], reader=Google())
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert len(ed.letters) == 1 and out.made_plain == 0 and not out.not_fixed
 
 
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():

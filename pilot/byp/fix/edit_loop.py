@@ -96,6 +96,7 @@ from .standins import (
     STREET_ABSENT_RADIUS_M,
     leads_to_somebody,
     lettering_leaks,
+    no_more_than,
     only_slips,
     repeats,
     slip_of,
@@ -556,12 +557,15 @@ class EditLoop:
         async def stays(w: Write, got: str | None) -> bool:
             if w in odd:
                 return False
-            second = ours_say(w)
-            if w.text == NO_PARKING:  # a street's sign above it can be in the same picture, and that has our name by now
-                made = set(words(" ".join([*cast.numbers, *cast.streets])))
-                got, second = (t and " ".join(x for x in words(t) if x not in made) for t in (got, second))
+            second, real = ours_say(w), cast.readings(w.box)
+            if w.text == NO_PARKING:
+                # A picture of it can show a piece of the sign above. That has our name by now, and a letter alone bans nothing.
+                own, made = words(" ".join([w.text, *real])), words(" ".join([*cast.numbers, *cast.streets]))
+                stray = lambda x: x not in own and (len(x) == 1 or any(x in m for m in made))  # noqa: E731
+                got, second = (t and " ".join(x for x in words(t) if not stray(x)) for t in (got, second))
+            else:  # what our reader made of a ban in front of it (NO PARKI) is no name that it had
+                real = [t for t in real if not no_more_than(t, NO_PARKING)] or real
             ours = matches(got, w.text, w.also)
-            real = cast.readings(w.box)
             # We may only have learned what the original said while proofreading this edit.
             if w in blind and cast.no_parking(w.box) and w.text != NO_PARKING:
                 return False
@@ -573,12 +577,12 @@ class EditLoop:
                 return False
             here = [r for r in lines if overlap(r.box, w.box) > 0.3]
             # A blank, a translation or a different restriction is not a valid replacement.
-            # (On a small sign our own reader may get only one of the two words. That is no other restriction.)
-            agrees = matches(second, NO_PARKING) or set(words(second)) <= set(words(NO_PARKING))
-            if w.text == NO_PARKING and not (ours and agrees):
+            # (On a small sign our own reader may get only a part of the two words. That is no other restriction.)
+            banned = w.text == NO_PARKING and ours and no_more_than(second, NO_PARKING)
+            if w.text == NO_PARKING and not banned:
                 return False
             if any(not r.text for r in here) or (
-                real and lettering_leaks(w.kind, second, real, matches(second, w.text, w.also))
+                real and lettering_leaks(w.kind, second, real, banned or matches(second, w.text, w.also))
             ):
                 return False
             if not ours and any(repeats(text, real) for text in (got or "", second) for real in cast.elsewhere(w.box)):
