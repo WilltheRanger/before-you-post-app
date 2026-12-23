@@ -242,9 +242,9 @@ async def run(args: argparse.Namespace) -> int:
     if not waiting:
         return 0 if len(done) == len(order) else 1
     # As the server is deployed (modal_app.py), without the limits that are meant for visitors. Nobody is waiting, so
-    # nothing is asked a second time beside the first, and the map gets all the time it needs.
+    # nothing is asked a second time beside the first, and the map and each photo get all the time they need.
     settings = replace(settings, providers="live", fix_engine="edit", finders=settings.finders or "text,barcodes",
-                       ask_again_s=300.0)  # fmt: skip
+                       ask_again_s=300.0, fix_max_s=0)  # fmt: skip
     if args.only_map:
         check = build_pipeline(replace(settings, gemini_api_key="for nothing we ask here"))
         check.osm = map_of_a_test(settings, args.map)

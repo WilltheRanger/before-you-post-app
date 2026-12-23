@@ -45,9 +45,9 @@ language of other notices) follows that one place so the decoys agree. **The ima
 (Nano Banana, `BYP_EDIT_MODEL`) edits all of those parts at once**, each on a small crop (up to four signs that
 are far apart share one picture), and we paste back just what changed there, so the rest of the photo stays as it was. There are no checks in between:
 one full check runs at the end, and only if it fails does the fix go round again (at most twice
-more, `BYP_FIX_EXTRA_ROUNDS`, and not once five minutes are over). What can still be read changes in every round, parts of the scene only where that can
-help: at Normal not once Decision 2 finds the town on a copy with all of them covered (`BYP_VIEW_TELLS_CUTOFF`), and at
-Strong in the first two rounds. A refusal, safety block or error stops it and never passes. At Normal, a
+more, `BYP_FIX_EXTRA_ROUNDS`, and not once five minutes are over, `BYP_FIX_MAX_S`). What can still be read
+changes in every round, parts of the scene only where that can help: at Normal not once Decision 2 finds the town on
+a copy with all of them covered (`BYP_VIEW_TELLS_CUTOFF`), and at Strong in the first two rounds. A refusal, safety block or error stops it and never passes. At Normal, a
 photo that already passes and has no sign, plate or code to change goes back as it came: `fixes` is empty.
 So does one with nothing in it but its view, which Normal keeps (see `level`).
 

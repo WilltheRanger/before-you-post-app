@@ -22,7 +22,8 @@ any writing that already passes goes back as it came (Normal). A part that was r
 once more at most, and harder if the first try barely showed. The scene isn't painted another time where
 that can't help: at Normal once what it leaves in gives the town away (``_view_tells``), at Strong after
 the second round. What can still be read changes in every round. And one photo can only cost so much
-(``fix_max_usd``); after that it goes back with the last check's verdict, never as a pass.
+(``fix_max_usd``) and take so long (``fix_max_s``); after that it goes back with the last check's verdict, never
+as a pass.
 
 Normal keeps the view. It changes signs, plates, codes, road paint and small things; a hill, a wood, a
 house or a landmark that takes up more of the photo (``edit_max_scene``) stays, or it would be another
@@ -1046,7 +1047,7 @@ class EditLoop:
             if rounds > 0 and 0 < most <= cost + reading.cost_usd:
                 stopped = "photo_budget"  # it goes back as it is, with the last check's verdict
                 break
-            if rounds > 0 and time.perf_counter() - t0 > LONGEST_S:
+            if rounds > 0 and 0 < s.fix_max_s <= time.perf_counter() - t0:
                 stopped = "photo_time"  # as above
                 break
             rounds += 1
@@ -1452,7 +1453,6 @@ SCENE_KINDS = {"vegetation", "yard_decor", "tower", "house"} | set(WARNING_KINDS
 REMOVE_KINDS = {"road_marking", "yard_decor", "tower", "instruction_text"}
 
 
-LONGEST_S = 300.0  # no new round after this: the server is cut off after ten minutes (modal_app.py)
 SLOW_CHECK_MS = 20_000  # a check that took this long isn't asked again
 READ_AGAIN_S = 5.0  # a reader that gave no answer is asked once more after this
 

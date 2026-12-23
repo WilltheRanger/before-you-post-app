@@ -219,8 +219,8 @@ $5) and a cap on paid model calls (`BYP_GEMINI_DAILY_MAX`, 500), checked
 before every call. A request sets a typical amount aside, each call pays its real price from it (the
 tokens Google counted, at the prices in `byp/providers/prices.py`), and what is left goes back however the
 request ends. A fix also starts no further round once its photo has cost 40 cents (`BYP_FIX_MAX_USD`;
-60 at Strong, 80 at Max). When either runs out, people are told to try again
-tomorrow, and a check caught halfway is `unknown`, never a pass. With
+60 at Strong, 80 at Max) or taken five minutes (`BYP_FIX_MAX_S`). When the day's dollars or calls run
+out, people are told to try again tomorrow, and a check caught halfway is `unknown`, never a pass. With
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
 if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and

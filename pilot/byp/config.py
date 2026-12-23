@@ -277,6 +277,9 @@ class Settings:
     # What one photo may cost. Past this no further round starts, and the photo goes back with its last
     # verdict. Strong gets one and a half times this, Max twice. 0: no limit but the day's.
     fix_max_usd: float = field(default_factory=lambda: _float("BYP_FIX_MAX_USD", 0.40))
+    # The same after this many seconds. The server is cut off after ten minutes (modal_app.py), and then nothing
+    # comes back for what was paid. 0: no limit.
+    fix_max_s: float = field(default_factory=lambda: _float("BYP_FIX_MAX_S", 300.0))
     # Trees, hills and houses that are small enough for Normal to change (``edit_max_scene``) are left alone in a
     # photo that passes the check with them, and change in the second round if it doesn't (owner, Dec 21). The same
     # goes for a photo without a score: does it still lead anywhere? Off: they change at once, along with the signs.

@@ -45,7 +45,8 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
 
 - Server: `BYP_DAILY_SPEND_LIMIT_USD` (default $5) kill switch and `BYP_GEMINI_DAILY_MAX` (500 calls), whichever
   comes first: about 20 to 30 fixes a day. Both totals are kept in Supabase, so they hold when the container stops;
-  the day starts at midnight UTC. No further round once a photo has cost `BYP_FIX_MAX_USD` ($0.40).
+  the day starts at midnight UTC. No further round once a photo has cost `BYP_FIX_MAX_USD` ($0.40)
+  or taken `BYP_FIX_MAX_S` (300 seconds).
   Per-device and per-photo limits. What things cost: [the server's README](../pilot/README.md#what-a-photo-costs).
 - A photo's weekly limit goes by a fingerprint made with `BYP_FINGERPRINT_SALT`. A server without one makes it from
   `SUPABASE_SECRET_KEY`, and its log says so at every start. When the salt or, there, the key changes, the weekly

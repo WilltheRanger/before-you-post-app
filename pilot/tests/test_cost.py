@@ -327,13 +327,13 @@ async def test_past_its_share_of_the_day_a_photo_goes_back_with_the_verdict_it_h
     assert (await asked.fix(level=level)).rounds == 1 + (LEVELS[level].extra_rounds or 2)
 
 
-async def test_a_fix_that_takes_too_long_goes_back_with_the_verdict_it_has(monkeypatch):
+@pytest.mark.parametrize(("seconds", "rounds", "stopped"), [(0.001, 1, "photo_time"), (60, 3, ""), (0, 3, "")])
+async def test_a_fix_that_takes_too_long_goes_back_with_the_verdict_it_has(seconds, rounds, stopped):
     # The server is cut off after ten minutes, and then nothing comes back for all that was paid.
-    monkeypatch.setattr("byp.fix.edit_loop.LONGEST_S", 0.0)
     code = AttackResult(Status.OK, clues=[ClueFinding("qr_code", "x", SIGN)])
-    asked = Asked(code.clues, code, planner=Stubborn(("qr_code", SIGN, "remove")), editor=Watched())
-    out = await asked.fix()
-    assert (out.rounds, out.stopped, len(out.fixes)) == (1, "photo_time", 1)
+    planner = Stubborn(("qr_code", SIGN, "remove"))
+    out = await Asked(code.clues, code, planner=planner, editor=Watched(), fix_max_s=seconds).fix()
+    assert (out.rounds, out.stopped, len(out.fixes)) == (rounds, stopped, 1)
     assert not out.after.verdict.passed and out.after.verdict.reasons == ["readable_code"]
 
 
