@@ -567,6 +567,11 @@ class CheckPipeline:
             own_reader_failed=blind,
         )
 
+    async def ask_about(self, picture: bytes, mode: str) -> ScoreResult | None:
+        """What Decisions says about a picture by itself. It isn't compared with any place, so this is no result."""
+        jpeg = await asyncio.to_thread(self.prepare, picture)
+        return await self._score(jpeg, None, None, mode, [])
+
     async def score_only(
         self,
         image_bytes: bytes,

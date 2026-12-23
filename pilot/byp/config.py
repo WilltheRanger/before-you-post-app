@@ -266,6 +266,11 @@ class Settings:
     # photo that passes the check with them, and change in the second round if it doesn't (owner, Dec 21). The same
     # goes for a photo without a score: does it still lead anywhere? Off: they change at once, along with the signs.
     scenery_last: bool = field(default_factory=lambda: _bool("BYP_SCENERY_LAST", True))
+    # Normal keeps the view, so a photo whose view gives the town away can't pass there. Before parts of the scene are
+    # painted another time, Decisions is shown a copy with all of them covered. If it is at least this sure that the
+    # town can still be found, only what can be read is worth another picture. This is more than ``searchable_cutoff``,
+    # so that a close call gets its try. 0: never asked.
+    view_tells_cutoff: float = field(default_factory=lambda: _float("BYP_VIEW_TELLS_CUTOFF", 0.6))
     fix_max_name_lookups: int = field(default_factory=lambda: _int("BYP_FIX_MAX_NAME_LOOKUPS", 8))
     fix_jpeg_quality: int = field(default_factory=lambda: _int("BYP_FIX_JPEG_Q", 92))
 

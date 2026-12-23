@@ -199,6 +199,17 @@ def lay(base: np.ndarray, patches: Iterable[Patch], apart: bool = False) -> np.n
     return out
 
 
+def covered(photo: np.ndarray, boxes: Iterable[Box]) -> np.ndarray:
+    """``photo`` with each box in plain grey, as far as a patch would reach, to ask Decisions what the rest gives away.
+    Never a fix: nobody else gets to see this copy."""
+    h, w = photo.shape[:2]
+    out = photo.copy()
+    for box in boxes:
+        x0, y0, x1, y1 = _window(box.to_pixels(w, h), h, w)
+        out[y0:y1, x0:x1] = 128
+    return out
+
+
 class Layers:
     def __init__(self, base: np.ndarray) -> None:
         self.base = base

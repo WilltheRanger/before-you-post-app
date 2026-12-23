@@ -232,10 +232,11 @@ is in memory in one Modal container.
 | a house number, a street sign and trees | 5.8 c | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
 | the same, if the trees give the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.5 c, 11.8 c |
 | the same with small hills far off instead, that do | 10.6 c | 2 | 10.0 c | 2 | 13.0 c, 11.7 c |
+| those small hills and an unusual house, that gives the town away | 5.8 c, doesn't pass | 1 | 10.1 c | 2 | 7.6 c, 11.9 c |
 | a porch with four signs, an ornament and trees | 11.7 c | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
 | the same, if the trees give the town away | 11.7 c, doesn't pass | 2 | 12.0 c | 2 | 13.6 c, 14.0 c |
 | a famous mountain, with hills and trees | 0.8 c, doesn't pass | 0 | 6.0 c | 1 | 1.5 c, 7.5 c |
-| one that never passes, whatever is changed | 5.8 c | 1 | 15.4 c | 3 | 7.5 c, 17.9 c |
+| one that never passes, whatever is changed | 5.8 c | 1 | 15.2 c | 3 | 7.5 c, 17.7 c |
 | `/v1/check` alone | 0.8 c | 0 | | | 1.6 c |
 
 An image edit is 4 cents: 3.4 for the picture, which costs the same at any size up to 1,024 x 1,024, and
@@ -249,6 +250,20 @@ they change in a second round, and only if the photo doesn't pass with them (own
 saves a picture, 4 cents. When they can't, it costs one more check and plan than changing everything at once, 1 cent
 and about half a minute. `BYP_SCENERY_LAST=0` changes them every time. (Until Dec 21 the porch took four pictures
 and 24.8 cents.)
+
+**No picture is painted for nothing** (owner, Dec 23). Real streets and squares are busier than these drawings. In our
+test a photo that went through Normal and then Strong took about eight pictures and 41 cents. Two things cut that:
+
+- Before Normal paints parts of the scene in a second or third round, Decisions is shown a copy with all of them
+  covered, for 0.03 cents. If it is at least 60% sure that the town can still be found (`BYP_VIEW_TELLS_CUTOFF`), no
+  picture of the scene can help, and only what can still be read changes. This goes by the question that names no
+  town. It says nothing about the place the photo came with, and uses up no weekly result.
+- Strong changes the scene in two rounds instead of three (`scene_rounds` in `edit_loop.py`). Of 15 test photos 11 got a
+  third, and none of those passed. What can still be read changes in the third round too.
+
+Worked out for 27 drawings as busy as those photos, Normal and then Strong now cost about 27 cents instead of 41, and
+Strong alone about 18 instead of 24. The batch tool (`eval/fix_photos.py --then strong`) asks before it paints anything
+at Normal, not even a sign, because Strong starts again from the original: about 19 cents.
 
 The table is worked out, not measured: `scripts/cost_of_a_fix.py` runs the real check and fix on made-up
 drawings against a made-up Gemini, spends nothing, and prices every request at Google's prices. The number of
