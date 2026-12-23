@@ -66,7 +66,7 @@ def box_from_gemini(box_2d: list[float]) -> Box | None:
         return None
     try:
         ymin, xmin, ymax, xmax = (float(v) / 1000.0 for v in box_2d)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return Box(xmin, ymin, xmax, ymax).clamp()
 

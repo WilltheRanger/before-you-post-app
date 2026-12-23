@@ -189,7 +189,9 @@ def leak_cutoff(c: Candidate, cutoff: float, grid_cutoff: float) -> float:
 
 def _probabilities(answer: Any) -> dict[str, float]:
     probs = answer.get("probabilities") if isinstance(answer, dict) else None
-    return {k: float(v) for k, v in probs.items() if type(v) in (int, float)} if isinstance(probs, dict) else {}
+    if not isinstance(probs, dict):
+        return {}
+    return {k: float(v) for k, v in probs.items() if type(v) in (int, float) and 0 <= v <= 1}
 
 
 def choose_edits(
@@ -249,9 +251,8 @@ def pick_scene(answers: dict[str, Any], decoys: list[Decoy]) -> Decoy | None:
     suits = _probabilities(answers.get("scene"))
 
     def chance(d: Decoy) -> float:
-        grows = answers.get(f"grows_{d.key}")
-        grows = grows.get(YESNO_TYPE) if isinstance(grows, dict) else None
-        return suits.get(d.key, 0.0) * (1.0 - float(grows)) if isinstance(grows, (int, float)) else 0.0
+        grows = _yes_prob(answers.get(f"grows_{d.key}"))
+        return suits.get(d.key, 0.0) * (1.0 - grows) if grows is not None else 0.0
 
     best = max(_same_side(answers, decoys), key=chance, default=None)
     return best if best is not None and chance(best) > 0 else None

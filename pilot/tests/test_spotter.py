@@ -83,7 +83,7 @@ def test_a_safety_stop_is_blocked(finish):
 # --- boxes and words ----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("box", [None, (1, 2, 3), ("a", 1, 2, 3)])
+@pytest.mark.parametrize("box", [None, (1, 2, 3), ("a", 1, 2, 3), (10**400, 1, 2, 3)], ids=["none", "three", "a word", "huge"])
 def test_a_readable_sign_with_a_broken_box_still_counts(box):
     c = one(box=box)
     assert c.text == "Example St" and c.box is None

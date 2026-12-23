@@ -202,6 +202,15 @@ def test_new_scenery_comes_from_a_place_with_other_trees(grows, side, place):
     assert (got and got.key) == place
 
 
+@pytest.mark.parametrize("odd", [10**400, 5, -5], ids=["huge", "over 1", "under 0"])
+def test_a_chance_no_chance_can_have_is_no_answer(odd):
+    said = answers({"right": 0.9}, us_ne=0.3, uk=0.6, texas=odd) | {"scene": {"probabilities": dict(us_ne=0.3, texas=odd)}}
+    said |= {"grows_us_ne": {YESNO_TYPE: 0.1}, "grows_texas": {YESNO_TYPE: 0.1}, "grows_us_se": {YESNO_TYPE: odd}}
+    assert (pick_decoy(said, list(DECOYS)).key, pick_scene(said, list(DECOYS)).key) == ("us_ne", "us_ne")
+    said["scene"]["probabilities"] = dict(us_ne=0.3, us_se=0.3)
+    assert pick_scene(said, list(DECOYS)).key == "us_ne"
+
+
 def test_firm_retries_say_so():
     p = edit_prompt([EditStep("yard_decor", Box(0.6, 0.7, 0.8, 0.9), "remove", 1.0, firm=True)], None)
     assert "decorations out completely" in p and "obvious at a glance" in p
