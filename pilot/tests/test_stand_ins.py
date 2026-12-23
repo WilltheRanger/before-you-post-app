@@ -109,6 +109,21 @@ async def test_no_address_phone_number_or_website_the_image_model_made_up_stays(
     assert await worded("OAKDALE GARDENERS", Map(False), None, None) == [True]
 
 
+async def test_long_wording_is_looked_up_to_its_end():
+    class Estates(RealMap):
+        async def _any(self, *a):
+            return []
+
+        async def _signs(self, *a):
+            return set(), {"Riverbend Estates"}
+
+        _towns = _streets = _street_names = _any
+
+    wording = "FRESH BREAD AND CUT FLOWERS EVERY MORNING FROM THE GARDENERS BEHIND THE OLD STONE BRIDGE AT"
+    assert await worded(wording, Estates()) == [True]
+    assert await worded(f"{wording} RIVERBEND ESTATES", Estates()) == [True, False]
+
+
 class Down(RealMap):
     """Can't be reached until ``up``."""
 

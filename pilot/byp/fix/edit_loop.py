@@ -558,7 +558,7 @@ class EditLoop:
                 # The model made this name up; it must not be a real place near the user.
                 # (A map that gave no answer hasn't said so.)
                 found = await self.check.osm.confirm_clue(
-                    w.kind, got.strip()[:80], lat, lon, self.settings.town_radius_m, self.settings.block_radius_m
+                    w.kind, got.strip(), lat, lon, self.settings.town_radius_m, self.settings.block_radius_m
                 )
                 return found is False
             return True
