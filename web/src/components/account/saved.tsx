@@ -347,7 +347,7 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
             className={cn(
               'relative block h-16 w-[52px] overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
               i.id === item.id
-                ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]'
+                ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand),0_0_0_6px_var(--focus)]'
                 : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
             )}
           >

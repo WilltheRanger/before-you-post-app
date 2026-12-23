@@ -288,7 +288,7 @@ function ThemePicker({
           value={t}
           className={
             'h-9 rounded-full px-4 text-[15px] font-medium text-ink-3 outline-none transition-[color,background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)] ' +
-            'hover:text-ink-2 focus-visible:shadow-[0_0_0_2px_var(--focus)] data-[state=checked]:bg-surface data-[state=checked]:text-ink-1 data-[state=checked]:shadow-[0_1px_2px_rgb(10_37_64/0.12),0_2px_8px_-2px_rgb(10_37_64/0.18)]'
+            'hover:text-ink-2 focus-visible:shadow-[0_0_0_2px_var(--focus)] data-[state=checked]:bg-surface data-[state=checked]:text-ink-1 data-[state=checked]:shadow-[0_1px_2px_rgb(10_37_64/0.12),0_2px_8px_-2px_rgb(10_37_64/0.18)] focus-visible:data-[state=checked]:shadow-[0_0_0_2px_var(--focus)]'
           }
         >
           {t === 'light' ? 'Light' : 'Dark'}

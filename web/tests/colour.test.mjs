@@ -70,13 +70,21 @@ test("the results' dots can be seen on their cards", () => {
   ])
 })
 
+const src = join(import.meta.dirname, '../src')
+const source = (file) => readFileSync(join(src, file), 'utf8')
+
 test('a focus ring takes --focus, because the accent is too dark for one in dark mode', () => {
-  const src = join(import.meta.dirname, '../src')
   const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.tsx'))
-  const inAccent = files.flatMap((f) => {
-    const rings = readFileSync(join(src, f), 'utf8').match(/focus-visible:shadow-\[[^\]]*var\(--brand\)/g) ?? []
-    return rings.map(() => basename(f))
+  const without = files.flatMap((f) => {
+    const rings = source(f).match(/focus-visible:shadow-\[[^\]]*\]/g) ?? []
+    return rings.filter((ring) => !ring.includes('var(--focus)')).map(() => basename(f))
   })
   // these two lie on a fill of their own: the slider's white handle and the ink label "Hold to see original"
-  assert.deepEqual(inAccent.sort(), ['compare-slider.tsx', 'guard.tsx'])
+  assert.deepEqual(without.sort(), ['compare-slider.tsx', 'guard.tsx'])
+})
+
+test('the keyboard can be seen on what is already chosen', () => {
+  // both have a shadow of their own once chosen, and it would lie over the ring
+  assert.match(source('components/account/settings.tsx'), /focus-visible:data-\[state=checked\]:shadow-\[[^\]]*var\(--focus\)/)
+  assert.match(source('components/account/saved.tsx'), /i\.id === item\.id\s*\? '[^']* focus-visible:shadow-\[[^\]]*var\(--focus\)/)
 })
