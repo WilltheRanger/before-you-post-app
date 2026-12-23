@@ -66,6 +66,17 @@ test('only a matching library photo or a direct capture gets a rounded location 
   assert.equal(await eligibleUpload(new Blob(), false, () => assert.fail('asked for the location')), null)
 })
 
+test('a question about the location that nobody answers does not hold the photo up', async (t) => {
+  const { locationReading } = await import('../src/lib/phone-access.ts')
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  t.after(() => Object.defineProperty(globalThis, 'navigator', real))
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { geolocation: { getCurrentPosition() {} } } })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reading = locationReading()
+  t.mock.timers.tick(60_000)
+  assert.equal(await Promise.race([reading, new Promise((done) => setImmediate(done, 'still waiting'))]), null)
+})
+
 test('a photo from somewhere else is sent without any location, and never half of one', async () => {
   const { fixForm } = await import('../src/lib/api.ts')
   const photo = new File(['photo'], 'IMG_0001.jpg', { type: 'image/jpeg' })

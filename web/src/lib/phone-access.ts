@@ -5,11 +5,19 @@ import { shortFormatList } from './heic.ts'
 type Position = { latitude: number; longitude: number }
 type Live = Position & { accuracy: number; timestamp: number }
 
+// The browser asks the person first, and some never say that the question was closed: no answer is a no.
+const ASKING_MS = 60_000
+
 export function locationReading(): Promise<Live | null> {
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     if (!navigator.geolocation) {
-      resolve(null)
+      done(null)
       return
+    }
+    const late = setTimeout(done, ASKING_MS, null)
+    const resolve = (reading: Live | null) => {
+      clearTimeout(late)
+      done(reading)
     }
     navigator.geolocation.getCurrentPosition(
       ({ coords, timestamp }) =>
