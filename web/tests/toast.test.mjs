@@ -23,6 +23,39 @@ test('a message waits for the code that shows it, and one that was taken back me
   )
 })
 
+test('messages stand above a phone’s button bar, however many rows its buttons take', async (t) => {
+  const { load } = await components(t)
+  const { barRef } = await load('lib/toast.ts')
+  const root = new Map()
+  let measure
+  globalThis.document = {
+    documentElement: { style: { setProperty: (name, value) => root.set(name, value), removeProperty: (name) => root.delete(name) } },
+  }
+  globalThis.ResizeObserver = class {
+    constructor(changed) {
+      measure = changed
+    }
+    observe() {
+      measure()
+    }
+    disconnect() {
+      measure = undefined
+    }
+  }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.ResizeObserver
+  })
+  const bar = { offsetHeight: 88 }
+  const gone = barRef(bar)
+  assert.deepEqual([...root], [['--toast-bottom', '104px']])
+  bar.offsetHeight = 144 // on a narrower window one button goes under the other
+  measure()
+  assert.deepEqual([...root], [['--toast-bottom', '160px']])
+  gone()
+  assert.deepEqual([[...root], measure], [[], undefined])
+})
+
 test('a message is still said when that code can’t be had', async (t) => {
   const { load } = await components(t, 'ui/toaster.tsx')
   const { listen, ready, toast } = await load('lib/toast.ts')

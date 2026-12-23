@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Camera } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { barRef } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 /*
@@ -99,7 +100,7 @@ export function CameraCapture({
         </h1>
         {failure ? <p className="text-body text-ink-2">You can still choose a photo from your library.</p> : null}
       </div>
-      <div data-bar className="sticky bottom-0 mt-auto flex gap-2 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] md:px-12">
+      <div ref={barRef} className="sticky bottom-0 mt-auto flex gap-2 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] md:px-12">
         <Button variant="ghost" size="tall" className="max-[374px]:px-3" onClick={onCancel}>
           Go back
         </Button>

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Download, Share2, X } from 'lucide-react'
-import { toast } from '@/lib/toast'
+import { barRef, toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { PageTitle, titleSize } from '@/components/account/page-title'
@@ -305,7 +305,7 @@ export function ViewerBody({
           {others ? <div className="mt-3">{others}</div> : null}
           <div className="flex">{remove}</div>
           {actions ? (
-            <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12">{actions}</div>
+            <div ref={barRef} className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12">{actions}</div>
           ) : null}
         </div>
       </div>

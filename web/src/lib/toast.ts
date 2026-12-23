@@ -24,6 +24,18 @@ export function ready() {
   return code
 }
 
+/* The `ref` of a phone's button bar: messages stay clear of it, however many rows its buttons take. */
+export function barRef(bar: HTMLElement | null) {
+  if (!bar) return
+  const { style } = document.documentElement
+  const ro = new ResizeObserver(() => style.setProperty('--toast-bottom', `${bar.offsetHeight + 16}px`))
+  ro.observe(bar)
+  return () => {
+    ro.disconnect()
+    style.removeProperty('--toast-bottom')
+  }
+}
+
 const say = (show: (toast: Code['toast']) => void, words?: string) =>
   void ready().then(
     (c) => show(c.toast),

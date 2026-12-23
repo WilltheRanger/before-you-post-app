@@ -8,7 +8,7 @@ export function Toaster() {
     <Sonner
       // on the photo, or beside the start's column: never over the words and buttons it is about
       position="bottom-left"
-      // above the label in a photo's corner, and above a phone's button bar (globals.css)
+      // above the label in a photo's corner, and above a phone's button bar (barRef in lib/toast.ts)
       offset={{ bottom: 'var(--toast-bottom, 52px)' }}
       mobileOffset={{ bottom: 'var(--toast-bottom, 16px)' }}
       toastOptions={{

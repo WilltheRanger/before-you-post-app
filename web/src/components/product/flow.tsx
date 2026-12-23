@@ -22,6 +22,7 @@ import { SPENT } from '@/lib/api'
 import { listed } from '@/lib/listed'
 import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
+import { barRef } from '@/lib/toast'
 
 export { CompactContext, PageHeadingContext }
 
@@ -949,7 +950,7 @@ export function PanelShell({
       ) : null}
       {actions ? (
         <div
-          data-bar={(compact && onPage) || undefined}
+          ref={compact && onPage ? barRef : undefined}
           className={cn(
             'flex flex-col gap-2',
             // on phones the actions sit in a bar at the bottom; on desktop they follow the content, and in
