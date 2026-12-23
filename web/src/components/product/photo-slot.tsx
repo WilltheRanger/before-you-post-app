@@ -9,6 +9,9 @@ import { useGuard } from './guard'
   screenshot; anything without either keeps a single flat fill, so an empty slot reads as a frame
   waiting for a picture, not a loading skeleton. On a photo, marks switch to white with a navy halo
   (the .on-photo tokens), which reads on any picture; on the light screenshot they stay ink.
+
+  A screen reader finds one image, named by `slot`, and after it what lies on the photo: the label with the
+  answer can't be inside the image, where nobody would hear it.
 */
 export function PhotoSlot({
   aspect = '4 / 5',
@@ -43,11 +46,10 @@ export function PhotoSlot({
   return (
     <div
       data-slot={slot}
-      role="img"
-      aria-label={slot}
       className={cn('relative w-full overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
       style={{ aspectRatio: aspect }}
     >
+      {slot ? <span role="img" aria-label={slot} className="absolute inset-0" /> : null}
       {src ? (
         <img
           src={src}

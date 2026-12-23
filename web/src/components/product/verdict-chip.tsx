@@ -60,7 +60,6 @@ export function VerdictChip({
   over,
   corner,
   radius = '2xl',
-  live = true,
   className,
 }: {
   state: ChipState
@@ -68,8 +67,6 @@ export function VerdictChip({
   over?: string
   corner?: Corner
   radius?: 'none' | 'xl' | '2xl'
-  /** a status that can change (the flow); a grid of saved photos shows still labels instead */
-  live?: boolean
   className?: string
 }) {
   const busy = state === 'checking' || state === 'fixing'
@@ -81,7 +78,6 @@ export function VerdictChip({
   )
   return (
     <span
-      role={live ? 'status' : undefined}
       className={cn(
         'whitespace-nowrap font-semibold transition-colors duration-[var(--dur-menu)] ease-[var(--ease)]',
         // as wide as its longest words, so it holds still while they change

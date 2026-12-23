@@ -26,6 +26,7 @@ import { paced } from '@/lib/pace'
 import { MAX_MB, copyToSend, openPicked } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
 import { capabilities, type Capabilities } from '@/lib/server'
+import { spoken } from '@/lib/spoken'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
 import { AccountMenu } from '@/components/account/account-menu'
@@ -397,6 +398,10 @@ export default function Check() {
           }}
         />
       </GuardProvider>
+      {/* here through every step: words are only read out where there was something before them */}
+      <p role="status" className="sr-only">
+        {spoken(ctx)}
+      </p>
     </div>
   )
 }

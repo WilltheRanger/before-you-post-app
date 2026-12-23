@@ -237,7 +237,7 @@ export function ViewerBody({
 
   const r = ratio(item)
   const answer = item.after ? (
-    <VerdictChip state={item.after} live={false} size={compact ? 'app' : 'hero'} corner="bl" radius="none" className="pointer-events-none absolute bottom-0 left-0" />
+    <VerdictChip state={item.after} size={compact ? 'app' : 'hero'} corner="bl" radius="none" className="pointer-events-none absolute bottom-0 left-0" />
   ) : null
   const picture = (
     <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>

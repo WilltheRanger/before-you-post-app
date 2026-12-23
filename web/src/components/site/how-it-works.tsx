@@ -148,7 +148,7 @@ function Picture({ step }: { step: number }) {
           ))}
         </div>
       ) : null}
-      {step === 4 ? <VerdictChip state={porch.after} size="hero" corner="bl" radius="none" live={false} className="absolute bottom-0 left-0" /> : null}
+      {step === 4 ? <VerdictChip state={porch.after} size="hero" corner="bl" radius="none" className="absolute bottom-0 left-0" /> : null}
     </PhotoSlot>
   )
 }

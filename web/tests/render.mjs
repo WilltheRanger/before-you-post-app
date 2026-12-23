@@ -17,3 +17,21 @@ export async function components(t) {
     html: (component, props, ...children) => renderToStaticMarkup(createElement(component, props, ...children)),
   }
 }
+
+/** The words a screen reader finds on a page: a picture is its name, and nothing that is hidden from it counts. */
+export function heard(html) {
+  const words = []
+  const inside = [] // for each open element: does it silence what it holds?
+  for (const [, end, tag, attributes, text] of html.matchAll(/<(\/?)([a-zA-Z0-9]+)([^>]*)>|([^<]+)/g)) {
+    const silent = inside.includes(true)
+    if (text) {
+      if (!silent) words.push(text)
+    } else if (end) inside.pop()
+    else {
+      const picture = /\brole="img"/.test(attributes)
+      if (picture && !silent) words.push(`[${/\baria-label="([^"]*)"/.exec(attributes)?.[1] ?? 'no name'}]`)
+      if (!/^(img|input|br|hr)$/.test(tag)) inside.push(picture || /\baria-hidden="true"/.test(attributes))
+    }
+  }
+  return words.join(' ')
+}

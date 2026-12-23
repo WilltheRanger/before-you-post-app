@@ -127,7 +127,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const swappedOut = compared && guard.on && guard.shown
   const big = !compact && !screenshot // the label is a size larger on a photo that fills half a window
   // each answer rides on its own copy: how close the AI got before on the left, and after on the right
-  const first = compared && ctx.sample.before ? <Label state={ctx.sample.before} corner="bl" boxed={screenshot} live={false} big={big} /> : null
+  const first = compared && ctx.sample.before ? <Label state={ctx.sample.before} corner="bl" boxed={screenshot} big={big} /> : null
   const answer: ChipState = step === 'unknown' ? 'unknown' : step === 'miss' && !ctx.own ? 'town' : (sample.after ?? 'unscored')
   const label = isEnding(step) ? (
     swappedOut ? null : (
@@ -225,14 +225,13 @@ const working = (ctx: FlowCtx) => {
 }
 
 /* The label in the photo's corner. An edge-to-edge photo has no radius to follow; a screenshot has. */
-function Label({ state, corner, boxed, live, big }: { state: ChipState; corner: 'bl' | 'br' | 'b'; boxed: boolean; live?: boolean; big: boolean }) {
+function Label({ state, corner, boxed, big }: { state: ChipState; corner: 'bl' | 'br' | 'b'; boxed: boolean; big: boolean }) {
   return (
     <VerdictChip
       state={state}
       size={big ? 'hero' : 'app'}
       corner={corner}
       radius={boxed ? 'xl' : 'none'}
-      live={live}
       className={cn(
         'pointer-events-none absolute bottom-0',
         corner === 'br' ? 'right-0' : corner === 'bl' ? 'left-0' : 'left-1/2 -translate-x-1/2',

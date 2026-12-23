@@ -177,7 +177,8 @@ export function ScreenShot({ version }: { version: Version }) {
     return () => ro.disconnect()
   }, [])
   return (
-    <div ref={ref} className="absolute inset-0 overflow-hidden">
+    // its words belong to a picture, and whoever draws it names that
+    <div ref={ref} aria-hidden className="absolute inset-0 overflow-hidden">
       <div
         className="relative h-[844px] w-[390px] origin-top-left"
         style={{ transform: `scale(${k})`, visibility: k ? undefined : 'hidden' }}
