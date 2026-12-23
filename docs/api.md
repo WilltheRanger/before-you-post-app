@@ -332,7 +332,8 @@ other identifying details. If the editor can't do that in two tries, the real si
 or another restriction could mislead somebody. It is listed as `still_found`, with no `fixed` line, and the check
 that counts looks at the photo with the real sign in it. The rest of the photo is fixed as usual.
 
-A ban that hangs in front of another sign is a sign of its own: neither takes on the other's words.
+A ban that hangs in front of another sign is a sign of its own: neither takes on the other's words. A close-up
+of the ban can show the sign above it as well, so our own new names and numbers there don't count against it.
 
 Street signs, house numbers and plates get made-up text. A plate that names its street, too, gets both from
 us, and the image model is asked to replace all of its lettering: asked for other digits, it would leave the

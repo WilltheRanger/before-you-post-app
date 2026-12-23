@@ -556,6 +556,10 @@ class EditLoop:
         async def stays(w: Write, got: str | None) -> bool:
             if w in odd:
                 return False
+            second = ours_say(w)
+            if w.text == NO_PARKING:  # a street's sign above it can be in the same picture, and that has our name by now
+                made = set(words(" ".join([*cast.numbers, *cast.streets])))
+                got, second = (t and " ".join(x for x in words(t) if x not in made) for t in (got, second))
             ours = matches(got, w.text, w.also)
             real = cast.readings(w.box)
             # We may only have learned what the original said while proofreading this edit.
@@ -568,7 +572,6 @@ class EditLoop:
             if lettering_leaks(w.kind, got, real, ours and not (w in blind and real)):
                 return False
             here = [r for r in lines if overlap(r.box, w.box) > 0.3]
-            second = ours_say(w)
             # A blank, a translation or a different restriction is not a valid replacement.
             # (On a small sign our own reader may get only one of the two words. That is no other restriction.)
             agrees = matches(second, NO_PARKING) or set(words(second)) <= set(words(NO_PARKING))

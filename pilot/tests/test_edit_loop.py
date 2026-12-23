@@ -608,6 +608,29 @@ def test_a_second_reader_may_miss_a_word_but_not_read_another(monkeypatch, secon
     assert "STOPPING" not in response.text and "THURSDAY" not in response.text
 
 
+@pytest.mark.parametrize(("above", "tries"), [("{}", 1), ("{} THURSDAY", 2), ("HOLLOWAY", 2)])
+async def test_our_own_name_on_the_sign_above_is_no_part_of_a_parking_ban(monkeypatch, above, tries):
+    """A picture of the ban shows some of what hangs beside it. One that was right went back as it had been."""
+    from byp.fix.regions import Region
+
+    blade, names = Box(SIGN.x0, SIGN.y0 - 0.06, SIGN.x1, SIGN.y0 + 0.01), []
+
+    class Both:
+        async def read(self, rgb, boxes, expected):
+            names.extend(t for t, _ in expected if t not in ("", "NO PARKING"))
+            return Status.OK, [f"{above.format(names[0])} {t}" if t == "NO PARKING" else t for t, _ in expected], 0.0
+
+    async def own_reader(finders, rgb):
+        return [Region("community_sign", SIGN, f"{above.format(names[0])} NO PARKING")] if names else []
+
+    monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
+    clues = [PARKING_BAN, ClueFinding("street_sign", "OAK ST", blade)]
+    lp, ed = loop([AttackResult(Status.OK, NEAR, clues), AttackResult(Status.OK, FAR)], reader=Both())
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
+    assert [w.text for w in ed.letters].count("NO PARKING") == tries
+    assert [n.reason for n in out.not_fixed] == ["still_found"] * (tries - 1)
+
+
 async def test_with_the_map_down_a_street_sign_gets_words_that_name_no_street():
     lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], Unreachable(set()))
     out = await lp.run(make_jpeg(seed=19), lat=LAT, lon=LON)
