@@ -36,9 +36,9 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
   }
 
   return (
-    <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className)}>
+    <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className, saved && 'mr-0')}>
       {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
-      <p role="status" className={saved ? 'flex items-center gap-2 text-body text-ink-1' : 'sr-only'}>
+      <p role="status" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
         {saved ? (
           <>
             <BookmarkCheck aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
@@ -50,7 +50,7 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
         ) : null}
       </p>
       {saved ? (
-        <Button asChild variant="link" className="text-body">
+        <Button asChild variant="link" className="text-small">
           <Link href="/photos">View</Link>
         </Button>
       ) : (

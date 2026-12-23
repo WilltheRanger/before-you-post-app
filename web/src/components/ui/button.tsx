@@ -33,6 +33,8 @@ const buttonVariants = cva(
         tall: 'h-12 px-5 text-body',
       },
     },
+    // a link lines up with the words around it; set after the size, whose padding would win
+    compoundVariants: [{ variant: 'link', class: 'px-0' }],
     defaultVariants: { variant: 'primary', size: 'md' },
   },
 )
