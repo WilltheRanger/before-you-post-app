@@ -1,7 +1,5 @@
 """Thursday's steps, with made-up photos, a stand-in for Wikimedia Commons and no AI."""
 
-import shutil
-
 import httpx
 import pytest
 
@@ -135,4 +133,3 @@ def test_the_whole_test_with_drawings(tmp_path, monkeypatch, capsys, here):  # n
         assert "Selected: 4 of 4 originals. Complete fresh trios: 2 of 4." in text
         assert "Our check passed 2 of 2 fixed photos (2 at Strong)" in text
         assert "10." not in text.replace("10.0%", "") and "-140" not in text
-    shutil.rmtree(tmp_path / "out")
