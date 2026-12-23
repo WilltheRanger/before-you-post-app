@@ -14,7 +14,7 @@ from byp.fix.standins import (
     strange_names,
 )
 from byp.images import Box
-from byp.names import ordinary, street
+from byp.names import close, ordinary, street
 from byp.providers.base import ClueFinding
 from byp.providers.fake import FakeOsm
 
@@ -91,6 +91,18 @@ async def test_names_like_the_real_ones_are_never_picked():
     for seed in range(20):
         c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), near=near, seed=seed)
         assert street((await c.write("street_sign", A))[0]).core == "birch"
+
+
+async def test_a_street_map_holds_nobody_else_up(monkeypatch):
+    # When names ran low, each was compared with every street in the photo again, for every sign: 70 took 12 seconds.
+    compared, rng = [], random.Random(0)
+    monkeypatch.setattr("byp.fix.cast.close", lambda a, b: compared.append(a) or close(a, b))
+    boxes = [Box(x / 10, y / 10, x / 10 + 0.08, y / 10 + 0.05) for x in range(10) for y in range(6)]
+    names = ["".join(rng.choice("BDFGKLMNPRSTV") + rng.choice("AEIOU") for _ in range(3)) for _ in boxes]
+    c = cast(*(("street_sign", f"{name} ST", box) for name, box in zip(names, boxes)))
+    for box in boxes:
+        await c.write("street_sign", box)
+    assert len(compared) < len(US_STREETS) * 2 * len(boxes)  # each once, with the real names and the new ones
 
 
 async def test_every_ending_is_as_likely_as_any_other():

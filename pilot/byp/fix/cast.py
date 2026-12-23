@@ -249,15 +249,15 @@ class Cast:
             self._rng.shuffle(self._names)
         real = [s.core for _, _, text in self._signs for s in streets_in(text or "")]
         used = [street(name).core for _, name in self._streets]
-        # Nothing like a real sign here, and never one word twice ("Oak St" beside "Oak Ln").
-        fits = lambda n: not any(close(street(n).core, c) for c in (*real, *used))  # noqa: E731
-        order = sorted(self._names, key=lambda n: len(n) > SHORT_NAME) if short else self._names
+        order = sorted(self._names, key=lambda n: len(n) > SHORT_NAME) if short else list(self._names)
         if self._lat is None and self._numbered:
             order = []
-        name = next((n for n in order if fits(n)), None)
-        if name:
-            self._names.remove(name)
-            return name
+        for name in order:
+            self._names.remove(name)  # one that doesn't fit now never will: a street map has a hundred real names
+            core = street(name).core
+            # Nothing like a real sign here, and never one word twice ("Oak St" beside "Oak Ln").
+            if not any(close(core, c) for c in (*real, *used)):
+                return name
         taken = {name for _, name in self._streets}
         words = no_street_words(self.decoy)
         return next((w for w in words if w not in taken), words[0])
