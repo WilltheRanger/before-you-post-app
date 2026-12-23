@@ -99,7 +99,8 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
             img.load()
             if img.mode == "RGB":  # turning and recolouring each take a copy, so do them on a small one
                 img = shrink(img, long_edge)
-            rgb = shrink(_to_srgb(_upright(img)), long_edge)
+            img = _upright(img)
+            rgb = shrink(_on_white(img, _to_srgb(img)), long_edge)
     except ImageRejected:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
@@ -149,6 +150,14 @@ def _to_srgb(img: Image.Image) -> Image.Image:
     if img.mode.startswith("I"):  # 16 bits of grey, which convert() cuts off at 255: nearly all of it would be white
         img = img.point(lambda v: v * (1 / 257)).convert("L")
     return img.convert("RGB")
+
+
+def _on_white(img: Image.Image, rgb: Image.Image) -> Image.Image:
+    """``rgb`` with the see-through parts of ``img`` white, like in the app. In the file, what somebody erased
+    often still has its colours."""
+    if not img.has_transparency_data:
+        return rgb
+    return Image.composite(rgb, Image.new("RGB", rgb.size, "white"), img.convert("RGBA").getchannel("A"))
 
 
 def shrink(img: Image.Image, long_edge: int) -> Image.Image:

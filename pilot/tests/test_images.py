@@ -80,6 +80,20 @@ def test_a_scan_with_sixteen_bits_of_grey_is_not_a_white_photo():
         assert apart(decode_safely(data, long_edge=edge, **LIMITS), plain) < 1
 
 
+@pytest.mark.parametrize(("mode", "fmt"), [("RGBA", "PNG"), ("RGBA", "WEBP"), ("LA", "PNG")])
+def test_what_somebody_erased_does_not_come_back(mode, fmt):
+    # A see-through part keeps the colours it had in the file. The app shows and sends such a part as white.
+    shown, seen = picture(1200, 900), Image.new("L", (1200, 900), 255)
+    seen.paste(0, (0, 0, 400, 300))
+    whole = shown.copy()
+    whole.putalpha(seen)
+    shown.paste("white", (0, 0, 400, 300))
+    data = saved(whole.convert(mode), fmt, **({"lossless": True, "exact": True} if fmt == "WEBP" else {}))
+    for edge in (0, 300):
+        plain = decode_safely(saved(shown.convert(mode[:-1]), "PNG"), long_edge=edge, **LIMITS)
+        assert apart(decode_safely(data, long_edge=edge, **LIMITS), plain) < 1
+
+
 def test_a_photo_is_never_enlarged_and_zero_means_all_of_it():
     data = saved(picture(640, 480))
     for edge in (0, 640, 5000):
