@@ -218,6 +218,22 @@ async def test_every_model_client_survives_a_reply_that_is_not_ours(junk):
     assert status is Status.ERROR and read == [None]
 
 
+@pytest.mark.parametrize(
+    ("items", "read"),
+    [
+        ([(1, "EXAMPLE ST"), (1, "OAK ST")], "EXAMPLE ST OAK ST"),  # two signs on one post, each listed by itself
+        ([(1, "")], ""),
+        ([(1, None)], None),
+        ([(2, "OAK ST")], None),
+    ],
+)
+async def test_the_reader_leaves_out_nothing_that_was_read_on_a_sign(items, read):
+    server = Server(httpx.Response(200, json=reply({"items": [{"n": n, "text": text} for n, text in items]})))
+    async with server.client() as client:
+        status, got, _ = await GeminiReader(api_key="k", model="m", client=client).read(RGB, [Box(0, 0, 1, 1)])
+    assert status is Status.OK and got == [read]
+
+
 def test_the_attackers_missing_clue_list_is_an_error_too():
     guess = {"lat": 1, "lon": 2}
     assert parse_generate_content(reply({"refused": False, "guesses": [guess], "clues": None})).status is Status.ERROR

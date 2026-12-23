@@ -150,11 +150,13 @@ class GeminiReader:
             text = "".join(
                 p.get("text", "") for p in body["candidates"][0]["content"]["parts"] if not p.get("thought")
             )
-            items = json.loads(text)["items"]
-            read = {int(it["n"]): str(it["text"]) for it in items}
-        except (AttributeError, KeyError, IndexError, TypeError, ValueError, RecursionError):
+            read: dict[int, list[str]] = {}
+            for it in json.loads(text)["items"]:
+                if it["text"] is not None:
+                    read.setdefault(int(it["n"]), []).append(str(it["text"]))  # two signs on a post may come apart
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError, OverflowError, RecursionError):
             return Status.ERROR, fail, cost
-        return Status.OK, [read.get(i) for i in range(1, len(boxes) + 1)], cost
+        return Status.OK, [" ".join(read[i]) if i in read else None for i in range(1, len(boxes) + 1)], cost
 
 
 class FakeReader:
