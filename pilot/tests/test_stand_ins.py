@@ -191,6 +191,20 @@ async def test_our_own_house_number_beside_a_sign_is_no_reason_to_letter_that_ag
     assert (sorted(tries), [f.action for f in out.fixes]) == ([False, True], ["swapped", "swapped"])
 
 
+@pytest.mark.parametrize("kind", ["yard_sign", "house_number"])
+@pytest.mark.parametrize("said", ["EXAMPLE ST", "5937 EXAMPLE"])
+async def test_the_words_of_one_sign_do_not_stay_on_another(said, kind):
+    class Mixed(Reads):
+        async def read(self, rgb, boxes, expected=()):
+            mixed = [(not t and kind == "yard_sign") or (t.isdigit() and kind == "house_number") for t, _ in expected]
+            return Status.OK, [said if m else f"{t} {a}".strip() or "GARDENERS" for m, (t, a) in zip(mixed, expected)], 0.0
+
+    signs = [ClueFinding("street_sign", "EXAMPLE ST", CORNER), ClueFinding("house_number", "4821", Box(0.1, 0.6, 0.2, 0.66))]
+    out, tries = await reworded(Mixed(""), Map(False), beside=signs)
+    # The yard sign gets our own words then. The plate has the street's real name on it twice, so it is made plain.
+    assert (len(tries), out.made_plain) == (4, 1 if kind == "house_number" else 0)
+
+
 @pytest.mark.parametrize("kind", ["yard_sign", "map_or_address_text"])
 @pytest.mark.parametrize(
     ("wording", "found"),

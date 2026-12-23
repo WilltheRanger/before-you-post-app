@@ -23,7 +23,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..images import Box
-from ..names import close, foreign_letters, street, streets_in, words
+from ..names import close, foreign_letters, ordinary, street, streets_in, words
 from ..providers.base import OSM_CHECKABLE, ClueFinding
 from ..providers.planner import Decoy
 from .regions import classify_text, is_notice, overlap
@@ -79,6 +79,10 @@ class Cast:
             if text is not None and overlap(b, box) > 0.3:
                 out.setdefault("".join(words(text)), text)
         return list(out.values())
+
+    def elsewhere(self, box: Box) -> list[str]:
+        """What the photo's other signs really say, but for words found in every town."""
+        return [text for _, b, text in self._signs if text and overlap(b, box) <= 0.3 and not ordinary(text)]
 
     def notice(self, box: Box) -> bool:
         """Whether this tells drivers what to do (NO PARKING THURSDAY), whatever the clue finder calls it. A post

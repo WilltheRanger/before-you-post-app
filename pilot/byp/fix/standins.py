@@ -187,6 +187,13 @@ def lettering_leaks(kind: str, read: str | None, real: str | list[str] | None, o
     return False
 
 
+def repeats(read: str, real: str) -> bool:
+    """Whether a sign now has everything on it that another one in the photo could be found by."""
+    left = telling_words(real) or words(real)
+    whole = _closed_up(real)
+    return len(whole) > 1 and (set(left) <= set(words(read)) or _closed_up(read) == whole)
+
+
 def strange_names(read: str, *ours: str) -> list[str]:
     """The street names in what was read that aren't ours, leaving out cut-off pieces of ours."""
     mine = _closed_up(" ".join(ours))
