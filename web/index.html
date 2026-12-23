@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#F6F9FC" />
     <!-- the card a link unfurls into (messages, Slack, X); the picture is the landing's hero -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="%VITE_SITE_URL%" />
     <meta property="og:site_name" content="Before You Post" />
     <meta property="og:title" content="Before You Post" />
     <meta property="og:description" content="Finds what in a photo shows where you live, swaps it for a stand-in, then checks the photo again." />
@@ -26,6 +27,7 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript><p class="p-6">Before You Post needs JavaScript. Turn it on, then load this page again.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
