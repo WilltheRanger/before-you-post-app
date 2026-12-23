@@ -49,7 +49,7 @@ const SHAPE: Record<Corner, Record<'none' | 'xl' | '2xl', string>> = {
 }
 
 /*
-  The verdict: a flat tinted label, flush in the photo's corner like a label on a print. No pill,
+  The verdict: a flat solid label, flush in the photo's corner like a label on a print. No pill,
   no status dot, no shadow (the owner found the floating pill AI-looking and picked this, Dec 20).
   While a check or a fix runs it turns ink and shows Signal's typing dots. Its words roll when the
   answer changes.

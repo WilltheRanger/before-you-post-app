@@ -33,10 +33,10 @@ function scrollToId(e: React.MouseEvent, hash: string) {
   top while the page scrolls under it. The wordmark lines up with the page's content edge.
 */
 /*
-  Over the navy band or the footer (marked data-nav-dark) the bar takes the dark scheme, so its
+  Over a dark section (marked data-nav-dark) the bar takes the dark scheme, so its
   clear white glass never turns into a grey slab over navy (reviewer, Dec 20). It switches when the
-  navy reaches the bar's middle line, checked once a frame while the page scrolls. The privacy
-  band's edges slant (data-nav-dark="slant", 10.5vw across the page), so there it switches where
+  dark reaches the bar's middle line, checked once a frame while the page scrolls. The closing's
+  edge slants (data-nav-dark="slant", 10.5vw across the page), so there it switches where
   the edge crosses the middle of the bar, halfway down the slant.
 */
 function useOverDark() {

@@ -97,7 +97,6 @@
   --shadow-float: 0 1px 2px var(--shadow-1), 0 12px 32px -12px var(--shadow-3);
   /* the hero photo only: two long, soft layers. Everything else uses --shadow-card */
   --shadow-deep: 0 50px 100px -20px rgb(10 37 64 / 0.22), 0 30px 60px -30px rgb(10 37 64 / 0.28);
-  --chip-highlight: rgb(255 255 255 / 0.7);
 
   /* shadcn variables, all overridden */
   --background: var(--page);
@@ -183,7 +182,6 @@
   --shadow-2: rgb(0 0 0 / 0.3);
   --shadow-3: rgb(0 0 0 / 0.5);
   --shadow-deep: 0 50px 100px -20px rgb(0 0 0 / 0.5), 0 30px 60px -30px rgb(0 0 0 / 0.6);
-  --chip-highlight: rgb(255 255 255 / 0.06);
   --glass: rgb(15 45 79 / 0.64);
   --glass-edge: rgb(246 249 252 / 0.1);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2), 0 10px 30px -12px rgb(0 0 0 / 0.5);
