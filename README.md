@@ -192,7 +192,7 @@ No keys needed: the server can give example answers. You need Python 3.11 or new
 cd pilot
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,fix,eval]"
-pytest   # about 2,100 tests, a few minutes, all offline
+pytest   # about 2,100 tests, four minutes, all offline
 BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 uvicorn byp.app:app
 ```
 
