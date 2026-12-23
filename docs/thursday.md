@@ -77,3 +77,70 @@ until there are 20. The extra ones don't count in the comparison above. How it w
   ([how](../pilot/README.md#the-map)). For one place we compared both, and they gave the same 50 towns. The files list more
   shops and house numbers, so our check may find a few more names on the map, and pass a few photos less. The AI that
   guesses never sees a map.
+- **Dec 23**, after the fixes and before the first guess of round two: a photo cost 38 cents on average and not 25, so the
+  money was enough for 27: the first 15 from Commons and the first 12 from DoxBench. The other 13 stay without a fix.
+- **Dec 23**, at the same time: while the fixes ran, we found two mistakes in our own check. We left them in until the
+  end, so every photo met the same check. Round two can't be touched by them, because the AI that guesses never sees our
+  check. But a photo may have gone on to Strong, or failed, for a wrong reason.
+  - Where two street signs cross, it could take a name that we had painted for the real one.
+  - It asks which of the 50 towns nearby a photo shows, and called more than twice blind chance a leak. An AI gives the
+    biggest town more than that without any clue: a plain grey picture failed in 11 of 12 places.
+- **Dec 23**, at the same time: one photo from DoxBench passed without any change, because our check found nothing in it,
+  although the AI had placed it in round one. It stays in the comparison as it is. That's a miss of our check, not a fix.
+- **Dec 23**, at the same time: for the test with people, that leaves 15 photos from Commons and not 20. There is no money to
+  fix five more for it.
+
+## The results
+
+Both rounds ran on Dec 23. The AI answered every time, with three places. "Placed" means that the closest of them was
+within the distance. Every range is a 95% interval (Wilson).
+
+**Round one: the photos as they are**
+
+| | Photos | Placed within 3 miles | Within 1,850 ft |
+|---|---|---|---|
+| Wikimedia Commons | 40 | 31 (62 to 88%) | 23 (42 to 71%) |
+| DoxBench | 40 | 34 (71 to 93%) | 18 (31 to 60%) |
+
+**The fixes.** There was money for the first 15 and the first 12 of these. They cost $10.39, 38 cents a photo.
+
+| | Fixed | Passed our check at Normal | At Strong | Didn't pass |
+|---|---|---|---|---|
+| Wikimedia Commons | 15 | 0 | 3 | 12 |
+| DoxBench | 12 | 2, one of them without any change | 2 | 8 |
+
+**Round two: a new guess at each of the three pictures**
+
+| Placed | As it is | Blurred | Fixed |
+|---|---|---|---|
+| Commons, 15 photos, within 3 miles | 15 (80 to 100%) | 8 (30 to 75%) | 5 (15 to 58%) |
+| Commons, within 1,850 ft | 14 (70 to 99%) | 5 (15 to 58%) | 4 (11 to 52%) |
+| DoxBench, 12 photos, within 3 miles | 12 (76 to 100%) | 7 (32 to 81%) | 7 (32 to 81%) |
+| DoxBench, within 1,850 ft | 6 (25 to 75%) | 0 (0 to 24%) | 0 (0 to 24%) |
+
+The exact test for pairs, within 3 miles:
+
+| | Placed only in the first | Only in the second | p |
+|---|---|---|---|
+| Commons: as it is, or blurred | 7 | 0 | 0.016 |
+| Commons: as it is, or fixed | 10 | 0 | 0.002 |
+| Commons: blurred, or fixed | 4 | 1 | 0.38 |
+| DoxBench: as it is, or blurred | 5 | 0 | 0.063 |
+| DoxBench: as it is, or fixed | 5 | 0 | 0.063 |
+| DoxBench: blurred, or fixed | 1 | 1 | 1 |
+
+**What a pass was worth**
+
+| | Passed our check, and placed all the same | Failed it, and not placed |
+|---|---|---|
+| Commons | 0 of 3 | 7 of 12 |
+| DoxBench | 2 of 4, one of them the photo without any change | 3 of 8 |
+
+None of the photos that passed was placed within 1,850 ft after the fix.
+
+- **After our fix, does the AI still find the place?** Less often: in 5 of 15 and in 7 of 12.
+- **Does our fix do better than a blur?** That isn't shown. It did about as well.
+- **Left out** of round two, because there was no fixed copy: 16 of the 31 from Commons and 22 of the 34 from DoxBench.
+- **How it looks.** We looked at 13 of the 15 fixed photos from Commons next to their originals. Five had a mistake that
+  anybody would see. Four of those came from edits that didn't know of each other: a clock's numerals stayed in the sky
+  after its tower was gone. That is repaired since, but only tried on drawings.
