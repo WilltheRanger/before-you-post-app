@@ -484,8 +484,8 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
         style={{ objectPosition: `50% ${VIEW[s.id]}%` }}
       />
     ) : s.screen === 'ride' ? (
-      // the pickup, the driver and the plate; a phone's close-up is too small for words, so there it is the map
-      <span className={cn('absolute inset-x-0 block text-left', rows ? 'top-0' : 'bottom-0')} style={{ aspectRatio: s.aspect, translate: rows ? '0 -6.5%' : '0 14.7%' }}>
+      // the car, its route and the street's name, which is too small to read in a row
+      <span className="absolute left-[-4.7%] top-0 block w-[130%] text-left" style={{ aspectRatio: s.aspect, translate: rows ? '0 -13.5%' : '0 -14.9%' }}>
         <ScreenShot version="original" />
       </span>
     ) : null
