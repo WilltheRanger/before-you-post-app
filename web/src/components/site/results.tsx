@@ -29,10 +29,11 @@ export function Results() {
                     <dt className="font-medium text-ink-1">{row.name}</dt>
                     <dd className="tabular text-ink-2">
                       {row.placed} of {g.photos}
-                      <span className="ml-3 text-small text-ink-3">{range(row.placed, g.photos)}</span>
+                      <span className="ml-3 inline-block min-w-[5rem] text-right text-small text-ink-3">{range(row.placed, g.photos)}</span>
                     </dd>
                   </div>
-                  <div aria-hidden className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(20, g.photos)}, minmax(0, 1fr))` }}>
+                  {/* 20 to a line, the most that one group has */}
+                  <div aria-hidden className="grid grid-cols-20 gap-1.5">
                     {Array.from({ length: g.photos }, (_, n) => (
                       <span
                         key={n}
