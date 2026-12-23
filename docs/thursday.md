@@ -60,7 +60,7 @@ got no fixed copy. The report says how many there were.
 
 Only with the photos from Commons, with credits. If fewer than 20 of them went on to round two, more get fixed, by lot,
 until there are 20. The extra ones don't count in the comparison above. How it works:
-[pilot/README.md](../pilot/README.md#3-review-the-human-test-offline).
+[pilot/README.md](../pilot/README.md#can-people-see-the-edit).
 
 ## What has changed since
 
