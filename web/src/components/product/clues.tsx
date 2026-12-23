@@ -29,7 +29,7 @@ const PAIR = 2 * SHAPE + 0.0625 // two close-ups and the 4 px between them
   How wide a close-up is on a desktop: as large as leaves the whole list in the window, with what is over and
   under it (`taken`: 465 px for a headline, two lines and the buttons, and 76 less in a short window, where the
   buttons share a row). The 17 and 13 px are a row's padding and its line. An answer is told by its pictures, so
-  there they may grow to a third of the column each.
+  there they may grow to a third of the column each, as long as the names beside them keep 168 px.
 */
 const shot = (rows: number, taken: number) =>
   ({
@@ -37,7 +37,8 @@ const shot = (rows: number, taken: number) =>
     '--short': `calc(((100dvh - ${taken - 76}px) / ${rows} - 13px) * ${SHAPE})`,
   }) as React.CSSProperties
 const SHOT = '[--shot:min(23.5cqw,clamp(72px,var(--tall),128px))] [@media(max-height:720px)]:[--shot:min(23.5cqw,clamp(72px,var(--short),112px))]'
-const LARGE = '[--shot:min(33cqw,clamp(72px,var(--tall),200px))] [@media(max-height:720px)]:[--shot:min(33cqw,clamp(72px,var(--short),200px))]'
+const LARGE =
+  '[--shot:min(33cqw,(100cqw-192px)/2,clamp(72px,var(--tall),200px))] [@media(max-height:720px)]:[--shot:min(33cqw,(100cqw-192px)/2,clamp(72px,var(--short),200px))]'
 
 /* A frame the size of a close-up, or of a pair. It is there before its picture is, so nothing moves when
    one comes in. */
