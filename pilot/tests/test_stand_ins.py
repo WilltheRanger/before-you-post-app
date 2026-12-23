@@ -1,5 +1,6 @@
 """Stand-ins that point nowhere, also when a clue turns up late, a plate was only read in part or the map is down."""
 
+import asyncio
 import random
 
 import pytest
@@ -9,6 +10,8 @@ from byp.fix.cast import Cast
 from byp.fix.edit_loop import EditLoop
 from byp.fix.standins import EVERY_TOWN, lettering_leaks, plate_for
 from byp.images import Box
+from byp.osm import EitherMap
+from byp.osm import Map as RealMap
 from byp.pipeline import CheckPipeline
 from byp.providers.base import AttackResult, ClueFinding, Status
 from byp.providers.fake import FakeOsm, FakeScorer
@@ -93,3 +96,55 @@ async def test_wording_the_image_model_made_up_stays_only_if_the_map_says_no_suc
     await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON)
     # Lettered once in the model's own words and, unless the map vouches for them, once more in everyday ones of ours.
     assert [w.generic for w in ed.letters] == ([True, False] if ours else [True])
+
+
+class Down(RealMap):
+    """Can't be reached until ``up``."""
+
+    def __init__(self):
+        self.asked, self.up = asyncio.Event(), False
+
+    async def _any(self, *a):
+        self.asked.set()
+        return [] if self.up else None
+
+    _towns = _streets = _signs = _street_names = _any
+
+
+async def test_a_map_known_to_be_down_buys_no_wording_that_would_have_to_be_looked_up():
+    class Planner(FakePlanner):
+        async def plan(self, *a, **k):
+            await osm.asked.wait()  # the check of the photo as it came asks while the clues are looked for
+            await asyncio.sleep(0)
+            return await super().plan(*a, **k)
+
+    osm, s, ed = Down(), Settings(providers="fake"), CountingEditor()
+    check = CheckPipeline(
+        settings=s, attacker=SequenceAttacker([AttackResult(Status.OK)]), scorer=FakeScorer(0.0), osm=EitherMap(osm, osm)
+    )
+    clue = ClueFinding("yard_sign", "WRENFIELD ROWERS", LABEL)
+    lp = EditLoop(
+        settings=s,
+        check=check,
+        planner=Planner(),
+        editor=ed,
+        spotter=FakeSpotter([clue]),
+        reader=Reads("OAKDALE GARDENERS"),
+        rng=random.Random(3),
+    )
+    out = await lp.run(make_jpeg(seed=1), lat=LAT, lon=LON, compare=True)
+    assert [w.generic for w in ed.letters] == [False] and not out.after.verdict.passed
+
+
+async def test_the_image_model_words_other_signs_again_once_the_map_answers():
+    down = Down()
+    osm = EitherMap(down)
+    here, nowhere = Cast(osm, LAT, LON, random.Random(0)), Cast(osm, None, None, random.Random(0))
+    assert await here.write("yard_sign", LABEL) is None  # nobody has asked it anything yet
+    assert await osm.nearby_towns(LAT, LON, 50, 60_000) == (None, None)
+    assert (await here.write("yard_sign", LABEL))[0]
+    # Words that nobody looks up may be the model's own.
+    assert await here.write("utility_tag", LABEL) is None and await nowhere.write("yard_sign", LABEL) is None
+    down.up = True
+    await osm.nearby_towns(LAT, LON, 50, 60_000)
+    assert await here.write("yard_sign", LABEL) is None

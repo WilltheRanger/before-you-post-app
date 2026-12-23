@@ -6,7 +6,8 @@
 - Street names are picked evenly from a long list of common ones, minus every street on the map
   within 25 miles: one map question for the whole list instead of one per try.
 - When the map can't be asked, or has them all, the sign gets words that name no street at all
-  (PRIVATE ROAD) instead of a blank.
+  (PRIVATE ROAD) instead of a blank. Other signs get everyday words then: what the image model makes up
+  has to be looked up before it may stay.
 - A photo sent without a location has no map to ask. Its signs get names thousands of towns have, and
   never beside a house number: "4821 Oak St" is somebody's address in some town.
 
@@ -23,7 +24,7 @@ from typing import Any
 
 from ..images import Box
 from ..names import close, street, streets_in, words
-from ..providers.base import ClueFinding
+from ..providers.base import OSM_CHECKABLE, ClueFinding
 from ..providers.planner import Decoy
 from .regions import classify_text, is_notice, overlap
 from .standins import (
@@ -112,7 +113,7 @@ class Cast:
 
         None when the sign's wording is best left to the image model (a yard sign, a shop). ``again``
         is for a second try: a shorter name where the first was long, and fixed everyday words for
-        those other signs.
+        those other signs. They get these at once while the map is silent.
         """
         if self.no_parking(box):
             # A fixed phrase only. Never copy the schedule, permit zone or other text from the photo.
@@ -133,7 +134,8 @@ class Cast:
             if self._lat is None:
                 return self._number(box), ""
             return self._capitals(box, f"{self._number(box)} {await self._street(named)}"), ""
-        return (everyday_words(kind, self._language, self._rng), "") if again else None
+        unasked = kind in OSM_CHECKABLE and self._lat is not None and getattr(self._osm, "silent", False)
+        return (everyday_words(kind, self._language, self._rng), "") if again or unasked else None
 
     @property
     def _language(self) -> str:

@@ -25,7 +25,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Iterable
 from enum import Enum
-from typing import Any
+from typing import Any, TypeVar
 
 import httpx
 
@@ -33,6 +33,8 @@ from .config import TOWN_RADIUS_M
 from .geo import haversine_m
 from .names import coarse_filter, same_place, street, street_on_map, words
 from .providers.base import OSM_CHECKABLE, Option
+
+T = TypeVar("T")
 
 TOWN_PLACE_RE = "^(city|town|village|suburb)$"
 NAME_KEYS = ("name", "official_name", "alt_name", "addr:street", "brand", "operator")
@@ -99,6 +101,8 @@ class Map:
     which streets a whole area has. None always means that it couldn't say, never that nothing is there.
     """
 
+    silent = False  # the last question got no answer
+
     async def _towns(self, lat: float, lon: float, radius_m: float) -> list[dict[str, Any]] | None:
         """The towns within the radius as OSM nodes, and as areas the ones that the point is in."""
         raise NotImplementedError
@@ -117,17 +121,21 @@ class Map:
         """The names of streets that fit the pattern, in a square that holds the whole circle."""
         raise NotImplementedError
 
+    def _heard(self, said: T | None) -> T | None:
+        self.silent = said is None
+        return said
+
     async def nearby_towns(
         self, lat: float, lon: float, n: int, radius_m: float
     ) -> tuple[list[Option] | None, str | None]:
         """Up to ``n`` towns, nearest first, and which one the user is in. None: couldn't ask."""
-        elements = await self._towns(lat, lon, radius_m)
+        elements = self._heard(await self._towns(lat, lon, radius_m))
         return (None, None) if elements is None else pick_towns(elements, lat, lon, n)
 
     async def nearby_streets(
         self, lat: float, lon: float, n: int, radius_m: float
     ) -> tuple[list[Option] | None, str | None]:
-        elements = await self._streets(lat, lon, radius_m)
+        elements = self._heard(await self._streets(lat, lon, radius_m))
         return (None, None) if elements is None else pick_streets(elements, lat, lon, n)
 
     async def confirm_clue(
@@ -154,7 +162,7 @@ class Map:
         # Long names together, so a sign read as a shop still finds the street it names.
         both = "|".join(p for p in (streets, places) if p) or None
         block = block_radius_m if any(numbers.values()) else None
-        got = await self._signs(lat, lon, block, radius_m, both) if block or both else (set(), set())
+        got = self._heard(await self._signs(lat, lon, block, radius_m, both)) if block or both else (set(), set())
         if got is None:
             # Not asked: what we would have looked up stays unknown.
             return {c: None if c in names or numbers.get(c) else False for c in clues}
@@ -184,7 +192,7 @@ class Map:
         rx = coarse_filter(names, streets=True, accents=accents)
         if not rx:
             return None
-        return await self._street_names(rx, lat, lon, radius_m)
+        return self._heard(await self._street_names(rx, lat, lon, radius_m))
 
     async def street_absent(self, name: str, lat: float, lon: float, radius_m: float) -> bool | None:
         """True if no street has this name within the radius; None if the map couldn't say."""
