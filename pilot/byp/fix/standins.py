@@ -26,9 +26,7 @@ from ..names import (
     beside_phrases,
     close,
     door_numbers,
-    loose_places,
     names_on,
-    own_names,
     plain_names,
     split_streets,
     street,
@@ -38,6 +36,7 @@ from ..names import (
     without_times,
     words,
 )
+from ..wording import loose_words, own_names
 from .regions import Region, names_a_street
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
@@ -185,25 +184,35 @@ _LETTERED_BY_US = (*PLATES, "street_sign", "license_plate")  # the image model p
 
 
 def _doors(numbers: Collection[str], text: str) -> set[str]:
-    """These without the 2 of 4821 APT 2 and the 1 and 2 of 4821 1/2. The 7 that 7 HOLLOWAY RD 28801 begins with stays."""
-    first = re.match(r"\W*(\d)(?![\d/])", text)
-    short = {n for n in numbers if len(n) == 1 and not (first and n == first[1])}
+    """These without the 2 of 4821 APT 2 and the 1 and 2 of 4821 1/2. The 7 of 7 HOLLOWAY RD 28801 is a door's."""
+    first = re.match(r"\W*(?:no\W+)?(\d)(?![\d/])", text, re.IGNORECASE)
+    doors = address_numbers(re.sub(r"\b\d/\d\b", " ", text)) | ({first[1]} if first else set())
+    short = {n for n in numbers if len(n) == 1 and n not in doors}
     return set(numbers) - (short if any(len(n) > 2 for n in numbers) else set())
 
 
 def renamed(real: str | list[str] | None, *now: str | None) -> bool:
     """Whether a sign had a name of its own and has one ``now``, whichever it is. ``real`` and ``now`` are readings, and
     a name in them has four letters or more: fewer may be a misread arrow or logo."""
-    was = real if isinstance(real, list) else [real]
-    return all(any(len(w) > 3 for w in own_names(" ".join(filter(None, texts)))) for texts in (was, now))
+    for texts in (real if isinstance(real, list) else [real], now):
+        text = " ".join(filter(None, texts))
+        if not any(len(w) > 3 for w in {*own_names(text)} & {*names_on(text)} & {*telling_words(text)}):
+            return False
+    return True
 
 
-def _still_places(read: str, real: list[str], people: bool) -> bool:
-    """Whether a town or a gate with an everyday name is still there, beside a new name: HOLLOWAY BAKERY LAKE CITY."""
-    named = [t for t in real if own_names(t, people)]
-    known = {w for t in named for w in words(t)}  # one who saw only the PARK of KESTREL PARK can't tell what it is
-    left = {w for t in real for w in loose_places(t, people) if t in named or w not in known}
-    return any(_nearly(w, now) for w in left for now in words(read))
+def _still_loose(kind: str, read: str, real: list[str]) -> bool:
+    """Whether a name made of everyday words is still there, beside a new one: HOLLOWAY BAKERY LAKE CITY. Or any longer
+    name, if a reader joined or split its words: LAKECITY, RICH LAND."""
+    named = [t for t in real if own_names(t)]
+    known = {w for t in named for w in words(t)}
+    left = {w for t in named for w in loose_words(t, kind)}
+    for t in real:
+        if t not in named:  # one who saw only the PARK of KESTREL PARK can't tell what it is
+            left |= loose_words(" ".join([*named[:1], t]), kind) - known
+    there = [*words(read), *re.findall(r"\d+", read)]  # the 88 of PHO88 as well
+    long = {w for t in named for w in own_names(t) if len(w) > 5} | {w for w in left if len(w) > 3}
+    return any(_nearly(w, now) for w in left for now in there) or any(w in "".join(there) for w in long)
 
 
 def lettering_leaks(
@@ -230,7 +239,7 @@ def lettering_leaks(
         return True  # nothing to compare it with, so it could be the real text
     every = real if isinstance(real, list) else [real]
     new_name = (renamed(every, read) if new_name is None else new_name) and kind not in _LETTERED_BY_US
-    if new_name and _still_places(read, every, kind == "yard_sign"):
+    if new_name and _still_loose(kind, read, every):
         return True
     return any(_leaks(kind, read, one, new_name) for one in every)
 
@@ -248,7 +257,7 @@ def _leaks(kind: str, read: str, real: str, new_name: bool) -> bool:
     plate, ours_goes_there = kind in PLATES, kind in _LETTERED_BY_US
 
     def called(text: str) -> list[str]:
-        return own_names(text, people=kind == "yard_sign") if new_name else names_on(text, plate)
+        return own_names(text) if new_name else names_on(text, plate)
 
     def may_tell(text: str) -> list[str]:
         told, names = telling_words(text), called(text)
@@ -261,7 +270,7 @@ def _leaks(kind: str, read: str, real: str, new_name: bool) -> bool:
 
     left, now = may_tell(real), may_tell(read)
     if new_name and set(left) & set(words(read)):
-        return True  # the PARK of JANE PARK is a name wherever it stands now
+        return True  # the M of SALON M is a name wherever it stands now
     if kind == "house_number":
         old, new = (re.findall(r"\d+", " ".join(words(t))) for t in (real, read))
         # 482 left of 4821 is as good as the whole number. A number read with a gap (48 21) is still one.
@@ -282,7 +291,7 @@ def _leaks(kind: str, read: str, real: str, new_name: bool) -> bool:
     # CHURCH ST PARKING has no telling word, nor have PARK CITY, H-E-B and LI.
     names, run = plain_names(read), "".join(there)
     still = lambda name: name in there or (len(name) > 5 and name in run)  # noqa: E731
-    if any(still(name) or any(_nearly(name, n) for n in names) for name in plain_names(real, pairs=not new_name)):
+    if not new_name and any(still(name) or any(_nearly(name, n) for n in names) for name in plain_names(real)):
         return True
     was, still_there = called(real), called(read)
     if plate and set(was) & set(still_there):

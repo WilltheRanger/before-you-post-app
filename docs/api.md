@@ -343,7 +343,7 @@ us, and the image model is asked to replace all of its lettering: asked for othe
 street. So it is on a letterbox with a family's name, and on a plate with a second number (4821 OPEN 24 HOURS).
 Only beside fixed phrases like US MAIL does it change the digits alone, because almost any other word can be a name
 there (MAY 4821). If a plate turns out to say more than its number, the second try letters all of it. The 2 of
-4821 APT 2 may stay, but not the 7 that 7 HOLLOWAY RD 28801 begins with.
+4821 APT 2 may stay, but not the 7 of 7 HOLLOWAY RD 28801.
 
 Other signs, such as yard and business signs, get made-up wording, or everyday words (WELCOME) in two cases.
 While the map isn't answering, because it has to say that no such place is near before made-up wording may
@@ -366,11 +366,16 @@ door there, however short. A number or a name that nobody had seen before, besid
 words that the image model chose, is looked up in the original. What hangs on doors and beside street signs in
 any town (NO JUNK MAIL, SNOW ROUTE) doesn't count. `names_on` in `names.py` tells the two apart: DEER PARK is a
 name, DEER XING isn't. Beside a house number it is stricter, because WEST can be a family. So it is at a gate and
-on a shop without a name of its own, such as VILLAGE CROSSING or THE GARAGE. Once a made-up name has taken the real
-one's place, words like BAKERY, LEASING OFFICE and FOR SHERIFF may stay, as the image model is told. Words that a
-town, a gate or a family can be called by as well may only stay where they say what the place is (`own_names` and
-`loose_places`): the PARK of KESTREL PARK may, the LAKE CITY of KESTREL PHARMACY LAKE CITY and the PARK of JANE PARK
-may not.
+on a shop without a name of its own, such as VILLAGE CROSSING or THE GARAGE.
+
+The image model is told to leave plain words as they are (BAKERY, LEASING OFFICE, FOR SHERIFF), and beside a
+made-up name they may stay. `wording.py` lists the words that name nobody and no place. Words that can be a name as
+well may only stay in phrases that say what the place is: on a gate the PARK of KESTREL PARK may, but not the LAKE CITY
+of KESTREL PHARMACY LAKE CITY. On a shop, in a yard and behind PASTOR, a PARK is taken for somebody, as in JANE PARK.
+Where a sign has room for a second place (behind a PLAZA or a THE, in front of a name, and on every sign with two
+names), trades count as names, too, like the PIZZA INN of KESTREL PLAZA PIZZA INN. So does every word that isn't in
+these lists, like the HARVEST of HARVEST CAFE. If it was harmless after all, the sign gets a second picture, with an
+everyday word like WELCOME.
 
 A rejected decoy is retried once with a shorter name, unless another sign shows that street too, and only then made
 plain. The check runs meanwhile. If it finds something and a sign was changed again after that, it looks once

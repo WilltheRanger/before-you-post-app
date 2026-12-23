@@ -351,7 +351,7 @@ def test_every_look_alike_place_has_names_to_spare(place):
         ("yard_sign", "FERNDELL FOR SHERIFF", "HOLLOWAY FOR SHERIFF", False),
         ("yard_sign", "MARY FLOWERS FOR SHERIFF", "JANE FLOWERS FOR SHERIFF", True),
         ("yard_sign", "ELECT MARY PARK", "ELECT JANE PARK", True),
-        ("business_name", "FERNDELL FLOWERS", "HOLLOWAY FLOWERS", False),
+        ("business_name", "FERNDELL FLOWER SHOP", "HOLLOWAY FLOWER SHOP", False),
         ("yard_sign", "FERNDELL ROOFING CALL 555 0134", "HOLLOWAY ROOFING CALL 555 0134", True),
         ("business_name", "HOLLOWAY BAKERY OPEN", "HOLLOWAY BAKERY", True),
         ("business_name", "FERNDELL AND KESTREL BAKERY", "HOLLOWAY AND KESTREL BAKERY", True),
