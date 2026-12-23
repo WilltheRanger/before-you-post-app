@@ -121,6 +121,11 @@ record; this is the short list. Newest first within each section.
   small edit isn't used if its thing has gone with something larger: a larger edit changed the same pixels, nothing
   looks like it did, and our own reader finds no words there. A sign that is still there gets its new words as
   before, without a rim of the old picture around it. The hours on a clock are no clue at all.
+- **Old letters that outlast their edit are covered with the wall beside them** (Dec 23). In 7 of the 15 open photos
+  of the first big test something was left of the old words: the tops of letters above the new sign, the end of a
+  line, a name that still showed faintly in the stone. Another picture costs 4 to 6 cents and may leave them again.
+  So our own code looks where the letters were, and where the same shapes still show it puts a piece of the wall from
+  nearby over them. What is new in a photo still comes from the image model.
 - **NO PARKING keeps those two words** even when the other signs change language. When the sign needs
   editing, the server supplies the fixed phrase and leaves out local details like schedules and permit zones.
   If the readers can't verify the wording after one retry, the real sign stays and the answer says so. (Until

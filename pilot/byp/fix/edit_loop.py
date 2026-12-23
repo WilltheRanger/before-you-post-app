@@ -12,6 +12,7 @@ model (Nano Banana) is the hands.
 3. The image model edits those regions, all at once, each on its own small crop.
    Only the regions themselves are blended in, scenery first and signs on top
    (``layers.py``); an edit is dropped if the model moved or cropped the photo.
+   Old letters that outlast their edit are covered by our own code (``traces.py``).
 4. Check the edited photo. Stop when it passes as far off; otherwise go round
    again, at most ``fix_extra_rounds`` more times (the privacy level can change
    the grid, cut-off, edit size and rounds; see LEVELS).
@@ -85,9 +86,10 @@ from .finders import Finder
 from .flow import Fix, FixOutcome, NotFixed
 from .layers import Layers, Patch, misaligned, within
 from .own_reader import Read, Reading, in_order, read_lines
-from .regions import area, overlap
+from .regions import Region, area, overlap
 from .shape import Frame
 from .standins import STREET_ABSENT_RADIUS_M, lettering_leaks, slip_of, strange_names
+from .traces import Old, find
 
 log = logging.getLogger("byp")
 
@@ -598,6 +600,27 @@ class EditLoop:
             cost += await self._plain_signs(was, failed, layers)
         return good, real, cost
 
+    async def _old_words(
+        self, photo: np.ndarray, boxes: list[Box], read: list[Region] | None, stay: list[Box]
+    ) -> list[Old]:
+        """The lines of writing that have to go, as they are in the original. None without a reader of our own."""
+        lines = next((f.lines for f in self.finders if hasattr(f, "lines")), None)
+        if lines is None or not boxes or not self.settings.edit_traces:
+            return []
+        try:
+            return await asyncio.to_thread(find, photo, boxes, lines, read or [], stay)
+        except Exception as exc:  # noqa: BLE001 - it runs other people's code, and only tidies up
+            log.warning("own reader failed=%s", type(exc).__name__)
+            return []
+
+    async def _clear(self, layers: Layers, old: list[Old], signs: dict[Box, Patch]) -> dict[Box, Patch]:
+        """Take off what an edit left of them, for nothing. Returns the new signs, cleared as well."""
+        try:
+            return await asyncio.to_thread(layers.clear, old, signs) if old else signs
+        except Exception as exc:  # noqa: BLE001 - a fix without this is still a fix
+            log.warning("traces left=%s", type(exc).__name__)
+            return signs
+
     async def _still_there(
         self, layers: Layers, signs: Collection[Box], also: Mapping[Box, Patch] | None = None
     ) -> set[Box]:
@@ -1059,6 +1082,13 @@ class EditLoop:
                 )
 
             may_fail = {w.box for w in letters if w.text == NO_PARKING}  # not done before it's read back
+            # Meanwhile our own reader looks where the old words are, so that none of them outlasts its edit.
+            due = [sign_of[w.box].box for w in letters if w.box not in may_fail]
+            due += [e.box for e in edits if e.kind in SIGN_KINDS or _has_writing(e, seen)]
+            keep = [c.box for c in (*clues, *seen) if c.box and c.text and (is_everyday(c) or stays(c))]
+            keep += [w.box for w in letters if w.box in may_fail] + [x.box for x in real_signs]
+            old = asyncio.create_task(self._old_words(layers.base, due, reading.first, keep))
+            beside.append(old)
 
             async def painted(crops: CropEdits, boxes: list[Box]) -> None:
                 for b in boxes:
@@ -1086,6 +1116,8 @@ class EditLoop:
                 layers.add(layers.beside(main.patches[b]))
             ours |= {w.box: sign_of[w.box] for w in letters}
             fresh = {w.box: main.patches[w.box] for w in letters if w.box in main.patches}
+            came_back = {sign_of[b].box for b in fresh} | {e.box for e in edits}
+            fresh = await self._clear(layers, [x for x in await old if came_back.intersection(x.of)], fresh)
             fresh = await sweep(fresh)
             # Scene edits the model barely touched (it is timid with trees, hills and ornaments) get one firmer try of
             # their own, on the picture as it is by now. For an unnamed part, the next check says whether it takes more.

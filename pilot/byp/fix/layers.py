@@ -11,6 +11,8 @@ larger may have gone with it, and around the rest there is something new. A crop
 back: the numerals of a clock hung in the sky where its tower had been, and half a name stood on a clean front
 (found Dec 23). So a patch gives way to the larger ones of its round (``beside``), or isn't laid at all (``gone``).
 
+Some letters of an old name outlast their edit. ``clear`` takes those off (``traces.py``).
+
 One stack gives two pictures. ``photo()`` is what the user gets back, its signs lettered with
 stand-ins we made up. ``twin()`` is what the check sees: the same picture with those signs plain.
 The two can only differ inside the lettered boxes. Nobody ever looks at the twin, so its plain signs are
@@ -20,7 +22,7 @@ covers the sign in its own colour.
 
 from __future__ import annotations
 
-from collections.abc import Container, Iterable, Mapping
+from collections.abc import Collection, Container, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
 import cv2
@@ -29,6 +31,7 @@ from PIL import Image, ImageFilter
 
 from ..images import Box
 from .seams import Compared, likeness, weights
+from .traces import Old, wipe
 
 PAD = 0.06  # an edit also covers this much around its box, as a share of the longer side
 # What a small edit was for is gone if a larger one changed at least this much of the same pixels, and what was there
@@ -258,6 +261,33 @@ class Layers:
             else:
                 self.add(self.beside(p), code)
         return gone
+
+    def clear(self, old: Collection[Old], signs: Mapping[Box, Patch]) -> dict[Box, Patch]:
+        """Take off what still shows of some old lines of writing: in the scene, and around the new ``signs`` in the
+        crops these came in. Returns the signs. Nothing changes where a sign of ours is on top."""
+        h, w = self.base.shape[:2]
+        for line in old:
+            if (found := wipe(self._scene(), line, [*signs, *self.lettered])) is not None:
+                x0, y0, x1, y1 = line.at
+                box = Box(x0 / w, y0 / h, x1 / w, y1 / h)
+                # (No other patch has to give way to this one, so it isn't one for ``add``.)
+                self.scenery.append(Patch(line.at, (box,), found[0], {box: np.rint(255 * found[1]).astype(np.uint8)}))
+        out = dict(signs)
+        for crop in {id(p.pixels): p for p in signs.values()}.values():
+            on_it = [b for b, p in signs.items() if p.pixels is crop.pixels]
+            x0, y0, x1, y1 = crop.at
+            whole = self._scene().copy()
+            whole[y0:y1, x0:x1] = crop.pixels
+            cleared = False
+            for line in old:
+                a, b, c, d = line.at
+                if a < x1 and x0 < c and b < y1 and y0 < d and (found := wipe(whole, line, on_it, new=True)) is not None:
+                    share, here, cleared = found[1][..., None], whole[b:d, a:c], True
+                    here[:] = np.rint(here * (1 - share) + found[0] * share).astype(np.uint8)
+            if cleared:
+                pixels = whole[y0:y1, x0:x1].copy()
+                out |= {b: replace(out[b], pixels=pixels) for b in on_it}
+        return out
 
     def _over(self, p: Patch, wiped: bool = True) -> np.ndarray | None:
         """How much of each pixel in a patch's place the other crops of this round took so far. None: nothing.
