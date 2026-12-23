@@ -288,19 +288,19 @@ function SwapBand() {
       style={{ backgroundImage: 'var(--start-gradient)' }}
     >
       <div className="relative z-[1] mx-auto grid max-w-[1344px] items-center gap-x-8 gap-y-8 px-6 md:px-12 lg:grid-cols-12">
-        <Reveal data-stagger className="flex flex-col gap-4 lg:col-span-4">
+        <Reveal data-stagger className="flex flex-col gap-4 lg:col-span-5 xl:col-span-4">
           <h2
             id="screenshots-title"
             className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]"
           >
             Screenshots get a decoy town
           </h2>
-          <p className="max-w-[28rem] text-lead text-[#c9d6ff]">
+          <p className="max-w-[28rem] text-pretty text-lead text-[#c9d6ff]">
             The map, the address, the names and the photos all change to match one decoy town, so the screenshot still
             lines up.
           </p>
         </Reveal>
-        <Reveal delay={80} data-settle className="lg:col-span-8">
+        <Reveal delay={80} data-settle className="max-md:-mx-4 lg:col-span-7 xl:col-span-8">
           <PhonePair />
         </Reveal>
       </div>
@@ -311,8 +311,8 @@ function SwapBand() {
 /*
   The pair faces each other, like a before and after held up side by side (the owner's pick, Dec 20,
   over both turning the same way): each turns 24 degrees toward the other, so both screenshots stay
-  in full view. Sized from the stage's width; on a phone they are a little larger for the width and
-  sit closer to the edges so they don't overlap.
+  in full view. Sized from the stage's width, up to 76% of a real phone's. Where that leaves them small, each
+  shows less of the screenshot, larger.
 */
 function PhonePair() {
   const ref = React.useRef<HTMLDivElement>(null)
@@ -325,14 +325,15 @@ function PhonePair() {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const narrow = w < 600
-  const s = Math.min(0.76, Math.max(0.36, w / (narrow ? 820 : 1000)))
+  const s = Math.min(0.76, Math.max(0.36, w / 830))
+  const close = s < 0.7
+  const apart = Math.min(w * 0.245, 164)
   const ph = BODY_H * s
   const h = Math.round(ph * 1.06 + 44)
   const cy = (h - 36) / 2
   // mirror images: the original turns right and the fixed one left, toward each other, both in full view
-  const orig: Pose = { x: w * (narrow ? 0.26 : 0.3), y: cy + 4, z: -30 * s, rx: -5, ry: 24, rz: -2, s }
-  const fixed: Pose = { x: w * (narrow ? 0.74 : 0.7), y: cy, z: -30 * s, rx: -5, ry: -24, rz: 2, s }
+  const orig: Pose = { x: w / 2 - apart, y: cy + 4, z: -30 * s, rx: -5, ry: 24, rz: -2, s }
+  const fixed: Pose = { x: w / 2 + apart, y: cy, z: -30 * s, rx: -5, ry: -24, rz: 2, s }
   const cam = { cx: w / 2, cy: h / 2, d: ph * 3.4 }
   const under = (p: Pose) => project(p, cam, BODY_W / 2, BODY_H, 0)
   const foot = Math.max(under(orig).y, under(fixed).y) + 20
@@ -341,10 +342,10 @@ function PhonePair() {
       {w ? (
         <Stage3D width={w} height={h} depth={cam.d}>
           <Phone3D pose={orig} label="Ride app screenshot, original">
-            <RideScreen version="original" marks />
+            <RideScreen version="original" marks close={close} />
           </Phone3D>
           <Phone3D pose={fixed} label="Ride app screenshot, fixed">
-            <RideScreen version="fixed" marks />
+            <RideScreen version="fixed" marks close={close} />
           </Phone3D>
           {[
             { name: 'Original', x: under(orig).x },
