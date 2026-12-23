@@ -7,6 +7,8 @@ import { createServer } from 'vite'
 export async function components(t, gone) {
   const vite = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false, // it has the server write into node_modules, where the other tests' servers would be in its way
+    resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
     plugins: gone && [{ name: 'gone', load: (id) => (id.endsWith(gone) ? Promise.reject(new Error('404')) : null) }],
     server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
