@@ -42,7 +42,7 @@ ui-director Steps 3–4. Written before the critique round so the judges get the
 
 On phones a step's two buttons share a row, the main one on the right, and on a short window (the browser's bars showing) the photo gives up size, so the headline and its reason always show without scrolling: checked at 375 by 553 and 390 by 664.
 
-Going back doesn't leave at once while a photo is being fixed, or while the fixed one is neither saved nor shared: a message says what would be lost, and going back again leaves (`lib/leave.ts`). When the tab is closed or loaded again, the browser asks. "Close" and the logo leave at once.
+Going back doesn't leave at once while a photo is being fixed, or while the fixed one is neither saved nor shared: a message says what would be lost, and going back again leaves (`lib/leave.ts`). When the tab is closed or loaded again, the browser asks. "Close" and the logo leave at once. A file dropped on any step but the desktop's start is refused, so that it can't open in place of the page.
 
 Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
 
