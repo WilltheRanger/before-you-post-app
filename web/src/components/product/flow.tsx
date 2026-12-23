@@ -17,6 +17,7 @@ import { HoldToSee, useGuard } from './guard'
 import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
+import { listed } from '@/lib/listed'
 import { inView, kept, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 
 export { CompactContext, PageHeadingContext }
@@ -84,7 +85,10 @@ export const isEnding = (s: StepId) => ENDINGS.includes(s)
 
 /* The server finds, fixes and checks a photo in one go: the person's own, or a sample that plays a recording.
    A sample with prepared answers stops at every step. */
-const fromServer = (ctx: FlowCtx) => ctx.own ?? ctx.recorded
+function fromServer(ctx: FlowCtx) {
+  const live = ctx.own ?? ctx.recorded
+  return live && { ...live, clues: listed(live.clues) }
+}
 
 /*
   The photo. The owner picked it edge to edge for the endings (option C "Full bleed", Dec 20), and it now
@@ -151,16 +155,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           step === 'miss'
             ? sample.clues
                 .filter((c) => c.rect && showing(c))
-                .map((c) => (
-                  <ClueOutline
-                    key={c.n}
-                    rect={{ ...pad(c.rect!), b: 'bl' }}
-                    n={c.n}
-                    tone="clue"
-                    // the hills and trees of one view can fill the photo, so one label speaks for all of them
-                    label={inView(c) && c !== largest(sample.clues.filter(inView)) ? undefined : 'Still shows'}
-                  />
-                ))
+                .map((c) => <ClueOutline key={c.n} rect={{ ...pad(c.rect!), b: 'bl' }} n={c.n} tone="clue" label="Still shows" />)
             : undefined
         }
         initial={step === 'miss' ? clear(sample.clues.filter((c) => showing(c)), compact) : compact ? 46 : 50}
@@ -217,32 +212,9 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   )
 }
 
-/* The answer lists the clues in an order of its own, each with a box around what was edited. They keep the
-   order and the box they had while the photo was being fixed, so the list reads the same from the first look to
-   the last, and a close-up shows the same thing. A clue the server left alone isn't in the answer, and the ones
-   after it move up: a list that goes from 1 to 3 looks like something is missing. */
-function numbered(ctx: FlowCtx): Sample {
-  const { sample, step } = ctx
-  const live = fromServer(ctx)
-  if (!live?.clues.length || !isEnding(step)) return sample
-  const left = [...live.clues]
-  let last = left.length
-  const over = (a: Rect, b: Rect) => {
-    const [x, y] = [a.x + a.w / 2, a.y + a.h / 2]
-    return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h
-  }
-  const seen = sample.clues.map(({ rect }) => {
-    const i = rect ? left.findIndex((s) => over(rect, s.rect!) || over(s.rect!, rect)) : -1
-    return i < 0 ? undefined : left.splice(i, 1)[0]
-  })
-  const clues = sample.clues.map((c, i) => {
-    const s = seen[i]
-    if (!s) return { ...c, n: ++last }
-    // one edit can cover several clues: then its own box shows them all
-    return { ...c, n: s.n, rect: left.some((other) => over(other.rect!, c.rect!)) ? c.rect : s.rect }
-  })
-  return { ...sample, clues: clues.map((c) => ({ ...c, n: 1 + clues.filter((o) => o.n < c.n).length })) }
-}
+/* An answer's clues keep the numbers they had during the wait. */
+const numbered = (ctx: FlowCtx): Sample =>
+  isEnding(ctx.step) ? { ...ctx.sample, clues: listed(ctx.sample.clues, fromServer(ctx)?.clues) } : ctx.sample
 const byNumber = (clues: Clue[]) => [...clues].sort((a, b) => a.n - b.n)
 
 /* A sample with prepared answers has a step for fixing; for the others it is a part of the wait. */
@@ -327,9 +299,6 @@ function bounds({ x, y, w, h, r = 0 }: Rect, aspect: number, room = 1) {
   const top = Math.max(0, y + h / 2 - H / 2)
   return { x: left, y: top, w: Math.min(100 - left, W), h: Math.min(100 - top, H) }
 }
-
-const largest = (clues: Clue[]) =>
-  clues.filter((c) => c.rect).reduce<Clue | undefined>((a, b) => (a && a.rect!.w * a.rect!.h >= b.rect!.w * b.rect!.h ? a : b), undefined)
 
 /* Where the divider rests when some clues still show: the place nearest the middle that keeps its handle off
    their boxes and labels, which take more of a phone's small photo. */
@@ -711,6 +680,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     }
     case 'scan': {
       const live = fromServer(ctx)
+      const swaps = live?.clues.filter((c) => !inView(c)) ?? [] // what Normal leaves in is no work to wait for
       return live ? (
         <PanelShell
           title={own ? 'Fixing your photo' : `Fixing a sample ${word}`}
@@ -725,8 +695,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             steps={live.again ? [...LIVE_STEPS.slice(0, -1), AGAIN] : LIVE_STEPS}
             usual={recorded ? RECORDED : LIVE_USUAL}
             active={ctx.progress}
-            // of the clues it found, how many are swapped so far
-            part={ctx.progress === 1 ? live.clues.filter((c) => c.changed).length / Math.max(1, live.clues.length) : 0}
+            // of the clues it will swap, how many it has so far
+            part={ctx.progress === 1 ? swaps.filter((c) => c.changed).length / Math.max(1, swaps.length) : 0}
           />
           <Clues sample={sample} clues={live.clues} waiting={ctx.progress === 0} onHover={ctx.setHovered} />
         </PanelShell>

@@ -322,7 +322,7 @@ test('the reason a photo stays findable names what was swapped only when somethi
   const { missLead } = await import('../src/lib/outcome.ts')
   const rect = { x: 1, y: 1, w: 1, h: 1 }
   const sign = { n: 1, type: 'Street sign', group: '', rect, fix: 'Swapped' }
-  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept: part of the view' }
+  const tower = { n: 2, type: 'Skyline', group: '', rect, fix: 'Kept' }
   const gps = { n: 3, type: 'Location in the file', group: '', fix: 'Removed' }
   assert.equal(
     missLead([tower, gps], 'town'),

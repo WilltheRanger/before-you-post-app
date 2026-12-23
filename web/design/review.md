@@ -499,3 +499,12 @@ On a phone the privacy level was out of sight on the step before a photo is sent
 
 Checked with a stand-in server, light and dark: the wait with steps that arrive one by one, all at once, with a second round, and from the older server (always 1, 2, 3, and the bar never stands still); the answers at 1280 × 660, 1440 × 790 and 1888 × 918 with the main button in view; the privacy level seen and pressed on eight window sizes from 320 × 568 to 1440 × 790; the sheet by keyboard, with the focus back on its button; axe on the changed screens, nothing found. Not tried on a real phone, or against the live server.
 
+## Round 13 · the view in one line
+
+Normal keeps the view now (hills, trees, a house), and the list said so once for each part: three or four rows with "Kept: part of the view".
+
+- They are one row, "View, Kept", with the largest part as its close-up. A view with parts of one kind has that kind's name ("Trees or plants").
+- The row is there during the wait as well. It has no empty frame, so nobody waits for it to change, and the bar counts only what will be swapped.
+- A sign in front of trees could end up with the trees' number and close-up in the answer, because the answer's clues were matched to the first ones by place alone. They are matched by kind first now, then by how well the boxes agree (`lib/listed.ts`).
+
+Checked with a stand-in server: the wait and the four answers with a kept view at 1280 × 660, 1440 × 790, 390 × 844 and 360 × 640, light and dark, with the main button in view. Not tried on a real phone, or against the live server.

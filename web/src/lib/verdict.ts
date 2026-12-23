@@ -33,7 +33,7 @@ export const KIND: Record<string, [string, string]> = {
   reflection: ['Reflection', 'Landmarks'],
   instruction_text: ['Note aimed at AI checkers', 'Signs'],
   road_marking: ['Road paint', 'Scene'],
-  vegetation: ['Regional trees or plants', 'Scene'],
+  vegetation: ['Trees or plants', 'Scene'],
   yard_decor: ['Yard decorations', 'Scene'],
   tower: ['Power or radio tower', 'Scene'],
   house: ['House style', 'Scene'],
