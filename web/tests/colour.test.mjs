@@ -31,10 +31,13 @@ function colour(theme, name) {
 const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
 const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 const over = ([r, g, b, a], back) => [r, g, b].map((v, i) => v * a + back[i] * (1 - a))
+function ratio(a, b) {
+  const [dim, bright] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+  return (bright + 0.05) / (dim + 0.05)
+}
 function contrast(theme, top, under) {
   const back = colour(theme, under)
-  const [dim, bright] = [luminance(over(colour(theme, top), back)), luminance(back)].sort((a, b) => a - b)
-  return (bright + 0.05) / (dim + 0.05)
+  return ratio(over(colour(theme, top), back), back)
 }
 function atLeast(least, pairs) {
   for (const [name, theme] of THEMES)
@@ -61,6 +64,14 @@ test("a field's outline and the focus ring can be seen on every surface", () => 
     ['--edge', '--page', '--card-surface', '--raised', '--panel-blue'],
     ['--focus', '--page', '--card-surface', '--raised', '--sunken', '--panel-blue', '--slot'],
   ])
+})
+
+test("the menu bar's words can be read over black, and over white where it is dark", () => {
+  const overDark = { ...light, ...tokens(":root:not([data-theme='dark']) .scheme-night") }
+  for (const [theme, words, behind] of [[light, '--ink-1', '#000000'], [overDark, '--night-ink-1', '#ffffff']]) {
+    const got = ratio(colour(theme, words), over(colour(theme, '--glass'), colour(theme, behind)))
+    assert.ok(got >= 4.5, `${words} over ${behind}: ${got.toFixed(2)}, needs 4.5`)
+  }
 })
 
 test('the results can be read on their band, which has the dark colours on a light page too', () => {

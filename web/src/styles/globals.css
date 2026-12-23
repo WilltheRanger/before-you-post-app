@@ -190,6 +190,11 @@
 .scheme-night {
   color: var(--ink-1);
 }
+/* the nav over those bands and skies: their blue. The dark theme's navy looked green on them, and where
+   an edge let paper through, its words fell to 4.4:1 */
+:root:not([data-theme='dark']) .scheme-night {
+  --glass: rgb(17 36 78 / 0.66);
+}
 
 /* Dark turns the dusk into night: the same sky after the sun has gone, deeper blues over an ember
    horizon. Set on the page's dark theme only, never in a .scheme-night island, so the light page's
