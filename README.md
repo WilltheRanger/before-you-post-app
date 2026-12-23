@@ -60,7 +60,7 @@ other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ## How it works
 
-![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code takes our lettering off, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo with a sign that can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
+![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code takes our lettering off, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo if an original sign can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
 
 ### Why this isn't a wrapper
 
@@ -72,7 +72,7 @@ A porch with six clues takes 16 requests to three models, and none of them has t
 | Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that OpenStreetMap doesn't have within 25 miles. |
 | Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only what really changed, with the photo's own colours, sharpness and grain, and reads the new lettering. If the real name shows through, it isn't used. |
 | Attack again | Decision 2 once more: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. Before that it takes our own lettering off the signs, because the rules fail every sign that can be read, ours included. So the photo you get back differs from the one that was checked by the names we made up. |
-| Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). A street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
+| Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). An original street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
 
 The app then [checks the server's answer once more](web/src/lib/verdict.ts). It never calls a photo safe.
 
