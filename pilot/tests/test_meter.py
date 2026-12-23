@@ -130,6 +130,21 @@ async def test_a_busy_google_gets_some_time(tmp_path, monkeypatch):
     assert len(sent) == 1 and meter.spent_usd == pytest.approx(0.04, abs=0.001)
 
 
+async def test_a_connection_that_is_gone_for_a_moment(tmp_path):
+    tries = []
+
+    def answer(request):
+        tries.append(request)
+        if len(tries) < 3:
+            raise httpx.ConnectError("no internet")
+        return ok(request)
+
+    meter = Meter(tmp_path / "m.sqlite", 0.30)
+    c, _ = client(meter, answer)
+    assert (await c.post(PICTURE, json={})).status_code == 200
+    assert meter.spent_usd == pytest.approx(0.04, abs=0.001)
+
+
 @pytest.mark.parametrize(
     ("status", "error", "why"),
     [

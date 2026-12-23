@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import ctypes
 import os
 import shutil
 import subprocess
@@ -231,6 +232,13 @@ def count(args: argparse.Namespace) -> int:
     ])  # fmt: skip
 
 
+def stay_awake() -> None:
+    """Ask Windows not to go to sleep by itself for as long as this program runs. It changes no setting."""
+    if os.name == "nt":
+        always, system = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(always | system)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=STEPS)
@@ -243,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     step, needs_group = STEPS[args.step]
     if needs_group != (args.group is not None):
         ap.error(f"{args.step} needs a group, doxbench or commons" if needs_group else f"{args.step} takes no group")
+    stay_awake()
     return step(args)
 
 

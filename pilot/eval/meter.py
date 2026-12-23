@@ -8,8 +8,8 @@ When the answer is there, its real price takes the place of that guess.
 Everything is written down in a small database first. So the limit holds over several runs, side by side or one after
 the other, and over a crash: a request that nobody saw the answer to counts in full.
 
-When Google is busy, a request gets some minutes here before anybody hears of it. The app gives up sooner, because a
-person is waiting. An account that can't pay is a reason to stop, like the limit.
+When Google is busy or the connection is gone, a request gets some minutes here before anybody hears of it. The app gives
+up sooner, because a person is waiting. An account that can't pay is a reason to stop, like the limit.
 
     with Meter(Path("out/thursday/google.sqlite"), limit_usd=11).listening():
         check = build_pipeline(settings)
@@ -122,11 +122,17 @@ class Meter:
         cost = None  # nobody has seen an answer: it stays at the most
         try:
             for wait in (*BUSY_WAITS_S, None):
-                resp = await online()
-                await resp.aread()
-                asked = asked_to_wait(resp) if resp.status_code in BUSY else 0.0
-                if wait is None or resp.status_code not in BUSY or asked > TODAY_S:
-                    break
+                asked = 0.0
+                try:
+                    resp = await online()
+                    await resp.aread()
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    if wait is None:
+                        raise
+                else:
+                    asked = asked_to_wait(resp) if resp.status_code in BUSY else 0.0
+                    if wait is None or resp.status_code not in BUSY or asked > TODAY_S:
+                        break
                 cost = 0.0  # Google charges nothing for an error, and there is nothing on its way now
                 await asyncio.sleep(max(wait, asked))
                 cost = None
