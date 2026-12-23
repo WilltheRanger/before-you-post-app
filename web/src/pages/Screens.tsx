@@ -73,7 +73,11 @@ const SAVED: SavedPhoto[] = [
 
 /* Every app screen in journey order, rendered from the same components as the live flow.
    Phones are drawn at real size; on a phone-width screen they shrink so the board never scrolls sideways. */
-const useBoardScale = () => (useMedia('(width < 30rem)') ? 0.74 : 1)
+function useBoardScale() {
+  const phone = useMedia('(width < 30rem)')
+  const small = useMedia('(width < 22.5rem)')
+  return small ? 0.65 : phone ? 0.74 : 1
+}
 
 export default function Screens() {
   const scale = useBoardScale()
