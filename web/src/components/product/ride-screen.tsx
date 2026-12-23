@@ -17,7 +17,7 @@ const TOWN: Record<
   Version,
   {
     streets: { d: string; w: number }[]
-    labels: { x: number; y: number; r?: number; t: string }[] // x and y: the middle of its line
+    labels: { x: number; y: number; r?: number; w: number; t: string }[] // x and y: the middle of its line
     park: string
     route: string
     car: [number, number]
@@ -38,9 +38,9 @@ const TOWN: Record<
       { d: 'M-10 40 L400 190', w: 12 },
     ],
     labels: [
-      { x: 128, y: 297, t: 'Wrenfield Ln' },
-      { x: 253, y: 205, r: -90, t: 'Oak St' },
-      { x: 172, y: 88, r: 20, t: 'Larkin Ave' },
+      { x: 128, y: 297, w: 79, t: 'Wrenfield Ln' },
+      { x: 253, y: 205, r: -90, w: 41, t: 'Oak St' },
+      { x: 172, y: 88, r: 20, w: 65, t: 'Larkin Ave' },
     ],
     park: 'M258 286 h62 a10 10 0 0 1 10 10 v100 a10 10 0 0 1 -10 10 h-62 a10 10 0 0 1 -10 -10 v-100 a10 10 0 0 1 10 -10 Z',
     route: 'M74 150 V262 H190',
@@ -61,9 +61,9 @@ const TOWN: Record<
       { d: 'M-10 152 C70 156, 130 142, 186 188 S246 312, 330 318 S400 316, 410 314', w: 18 },
     ],
     labels: [
-      { x: 154, y: 134, r: 11, t: 'Ashcombe St' },
-      { x: 74, y: 244, r: -69, t: 'Elm St' },
-      { x: 246, y: 141, r: 32, t: 'Harper Ave' },
+      { x: 154, y: 134, r: 11, w: 83, t: 'Ashcombe St' },
+      { x: 74, y: 244, r: -69, w: 39, t: 'Elm St' },
+      { x: 246, y: 141, r: 32, w: 70, t: 'Harper Ave' },
     ],
     park: 'M226 176 C250 160 288 166 296 196 C302 226 306 262 284 272 C256 278 240 236 228 214 C220 200 214 186 226 176 Z',
     route: 'M84 153.4 C121.2 155.1, 154.2 161.9, 186 188 C223.4 218.8, 237.6 263.8, 268 292.1', // along the main street
@@ -75,12 +75,16 @@ const TOWN: Record<
   },
 }
 
+/* A line and a tint round what gives the place away, or round what stands in for it. */
+const MARK = 'rounded-[7px] bg-[color-mix(in_srgb,var(--mark)_18%,transparent)] ring-2 ring-[var(--mark)]'
+
+/* `marks` shows what changes between the two versions, each in its own colour: on the landing nobody should have to look for it. */
 export function RideScreen({ version, marks = false }: { version: Version; marks?: boolean }) {
   const t = TOWN[version]
-  const change = (cls: string) =>
-    marks ? cn(cls, 'rounded-[8px] outline-[1.5px] outline-dashed outline-[color:var(--change)] outline-offset-[3px]') : cls
+  const mark = (cls: string) => (marks ? cn(cls, '-mx-1.5 px-1.5', MARK) : cls)
+  const colour = { '--mark': `var(--${version === 'original' ? 'found' : 'change'})` } as React.CSSProperties
   return (
-    <div className="absolute inset-0 bg-raised">
+    <div className="absolute inset-0 bg-raised" style={colour}>
       {/* the map */}
       <svg viewBox="0 0 390 560" className="absolute inset-x-0 top-0 h-[560px] w-[390px]" aria-hidden>
         <rect width="390" height="560" fill="var(--raised)" />
@@ -88,18 +92,21 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
         {t.streets.map((s) => (
           <path key={s.d} d={s.d} stroke="var(--card-surface)" strokeWidth={s.w} strokeLinecap="round" fill="none" />
         ))}
+        {marks ? (
+          <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+            <path d={t.route} stroke="var(--mark)" strokeWidth="24" />
+            <path d={t.route} stroke="color-mix(in srgb, var(--mark) 18%, var(--card-surface))" strokeWidth="20" />
+          </g>
+        ) : null}
         {t.labels.map((l) => (
-          <text
-            key={l.t}
-            transform={`translate(${l.x} ${l.y}) rotate(${l.r ?? 0})`}
-            textAnchor="middle"
-            fill="var(--ink-3)"
-            fontSize="13"
-            fontWeight="500"
-            fontFamily="inherit"
-          >
-            {l.t}
-          </text>
+          <g key={l.t} transform={`translate(${l.x} ${l.y}) rotate(${l.r ?? 0})`}>
+            {marks ? (
+              <rect x={-l.w / 2 - 6} y="-15" width={l.w + 12} height="21" rx="6" fill="var(--mark)" fillOpacity="0.18" stroke="var(--mark)" strokeWidth="2" />
+            ) : null}
+            <text textAnchor="middle" fill={marks ? 'var(--ink-1)' : 'var(--ink-3)'} fontSize="13" fontWeight="500" fontFamily="inherit">
+              {l.t}
+            </text>
+          </g>
         ))}
         <path d={t.route} stroke="var(--brand)" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round" fill="none" />
         <circle cx={t.pickup[0]} cy={t.pickup[1]} r="9" fill="var(--card-surface)" stroke="var(--ink-1)" strokeWidth="4" />
@@ -112,9 +119,6 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
       >
         <Car className="size-[18px]" strokeWidth={2} />
       </span>
-      {marks ? (
-        <span aria-hidden className="absolute inset-x-3 top-[62px] h-[376px] rounded-[16px] outline-[1.5px] outline-dashed outline-[color:var(--change)]" />
-      ) : null}
       <div className="absolute inset-x-0 top-0">
         <StatusBar />
       </div>
@@ -127,20 +131,19 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
           <span className="grid size-10 place-items-center rounded-full bg-raised">
             <span className="size-3 rounded-full border-[3px] border-ink-1" />
           </span>
-          <span className="flex flex-col">
+          <span className={cn('flex flex-col items-start', marks && 'gap-0.5')}>
             <span className="text-[13px] text-ink-3">Pickup</span>
-            <span className={change('text-[17px] font-medium text-ink-1')}>{t.address}</span>
+            <span className={mark('text-[17px] font-medium text-ink-1')}>{t.address}</span>
           </span>
         </div>
         <div className="mt-5 flex items-center gap-4">
           <span
-            className={change(
-              cn(
-                'grid size-12 place-items-center rounded-full',
-                // fixed colours like the grey one, so the initials read at 5.9:1 in either theme (the
-                // brand blue on its tint was 4.4)
-                version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-[#e8eeff] text-[#2a47e0]',
-              ),
+            className={cn(
+              'grid size-12 place-items-center rounded-full',
+              // fixed colours like the grey one, so the initials read at 5.9:1 in either theme (the
+              // brand blue on its tint was 4.4)
+              version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-[#e8eeff] text-[#2a47e0]',
+              marks && 'outline-2 outline-offset-2 outline-[var(--mark)]',
             )}
           >
             {version === 'original' ? (
@@ -149,10 +152,10 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
               <span className="text-[17px] font-semibold">SK</span>
             )}
           </span>
-          <span className="flex flex-col">
-            <span className={change('text-[17px] font-medium text-ink-1')}>{t.driver}</span>
+          <span className={cn('flex flex-col items-start', marks && 'gap-1')}>
+            <span className={mark('text-[17px] font-medium text-ink-1')}>{t.driver}</span>
             <span className="text-[14px] text-ink-3">
-              Grey Civic · <span className={change('tabular')}>{t.plate}</span>
+              Grey Civic · <span className={cn('tabular', marks && ['px-1.5 text-ink-1', MARK])}>{t.plate}</span>
             </span>
           </span>
         </div>

@@ -341,10 +341,10 @@ function PhonePair() {
       {w ? (
         <Stage3D width={w} height={h} depth={cam.d}>
           <Phone3D pose={orig} label="Ride app screenshot, original">
-            <RideScreen version="original" />
+            <RideScreen version="original" marks />
           </Phone3D>
           <Phone3D pose={fixed} label="Ride app screenshot, fixed">
-            <RideScreen version="fixed" />
+            <RideScreen version="fixed" marks />
           </Phone3D>
           {[
             { name: 'Original', x: under(orig).x },
