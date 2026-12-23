@@ -274,6 +274,7 @@ class DailyBudget:
                 if now == self._told and self.spend.clock() < self._told_at + REST_S:
                     return True  # somebody who was here before us has done it
                 day = date(1970, 1, 1) + timedelta(days=now[0])
+                self._told = None  # without an answer nobody knows which of the two is written down
                 calls, usd = await self._store.note_daily_use(self._run, day, *now[1:])
         except (Unanswered, TimeoutError) as exc:
             self._rest_until = self.spend.clock() + REST_S

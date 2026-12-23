@@ -304,6 +304,22 @@ async def test_a_total_whose_answer_got_lost_is_written_again():
     await written(rest, 0, 0.0)
 
 
+async def test_so_is_one_that_came_to_the_same_as_before_the_answer_got_lost():
+    rest = FakeRest()
+
+    def loses_the_answer(req):
+        rest(req)
+        raise httpx.ReadTimeout("")
+
+    budget = run_of(rest)
+    (await budget.reserve(0.5, 5)).settle()
+    await written(rest, 0, 0.0)
+    (await on(budget, loses_the_answer).reserve(0.5, 5)).settle()
+    assert list(rest.use.values()) == [(5, 0.5)]
+    on(budget, rest)
+    await written(rest, 0, 0.0)
+
+
 async def test_three_visitors_at_once_with_a_database_that_needs_most_of_their_time(monkeypatch):
     monkeypatch.setattr(limits, "WAIT_S", 0.3)
     rest = FakeRest()
