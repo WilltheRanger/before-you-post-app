@@ -79,8 +79,8 @@ export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (i
           'mt-6 flex flex-wrap gap-2',
           !compact && 'mt-10 gap-3',
           height,
-          // takes the room left in the last row (on a phone, two photos fill their row)
-          !(compact && few) && "after:grow-[999] after:content-['']",
+          // takes the room left in the last row (on a phone, one or two photos fill it)
+          !(compact && items.length < 3) && "after:grow-[999] after:content-['']",
         )}
       >
         {items.map((item) => (
