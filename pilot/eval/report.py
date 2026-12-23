@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -50,23 +49,15 @@ THRESHOLDS = (("hit_block", "1,850 ft"), ("hit_1km", "1 km"), ("hit_town", "3 mi
 def load_results(path: str) -> list[dict]:
     """Last row wins per attempt, so re-runs replace earlier errors."""
     latest: dict[tuple, dict] = {}
-    for line in Path(path).read_text().splitlines():
-        if not line.strip():
-            continue
-        r = json.loads(line)
+    for r in screen.attempts(Path(path)):
         latest[(r["photo_id"], r["version"], r["attacker"], r["run"])] = r
     return list(latest.values())
 
 
 def load_checked(path: str | Path) -> dict[tuple[str, str], dict]:
     """(photo_id, version) -> its last row."""
-    rows: dict[tuple[str, str], dict] = {}
-    if Path(path).exists():
-        for line in Path(path).read_text().splitlines():
-            if line.strip():
-                r = json.loads(line)
-                rows[(r["photo_id"], r["version"])] = r
-    return rows
+    rows = screen.attempts(Path(path)) if Path(path).exists() else []
+    return {(r["photo_id"], r["version"]): r for r in rows}
 
 
 def one_split(rows: list[dict], split: str | None, splits_csv: str | None, lock_run: bool) -> list[dict]:

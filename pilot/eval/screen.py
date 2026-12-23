@@ -98,9 +98,17 @@ def valid_score(row: dict) -> bool:
 def attempts(path: Path) -> list[dict]:
     """Never copy a bad input line, which could contain private data, into an error."""
     try:
-        rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    except (OSError, ValueError, RecursionError):
-        raise SystemExit("could not read results as JSON Lines") from None
+        lines = path.read_text().splitlines()
+    except (OSError, ValueError):
+        raise SystemExit(f"could not read {path}") from None
+    rows = []
+    for n, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except (ValueError, RecursionError):
+            raise SystemExit(f"could not read line {n} of {path}. Was a run cut off there?") from None
     require(all(isinstance(r, dict) for r in rows), "expected one results object per line")
     return rows
 

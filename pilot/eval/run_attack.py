@@ -198,7 +198,11 @@ class Results:
         self.tags = tags
         self.done: dict[Attempt, dict] = {}
         path.parent.mkdir(parents=True, exist_ok=True)
-        for line in path.read_text().splitlines() if path.exists() else ():
+        said = path.read_text() if path.exists() else ""
+        if said and not said.endswith("\n"):  # a run was cut off, and the next answer needs a line of its own
+            with path.open("a") as f:
+                f.write("\n")
+        for line in said.splitlines():
             try:
                 r = json.loads(line)
             except json.JSONDecodeError:

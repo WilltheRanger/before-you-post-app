@@ -76,6 +76,33 @@ def test_no_budget_runs_everything(tmp_path, monkeypatch):
     assert len(attacker.sizes) == 4
 
 
+def test_an_answer_never_lands_on_half_a_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: Pricey())
+    out = tmp_path / "r.jsonl"
+    args = _files(tmp_path, {"p": BLUE, "q": RED}) + ["--attackers", "pricey", "--runs", "1", "-o", str(out)]
+    assert run_attack.main(args) == 0 and "2 attempts to run" in capsys.readouterr().out
+    whole = out.read_bytes()
+    out.write_bytes(whole[:-60])  # a run that was cut off while it wrote its last line
+    assert run_attack.main(args) == 0 and "1 attempts to run (1 already done)" in capsys.readouterr().out
+    assert run_attack.main(args) == 0 and "0 attempts to run (2 already done)" in capsys.readouterr().out
+
+    out.write_bytes(whole.rstrip())  # an editor that leaves no line end is no reason to ask again
+    assert run_attack.main(args) == 0 and "0 attempts to run (2 already done)" in capsys.readouterr().out
+
+
+def test_a_line_that_is_cut_off_is_named_and_not_shown(tmp_path):
+    row = {"photo_id": "p-secret", "version": "original", "attacker": "a", "run": 0, "status": "ok", "closest_m": 9.0,
+           "hit_block": True, "hit_1km": True, "hit_town": True}
+    good, cut = tmp_path / "good.jsonl", tmp_path / "cut.jsonl"
+    good.write_text(json.dumps(row) + "\n")
+    cut.write_text(json.dumps(row) + "\n\n" + json.dumps(row)[:-60])
+    assert report.main([str(good)]) == 0
+    for args in ([str(cut)], [str(good), "--check", str(cut)]):
+        with pytest.raises(SystemExit) as stop:
+            report.main(args)
+        assert f"line 3 of {cut}" in str(stop.value) and "secret" not in str(stop.value)
+
+
 def test_an_attacker_can_be_given_a_sharper_copy(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(run_attack, "make_attacker", lambda spec, **_: seen.setdefault(spec, Pricey()))
