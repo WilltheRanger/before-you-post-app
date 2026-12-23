@@ -6,6 +6,7 @@
     modal secret create byp-supabase SUPABASE_URL=https://<project>.supabase.co SUPABASE_SECRET_KEY=...
     modal serve modal_app.py      # temporary URL while you test
     modal deploy modal_app.py     # stable URL
+    modal app rollover byp-pilot  # after a change to a secret alone, for which a deploy does nothing
 
 The same address also serves the web app, so the link works on a phone (HTTPS, so the
 location prompt shows). Build it first, pointed at its own address:

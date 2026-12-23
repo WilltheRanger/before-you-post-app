@@ -272,7 +272,8 @@ Leave login off until the adult account owners complete the email setup.
    own sender only writes to members of the team a few times an hour.
 2. The same owner puts `{{ .Token }}` in the "Magic link" and "Confirm signup" templates, removes the links
    and sets the code length to 6 and lifetime to 10 minutes under Authentication > Providers > Email.
-3. When ready to enable login, the Modal owner adds `BYP_ACCOUNTS=1` to `byp-pilot` and deploys the server.
+3. When ready to enable login, the Modal owner adds `BYP_ACCOUNTS=1` to `byp-pilot` and
+   [restarts the server](team-guide.md#deploy-the-server).
 
 ## Showing the result
 

@@ -84,10 +84,10 @@ Cloudflare Turnstile. With `TURNSTILE_SECRET` set, the server takes no photo wit
 
 1. The adult who owns the Cloudflare account opens Turnstile in its dashboard and adds a widget: mode Managed, for the hostname `before-you-post.pages.dev`, and the server's own address if people use the copy of the site there. It comes with a site key, which is public, and a secret key.
 2. On GitHub, add the site key as `VITE_TURNSTILE_SITE_KEY` under Settings > Secrets and variables > Actions > Variables. Then run "Deploy the site" by hand, because a new variable doesn't start it. Visitors notice nothing yet.
-3. The Modal owner builds the server's copy of the site with the same key ([how](../pilot/modal_app.py)), adds the secret key to `byp-pilot` as `TURNSTILE_SECRET` and deploys the server.
+3. The Modal owner builds the server's copy of the site with the same key ([how](../pilot/modal_app.py)), adds the secret key to `byp-pilot` as `TURNSTILE_SECRET`, deploys the server and [restarts it](team-guide.md#deploy-the-server).
 4. `turnstile` in `/healthz` is now `true`. Fix a photo on the site to see that it works.
 
-To turn it off, remove `TURNSTILE_SECRET` and deploy the server. The key in the site does no harm.
+To turn it off, remove `TURNSTILE_SECRET` and restart the server. The key in the site does no harm.
 
 | Server | Site | A photo |
 |---|---|---|

@@ -369,7 +369,12 @@ modal secret create byp-pilot GEMINI_API_KEY=... BYP_PROVIDERS=live \
     BYP_FINGERPRINT_SALT=$(openssl rand -hex 32) BYP_DAILY_SPEND_LIMIT_USD=5
 modal serve modal_app.py      # temporary URL while testing
 modal deploy modal_app.py     # stable URL
+modal app rollover byp-pilot  # restart it, after a change to a secret
 ```
+
+The server reads its secrets when it starts, and a deploy with nothing new in the code
+[does nothing](https://modal.com/docs/guide/managing-deployments). So a changed setting needs the last line
+(Modal's client 1.4.2 or newer).
 
 Only the adult account owner creates secrets. Deploys go through the attack and rules owner.
 
