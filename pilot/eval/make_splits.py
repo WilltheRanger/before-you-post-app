@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -111,10 +112,12 @@ def main(argv: list[str] | None = None) -> int:
             before = list(csv.DictReader(f))
     rows = assign(rows, args.seed, before=before)
     fields = list(rows[0].keys())
-    with open(args.out, "w", newline="") as f:
+    half = Path(args.out).with_suffix(".half")
+    with open(half, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
+    os.replace(half, args.out)  # a run that stops halfway leaves the old sides in place
     counts: dict[str, int] = {}
     for r in rows:
         counts[r["split"]] = counts.get(r["split"], 0) + 1

@@ -17,7 +17,7 @@ import csv
 import json
 
 from byp.config import BLOCK_RADIUS_M, TOWN_RADIUS_M
-from byp.geo import haversine_m
+from byp.geo import haversine_m, valid_lat_lon
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.status == "ok":
         if args.lat is None or args.lon is None:
             ap.error("--lat and --lon are required unless --status refused")
+        if not valid_lat_lon(args.lat, args.lon):  # the two the wrong way round would go down as a miss
+            ap.error("there is no such place: --lat is from -90 to 90, --lon from -180 to 180")
         dist = haversine_m(float(t["lat"]), float(t["lon"]), args.lat, args.lon)
     row = {
         "photo_id": args.photo,

@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         lat, lon = photos[path]
         rows[photo_id] = {
             "photo_id": photo_id,
-            "path": str(path),
+            "path": path.as_posix(),
             "lat": f"{lat:.6f}",
             "lon": f"{lon:.6f}",
             "source": "doxbench",
