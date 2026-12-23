@@ -36,6 +36,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from .accounts import SupabaseAccounts, add_accounts
 from .business import BusinessChecks, OfflineBusinesses
 from .config import Settings, get_settings
+from .errors import OUR_FAULT, OurFault, place
 from .fix.edit_loop import LEVELS, EditLoop
 from .fix.enhance import NanoBanana, OfflineEditor, Unavailable, edit_region, target_box
 from .fix.fill import default_filler, make_filler
@@ -75,7 +76,6 @@ log = logging.getLogger("byp")
 MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
 TRY_LATER = "We've used up today's checks. Please try again tomorrow."
-OUR_FAULT = "Something went wrong on our side. Please try again."
 TOKEN_MAX = 2048  # Cloudflare's longest
 # What Cloudflare says about a visitor's token. Its other error codes are about our secret or its own servers.
 BAD_TOKEN = {"missing-input-response", "invalid-input-response", "timeout-or-duplicate"}
@@ -336,7 +336,9 @@ def create_app(
         fixer = build_fixer(settings, pipeline, calls)
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None)
 
-    app.add_middleware(UploadLimit, max_photo=settings.max_upload_bytes)  # before CORS, so the app can read a refusal
+    # Before CORS, so that the app can read what these two answer.
+    app.add_middleware(UploadLimit, max_photo=settings.max_upload_bytes)
+    app.add_middleware(OurFault)
     origins = [o for o in os.environ.get("BYP_ALLOWED_ORIGINS", "").split(",") if o]
     if origins:
         app.add_middleware(
@@ -700,7 +702,7 @@ def create_app(
                 try:
                     await queue.put({"type": "result", **(await finish(data, on_event))})
                 except Exception as exc:  # noqa: BLE001 - the stream must still end
-                    log.warning("fix rid=%s error=%s", rid, type(exc).__name__)
+                    log.warning("fix rid=%s error=%s", rid, place(exc))
                     await queue.put({"type": "error", "detail": OUR_FAULT})
 
             # Started here, not by the first read: a phone that hangs up before then must not leave

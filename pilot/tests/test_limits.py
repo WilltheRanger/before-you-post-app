@@ -240,12 +240,13 @@ def fix_app(editor, store=None, **settings):
 @pytest.mark.parametrize("stream", ["true", "false"])
 def test_a_fix_that_crashes_keeps_no_money_and_says_so_in_our_words(stream, caplog):
     app = fix_app(SlowEditor(breaks=True))
-    c = TestClient(app, raise_server_exceptions=False)
+    c = TestClient(app)
     r = c.post("/v1/fix", files={"image": ("p.jpg", make_jpeg(RED, seed=2), "image/jpeg")}, data={**FIX_FORM, "stream": stream})
     if stream == "true":
         assert [e for e in map(json.loads, r.text.split("\n")[:-1])][-1] == {"type": "error", "detail": OUR_FAULT}
     else:
-        assert r.status_code == 500
+        assert (r.status_code, r.json()) == (500, {"detail": OUR_FAULT})
+    assert "error=RuntimeError < " in caplog.text
     assert "private words" not in r.text and "private words" not in caplog.text
     # Only the edit that broke off stays counted: it may still be billed.
     assert app.state.spend.spent_today == pytest.approx(EST_COST_PER_EDIT_USD, abs=0.01)
