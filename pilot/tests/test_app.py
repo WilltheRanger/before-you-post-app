@@ -64,6 +64,9 @@ def test_response_never_contains_guess_location_or_clue_text():
         ({"mode": "video"}, 400),
         ({"lat": "123"}, 400),
         ({"ocr_texts": "not json"}, 400),
+        ({"ocr_texts": '{"a": "b"}'}, 400),
+        ({"ocr_texts": '["a", 1]'}, 400),
+        ({"ocr_texts": '["Sample \\ud800 St"]'}, 400),  # half a character: no request to a model can hold it
     ],
 )
 def test_input_validation(form, code):
