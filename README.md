@@ -30,7 +30,7 @@ On December 19 we gave an AI agent with a web browser an ordinary street photo. 
 in the background, looked the name up, and placed the photo within about 10 meters. Our first checker had
 just passed that photo.
 
-It isn't only us. In [DoxBench](https://arxiv.org/abs/2504.19373) (ICLR 2026), a set of 500 photos from
+It isn't only us. In [DoxBench](https://arxiv.org/abs/2504.19373) (ICLR 2026), a set of 500 photos, mostly from
 California, the best model put 1 in 5 within 1,850 feet of where they were taken, which is what California's
 privacy law calls a precise location. People without training managed 6 in 100. Removing the GPS from the
 file doesn't help, and [most people don't know that](https://privacyinternational.org/report/5736/nowhere-hide-privacy-risks-and-policy-implications-ai-geolocation).
