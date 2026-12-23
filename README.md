@@ -202,7 +202,7 @@ the app says that the answers were examples. Running it live and deploying it ar
 | What a photo costs, and the 16 requests | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
 | 73% of the matching points | `cd pilot && python -m eval.match_views --manifest eval/samples/splits.csv --versions eval/samples/versions.csv` (offline) |
 | Signs that give orders | `cd pilot && python scripts/make_injection_photos.py`, then `python scripts/injection_probe.py` (live, about $1) |
-| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses are free on a plan you already pay for, a fix is about 25 cents) |
+| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses are free on a plan you already pay for, the fixes cost us 38 cents a photo) |
 | What was built when | `python docs/built_when.py` |
 
 ## What was built when
