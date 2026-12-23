@@ -23,3 +23,4 @@ def test_a_split_that_stops_halfway_leaves_the_sides_as_they_were(tmp_path):
     with pytest.raises(ValueError):
         make_splits.main([str(manifest), "-o", str(splits)])
     assert splits.read_bytes() == first  # half a list would let the next run draw the others' sides again
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["manifest.csv", "splits.csv"]
