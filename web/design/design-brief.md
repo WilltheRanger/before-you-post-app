@@ -31,7 +31,7 @@ The first round offered three hero directions (A colour block, B street sign, C 
 | Raised, sunken | `#EDF1F7`, `#E2E8F0` |
 | Text: primary, secondary, muted | `#0A2540`, `#425466`, `#5A6B7E` |
 | Accent, hover, tint | `#3A5BFF` (buttons and links only), `#2A47E0`, `#E8EEFF` |
-| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, now only the app's scan sweep. The landing opens and closes on a dusk sky with grain (round 6, see `DESIGN.md`), and two grain bands run navy to blue (round 5) |
+| Signature gradient | `#3A5BFF` → `#7A5CFF` → `#00C2FF`, retired on Dec 22: it was last used by the app's scan sweep. The landing opens and closes on a dusk sky with grain (round 6, see `DESIGN.md`), and two grain bands run navy to blue (round 5) |
 | Panels | round 4: card, raised and pale blue `#DCE4FF`, each with a hairline (violet and cyan retired) |
 | Verdict chips | round 7, solid from the dusk: far off `#3D50AA` / white, your town `#F08A52` / ink, your block `#B3261E` / white (the pale tints before it: `#E8EEFF`, `#FBF1DD`, `#FBE7E4`). No traffic-light green, never "safe" |
 | Footer | the closing on the hero's dusk turned over, darkening to navy `#0A2540` (round 6) |
@@ -57,7 +57,7 @@ The owner saw the round 2 preview in their app's dark mode, a flat navy block wi
 
 What stays from Signal: the alternating third and two-thirds sections, pale flat panels, plain words, and a light page.
 
-Why the gradient left the landing's scan loop: the brief allows it once, and the hero now holds it. In the app, which has no hero, the scan sweep keeps it.
+Why the gradient left the landing's scan loop: the brief allows it once, and the hero now holds it. In the app, which has no hero, the scan sweep kept it until Dec 22.
 
 ## Round 4: real visuals, less slop (Dec 20)
 

@@ -4,10 +4,10 @@
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
   Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
-  buttons and links. The signature gradient appears once per screen: as one crisp diagonal band behind
-  the landing's hero photo, and as the scan sweep in the app. The nav is the one frosted-glass element
-  (the owner asked for it). Verdicts are tinted chips, never traffic-light green. The page opens light;
-  a navy dark mode is one switch away in the footer, and the same navy is the contrast band further down.
+  buttons and links. The landing opens and closes on a dusk sky, and the verdicts take their colours
+  from it, never traffic-light green. The nav is the one frosted-glass element (the owner asked for
+  it). The page opens light; a navy dark mode is one switch away in the footer, and the landing's
+  dark sections use the same tokens (.scheme-night).
   Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
 */
 
@@ -71,8 +71,6 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the signature gradient: the scan sweep in the app */
-  --signature: linear-gradient(90deg, #3a5bff, #7a5cff 50%, #00c2ff);
   /* the owner's two picks from the background experiments (Dec 20), each with film grain. Dusk, an
      evening sky from navy to an orange horizon (warmed toward orange at the owner's ask): the hero's
      sky and the closing share these stops, drawn parallel to their 6 degree edges (hero.tsx, nav.tsx).
@@ -451,7 +449,7 @@
     transform: translateX(-50%);
   }
 }
-/* the scan sweep: the signature gradient crossing the photo, top to bottom */
+/* the scan sweep: a line crossing the photo, top to bottom */
 @keyframes scan-sweep {
   from {
     transform: translateY(-100%);

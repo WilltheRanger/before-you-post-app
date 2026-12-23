@@ -20,7 +20,7 @@ Stage 3b. Signal's page moves very little: colour transitions of about 0.3s, no 
 | Moment | Trigger | Element | Property | From → to | Duration, easing, delay |
 |---|---|---|---|---|---|
 | Scan loop (spectacle 1 of 1) | in view (35%) | photo, sweep, outlines, chip, findings card | see beats | | about 11s a loop, paused off screen |
-| Scan sweep | while a scan runs (the loop's checking and clue beats; the app's checking step) | a band with a leading line: signature gradient in the app, ink on the landing | transform | translateY -100% → 360% (top to bottom of the photo) | 1900ms, `cubic-bezier(0.45, 0, 0.55, 1)`, loops until the verdict lands |
+| Scan sweep | while a scan runs (the app's checking step) | a line with a faint trail, in the marks' colours | transform | translateY -100% → 360% (top to bottom of the photo) | 1900ms, `cubic-bezier(0.45, 0, 0.55, 1)`, loops until the verdict lands |
 | Beat: checking | loop start | chip | content | dots, "Checking" | 700ms |
 | Beat: each clue | every 800ms × 4 | outline; findings row | opacity, scale; opacity, y | 0, 1.06 → 1, 1; 0, 8px → 1, 0 | 360ms / 320ms, `--ease` |
 | Beat: found | after 4 clues | chip | colour, letters | ink → your-block tint; letter roll | 200ms colour, 260ms per letter, 18ms apart; hold 2200ms |
@@ -94,7 +94,7 @@ The hero's entrance fade was removed in round 2 and stays out: the hero is in th
 ## Rules kept
 
 - One curve for everything but the sweep: `cubic-bezier(0.22, 1, 0.36, 1)`. The sweep uses an even in-out curve, `cubic-bezier(0.45, 0, 0.55, 1)`, so it reads as a steady pass rather than a flick.
-- One gradient moves per screen: the dusk sky drifts inside the hero on the landing (its grain stays still), and the signature gradient is the sweep in the app. The grain bands and the closing's dusk are still.
+- One gradient moves per screen: the dusk sky drifts inside the hero on the landing (its grain stays still). The grain bands and the closing's dusk are still.
 - Only transform, opacity, colour, background, clip-path (the wipes) and one SVG path (the comma) animate; the game's 2px line moves with `left`, in step with its clips. No other layout properties. Nothing is tied to the scroll between the hero and the row: they are two plain sections (the owner, Dec 20).
 - Named transitions (`transition-colors`, `transition-[transform,opacity]`), never `transition-all`.
 - No pulse, ping, float, parallax or hover scale. Signs never spin, flip or fly out of a photo (the owner, Dec 21). Cards don't lift on hover unless they are clickable.
