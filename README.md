@@ -17,7 +17,7 @@ recorded on December 22.*
 
 <!-- Before submitting: put the link to the video in the line above. -->
 
-| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,600 tests |
+| 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,700 tests |
 |---|---|---|---|
 | were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | photos that it still placed after our fix, in two groups ([with blur boxes: 8 and 7](#what-we-measured)) | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 
@@ -192,7 +192,7 @@ No keys needed: the server can give example answers. You need Python 3.11 or new
 cd pilot
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,fix,eval]"
-pytest   # about 2,400 tests, four minutes, all offline
+pytest   # about 2,600 tests, four minutes, all offline
 BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 uvicorn byp.app:app
 ```
 
