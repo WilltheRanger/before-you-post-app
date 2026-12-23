@@ -32,10 +32,16 @@ test('the work is said as it starts and moves on, and it ends on both answers', 
   const own = { scored: true, clues: [], shares: false }
 
   assert.equal(say('start'), '')
-  const steps = [0, 1, 2, 3].map((progress) => say('scan', { progress, own }))
+  const sign = { ...own, clues: [porch.clues[0]] }
+  const steps = [0, 1, 2, 3].map((progress) => say('scan', { progress, own: sign }))
   assert.equal(new Set(steps).size, 3)
   assert.equal(steps[2], steps[3]) // the last part is over, and nothing new has started
-  assert.notEqual(say('scan', { progress: 2, own: { ...own, again: true } }), steps[2])
+  assert.notEqual(say('scan', { progress: 2, own: { ...sign, again: true } }), steps[2])
+  // the bar on the screen has the same words, also for a photo with nothing to swap
+  const named = (ctx) => /aria-valuetext="([^"]*)"/.exec(html(Panel, { ctx: staticCtx({ sample: porch, step: 'scan', ...ctx }) }))[1]
+  const view = { ...own, clues: [{ ...porch.clues[0], fix: PART_OF_VIEW }] }
+  for (const live of [sign, own, view, { ...own, again: true }])
+    for (const progress of [0, 1, 2, 3]) assert.equal(say('scan', { progress, own: live }), named({ progress, own: live }))
 
   const scored = { sample: { ...porch, before: 'block', after: 'far' }, own }
   assert.equal(say('result', scored), 'Done. The AI’s answer: your block for the original, far off for the fixed photo.')

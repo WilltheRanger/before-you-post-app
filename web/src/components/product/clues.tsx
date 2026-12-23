@@ -161,7 +161,7 @@ export function Clues({
   const compact = React.useContext(CompactContext)
   // under screen security the original's close-up waits too: the fixed one shows alone until it's held
   const hidden = useOriginalHidden() && final
-  if (!clues.length && !waiting) return null
+  if (!clues.length && !waiting) return <p className="text-body text-ink-2">Nothing to swap so far</p>
   if (compact && !final)
     return (
       <ul aria-label="Clues" className="grid grid-cols-2 gap-x-4 gap-y-2.5 [--shot:60px] max-[379px]:[--shot:50px]">

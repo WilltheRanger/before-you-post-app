@@ -117,7 +117,15 @@ export const SCAN_STEPS = [
 // the person's own photo: what the server says it is doing, as it says it (api.ts, FixProgress)
 export const LIVE_STEPS = ['Finding what gives you away', 'Swapping each clue', 'Checking the fixed photo again']
 // the last step's name while the server swaps what that attack still found
-export const AGAIN = 'Swapping what still showed'
+const AGAIN = 'Swapping what still showed'
+// with nothing to swap, the photo is checked as it came, and that is the rest of the wait
+const AS_IT_IS = 'Checking the photo as it is'
+/** The names, once the server has said whether there is something to `swap`. */
+export const liveSteps = (swap: boolean, again?: boolean) => [
+  LIVE_STEPS[0],
+  swap ? LIVE_STEPS[1] : AS_IT_IS,
+  again ? AGAIN : swap ? LIVE_STEPS[2] : AS_IT_IS,
+]
 // how many seconds each step usually takes, which is the pace its bar moves at until the server says it is done
 export const LIVE_USUAL = [12, 28, 8]
 

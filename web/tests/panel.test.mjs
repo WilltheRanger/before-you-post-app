@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { components } from './render.mjs'
+import { components, heard } from './render.mjs'
 
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
 
@@ -23,4 +23,34 @@ test('a photo that broke can be tried again, unless no photo gets a check before
   assert.deepEqual(after(500), ['Try again', 'Choose another photo'])
   // the day's limits are for everybody together, so another photo would end here too
   assert.deepEqual(after(503), ['Back to the start'])
+})
+
+test('a photo with nothing to swap is checked as it is, and the wait says so', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel, Stage } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { track } = await load('lib/api.ts')
+  /** The running step, the label on the photo, and whether the list's place is held by words or by empty frames. */
+  const wait = (clues, progress, again) => {
+    const own = { scored: true, shares: false, clues: track([], { type: 'found', clues }), again }
+    const ctx = staticCtx({ sample: getSample('porch'), step: 'scan', progress, own })
+    const page = html(Panel, { ctx })
+    const list = /Nothing to swap so far/.test(page) ? 'none' : /aria-label="Clues"/.test(page) ? 'list' : ''
+    return [/aria-valuetext="([^"]*)"/.exec(page)[1], /(Checking|Fixing)$/.exec(heard(html(Stage, { ctx })))?.[1], list]
+  }
+  const sign = { kind: 'street_sign', box: [0.1, 0.1, 0.3, 0.2] }
+  const hills = { kind: 'vegetation', box: [0, 0.4, 1, 0.7], stays: true }
+
+  assert.deepEqual(wait([], 0), ['Finding what gives you away', 'Checking', 'list'])
+  assert.deepEqual(wait([sign], 1), ['Swapping each clue', 'Fixing', 'list'])
+  assert.deepEqual(wait([sign], 2), ['Checking the fixed photo again', 'Checking', 'list'])
+  // the name is the same to the end, so it doesn't change for the last half second
+  for (const progress of [1, 2, 3]) {
+    assert.deepEqual(wait([], progress), ['Checking the photo as it is', 'Checking', 'none'])
+    // what Normal leaves in is no work either
+    assert.deepEqual(wait([hills], progress), ['Checking the photo as it is', 'Checking', 'list'])
+  }
+  // the first look can break and the check still find something: then there is a clue, if not yet which
+  assert.deepEqual(wait([], 2, true), ['Swapping what still showed', 'Fixing', 'list'])
 })

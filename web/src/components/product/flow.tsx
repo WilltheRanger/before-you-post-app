@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Brush, Camera, Download, Locate, Server, Share, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { AGAIN, FIX_STEPS, LIVE_STEPS, LIVE_USUAL, SAMPLES, SCAN_STEPS, type Clue, type Rect, type Sample } from '@/lib/samples'
+import { FIX_STEPS, LIVE_USUAL, SAMPLES, SCAN_STEPS, liveSteps, type Clue, type Rect, type Sample } from '@/lib/samples'
 import { PhotoSlot, ClueOutline } from './photo-slot'
 import { VerdictChip, type ChipState } from './verdict-chip'
 import { ScanSweep } from './scan-sweep'
@@ -91,7 +91,9 @@ export const isEnding = (s: StepId) => ENDINGS.includes(s)
    A sample with prepared answers stops at every step. */
 function fromServer(ctx: FlowCtx) {
   const live = ctx.own ?? ctx.recorded
-  return live && { ...live, clues: listed(live.clues) }
+  if (!live) return undefined
+  const clues = listed(live.clues)
+  return { ...live, clues, swaps: clues.filter((c) => !inView(c)) } // what Normal leaves in is no work to wait for
 }
 
 /*
@@ -227,7 +229,7 @@ const byNumber = (clues: Clue[]) => [...clues].sort((a, b) => a.n - b.n)
 /* A sample with prepared answers has a step for fixing; for the others it is a part of the wait. */
 const working = (ctx: FlowCtx) => {
   const live = fromServer(ctx)
-  return ctx.step === 'fixing' || (ctx.step === 'scan' && !!live && (ctx.progress === 1 || !!live.again))
+  return ctx.step === 'fixing' || (ctx.step === 'scan' && !!live && ((ctx.progress === 1 && live.swaps.length > 0) || !!live.again))
 }
 
 /* The label in the photo's corner. An edge-to-edge photo has no radius to follow; a screenshot has. */
@@ -691,7 +693,6 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     }
     case 'scan': {
       const live = fromServer(ctx)
-      const swaps = live?.clues.filter((c) => !inView(c)) ?? [] // what Normal leaves in is no work to wait for
       return live ? (
         <PanelShell
           title={own ? 'Fixing your photo' : `Fixing a sample ${word}`}
@@ -703,13 +704,19 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           steady
         >
           <StepBar
-            steps={live.again ? [...LIVE_STEPS.slice(0, -1), AGAIN] : LIVE_STEPS}
+            steps={liveSteps(live.swaps.length > 0, live.again)}
             usual={recorded ? RECORDED : LIVE_USUAL}
             active={ctx.progress}
             // of the clues it will swap, how many it has so far
-            part={ctx.progress === 1 ? swaps.filter((c) => c.changed).length / Math.max(1, swaps.length) : 0}
+            part={ctx.progress === 1 ? live.swaps.filter((c) => c.changed).length / Math.max(1, live.swaps.length) : 0}
           />
-          <Clues sample={sample} clues={live.clues} waiting={ctx.progress === 0} onHover={ctx.setHovered} />
+          <Clues
+            sample={sample}
+            clues={live.clues}
+            // also where the first look broke and the check found something: it is named once it is swapped
+            waiting={!ctx.progress || (!!live.again && !live.clues.length)}
+            onHover={ctx.setHovered}
+          />
         </PanelShell>
       ) : (
         <PanelShell title={`Checking a sample ${word}`} lead={`The ${word} is made up and its answers are prepared, so nothing is sent`} steady>

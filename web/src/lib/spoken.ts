@@ -1,7 +1,7 @@
 import type { Band } from '@/components/brand/band'
 import type { FlowCtx } from '@/components/product/flow'
-import { leftIn } from './outcome'
-import { AGAIN, LIVE_STEPS } from './samples'
+import { inView, leftIn } from './outcome'
+import { liveSteps } from './samples'
 
 const ANSWER: Record<Band, string> = { block: 'your block', town: 'your town', far: 'far off' }
 
@@ -17,7 +17,7 @@ export function spoken({ step, progress, sample, own, recorded }: Pick<FlowCtx, 
   switch (step) {
     case 'scan':
       if (!live) return `Checking the ${word}`
-      return live.again ? AGAIN : LIVE_STEPS[Math.min(progress, LIVE_STEPS.length - 1)]
+      return liveSteps(live.clues.some((c) => !inView(c)), live.again)[Math.min(progress, 2)]
     case 'found':
       return before ? `The AI’s answer: ${ANSWER[before]}` : ''
     case 'fixing':
