@@ -244,6 +244,15 @@ def test_plan_choice_code_decides():
     ]
 
 
+@pytest.mark.parametrize("odd", [None, {}, {"noul": None}, {"noul": "0.1"}, {"noul": False}, {"noul": -0.2}, {"noul": 1.2}])
+def test_a_clue_the_planner_gives_no_usable_answer_on_is_changed(odd):
+    lamp, tree = Box(0.5, 0.5, 0.7, 0.7), Box(0.1, 0.6, 0.3, 0.9)
+    cands = [Candidate("yard_decor", lamp, "attack"), Candidate("vegetation", tree, "attack"), Candidate("other", SIGN, "grid")]
+    answers = {"leak_1": {"noul": 0.1}} | ({} if odd is None else {"leak_0": odd, "leak_2": odd})
+    # Nobody pointed at anything in a part of the grid, so there no answer costs no edit.
+    assert [e.box for e in choose_edits(answers, cands, cutoff=0.5, grid_cutoff=0.7)] == [lamp]
+
+
 def test_planner_request_sends_no_text_from_the_photo_and_parses_answers():
     seen = {}
 
