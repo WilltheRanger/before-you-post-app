@@ -568,7 +568,7 @@ UI work follows the ui-forge-kit skills; see [SKILLS.md](../SKILLS.md).
 - The in-app model is weaker than the best agents, so some photos it passes can still be placed.
   We publish that rate.
 - Future models may see through today's fixes, and a series of posts can still give a place away.
-- All test photos are from California, so accuracy elsewhere is untested.
+- All test photos are from the United States, half of them from California, so accuracy elsewhere is untested.
 - It needs our server. Offline, or while the server is down, it can only say that it couldn't check.
 
 ---

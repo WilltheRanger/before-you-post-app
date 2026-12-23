@@ -414,7 +414,7 @@ function Limits() {
       'Newer models and repeat posts',
       'Later models may see through today’s fixes. Several posts together can also point to a place.',
     ],
-    ['Tested mostly in California', 'Nearly all our test photos are from there. We haven’t measured how well it works anywhere else.'],
+    ['Tested in the United States only', 'Half of our test photos are from California. We haven’t measured how well it works in other countries.'],
   ]
   return (
     <section
