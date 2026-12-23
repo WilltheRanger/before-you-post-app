@@ -11,7 +11,7 @@ export function CodeInput({
   onChange,
   onComplete,
   invalid = false,
-  disabled = false,
+  readOnly = false,
   autoFocus = false,
   id,
   describedBy,
@@ -20,7 +20,7 @@ export function CodeInput({
   onChange: (v: string) => void
   onComplete?: (v: string) => void
   invalid?: boolean
-  disabled?: boolean
+  readOnly?: boolean // while the code is checked: a field that is switched off loses the keyboard
   autoFocus?: boolean
   id?: string
   describedBy?: string
@@ -36,10 +36,10 @@ export function CodeInput({
       inputMode="numeric"
       autoComplete="one-time-code"
       autoFocus={autoFocus}
-      disabled={disabled}
+      readOnly={readOnly}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
-      containerClassName="flex items-center gap-2 has-[:disabled]:opacity-60"
+      containerClassName="flex items-center gap-2 has-[input:read-only]:opacity-60"
       render={({ slots }) => (
         <>
           <div className="flex flex-1 gap-2">

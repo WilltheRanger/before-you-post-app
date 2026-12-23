@@ -6,6 +6,7 @@ import { CodeInput } from '@/components/ui/code-input'
 import { Input } from '@/components/ui/input'
 import { PageTitle } from '@/components/account/page-title'
 import { ACCOUNT_PREVIEW, createAccount, normaliseEmail, sendCode, validEmail, verifyCode } from '@/lib/account'
+import { toHeading } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { cn } from '@/lib/utils'
 
@@ -180,7 +181,7 @@ export function useAuthFlow({
               }}
               onComplete={(v) => void submitCode(v)}
               invalid={error === 'code'}
-              disabled={busy}
+              readOnly={busy}
               autoFocus={!initial}
               describedBy={error === 'code' ? `${ids}-code-error` : ACCOUNT_PREVIEW ? `${ids}-preview` : undefined}
             />
@@ -305,6 +306,11 @@ function TextButton({ className, ...props }: React.ButtonHTMLAttributes<HTMLButt
 
 /* The words of a step on the log in pages, over its form. AccountSplit puts a photo beside or under them. */
 export function AuthLayout({ flow, switcher }: { flow: AuthFlow; switcher?: React.ReactNode }) {
+  const last = React.useRef(flow.step)
+  React.useLayoutEffect(() => {
+    if (last.current !== flow.step) toHeading()
+    last.current = flow.step
+  }, [flow.step])
   return (
     <>
       <PageTitle title={flow.title} lead={flow.lead} />
