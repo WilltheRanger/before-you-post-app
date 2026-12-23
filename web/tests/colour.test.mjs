@@ -63,11 +63,16 @@ test("a field's outline and the focus ring can be seen on every surface", () => 
   ])
 })
 
-test("the results' dots can be seen on their cards", () => {
-  atLeast(3, [
-    ['--found', '--card-surface'],
-    ['--change', '--card-surface'],
-  ])
+test('the results can be read on their band, which has the dark colours on a light page too', () => {
+  for (const [name, { '--night': band }] of THEMES)
+    for (const [least, tops] of [
+      [4.5, ['--ink-1', '--ink-2']], // the words
+      [3, ['--found', '--change']], // the dots
+    ])
+      for (const top of tops) {
+        const got = contrast(dark, top, band)
+        assert.ok(got >= least, `${top} on the band, ${name}: ${got.toFixed(2)}, needs ${least}`)
+      }
 })
 
 const src = join(import.meta.dirname, '../src')
