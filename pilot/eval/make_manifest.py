@@ -24,6 +24,7 @@ import io
 import re
 import sys
 from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 
 from PIL import ExifTags, Image
@@ -47,6 +48,7 @@ def about(data: bytes) -> tuple[tuple[float, float] | None, float, str]:
     with Image.open(io.BytesIO(data)) as img:
         exif = img.getexif()
     off = exif.get_ifd(ExifTags.IFD.GPSInfo).get(ExifTags.GPS.GPSHPositioningError, 0)
+    off = Fraction(off) if isinstance(off, str) else off  # some phones write "19929/1847", as text
     return place, float(off), str(exif.get_ifd(ExifTags.IFD.Exif).get(ExifTags.Base.DateTimeOriginal, ""))
 
 

@@ -69,3 +69,6 @@ until there are 20. The extra ones don't count in the comparison above. How it w
   them before round one (`in_order` in [`run_attack.py`](../pilot/eval/run_attack.py)). The others stop after round one.
   The fixes take turns, five of one group and then five of the other. If the money runs out before the last of them, those
   stay without a fix, and the report says how many.
+- **Dec 23**, before anybody had looked at a photo from Commons and before its round one: we take these photos 3,840
+  pixels wide (1,920 if they are narrower), and not the files themselves, because Commons asks programs to. Nothing in
+  the test uses more: the fix works on 2,048 px and the AI sees 1,080 px. The place still comes from the photo's file.

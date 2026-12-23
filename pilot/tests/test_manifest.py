@@ -1,6 +1,7 @@
 """The list of our own test photos, and how it is split."""
 
 import csv
+import io
 import shutil
 from pathlib import Path
 
@@ -18,6 +19,16 @@ def photo(path: Path, seconds: float | None, off=5.0, when="2026:12:22 10:00:00"
         exif.get_ifd(ExifTags.IFD.GPSInfo).update({1: "N", 2: (10.0, 0.0, seconds), 3: "W", 4: (140.0, 0.0, 0.0), 31: off})
     exif.get_ifd(ExifTags.IFD.Exif)[ExifTags.Base.DateTimeOriginal] = when
     Image.new("RGB", (64, 48), (90, 120, 90)).save(path, "JPEG", exif=exif)
+
+
+def test_a_phone_may_write_as_text_how_far_off_it_was():
+    exif, out = Image.Exif(), io.BytesIO()
+    place = {1: "N", 2: (10.0, 0.0, 0.0), 3: "W", 4: (140.0, 0.0, 0.0)}
+    exif.get_ifd(ExifTags.IFD.GPSInfo).update(place | {29: "19929/1847"})
+    Image.new("RGB", (8, 8)).save(out, "JPEG", exif=exif)
+    # Pillow writes no text as number 31, how far off the phone was. So write a date, number 29, and rename it.
+    data = out.getvalue().replace(b"\x1d\x00\x02\x00", b"\x1f\x00\x02\x00")
+    assert make_manifest.about(data)[1] == pytest.approx(10.79, abs=0.01)
 
 
 def listed(tmp_path) -> dict[str, dict]:

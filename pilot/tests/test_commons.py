@@ -1,7 +1,6 @@
 """Open photos from Wikimedia Commons: which ones fit, in what order, and how they get here. Nothing real is asked."""
 
 import csv
-import hashlib
 import json
 
 import httpx
@@ -18,7 +17,7 @@ def said(n: int, *, sha1="", lat=39.0, lon=-98.0, **page) -> dict:
     """What we keep of a photo's page: a phone photo from the middle of a field in Kansas."""
     return {
         "page": n, "sha1": sha1 or f"{n:040x}", "uploader": f"u{n}", "uploaded": "2026-11-20T10:00:00Z",
-        "taken": "2026-11-19 10:00:00", "mime": "image/jpeg", "size": [4032, 3024], "url": f"https://up/{n}.jpg",
+        "taken": "2026-11-19 10:00:00", "mime": "image/jpeg", "size": [4032, 3024], "small": f"https://up/{n}.jpg/960px-{n}.jpg",
         "phone": ["Apple", "iPhone 16"], "file_place": [lat, lon], "page_place": [lat, lon],
         "licence": "cc-by-sa-4.0", "licence_name": "CC BY-SA 4.0",
         "licence_url": "https://creativecommons.org/licenses/by-sa/4.0", "by": f"Somebody {n}", "limits": "",
@@ -84,13 +83,11 @@ def test_the_list_says_how_many_were_left_out_and_nothing_about_a_place(tmp_path
 
 @pytest.fixture
 def here(tmp_path, monkeypatch):
-    """Four listed photos. The second is gone from Commons, and the third is another file now."""
+    """Four listed photos. The second is gone from Commons, the third is another file now, and the fourth is upright."""
     monkeypatch.chdir(tmp_path)
-    files, asked = {}, []
-    for n in range(1, 5):
-        photo(tmp_path / f"{n}.jpg", 36.0 + n)
-        files[n] = (tmp_path / f"{n}.jpg").read_bytes()
-    known = {n: said(n, sha1=hashlib.sha1(data).hexdigest()) for n, data in files.items()}
+    photo(tmp_path / "photo.jpg", None)
+    asked = []
+    known = {n: said(n, lat=36.0 + n / 8, size=[3024, 4032] if n == 4 else [4032, 3024]) for n in range(1, 5)}
     with open("list.csv", "w", newline="") as f:
         w = csv.DictWriter(f, draw_commons.FIELDS, extrasaction="ignore")
         w.writeheader()
@@ -100,8 +97,9 @@ def here(tmp_path, monkeypatch):
 
     def commons(request: httpx.Request) -> httpx.Response:
         asked.append(str(request.url))
-        return httpx.Response(200, content=files[int(request.url.path.strip("/").removesuffix(".jpg"))])
+        return httpx.Response(200, content=(tmp_path / "photo.jpg").read_bytes())
 
+    monkeypatch.setattr(add_commons, "PAUSE_S", 0)
     monkeypatch.setattr(add_commons, "commons", lambda: httpx.Client(transport=httpx.MockTransport(commons)))
     monkeypatch.setattr(add_commons, "ask", lambda client, params: params["pageids"].split("|"))
     monkeypatch.setattr(add_commons, "pages", lambda ids: [known[int(i)] for i in ids if int(i) in known])
@@ -115,17 +113,28 @@ def here(tmp_path, monkeypatch):
 
 def test_a_photo_that_is_gone_or_changed_gives_its_turn_to_the_next(here, capsys):
     code, rows, credits, asked = here(2)
-    assert code == 0 and list(rows) == ["com-1", "com-4"] and asked == ["https://up/1.jpg", "https://up/4.jpg"]
+    assert code == 0 and list(rows) == ["com-1", "com-4"]
+    assert asked == ["https://up/1.jpg/3840px-1.jpg", "https://up/4.jpg/1920px-4.jpg"]
     row = rows["com-1"]
-    assert (row["source"], row["place_type"], row["lat"]) == ("commons", "public", "10.010278") and screen.may_show(row)
+    assert (row["source"], row["place_type"], row["lat"]) == ("commons", "public", "36.125000") and screen.may_show(row)
     assert credits[0] == {
         "photo_id": "com-1", "by": "Somebody 1", "page": "https://commons.wikimedia.org/?curid=1",
         "licence": "CC BY-SA 4.0", "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
     }  # fmt: skip
     said = capsys.readouterr().out
-    assert "2 open photos, each with its place. 2 were gone or changed" in said and "10.0" not in said
+    assert "2 open photos, each with its place. 2 were gone or changed" in said and "36.1" not in said
     here(2)
     assert len(asked) == 2  # a photo that is here isn't fetched again
+
+
+@pytest.mark.parametrize(("asked_for", "seconds"), [("600", 601), ("11.000", 12), (None, 21), ("Wed, 23 Dec", 61)])
+def test_we_wait_as_long_as_commons_asks(monkeypatch, asked_for, seconds):
+    waits = []
+    monkeypatch.setattr(draw_commons.time, "sleep", waits.append)
+    busy = httpx.Response(429, headers={"retry-after": asked_for} if asked_for else {})
+    answers = [busy, httpx.Response(200, content=b"photo")]
+    with httpx.Client(transport=httpx.MockTransport(lambda _: answers.pop(0))) as client:
+        assert draw_commons.fetch(client, said(1)) == b"photo" and waits == [seconds]
 
 
 def test_too_few_photos_is_said(here, capsys):
