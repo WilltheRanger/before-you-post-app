@@ -684,7 +684,7 @@ class EditLoop:
         # A deep check sends a pre-screen pass on to the searching attacker, where the server has one.
         deep = deep and getattr(self.check, "searcher", None) is not None
         try:
-            async def ask() -> CheckOutcome:
+            async def ask(looked: Awaitable | None = None) -> CheckOutcome:
                 return await self.check.run(
                     data,
                     lat=lat,
@@ -693,6 +693,7 @@ class EditLoop:
                     need_clues=True,
                     deep=deep,
                     probes=probes,
+                    looked=looked,
                     read=reading.look(data),
                 )
 
@@ -700,7 +701,11 @@ class EditLoop:
             # (Our own reader would fail on the same photo again, so asking Google twice wouldn't help.)
             if _no_answer(out) and out.read is not None and out.timings_ms.get("total", 0) < SLOW_CHECK_MS:
                 # A fix that cost a minute shouldn't end in "couldn't check" over one hiccup.
-                first, out = out, await ask()
+                # Looking is most of what a check costs, so a look that was answered holds.
+                first, held = out, None
+                if self.check.searchable and first.attack_status is Status.OK:
+                    held = asyncio.sleep(0, replace(first.attack, cost_usd=0.0))
+                out = await ask(held)
                 out.cost_usd += first.cost_usd
             return await score.settle(out)
         finally:

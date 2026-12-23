@@ -181,6 +181,22 @@ async def test_a_look_that_failed_is_not_a_photo_without_clues():
     assert len(asked.photos) > 1  # looked at again, on the photo that goes back
 
 
+async def test_only_what_gave_no_answer_is_asked_again():
+    class Hiccup(FakeScorer):
+        asked = 0
+
+        async def score(self, *a, **k):
+            self.asked += 1
+            out = await super().score(*a, **k)
+            out.status = Status.ERROR if self.asked == 1 else out.status
+            return out
+
+    asked = Asked([STREET], scorer=Hiccup(0.0))
+    out = await asked.fix()
+    # The first look and one at the photo that goes back. Looking is most of what a check costs.
+    assert out.after.verdict.passed and (asked.scorer.asked, asked.calls["look"]) == (2, 2)
+
+
 async def test_gps_in_the_file_still_counts_against_the_original():
     asked = Asked([])
     out = await asked.fix(tagged_photo(color=(30, 30, 220)), compare=True)
