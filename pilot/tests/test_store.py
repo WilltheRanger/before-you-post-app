@@ -163,6 +163,16 @@ def test_a_server_that_stops_writes_its_statistics_down_first():
     assert sum(rest.counts.values()) == 1
 
 
+@pytest.mark.parametrize(("salt", "lines"), [("", 1), ("change-me", 1), ("our own", 0)])
+def test_a_server_without_its_own_salt_says_what_a_new_key_does(salt, lines, caplog):
+    keys = {"gemini_api_key": "k", "supabase_secret_key": "hush", "fingerprint_salt": salt}
+    live = Settings(providers="live", server_fix=False, finders="", **keys)
+    create_app(live, store=store(FakeRest()))
+    said = [m for m in caplog.messages if "BYP_FINGERPRINT_SALT" in m and "weekly limits start again" in m]
+    assert len(said) == lines
+    assert "hush" not in caplog.text and live.fingerprint_salt not in caplog.text
+
+
 def test_settings_turn_supabase_on_only_with_both_vars(monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_SECRET_KEY", raising=False)

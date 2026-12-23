@@ -45,6 +45,9 @@ delete from public.daily_use where day = '2000-01-01';
 Each run has to hear what the other one has used: `calls` and `usd` are 0 and 0, then 10 and 0.5, 3 and 0.25, and 12
 and 0.6. (22 and 1.1 in the last row would mean that a second report is added to the first.) `open` is false in all four.
 
+**The next deploy** starts the weekly limits of all photos again, once, if the live server has no `BYP_FINGERPRINT_SALT`
+of its own: older versions used one that stands in the public code. [When that happens again](environment.md#cost-guards)
+
 Login stays off until the email sender and templates are ready.
 
 The day-by-day schedule is in the [team guide](team-guide.md#build-week-schedule); the full task list with owners is in the build plan.

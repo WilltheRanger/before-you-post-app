@@ -383,6 +383,8 @@ def create_app(
         )
     # The weekly photo limit lives in Supabase when it's set up, else in this process's memory.
     photo_slots = store or MemoryPhotoSlots(per_photo)
+    if store and settings.salt_follows_key:
+        log.warning("no BYP_FINGERPRINT_SALT of our own: if SUPABASE_SECRET_KEY changes, all photos' weekly limits start again")
     counts = store or NoCounts()
 
     def count(v: Verdict, *, after_fix: bool) -> None:

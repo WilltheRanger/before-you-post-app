@@ -47,6 +47,9 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
   comes first: about 20 to 30 fixes a day. Both totals are kept in Supabase, so they hold when the container stops;
   the day starts at midnight UTC. No further round once a photo has cost `BYP_FIX_MAX_USD` ($0.40).
   Per-device and per-photo limits. What things cost: [the server's README](../pilot/README.md#what-a-photo-costs).
+- A photo's weekly limit goes by a fingerprint made with `BYP_FINGERPRINT_SALT`. A server without one makes it from
+  `SUPABASE_SECRET_KEY`, and its log says so at every start. When the salt or, there, the key changes, the weekly
+  limits of all photos start again.
 - Eval: always pass `--budget-usd`; keep `--runs` small while testing.
 - Live tests on made-up photos: go through `pilot/scripts/replay.py`, and a request that was made before is free.
   `injection_probe.py` and `ab_savings.py` do, and `dev_server.py` with `BYP_DEV_REPLAY=1`. The replies are in

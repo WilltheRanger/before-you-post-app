@@ -25,6 +25,10 @@ TOWN_RADIUS_M = 3 * METERS_PER_MILE  # ~4828 m
 PUBLIC_SALTS = {"", "change-me", "dev-only-salt-change-me"}
 
 
+def _salt_from(key: str) -> str:
+    return hmac.new(key.encode(), b"before-you-post fingerprint salt v1", hashlib.sha256).hexdigest()
+
+
 def _env(name: str, default: str) -> str:
     return os.environ.get(name, default)
 
@@ -318,9 +322,12 @@ class Settings:
     def __post_init__(self) -> None:
         if self.providers == "live" and self.fingerprint_salt.strip() in PUBLIC_SALTS:
             # Without Supabase the limits are in memory, and a salt for this process alone will do.
-            key = self.supabase_secret_key or secrets.token_hex(32)
-            salt = hmac.new(key.encode(), b"before-you-post fingerprint salt v1", hashlib.sha256).hexdigest()
-            object.__setattr__(self, "fingerprint_salt", salt)
+            object.__setattr__(self, "fingerprint_salt", _salt_from(self.supabase_secret_key or secrets.token_hex(32)))
+
+    @property
+    def salt_follows_key(self) -> bool:
+        """Whether the salt is made from the Supabase key, and so changes when that does."""
+        return self.fingerprint_salt == _salt_from(self.supabase_secret_key)
 
     @property
     def looks(self) -> int:
