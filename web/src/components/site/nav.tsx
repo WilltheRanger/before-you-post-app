@@ -119,10 +119,10 @@ export function SiteNav() {
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
-            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-4 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
+            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
               <div className="flex h-12 items-center justify-between">
                 <Wordmark />
-                <Dialog.Close className="grid size-11 place-items-center rounded-md text-ink-1" aria-label="Close menu">
+                <Dialog.Close className="-mr-1 grid size-11 place-items-center rounded-md text-ink-1 md:-mr-2" aria-label="Close menu">
                   <X className="size-6" strokeWidth={1.5} />
                 </Dialog.Close>
               </div>
