@@ -101,8 +101,8 @@ export function CheckedAgain() {
           Checked again after the fix
         </h2>
         <p className="max-w-[28rem] text-lead text-ink-2">
-          An AI marks each clue that could place you. We swap them, then ask it whether a search could still find the
-          spot. The photo passes only when the answer is far off.
+          A boarding pass carries your name, your route and the code that opens your booking. We swap them, then check
+          the photo again. It passes only when the answer is far off.
         </p>
         {/* every row is there from the start, so nothing shifts as the clues are found */}
         <div className="mt-6 hidden flex-col gap-3 lg:flex">

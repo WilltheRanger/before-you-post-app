@@ -406,6 +406,7 @@ test('the receipt says what left the device, what stayed and what is kept', asyn
   ])
   assert.deepEqual(here['Stayed here'], ['The original, with the location, time and camera saved in it'])
   assert.deepEqual(here['Kept by us'], ['Counts, and a photo fingerprint for seven days'])
+  assert.deepEqual(here['AI services'], ['May keep a copy for up to 55 days, to look for abuse'])
   const elsewhere = lines({ located: false, saved: ['camera'] })
   assert.equal(elsewhere.Sent[1], 'No location')
   assert.deepEqual(elsewhere['Stayed here'], ['The original, with the camera saved in it'])

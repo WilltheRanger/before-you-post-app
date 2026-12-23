@@ -113,7 +113,7 @@ included.
   houses. In a test without any AI, our two fixed samples kept 73% of the points that line up with another
   view of the same place.
 - **A strong agent can beat our check.** Some photos that pass can still be found. That is why the answer is
-  "The AI missed" and never "safe".
+  "The AI couldn't place it" and never "safe".
 - **An edit may be detectable.** Google puts an [invisible mark](https://ai.google.dev/gemini-api/docs/image-generation)
   in everything its image model paints, and anybody can [test a photo for it](https://support.google.com/gemini/answer/16722517).
   Google says small edits may go unnoticed. We haven't measured it for ours.
@@ -133,7 +133,9 @@ We asked that first. Pasting a stranger's photo into a chatbot tells you far mor
 | Stand-ins don't lead to anybody nearby. | A fix must not point at a stranger's door. |
 
 It is for adults, and nothing is sent before you agree. We keep counts, and a salted fingerprint of the photo
-for seven days. We never keep photos, places or guesses, not even in logs. And the browser lets the app
+for seven days. We never keep photos, places or guesses, not even in logs. The AI models are Google's: it doesn't
+train on paid requests, but [keeps them for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look
+for abuse, and the app says so before a photo is sent. The browser lets the app
 [talk to our server](web/content-policy.ts) and to Cloudflare's robot check, and to nobody else, so a package that
 turned bad couldn't simply send your photo somewhere.
 

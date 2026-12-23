@@ -19,6 +19,7 @@ import { SaveToAccount } from '@/components/account/save-to-account'
 import type { savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
 import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
+import { AI_DAYS } from '@/lib/keeps'
 
 export { CompactContext, PageHeadingContext }
 
@@ -666,7 +667,10 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
                 : 'Our server gets a copy of the picture, without the details saved in the file.'}
             </Fact>
-            <Fact icon={Brush}>AI services see the photo and edit what gives you away. We may look up visible names with map services.</Fact>
+            <Fact icon={Brush}>
+              AI services see the photo and edit what gives you away. They may keep it for up to {AI_DAYS} days to look for abuse. We may
+              look up visible names with map services.
+            </Fact>
             <Fact icon={Locate}>
               {own?.scored === false
                 ? 'We only score a photo taken where you are now. This one has no location saved in it, so we fix it without a score.'
@@ -777,7 +781,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             step === 'result'
               ? sample.mode === 'screenshot'
                 ? 'Swapped for stand-ins'
-                : 'The AI missed'
+                : 'The AI couldn’t place it'
               : left
                 ? `${left} can still give the place away`
                 : nothing

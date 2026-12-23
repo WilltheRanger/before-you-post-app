@@ -1,5 +1,6 @@
 import type { Band } from '@/components/brand/band'
 import { ApiError, PART_OF_VIEW } from './api.ts'
+import { AI_DAYS } from './keeps.ts'
 import type { Clue } from './samples'
 import type { Level } from '@/components/product/privacy-level'
 
@@ -75,8 +76,8 @@ export type Sent = {
   saved: string[] // the kinds of details in the file, which stayed behind
 }
 
-/* What left this device with a photo, what stayed on it and what our server keeps. Kinds only, never the
-   place or the time themselves. */
+/* What left this device with a photo, what stayed on it, and what our server and the AI services keep. Kinds
+   only, never the place or the time themselves. */
 export function receipt({ size, located, saved }: Sent): [string, string[]][] {
   const pixels = size.map((n) => n.toLocaleString('en-US')).join(' × ')
   return [
@@ -90,5 +91,6 @@ export function receipt({ size, located, saved }: Sent): [string, string[]][] {
     ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],
     // without a location there is no score, and only scores are limited by photo
     ['Kept by us', [located ? 'Counts, and a photo fingerprint for seven days' : 'Counts only']],
+    ['AI services', [`May keep a copy for up to ${AI_DAYS} days, to look for abuse`]],
   ]
 }

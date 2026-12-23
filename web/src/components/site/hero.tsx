@@ -278,11 +278,17 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
           >
             <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
           </div>
-          <VerdictChip state={CHIP[phase][0]} over={CHIP[phase][1]} corner="bl" className="pointer-events-none absolute bottom-0 left-0" />
+          {/* under the words the photo runs past the first screen, so there the label sits in its top corner */}
+          <VerdictChip
+            state={CHIP[phase][0]}
+            over={CHIP[phase][1]}
+            className="pointer-events-none absolute right-0 top-0 rounded-none rounded-bl-[10px] rounded-tr-2xl lg:bottom-0 lg:left-0 lg:right-auto lg:top-auto lg:rounded-none lg:rounded-bl-2xl lg:rounded-tr-[10px]"
+          />
         </div>
       </div>
       <p className="absolute inset-x-0 top-full mt-3 text-small text-ink-2">
-        A made-up house, fixed by our server on {porch.recording!.on}
+        <span className="block">A made-up house, fixed by our server on {porch.recording!.on}.</span>
+        <span className="block">A real one would say “Your block”.</span>
       </p>
     </div>
   )

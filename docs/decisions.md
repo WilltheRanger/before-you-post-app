@@ -149,6 +149,10 @@ record; this is the short list. Newest first within each section.
   couldn't check a photo it can't send. Consent covers sending the unfixed photo.
 - **What the app sends is a new picture** (review, Dec 21): drawn again at 2,048 px or less, so the GPS,
   time and camera saved in the file stay on the phone.
+- **The AI company may keep what we send for 55 days** (review, Dec 22), to look for abuse; its
+  [policy](https://ai.google.dev/gemini-api/docs/usage-policies) names no way out of it. It doesn't train on paid
+  requests. The landing page, the step before a photo is sent and the receipt say so, without its name
+  (`AI_DAYS` in `web/src/lib/keeps.ts`).
 - **No pins.** Live location only.
 - **The labs hear first** (build plan, "Disclosure"): an adult reports to each lab's safety program what its
   model did with our photos, and per-model numbers come out 60 to 90 days after that. Until then the repo, the

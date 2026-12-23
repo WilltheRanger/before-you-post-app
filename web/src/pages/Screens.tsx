@@ -37,7 +37,7 @@ const BOARD = [
   { title: 'Start', ctx: staticCtx({ sample: porch, step: 'start' }) },
   { title: 'Your photo will be sent to our server', ctx: staticCtx({ sample: porch, step: 'consent', own }) },
   { title: 'Fixing your photo', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, own }) },
-  { title: 'The AI missed', ctx: staticCtx({ sample: porch, step: 'result', own }) },
+  { title: 'The AI couldn’t place it', ctx: staticCtx({ sample: porch, step: 'result', own }) },
   {
     title: 'Fixed, not scored',
     ctx: staticCtx({
@@ -52,7 +52,7 @@ const BOARD = [
   { title: 'Max picked', ctx: staticCtx({ sample: porch, step: 'consent', level: 'max', own }) },
   { title: 'A recorded sample', ctx: staticCtx({ sample: porch, step: 'scan', progress: 1, recorded }) },
   {
-    title: 'A recorded sample, the AI missed',
+    title: 'A recorded sample, the AI couldn’t place it',
     ctx: staticCtx({ sample: played(porch, porch.recording!).sample, step: 'result', recorded }),
   },
   { title: 'A prepared sample, checking', ctx: staticCtx({ sample: pass, step: 'scan' }) },

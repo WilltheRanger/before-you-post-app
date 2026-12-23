@@ -14,7 +14,7 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 | 4. Find | server | A fast model boxes the clues in the whole photo and in four close-ups. Gemini Decision 2 picks the ones that give the place away and what each should become. The app gets their types and boxes. |
 | 5. Swap | server | Nano Banana edits all of them at once, each on its own crop, and only what changed there is pasted back. The app hears about each one. At Normal, hills, trees, a house or a landmark stay as they are if they are what the photo shows. |
 | 6. Attack again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more. |
-| 7. Show | phone | The app goes over the answer once more, checks the JPEG it was given and shows both copies. That JPEG is what gets shared or saved. "What left this device", a small line under the answer, opens a receipt: what was sent, what stayed on the device and what our server keeps. |
+| 7. Show | phone | The app goes over the answer once more, checks the JPEG it was given and shows both copies. That JPEG is what gets shared or saved. "What left this device", a small line under the answer, opens a receipt: what was sent, what stayed on the device, and what our server and the AI services keep. |
 
 The fields, the progress lines and how stand-ins are made are in [api.md](api.md).
 
@@ -22,7 +22,7 @@ The fields, the progress lines and how stand-ins are made are in [api.md](api.md
 
 | The app says | When |
 |---|---|
-| The AI missed | The photo passed. The answer has to add up (`web/src/lib/verdict.ts`): one that is incomplete or contradicts itself isn't a pass. With hills, trees, a house or a landmark left in, it adds that the view stayed and can still hint at the area. |
+| The AI couldn’t place it | The photo passed. The answer has to add up (`web/src/lib/verdict.ts`): one that is incomplete or contradicts itself isn't a pass. With hills, trees, a house or a landmark left in, it adds that the view stayed and can still hint at the area. |
 | Nothing but the fixed photo, labelled "Not scored" | An AI found nothing left to search for, but the photo wasn't taken where the person is now, or it has had its two scores for the week. The receipt says which. |
 | The view can still give the place away | The same, but Normal left the view in (hills, trees, a house or a landmark). Our check missed with it, and another AI may not. The step beside "Save" is Strong, which changes it. |
 | It still gives your town away | Something still gives the place away, and there is a stronger level to try. If only the view does, it says "The view still gives your town away". |

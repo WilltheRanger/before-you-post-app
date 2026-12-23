@@ -235,6 +235,8 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
   that is git-ignored. **Never in code, never committed, never pasted in chat, issues or PRs.**
 - Use the **paid tier only**, from the first outside photo. Google doesn't train on paid-tier
   prompts; Anthropic's terms bar training on API customer content.
+- Google [keeps what we send for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look for
+  abuse, paid tier included. The app tells people so before a photo is sent.
 - **`store=false` on every Gemini call**, and Gemini logging turned off in AI Studio
   (aistudio.google.com/logs, Settings). If an endpoint rejects `store` (the Decisions API
   currently does), drop the field for that endpoint only, and note it.

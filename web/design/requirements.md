@@ -30,7 +30,7 @@ Vite, React and TypeScript, hosted as static files (Cloudflare Pages). Phones fi
 | Checking | Named steps while the attack runs |
 | Found | The band, the clues by type, "Fix quietly" |
 | Fixing | Named steps while clues are swapped |
-| Result | The AI missed: compare slider, show changes, what changed, share |
+| Result | The AI couldn’t place it: compare slider, show changes, what changed, share |
 | Miss | Can't fix quietly: the deep fix, said plainly |
 | Share prompt | Asked when sharing the original anyway |
 

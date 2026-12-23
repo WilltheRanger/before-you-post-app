@@ -11,6 +11,7 @@ import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/componen
 import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
 import { MagnifierLens } from '@/components/ui/magnifier-lens'
 import { ClueOutline } from '@/components/product/photo-slot'
+import { AI_DAYS } from '@/lib/keeps'
 import { getSample } from '@/lib/samples'
 import { cn } from '@/lib/utils'
 import noteToAI from '@/assets/photos/check/note-to-ai.webp'
@@ -45,15 +46,14 @@ export default function Landing() {
           <FixCrops />
         </Split>
 
-        <SwapBand />
-
-        <CheckedAgain />
         <HowItWorks />
+        <SwapBand />
+        <CheckedAgain />
         <Results />
 
         <Split
           title="A sign can’t talk it into a pass"
-          body="In 32 live checks, no note like this one turned a fail into a pass. At first nothing noticed them. Now any note to an AI fails the photo until it’s gone."
+          body="A sign in the background could tell the AI what to answer. In 32 checks with the real AI, no note like this one turned a fail into a pass. Any note to an AI now fails the photo until it’s gone."
           panel="raised"
           full
         >
@@ -360,13 +360,20 @@ function PhonePair() {
 /* Privacy as plain sentences at the lead size, the claim in ink and the detail in grey. No icons.
    20px like the limits below and every section's lead (it was 28px, a jump the audit caught).
    Saving is opt-in, so the second line no longer says we keep nothing of the photo: it keeps the
-   original out, and the fourth says what an account keeps. */
+   original out, and the fourth says what an account keeps. The third is about the AI company, unnamed (the owner). */
 function Privacy() {
   const lines: [string, string][] = [
     ['Nothing is sent until you agree.', ' Then a copy of your photo goes to our server to be fixed and checked.'],
-    ['We delete it once the fix is ready.', ' We keep counts. We don’t keep the original, where it was taken or what the AI said.'],
+    [
+      'We delete it once the fix is ready.',
+      ' We keep counts and, for seven days, a photo fingerprint that limits repeats. We don’t keep the original, where it was taken or what the AI said.',
+    ],
+    [
+      'The AI is run by another company.',
+      ` Its terms rule out training on your photo. It may keep a copy for up to ${AI_DAYS} days to look for abuse.`,
+    ],
     ['Saving is up to you.', ' Log in to keep fixed copies. Delete a copy or your whole account at any time.'],
-    ['The details stay on our server.', ' You’re told how close an AI gets: your block, your town or far off.'],
+    ['The answer never names a place.', ' You’re told your block, your town or far off, which is little help to anyone looking for a stranger.'],
   ]
   return (
     <section
@@ -377,7 +384,7 @@ function Privacy() {
       <div className="grid gap-10 lg:grid-cols-3 lg:gap-12">
         <Reveal>
           <h2 id="privacy-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-            Fixed on our server, then deleted
+            What happens to your photo
           </h2>
         </Reveal>
         <div className="flex flex-col gap-8 lg:col-span-2">
@@ -402,7 +409,7 @@ function Limits() {
       'Some scenes can’t be hidden',
       'A famous view or a one-of-a-kind house gives the place away by itself. Strong and Max change more of the photo. If that fails too, the app tells you.',
     ],
-    ['Stronger AIs exist', 'A pass means that our check missed. A stronger AI could still place some of those photos.'],
+    ['Stronger AIs exist', 'A pass means that our AI couldn’t place the photo. A stronger one could still place some of them.'],
     [
       'Newer models and repeat posts',
       'Later models may see through today’s fixes. Several posts together can also point to a place.',

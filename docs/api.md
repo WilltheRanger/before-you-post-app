@@ -278,7 +278,7 @@ Leave login off until the adult account owners complete the email setup.
 | `block` | false | An AI could find your block |
 | `town` | false | An AI could find your town |
 | `far` | true | The AI was far off |
-| `far` | false | Not a pass: the AI missed, but clues are still there |
+| `far` | false | Not a pass: the AI couldn't place it, but clues are still there |
 | `unknown` | false | We couldn't check this photo. If `no_location` or `no_checks_left` is the only reason: fixed, not scored |
 
 Go by `passed`, not by `band` alone. Never say "safe", and never show a distance or a guess: the

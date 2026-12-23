@@ -80,7 +80,7 @@ function CloseUp({
       <div style={arrives === undefined ? undefined : fadeIn(arrives)}>
         {tone === 'fixed' && wipe !== undefined ? null : (
           // a kept clue is the same in both copies, so under screen security the fixed one stands in
-          <PhotoSlot {...at} slot={`${c.type}, ${tone}`} tone={tone} hiddenAs="fixed" />
+          <PhotoSlot {...at} slot={wide ? c.type : `${c.type}, ${tone}`} tone={tone} hiddenAs="fixed" />
         )}
         {wipe === undefined ? null : (
           <div className="absolute inset-0" style={{ animation: `wipe-in 560ms var(--ease) ${wipe}ms both` }}>
@@ -217,7 +217,8 @@ export function Clues({
                   <span className={column}>{final || c.changed ? 'Removed' : null}</span>
                 </span>
               ) : (final && kept(c)) || inView(c) ? (
-                <CloseUp sample={sample} c={c} tone="original" wide={!hidden} badge="clue" arrives={final ? undefined : i * 50} />
+                // cut from the copy that gets posted: what was swapped beside it shows as swapped here too
+                <CloseUp sample={sample} c={c} tone={final ? 'fixed' : 'original'} wide={!hidden} badge="clue" arrives={final ? undefined : i * 50} />
               ) : (
                 <div className={pair}>
                   {hidden ? null : <CloseUp sample={sample} c={c} tone="original" badge={c.changed && !final ? 'change' : 'clue'} arrives={final ? undefined : i * 50} />}

@@ -25,27 +25,42 @@ const MARKS = porch.clues.flatMap((c) => (c.rect && c.type !== 'House number' ? 
 // what each becomes, as the recorded fix wrote it
 const PICKED: Record<string, string> = { 'Street sign': 'River St', 'Cross street': 'Grant Ln', Skyline: 'Trees' }
 
-const STEPS: { name: string; requests: number; ai: string; code: string }[] = [
-  { name: 'Find', requests: 5, ai: 'Gemini Flash boxes the clues.', code: 'Our own text and barcode readers look too.' },
+const STEPS: { name: string; shows: string; requests: number; ai: string; code: string }[] = [
+  {
+    name: 'Find',
+    shows: 'A corner of the porch photo, with its two street signs and the skyline outlined',
+    requests: 5,
+    ai: 'Boxes every clue it can see.',
+    code: 'Our own text and barcode readers look too.',
+  },
   {
     name: 'Choose',
+    shows: 'What each one becomes: River St, Grant Ln and trees',
     requests: 2,
-    ai: 'Decision 2 picks the ones that give the place away.',
+    ai: 'Picks the ones that give the place away.',
     code: 'Picks street names the map doesn’t have near you.',
   },
   {
     name: 'Swap',
+    shows: 'The same corner with the new street names, and trees in place of the skyline',
     requests: 3,
-    ai: 'Nano Banana paints a stand-in for each.',
+    ai: 'Paints a stand-in for each one.',
     code: 'Pastes back only those parts and proofreads them.',
   },
   {
     name: 'Attack again',
+    shows: 'The copy that gets attacked: both street signs are blank',
     requests: 6,
-    ai: 'Could a search still find this place?',
+    ai: 'Says whether a search could still find the place.',
     code: 'Takes our lettering off first, then looks up every name that’s left.',
   },
-  { name: 'Decide', requests: 0, ai: 'Has no say.', code: 'One sign that can still be read, and the photo fails.' },
+  {
+    name: 'Decide',
+    shows: 'The fixed photo with its answer',
+    requests: 0,
+    ai: 'Has no say.',
+    code: 'If any original sign can still be read, the photo fails.',
+  },
 ]
 
 export function HowItWorks() {
@@ -60,7 +75,7 @@ export function HowItWorks() {
           The AI attacks, the code decides
         </h2>
         <p className="text-lead text-ink-2">
-          Fixing the porch takes 16 requests to three AI models. None of them has the last word.
+          Fixing this photo takes 16 requests to three AI models. None of them has the last word.
         </p>
       </Reveal>
       <Reveal delay={80} data-settle className="mt-10 overflow-hidden rounded-2xl bg-surface ring-1 ring-hairline">
@@ -82,7 +97,7 @@ export function HowItWorks() {
               <div className="mt-2 flex flex-col gap-1 rounded-lg bg-panel-blue px-3 py-2.5 lg:mt-0 lg:rounded-none lg:px-5 lg:py-5">
                 <p className="flex h-5 items-center gap-2 text-small font-medium text-ink-1">
                   AI
-                  <span role="img" aria-label={`${step.requests} requests`} className="flex gap-1">
+                  <span role="img" aria-label={step.requests ? `${step.requests} requests` : 'No requests'} className="flex gap-1">
                     {Array.from({ length: step.requests }, (_, n) => (
                       <span key={n} className="size-2 rounded-full bg-ink-1" />
                     ))}
@@ -112,7 +127,7 @@ function Picture({ step }: { step: number }) {
   const bare = step === 3
   return (
     <PhotoSlot
-      slot={`The sign after “${STEPS[step].name}”`}
+      slot={STEPS[step].shows}
       aspect={`${VIEW.w} / ${VIEW.h}`}
       radius="rounded-lg lg:rounded-none"
       photo={{ original: photo, fixed: photo }}
