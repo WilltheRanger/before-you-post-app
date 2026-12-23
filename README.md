@@ -18,7 +18,7 @@ recorded on December 22.*
 <!-- Before submitting: put the link to the video in the line above. Once the main test has run, its number goes
      first in the table below. -->
 
-| 16 requests to three AI models | 32 live checks with orders to the AI | About 1,500 tests |
+| 16 requests to three AI models | 32 live checks with orders to the AI | About 1,700 tests |
 |---|---|---|
 | fix this porch, and none of them has the last word | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 
@@ -160,7 +160,7 @@ No keys needed: the server can give example answers. You need Python 3.11 or new
 cd pilot
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,fix,eval]"
-pytest   # about 1,500 tests, four minutes, all offline
+pytest   # about 1,700 tests, four minutes, all offline
 BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 uvicorn byp.app:app
 ```
 
@@ -201,7 +201,7 @@ Our first commit is from the afternoon of December 19, so some of this is older 
   don't exist nearby, the close-ups, the second reader on every photo, the guard against signs that talk to
   the AI, a weekly limit that survives a restart, the live progress, the detector, and an app that sends real photos.
 
-Of about 48,000 lines of code and docs here on December 22, 78% were last changed after building opened.
+Of about 51,000 lines of code and docs here on December 22, 80% were last changed after building opened.
 `docs/built_when.py` counts them from the commits.
 
 ## How it compares
