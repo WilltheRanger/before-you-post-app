@@ -150,7 +150,7 @@ export function SavedViewer({
           >
             <header className="sticky top-0 z-20 shrink-0 bg-page">
               <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
-                <Wordmark />
+                <Wordmark className="max-[349px]:text-body" />
                 <Dialog.Close asChild>
                   <Button variant="ghost" size="sm" className="-mr-3 px-3">
                     <X strokeWidth={1.5} /> Close
