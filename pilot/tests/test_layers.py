@@ -6,7 +6,7 @@ import io
 
 import numpy as np
 import pytest
-from byp.fix.edit_loop import candidates_from
+from byp.fix.edit_loop import candidates_from, share
 from byp.fix.layers import Layers, Patch
 from byp.fix.regions import Region
 from byp.images import Box
@@ -449,28 +449,105 @@ async def crossed(monkeypatch, order, reader=None, became="swapped"):
 
 
 @pytest.mark.parametrize("order", [(BLADE, CROSSING), (CROSSING, BLADE)], ids=["big one first", "small one first"])
-async def test_the_check_reads_our_text_on_neither_of_two_signs_that_cross(order, monkeypatch):
-    photo, (twin,) = await crossed(monkeypatch, order)
+@pytest.mark.parametrize("tries", [1, 2])
+async def test_the_check_reads_our_text_on_neither_of_two_signs_that_cross(order, tries, monkeypatch):
+    photo, (twin,) = await crossed(monkeypatch, order, Leaks(CROSSING, "OAK ST", tries - 1))  # checked once either way
     for blade in order:
         assert is_(photo, STROKES)[inside(photo, blade)].mean() > 0.05
         assert is_(twin, STROKES)[inside(twin, blade)].mean() < 0.002
 
 
-async def test_a_crossing_sign_that_was_lettered_anew_is_checked_as_the_photo_shows_it(monkeypatch):
-    """On the big blade the photo still has the first try at the small one, and that said its real name."""
+UPPER, LOWER = Box(0.3, 0.3, 0.5, 0.34), Box(0.3, 0.345, 0.5, 0.385)  # street signs get a box that is larger than they are
+FIRST, SECOND = (250, 20, 20), (20, 250, 20)
 
-    class RealOnce(FakeReader):
-        asked = 0
 
-        async def read(self, rgb, boxes, expected=()):
-            self.asked += 1
-            small = [b.x1 - b.x0 < 0.2 for b in boxes]
-            return Status.OK, ["OAK ST" if s and self.asked == 1 else t for s, (t, _) in zip(small, expected)], 0.0
+class Tries:
+    """The letters on each of its pictures have a colour of their own. Told to make signs plain, it leaves some there."""
 
-    photo, saw = await crossed(monkeypatch, (BLADE, CROSSING), RealOnce())
-    both = inside(photo, Box(CROSSING.x0, BLADE.y0, CROSSING.x1, BLADE.y1))
-    assert is_(photo, STROKES)[both].mean() > 0.05
-    assert len(saw) == 2 and is_(saw[-1], STROKES)[both].mean() > 0.05
+    name = "tries"
+
+    def __init__(self, *colours):
+        self.colours, self.jobs = colours, []
+
+    async def edit(self, rgb, edits, decoy, letters=()):
+        self.jobs.append((list(edits), list(letters)))
+        out = rgb.copy()
+        for x in (*edits, *letters):
+            x0, y0, x1, y1 = x.box.to_pixels(rgb.shape[1], rgb.shape[0])
+            out[y0:y1, x0:x1] = LETTERED
+            for left in range(x0 + 10, x1 - 14, 40):
+                out[y0:y1, left : left + 14] = self.colours[len(self.jobs) - 1]
+        return EditResult(Status.OK, out)
+
+
+class Leaks(FakeReader):
+    """The first ``times`` times it reads a sign's real words."""
+
+    def __init__(self, sign, says, times):
+        self.sign, self.says, self.times, self.asked = sign, says, times, 0
+
+    async def read(self, rgb, boxes, expected=()):
+        self.asked += bool(boxes)
+        real = [self.asked <= self.times and share(self.sign, b) > 0.9 for b in boxes]
+        return Status.OK, [self.says if r else t for r, (t, _) in zip(real, expected)], 0.0
+
+
+@pytest.mark.parametrize(("times", "became", "pictures"), [(1, "swapped", 2), (9, "filled", 3)])
+@pytest.mark.parametrize("signs", [(UPPER, LOWER), (LOWER, UPPER), (BLADE, CROSSING), (CROSSING, BLADE)])
+async def test_nothing_of_a_picture_with_a_real_name_is_left_on_two_signs_that_overlap(signs, times, became, pictures):
+    """Each of them once kept its part of the first picture, with half of the other's name on it, and the photo passed."""
+    names = dict(zip(signs, ("HOLLOWAY RD", "OAK ST")))
+    for leaks in signs:
+        looks, editor = [found(*(("street_sign", names[b], b) for b in signs)), FAR_OFF], Tries(FIRST, SECOND, FIRST)
+        lp, _ = loop(looks, editor=editor, reader=Leaks(leaks, names[leaks], times), social_long_edge=1200)
+        out = await lp.run(grey(7), lat=LAT, lon=LON)
+        photo = pixels(out.photo)
+        assert [f.action for f in out.fixes] == [became] * 2 and out.after.verdict.passed and len(editor.jobs) == pictures
+        assert not is_(photo, FIRST).any()
+        assert all((is_(photo, SECOND)[inside(photo, b)].mean() > 0.15) == (became == "swapped") for b in signs)
+
+
+async def test_a_parking_ban_that_is_right_stays_when_the_sign_below_it_is_lettered_anew():
+    looks = [found(("community_sign", "NO PARKING THURSDAY", UPPER), ("street_sign", "OAK ST", LOWER)), FAR_OFF]
+    lp, _ = loop(looks, editor=(editor := Tries(FIRST, SECOND)), reader=Leaks(LOWER, "OAK ST", 1), social_long_edge=1200)
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["swapped"] * 2 and out.after.verdict.passed
+    assert ["NO PARKING" in [w.text for w in letters] for _, letters in editor.jobs] == [True, False]
+
+
+@pytest.mark.parametrize("street_first", [False, True])
+@pytest.mark.parametrize("times", [1, 9])
+async def test_a_parking_ban_that_comes_out_wrong_leaves_none_of_it_on_the_sign_below(times, street_first):
+    """It is lettered again or goes back as it came, and the sign below it keeps our text either way."""
+    clues = [("community_sign", "NO PARKING THURSDAY", UPPER), ("street_sign", "OAK ST", LOWER)]
+    looks = [found(*(clues[::-1] if street_first else clues)), FAR_OFF]
+    lp, _ = loop(looks, editor=Tries(FIRST, SECOND), reader=Leaks(UPPER, "NO", times), social_long_edge=1200)
+    out = await lp.run(grey(7), lat=LAT, lon=LON)
+    photo = pixels(out.photo)
+    assert ("street_sign", "swapped") in [(f.kind, f.action) for f in out.fixes] and out.after.verdict.passed
+    assert not is_(photo, FIRST).any() and is_(photo, SECOND)[inside(photo, LOWER)].mean() > 0.15
+    if times > 1:
+        assert np.abs(photo - 128)[inside(photo, UPPER)].mean() < 8 and [n.box for n in out.not_fixed] == [UPPER]
+
+
+async def test_a_sign_found_later_goes_from_the_picture_of_the_one_below_it_too():
+    class Leaves(Tries):
+        async def edit(self, rgb, edits, decoy, letters=()):
+            done = await super().edit(rgb, edits, decoy, letters)
+            if len(self.jobs) == 1:  # nobody has asked for the upper sign yet, so its words stay
+                real = is_(rgb.astype(int), FIRST)
+                done.rgb[real] = rgb[real]
+            return done
+
+    street = pixels(grey(7)).astype(np.uint8)
+    street[inside(street, UPPER)] = FIRST
+    buf = io.BytesIO()
+    Image.fromarray(street).save(buf, "JPEG", quality=95)
+    looks = [found(("street_sign", "OAK ST", LOWER)), found(("street_sign", "HOLLOWAY RD", UPPER)), FAR_OFF]
+    lp, _ = loop(looks, editor=Leaves(SECOND, SECOND), social_long_edge=1200)
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["swapped"] * 2 and out.after.verdict.passed
+    assert not is_(pixels(out.photo), FIRST).any()
 
 
 async def test_two_crossing_signs_that_were_made_plain_are_checked_plain(monkeypatch):

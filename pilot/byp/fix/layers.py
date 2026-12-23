@@ -369,6 +369,12 @@ class Layers:
         self.lettered.update(fresh)
         return fresh
 
+    def put_back(self, box: Box) -> None:
+        """A sign that has to stay, as it came. It goes on first, because no sign is laid over one before it."""
+        real = {box: self.beside(Patch.real(self.base, box))}
+        self.lettered = real | {b: p for b, p in self.lettered.items() if b != box}
+        self.plain = real | {b: p for b, p in self.plain.items() if b != box}
+
     def _scene(self) -> np.ndarray:
         """The photo without any of our signs. It isn't a copy."""
         done, scene = self._laid
