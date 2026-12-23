@@ -31,7 +31,7 @@ const say = (show: (toast: Code['toast']) => void, words?: string) =>
   )
 
 export const toast = Object.assign(
-  (words: string, options?: { duration: number }) => say((show) => show(words, options), words),
+  (words: string, options?: { duration: number; id?: string }) => say((show) => show(words, options), words),
   {
     loading: (words: string, options: { id: string }) => say((show) => show.loading(words, options), words),
     dismiss: (id: string) => say((show) => show.dismiss(id)),

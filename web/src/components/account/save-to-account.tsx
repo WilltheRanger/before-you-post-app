@@ -16,7 +16,15 @@ type SaveInput = Parameters<typeof savePhoto>[0]
   the person never leaves their result, and saves as soon as they're in. Only the fixed copy is
   ever saved.
 */
-export function SaveToAccount({ input, className }: { input: () => Promise<SaveInput> | SaveInput; className?: string }) {
+export function SaveToAccount({
+  input,
+  onSaved,
+  className,
+}: {
+  input: () => Promise<SaveInput> | SaveInput
+  onSaved?: () => void
+  className?: string
+}) {
   const session = useSession()
   const [saved, setSaved] = React.useState<SavedPhoto | null>(null)
   const [asking, setAsking] = React.useState(false)
@@ -28,6 +36,7 @@ export function SaveToAccount({ input, className }: { input: () => Promise<SaveI
       const item = await savePhoto(await input())
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
       setSaved(item)
+      onSaved?.()
     } catch {
       toast('We couldn’t save this photo. Try again.')
     } finally {

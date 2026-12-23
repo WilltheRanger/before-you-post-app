@@ -60,6 +60,7 @@ export type FlowCtx = {
   }
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
+  onSaved?: () => void
 }
 
 /* ---------- stage: what sits in the photo area ---------- */
@@ -778,6 +779,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             ctx.saveInput ??
             (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
           }
+          onSaved={ctx.onSaved}
         />
       ) : null
       return (

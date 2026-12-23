@@ -32,6 +32,7 @@ import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
 import { AccountMenu } from '@/components/account/account-menu'
 import { toHeading } from '@/lib/heading'
+import { useLosable } from '@/lib/leave'
 import { readPrefs } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
@@ -101,9 +102,12 @@ export default function Check() {
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
   const [again, setAgain] = React.useState(false) // it is swapping what its last attack still found
   const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
+  const [kept, setKept] = React.useState<File | null>(null) // the same one, once they have it
   const [why, setWhy] = React.useState('')
   const [demo, setDemo] = React.useState(false)
   const [sent, setSent] = React.useState<Sent>()
+  const lose = upload && step === 'scan' ? 'Your photo is still being fixed.' : copy && copy !== kept ? 'Your fixed photo isn’t saved.' : undefined
+  useLosable(lose)
   const server = React.useRef<Promise<Capabilities> | null>(null)
   const bot = React.useRef<HTMLDivElement>(null)
   const library = React.useRef<HTMLInputElement>(null)
@@ -286,12 +290,16 @@ export default function Check() {
     // the better the fix, the easier it is to post the wrong one later
     const remind = (which: string) => toast(`${which} The original looks the same.`, { duration: 8000 })
     const save = () => {
-      if (download(sample.photo!.fixed, copy.name)) remind(`Look for ${copy.name}.`)
+      if (!download(sample.photo!.fixed, copy.name)) return
+      setKept(copy)
+      remind(`Look for ${copy.name}.`)
     }
     if (!shares) return save()
     void share(copy).then((how) => {
-      if (how === 'shared') remind('If you saved it, it’s the newest of your photos.')
       if (how === 'refused') save()
+      if (how !== 'shared') return
+      setKept(copy)
+      remind('If you saved it, it’s the newest of your photos.')
     })
   }
 
@@ -325,6 +333,7 @@ export default function Check() {
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
+    onSaved: () => setKept(copy),
   }
 
   return (
