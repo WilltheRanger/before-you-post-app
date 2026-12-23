@@ -396,7 +396,7 @@ def create_app(
             raise HTTPException(400, "invalid location")
         try:
             texts = json.loads(ocr_texts) if ocr_texts else []
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:  # no JSON, a number too long, or lists nested too deep
             raise HTTPException(400, "ocr_texts must be a JSON array of strings") from exc
         if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
             raise HTTPException(400, "ocr_texts must be a JSON array of strings")

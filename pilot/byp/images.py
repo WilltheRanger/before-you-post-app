@@ -11,7 +11,7 @@ import io
 import math
 from dataclasses import dataclass
 
-from PIL import ExifTags, Image, ImageCms, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, ImageCms, UnidentifiedImageError
 
 # MPO: a JPEG with a second picture behind the first, as many phones save. We keep only the first.
 ALLOWED_FORMATS = {"JPEG", "MPO", "PNG", "WEBP"}
@@ -99,7 +99,7 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
             img.load()
             if img.mode == "RGB":  # turning and recolouring each take a copy, so do them on a small one
                 img = shrink(img, long_edge)
-            rgb = shrink(_to_srgb(ImageOps.exif_transpose(img)), long_edge)
+            rgb = shrink(_to_srgb(_upright(img)), long_edge)
     except ImageRejected:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
@@ -112,6 +112,24 @@ def decode_safely(data: bytes, *, max_bytes: int, max_pixels: int, long_edge: in
 # A JPEG can be opened at a half, a quarter or an eighth of its size. It has to stay this much larger than
 # what is needed, so that the last step down is a good one.
 SPARE = 1.5
+
+# How a photo is turned for each way of holding the camera that EXIF knows.
+_TURNS = {
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_270,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_90,
+}
+
+
+def _upright(img: Image.Image) -> Image.Image:
+    """The photo, turned the way it was taken. ``ImageOps.exif_transpose`` also writes the EXIF block back, and
+    fails on a tag it could read but can't write; nothing of that block is kept here."""
+    turn = _TURNS.get(img.getexif().get(ExifTags.Base.Orientation))
+    return img if turn is None else img.transpose(turn)
 
 
 def _to_srgb(img: Image.Image) -> Image.Image:

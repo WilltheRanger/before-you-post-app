@@ -1,0 +1,56 @@
+"""Uploads that used to end in a server error instead of an answer.
+
+A photo taken with the phone on its side: turning it used to write the details saved in its file back, and
+details that can be read but not written (a maker saved as a number, say) broke that. The same photo held
+upright was checked. And text from the phone nested thousands of lists deep, or with a number thousands of
+digits long.
+"""
+
+import io
+import struct
+
+import pytest
+from PIL import Image, ImageOps
+
+from byp.images import decode_safely
+
+from .test_app import client, post
+from .test_images import LIMITS, apart, picture, saved
+
+
+def odd_details(turned: int) -> bytes:
+    """An EXIF block with the maker as a fraction, where a name belongs, and the way the phone was held."""
+    maker = struct.pack("<HHII", 0x010F, 5, 1, 38)
+    held = struct.pack("<HHIHH", 0x0112, 3, 1, turned, 0)
+    return b"Exif\x00\x00II*\x00\x08\x00\x00\x00" + struct.pack("<H", 2) + maker + held + bytes(4) + struct.pack("<II", 1, 2)
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "PNG"])
+def test_a_turned_photo_whose_details_can_not_be_written_back_is_still_read(fmt):
+    plain = decode_safely(saved(picture(120, 90), fmt), **LIMITS)
+    upright = decode_safely(saved(picture(120, 90), fmt, exif=odd_details(1)), **LIMITS)
+    turned = decode_safely(saved(picture(120, 90), fmt, exif=odd_details(6)), **LIMITS)
+    assert apart(upright, plain) == 0
+    assert turned.size == (90, 120) and apart(turned, plain.transpose(Image.Transpose.ROTATE_270)) == 0
+    assert not turned.info
+
+
+def test_the_server_checks_it_like_any_other_photo():
+    c = client()
+    assert post(c, saved(picture(640, 480), exif=odd_details(1))).status_code == 200
+    assert post(c, saved(picture(640, 480), exif=odd_details(6))).status_code == 200
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "PNG"])
+@pytest.mark.parametrize("turned", range(1, 9))
+def test_every_photo_is_turned_the_way_its_file_says(turned, fmt):
+    data = saved(picture(120, 90), fmt, turned=turned)
+    with Image.open(io.BytesIO(data)) as img:
+        expected = ImageOps.exif_transpose(img).convert("RGB")
+    assert apart(decode_safely(data, **LIMITS), expected) == 0
+
+
+@pytest.mark.parametrize("texts", ["[" * 5000, "[" * 5000 + "]" * 5000, "[" + "9" * 5000 + "]"])
+def test_text_too_deep_or_too_long_to_read_is_refused_like_any_other_that_is_no_list_of_strings(texts):
+    r = post(client(), saved(picture(640, 480)), ocr_texts=texts)
+    assert (r.status_code, r.json()) == (400, {"detail": "ocr_texts must be a JSON array of strings"})
