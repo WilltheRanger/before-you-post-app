@@ -646,6 +646,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       return (
         <PanelShell
           title="Your photo will be sent to our server"
+          steady
           pinned={false} // every line above the button is there to be read first
           actions={
             <>
