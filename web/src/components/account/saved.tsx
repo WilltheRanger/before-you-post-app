@@ -209,26 +209,24 @@ export function ViewerBody({
 }) {
   const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
-  const [canShare, setCanShare] = React.useState(false)
+  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
+  // null when this browser doesn't have it any more
+  const [copy, setCopy] = React.useState<File | null>()
   React.useEffect(() => {
     let alive = true
-    setCanShare(false)
+    setCopy(undefined)
     savedFile(item)
-      .then((blob) => {
-        if (!alive || !blob) return
-        setCanShare(!!navigator.canShare?.({ files: [new File([blob], 'fixed-photo.jpg', { type: blob.type })] }))
-      })
-      .catch(() => {})
+      .catch(() => undefined)
+      .then((blob) => alive && setCopy(blob ? new File([blob], file, { type: blob.type }) : null))
     return () => {
       alive = false
     }
-  }, [item])
-  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
+  }, [item, file])
+  const canShare = !!copy && !!navigator.canShare?.({ files: [copy] })
   async function share() {
+    if (!copy) return
     try {
-      const blob = await savedFile(item)
-      if (!blob) return
-      await navigator.share({ files: [new File([blob], file, { type: blob.type })] })
+      await navigator.share({ files: [copy] })
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) toast('Couldn’t share. Download the copy instead.')
     }
@@ -268,7 +266,10 @@ export function ViewerBody({
 
   const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
   const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
-  const actions = (
+  // the ride screenshot is drawn by the page: there is no picture to save or share
+  const actions = drawn(item) ? null : copy === null && !url ? (
+    <p className="text-body text-ink-2">This browser no longer has this photo’s file.</p>
+  ) : (
     <div className="flex gap-2">
       {canShare ? (
         <Button size="tall" variant="secondary" className="flex-1" onClick={share}>
@@ -282,8 +283,8 @@ export function ViewerBody({
           </a>
         </Button>
       ) : (
-        // the drawn sample screenshot has no file of its own
-        <Button size="tall" className="flex-1" onClick={() => toast('Fixed screenshot ready to share')}>
+        // its file is being read
+        <Button size="tall" className="flex-1" disabled>
           <Download strokeWidth={1.5} /> Download
         </Button>
       )}
@@ -303,7 +304,7 @@ export function ViewerBody({
           {words ? words(name, saved) : <>{name}{saved}</>}
           {others ? <div className="mt-3">{others}</div> : null}
           <div className="flex">{remove}</div>
-          <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]">{actions}</div>
+          {actions ? <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]">{actions}</div> : null}
         </div>
       </div>
     )
@@ -313,7 +314,7 @@ export function ViewerBody({
       <div className="flex px-8 xl:px-12">
         <div className="mx-auto flex w-full max-w-[440px] flex-col justify-center py-6">
           {words ? words(name, saved) : <>{name}{saved}</>}
-          <div className="mt-8">{actions}</div>
+          {actions ? <div className="mt-8">{actions}</div> : null}
           <div className="mt-2 flex">{remove}</div>
           {others ? <div className="mt-8">{others}</div> : null}
         </div>

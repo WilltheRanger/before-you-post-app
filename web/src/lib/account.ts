@@ -209,26 +209,27 @@ export const savedName = (p: SavedPhoto) => (p.sample ? getSample(p.sample).name
    code (the ride screenshot) has no file, so this stays empty and the caller draws it. */
 export function useSavedUrl(p: SavedPhoto | null | undefined): string | undefined {
   const fromSite = p?.sample ? getSample(p.sample).photo?.fixed : undefined
-  const [url, setUrl] = React.useState<string>()
+  const [made, setMade] = React.useState<{ id: string; url: string }>()
   const id = p && !p.sample ? p.id : null
   React.useEffect(() => {
-    if (!id) return setUrl(undefined)
+    if (!id) return
     let alive = true
-    let made: string | undefined
+    let url: string | undefined
     files
       .get(id)
       .then((blob) => {
         if (!alive || !blob) return
-        made = URL.createObjectURL(blob)
-        setUrl(made)
+        url = URL.createObjectURL(blob)
+        setMade({ id, url })
       })
       .catch(() => {})
     return () => {
       alive = false
-      if (made) URL.revokeObjectURL(made)
+      if (url) URL.revokeObjectURL(url)
     }
   }, [id])
-  return fromSite ?? url
+  // never the last photo's address, which is released by now
+  return fromSite ?? (made?.id === id ? made?.url : undefined)
 }
 
 export async function savedFile(p: SavedPhoto): Promise<Blob | undefined> {
