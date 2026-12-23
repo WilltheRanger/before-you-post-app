@@ -9,7 +9,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
       className={cn(
         'h-12 w-full rounded-lg bg-surface px-4 text-body text-ink-1 placeholder:text-ink-3',
         'shadow-[inset_0_0_0_1px_var(--edge)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
-        'focus-visible:shadow-[inset_0_0_0_1.5px_var(--brand),0_0_0_3px_var(--brand-tint)] focus-visible:outline-none',
+        'focus-visible:shadow-[inset_0_0_0_1.5px_var(--focus),0_0_0_3px_var(--brand-tint)] focus-visible:outline-none',
         'aria-[invalid=true]:shadow-[inset_0_0_0_1.5px_var(--danger-ink)]',
         'disabled:bg-raised disabled:text-ink-2',
         className,

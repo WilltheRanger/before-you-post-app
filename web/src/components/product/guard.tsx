@@ -134,7 +134,7 @@ export function HoldToSee({
         className={cn(
           // a vertical swipe still scrolls the page (and lets go); a still press holds
           'absolute inset-0 z-10 flex touch-pan-y select-none items-center justify-center p-3 outline-none [-webkit-touch-callout:none]',
-          'focus-visible:shadow-[inset_0_0_0_2px_var(--brand)]',
+          'focus-visible:shadow-[inset_0_0_0_2px_var(--focus)]',
           radius === 'xl' ? 'rounded-xl' : undefined,
           className,
         )}

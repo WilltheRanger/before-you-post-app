@@ -528,7 +528,7 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
               data-slot={s.slot}
               className={cn(
                 'relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-slot transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] [@media(max-height:720px)]:aspect-[5/3]',
-                'group-hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] group-focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+                'group-hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)] group-focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
               )}
             >
               {picture(s)}

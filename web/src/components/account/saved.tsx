@@ -90,7 +90,7 @@ export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (i
               type="button"
               onClick={() => onOpen(item)}
               aria-label={`${savedName(item)}, saved ${when.format(item.savedAt)}`}
-              className="relative block w-full overflow-hidden rounded-lg bg-slot outline-none transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]"
+              className="relative block w-full overflow-hidden rounded-lg bg-slot outline-none transition-shadow duration-[var(--dur-menu)] ease-[var(--ease)] hover:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]"
               style={{ aspectRatio: ratio(item) }}
             >
               <SavedPicture item={item} />
@@ -346,7 +346,7 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
               'relative block h-16 w-[52px] overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
               i.id === item.id
                 ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]'
-                : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--brand)]',
+                : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
             )}
           >
             <SavedPicture item={i} />

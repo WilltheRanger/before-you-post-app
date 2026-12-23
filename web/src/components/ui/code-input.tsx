@@ -66,7 +66,7 @@ function Slot({ char, isActive, hasFakeCaret, invalid }: SlotProps & { invalid: 
         'tabular relative grid h-14 min-w-0 flex-1 place-items-center rounded-lg bg-surface text-[24px] font-semibold leading-none text-ink-1',
         'shadow-[inset_0_0_0_1px_var(--edge)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
         invalid && 'shadow-[inset_0_0_0_1.5px_var(--danger-ink)]',
-        isActive && 'shadow-[inset_0_0_0_1.5px_var(--brand),0_0_0_3px_var(--brand-tint)]',
+        isActive && 'shadow-[inset_0_0_0_1.5px_var(--focus),0_0_0_3px_var(--brand-tint)]',
       )}
     >
       {char}

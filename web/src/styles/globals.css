@@ -120,7 +120,7 @@
   --danger-ink: #b3261e;
   --border: var(--hairline);
   --input: var(--edge);
-  --ring: var(--brand);
+  --ring: var(--focus);
   --chart-1: var(--brand);
   --chart-2: var(--band-town-tint);
   --chart-3: var(--band-block-tint);
@@ -133,7 +133,7 @@
   --sidebar-accent: var(--brand-tint);
   --sidebar-accent-foreground: var(--ink-1);
   --sidebar-border: var(--hairline);
-  --sidebar-ring: var(--brand);
+  --sidebar-ring: var(--focus);
   --radius: 0.75rem;
 
   /* motion: one curve, a few durations */
@@ -161,7 +161,7 @@
   --ink-2: #adbdcc;
   --ink-3: #8fa3b8;
   --brand: #3a5bff;
-  --focus: #f6f9fc; /* the accent is too dark to see on the sky */
+  --focus: #f6f9fc; /* the accent is too dark to see on navy or on the sky */
   --brand-hover: #2a47e0;
   --brand-ink: #9db0ff;
   --brand-tint: #1d2d6b;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import test from 'node:test'
 
 // the tokens as globals.css sets them: all of them for light, then what dark changes
@@ -55,6 +56,20 @@ test('words can be read on every surface that carries them', () => {
   ])
 })
 
-test("a field's outline can be seen on every surface", () => {
-  atLeast(3, [['--edge', '--page', '--card-surface', '--raised', '--panel-blue']])
+test("a field's outline and the focus ring can be seen on every surface", () => {
+  atLeast(3, [
+    ['--edge', '--page', '--card-surface', '--raised', '--panel-blue'],
+    ['--focus', '--page', '--card-surface', '--raised', '--sunken', '--panel-blue', '--slot'],
+  ])
+})
+
+test('a focus ring takes --focus, because the accent is too dark for one in dark mode', () => {
+  const src = join(import.meta.dirname, '../src')
+  const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.tsx'))
+  const inAccent = files.flatMap((f) => {
+    const rings = readFileSync(join(src, f), 'utf8').match(/focus-visible:shadow-\[[^\]]*var\(--brand\)/g) ?? []
+    return rings.map(() => basename(f))
+  })
+  // these two lie on a fill of their own: the slider's white handle and the ink label "Hold to see original"
+  assert.deepEqual(inAccent.sort(), ['compare-slider.tsx', 'guard.tsx'])
 })
