@@ -74,6 +74,22 @@ def test_a_gps_destination_counts_as_gps(where):
     assert kinds(out.getvalue()) == (["gps"] if where == "exif" else ["gps", "xmp"])
 
 
+@pytest.mark.parametrize(
+    "texts",
+    [
+        {"exif:GPSLatitude": "25/2, 0/1, 0/1", "exif:GPSLongitude": "181/4, 0/1, 0/1"},  # as ImageMagick writes it
+        {"Raw profile type xmp": '<x exif:GPSDestLatitude="12,30S" exif:GPSDestLongitude="45,15W"/>'},
+    ],
+)
+def test_a_gps_position_in_a_png_text_field_counts_as_gps(texts):
+    info, out = PngInfo(), io.BytesIO()
+    for name, value in texts.items():
+        info.add_text(name, value)
+    Image.new("RGB", (640, 480), (30, 30, 220)).save(out, "PNG", pnginfo=info)
+    assert kinds(out.getvalue()) == ["gps", "comment"]
+    assert post(client(), out.getvalue()).json()["reasons"] == ["gps_in_file"]
+
+
 @pytest.mark.parametrize("field", [90, 92, 95, 101])  # city, part of the city, state, country
 def test_place_names_in_iptc_fields_are_reported_and_not_in_our_copy(field):
     name, jpeg = b"Exampletown.", make_jpeg()

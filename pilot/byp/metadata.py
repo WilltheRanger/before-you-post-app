@@ -89,8 +89,10 @@ def scan_hidden_data(data: bytes) -> list[HiddenData]:
     xmp = info.get("xmp") or text.get("XML:com.adobe.xmp")
     if xmp:
         kinds.add("xmp")
-        raw = xmp if isinstance(xmp, bytes) else str(xmp).encode(errors="ignore")
-        if any(b"GPS%sLatitude" % to in raw and b"GPS%sLongitude" % to in raw for to in (b"", b"Dest")):
+    # ImageMagick saves every EXIF detail of a photo that becomes a PNG in a text field of its own.
+    said = [xmp.decode("latin-1") if isinstance(xmp, bytes) else str(xmp), *text, *text.values()]
+    for to in ("", "Dest"):
+        if all(any(f"GPS{to}{way}" in s for s in said) for way in ("Latitude", "Longitude")):
             kinds.add("gps")
     photoshop = info.get("photoshop")
     if isinstance(photoshop, dict) and photoshop.get(_IPTC):  # or a PNG's text field with that name
