@@ -33,7 +33,7 @@ log = logging.getLogger("byp")
 WEEK_S = 7 * 24 * 3600
 WAIT_S = 2.0  # the longest that one visitor waits for the day's totals
 REST_S = 60.0  # how long an answer about them is good for, and how long nobody waits after getting none
-KEEP_S = 5.0  # between two updates of them while requests run
+KEEP_S = 5.0  # between two updates of them while requests run; after a miss it doubles, up to REST_S
 
 
 @dataclass
@@ -210,9 +210,11 @@ class DailyBudget:
 
     What a request usually takes is set aside and written down before its first paid call, and the answer says
     what the server's other runs have used. The rest follows every few seconds while requests run, without
-    anybody waiting. Every run writes its own totals so far, so one that is written twice counts once.
+    anybody waiting, and once more when the server stops. Every run writes its own totals so far, so one that
+    is written twice counts once.
 
-    Without an answer this process counts alone, from its own start, and says so in the log once.
+    Without an answer this process counts alone, from its own start, and says so in the log once. For a minute
+    no visitor asks again. The server does, by itself, until all is written down.
     """
 
     def __init__(self, calls: CallBudget, spend: SpendGuard, store: DailyUse | None = None) -> None:
@@ -238,12 +240,12 @@ class DailyBudget:
             return None
         pending.calls = calls
         self._open.append(pending)
+        self._keep()
         try:
-            await self._tell()
+            await self._tell(waiting=True)
         except BaseException:  # the request was called off
             pending.settle()
             raise
-        self._keep()
         if self.has(0.0, 0):  # also with what the others used, if this is the first we hear of it
             return pending
         pending.settle()
@@ -261,9 +263,10 @@ class DailyBudget:
         self.calls.left()  # past midnight it starts again
         return self.spend._day, self.calls._used + expected, round(self.spend._spent, 4)
 
-    async def _tell(self) -> bool:
-        """Write down our totals and hear the others'. False: the database can't say."""
-        if self._store is None or self.spend.clock() < self._rest_until:
+    async def _tell(self, waiting: bool = False) -> bool:
+        """Write down our totals and hear the others'. False: the database can't say, or a visitor is ``waiting``
+        and it couldn't a moment ago."""
+        if self._store is None or (waiting and self.spend.clock() < self._rest_until):
             return False
         try:
             async with asyncio.timeout(WAIT_S), self._telling:
@@ -288,8 +291,16 @@ class DailyBudget:
             self._keeper = asyncio.create_task(self._keep_telling())
 
     async def _keep_telling(self) -> None:
-        """Until no request runs and all is written down, or the database stops answering."""
+        """Until no request runs and all is written down."""
+        pause = KEEP_S
         while True:
-            await asyncio.sleep(KEEP_S)
-            if not await self._tell() or (not self._open and self._total() == self._told):
+            await asyncio.sleep(pause)
+            heard = await self._tell()
+            if heard and not self._open and self._total() == self._told:
                 return
+            pause = KEEP_S if heard else min(2 * pause, REST_S)
+
+    async def finish(self) -> None:
+        """When the server stops: write down now what would have followed."""
+        if self._keeper and not self._keeper.done():
+            await self._tell()

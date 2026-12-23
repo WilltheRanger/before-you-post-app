@@ -6,6 +6,7 @@ import time
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from byp import limits
 from byp.app import create_app
@@ -52,6 +53,13 @@ def on(budget: DailyBudget, answer) -> DailyBudget:
 
 async def shortly() -> None:
     await asyncio.sleep(0.1)
+
+
+async def written(rest: FakeRest, calls: int, usd: float) -> None:
+    """Wait until this is what the database has of the only server there was."""
+    async with asyncio.timeout(5):
+        while list(rest.use.values()) != [(calls, usd)]:
+            await asyncio.sleep(0.01)
 
 
 # --- one budget for the whole day --------------------------------------------------
@@ -230,6 +238,7 @@ async def test_without_the_database_one_run_still_keeps_to_its_budget_and_says_s
 
 async def test_a_database_that_hangs_holds_up_one_visitor_a_minute(monkeypatch):
     monkeypatch.setattr(limits, "WAIT_S", 0.2)
+    monkeypatch.setattr(limits, "KEEP_S", 1000)  # only what the visitors ask counts here
     clock, asked = Clock(), []
 
     async def hang(req):
@@ -257,29 +266,123 @@ async def test_what_was_used_during_an_outage_is_written_down_afterwards(caplog)
     assert await run_of(rest, clock=clock).reserve(0.6, 5) is None
 
 
-async def test_a_total_whose_answer_got_lost_is_written_again():
-    rest, clock = FakeRest(), Clock()
-    budget = run_of(rest, clock=clock)
-    (await budget.reserve(0.1, 1)).settle()
+@pytest.mark.parametrize("kind", ["503", "hangs"])
+async def test_what_the_first_question_missed_is_written_down_without_another_visitor(kind, monkeypatch):
+    monkeypatch.setattr(limits, "WAIT_S", 0.05)
+    rest = FakeRest()
+    budget = on(run_of(rest), broken(kind))
+    with paid_from(await budget.reserve(0.9, 5)):
+        limits.paying.get().draw(0.9)
+    on(budget, rest)
+    await written(rest, 0, 0.9)
+    assert await run_of(rest).reserve(0.2, 1) is None
+
+
+async def test_what_was_set_aside_is_given_back_after_a_miss():
+    rest = FakeRest()
+    budget = run_of(rest)
+    with paid_from(await budget.reserve(0.9, 20)):
+        limits.paying.get().draw(0.05)
+        on(budget, broken("503"))
     await shortly()
+    assert list(rest.use.values()) == [(20, 0.9)]
+    on(budget, rest)
+    await written(rest, 0, 0.05)
+
+
+async def test_a_total_whose_answer_got_lost_is_written_again():
+    rest = FakeRest()
 
     def loses_the_answer(req):
         rest(req)
         raise httpx.ReadTimeout("")
 
-    (await on(budget, loses_the_answer).reserve(0.5, 5)).settle()
+    budget = on(run_of(rest), loses_the_answer)
+    (await budget.reserve(0.5, 5)).settle()
     assert list(rest.use.values()) == [(5, 0.5)]
-    clock.now += REST_S + 1
-    assert not on(budget, rest).has(99, 99)
-    await shortly()
-    assert list(rest.use.values()) == [(0, 0.0)]
+    on(budget, rest)
+    await written(rest, 0, 0.0)
+
+
+async def test_three_visitors_at_once_with_a_database_that_needs_most_of_their_time(monkeypatch):
+    monkeypatch.setattr(limits, "WAIT_S", 0.3)
+    rest = FakeRest()
+
+    async def slow(req):
+        answer = rest(req)
+        await asyncio.sleep(0.18)
+        return answer
+
+    budget = on(run_of(rest), slow)
+    for fix in await asyncio.gather(*(budget.reserve(0.25, 18) for _ in range(3))):
+        fix.draw(0.01)
+        fix.settle()
+    await written(rest, 0, 0.03)
 
 
 async def test_a_visitor_who_leaves_while_the_database_is_asked_keeps_no_money():
-    budget = on(run_of(FakeRest()), broken("hangs"))
+    rest = FakeRest()
+
+    async def never_answers(req):
+        rest(req)
+        await asyncio.Event().wait()
+
+    budget = on(run_of(rest), never_answers)
     visitor = asyncio.create_task(budget.reserve(0.5, 5))
     await asyncio.sleep(0.05)
     assert budget.spend.spent_today == 0.5
     visitor.cancel()
     await asyncio.wait([visitor])
-    assert budget.spend.spent_today == 0 and not budget._telling.locked()
+    assert budget.spend.spent_today == 0
+    on(budget, rest)
+    await written(rest, 0, 0.0)
+
+
+async def test_nobody_waits_while_the_server_asks_again_by_itself(monkeypatch):
+    monkeypatch.setattr(limits, "WAIT_S", 0.05)
+    budget = on(run_of(FakeRest()), broken("hangs"))
+    assert await budget.reserve(0.1, 1) is not None
+    for _ in range(3):
+        async with asyncio.timeout(5):
+            while not budget._telling.locked():
+                await asyncio.sleep(0.001)
+        with pytest.raises(StopIteration):  # it ends without waiting for anything
+            budget.reserve(0.1, 1).send(None)
+
+
+async def test_a_database_that_can_not_say_is_asked_less_and_less_often(monkeypatch):
+    pauses, sleep = [], asyncio.sleep
+
+    async def pause(seconds):
+        pauses.append(seconds)
+        await sleep(0)
+
+    monkeypatch.setattr(limits, "KEEP_S", 5.0)
+    monkeypatch.setattr(asyncio, "sleep", pause)
+    rest = FakeRest(daily_use=False)
+    budget = run_of(rest)
+    (await budget.reserve(0.1, 1)).settle()
+    async with asyncio.timeout(5):
+        while len(pauses) < 7:
+            await sleep(0)
+        assert pauses[:7] == [5, 10, 20, 40, 60, 60, 60]
+        rest.daily_use = True  # somebody applied the migration
+        while not budget._keeper.done():
+            await sleep(0)
+    assert list(rest.use.values()) == [(0, 0.0)]
+
+
+def test_a_server_that_stops_writes_down_what_was_really_used(monkeypatch):
+    monkeypatch.setattr(limits, "KEEP_S", 1000)  # it stops before the next update
+    rest = FakeRest()
+    app = create_app(Settings(providers="fake"), store=store(rest))
+    with TestClient(app) as c:
+        assert c.get("/healthz").status_code == 200
+    assert rest.calls == []  # nobody used anything
+    app = create_app(Settings(providers="fake"), store=store(rest))
+    with TestClient(app) as c:
+        assert c.post("/v1/fix", files={"image": make_jpeg(RED, seed=2)}, data=FORM).status_code == 200
+        ((calls, usd),) = rest.use.values()
+        used = app.state.calls._used, round(app.state.spend.spent_today, 4)
+        assert used[0] < calls and used[1] < usd
+    assert list(rest.use.values()) == [used]

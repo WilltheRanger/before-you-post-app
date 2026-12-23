@@ -88,7 +88,7 @@ CHECK_USD = 0.01
 # so the daily cap holds for every call without each fix locking up its worst case.
 TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
-COUNTED_S = 5.0  # how long a server that stops waits for its last statistics
+STOP_S = 5.0  # how long a server that stops waits until its last statistics and the day's totals are written down
 EVENTS = "text/event-stream"
 
 
@@ -348,8 +348,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
-        if counting:
-            await asyncio.wait(counting, timeout=COUNTED_S)
+        await asyncio.wait({*counting, asyncio.create_task(budget.finish())}, timeout=STOP_S)
 
     app = FastAPI(title="Before You Post: pilot check server", docs_url=None, redoc_url=None, lifespan=lifespan)
 

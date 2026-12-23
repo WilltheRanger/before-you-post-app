@@ -26,8 +26,8 @@ The owner verified row-level security on the tables and that the anonymous role 
 - `20261222060000_login_limits` (from PR #61)
 
 **Not applied yet:** `20261223060000_daily_use`. Paste it into the SQL Editor and run it once. The server notices within
-a minute, without a new deploy, and writes its first row with the next photo. Until then the daily budget starts again
-with every new container, as it always has, and the server's log says `the daily budget is in memory only`.
+a minute, without a new deploy, and writes its first row with the next photo at the latest. Until then the daily budget
+starts again with every new container, as it always has, and the server's log says `the daily budget is in memory only`.
 **Decide the numbers for the judging days first**: from then on the limit really holds, and 500 calls or $5 are
 about 20 to 30 fixes a day for everybody together. [What a judging day costs](environment.md#a-judging-day)
 
