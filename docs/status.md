@@ -31,6 +31,20 @@ with every new container, as it always has, and the server's log says `the daily
 **Decide the numbers for the judging days first**: from then on the limit really holds, and 500 calls or $5 are
 about 20 to 30 fixes a day for everybody together (`BYP_GEMINI_DAILY_MAX`, `BYP_DAILY_SPEND_LIMIT_USD`).
 
+This script hasn't run on a real Postgres yet, so check it right afterwards. These lines play two runs of the server on
+a day long past, and delete them again:
+
+```sql
+select v.step, t.calls, t.usd,
+  has_function_privilege('anon', 'public.note_daily_use(date, uuid, int, numeric)', 'execute') as open
+from (values (1, 'a', 10, 0.5), (2, 'b', 3, 0.25), (3, 'a', 12, 0.6), (4, 'b', 3, 0.25)) as v (step, run, calls, usd),
+  public.note_daily_use('2000-01-01', ('00000000-0000-0000-0000-00000000000' || v.run)::uuid, v.calls, v.usd) as t;
+delete from public.daily_use where day = '2000-01-01';
+```
+
+Each run has to hear what the other one has used: `calls` and `usd` are 0 and 0, then 10 and 0.5, 3 and 0.25, and 12
+and 0.6. (22 and 1.1 in the last row would mean that a second report is added to the first.) `open` is false in all four.
+
 Login stays off until the email sender and templates are ready.
 
 The day-by-day schedule is in the [team guide](team-guide.md#build-week-schedule); the full task list with owners is in the build plan.
