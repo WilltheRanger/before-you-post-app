@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
 import { Route, Router, Switch, useSearch } from 'wouter'
 import { useHashPath } from '@/lib/hash-location'
 import { openPage } from '@/lib/open-page'
@@ -14,6 +14,13 @@ const Settings = lazy(() => openPage(() => import('@/pages/Settings')))
 
 // Hash routing so the static build runs from any path (preview link, Cloudflare Pages).
 export default function App() {
+  // a page opened from another one starts at its top; a reload keeps its place
+  const [path] = useHashPath()
+  const last = useRef(path)
+  useLayoutEffect(() => {
+    if (last.current !== path) window.scrollTo({ top: 0 })
+    last.current = path
+  }, [path])
   return (
     <Router hook={useHashPath} searchHook={useHashPath.searchHook} hrefs={useHashPath.hrefs}>
       <PageBoundary>
