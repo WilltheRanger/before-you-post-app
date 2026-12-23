@@ -2,16 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { components } from './render.mjs'
 
+/* The page while a message is asked for: a window 900 px tall, and where the label in the photo's corner begins. */
+const placed = []
+function during(ask, { wide = true, label } = {}) {
+  const style = { setProperty: (...set) => placed.push(set), removeProperty: (name) => placed.push([name]) }
+  const querySelector = () => label && { getBoundingClientRect: () => ({ top: label }) }
+  Object.assign(globalThis, { document: { documentElement: { style }, querySelector }, matchMedia: () => ({ matches: wide }), innerHeight: 900 })
+  ask()
+  delete globalThis.document // what shows the messages puts its styles into a page it finds
+}
+
 test('a message waits for the code that shows it, and one that was taken back meanwhile never shows', async (t) => {
   globalThis.requestAnimationFrame ??= (then) => setTimeout(then)
   const { load } = await components(t)
   const { listen, ready, toast } = await load('lib/toast.ts')
   const news = []
   listen((n) => news.push(n))
-  toast.loading('Opening your photo', { id: 'opening' })
+  during(() => toast.loading('Opening your photo', { id: 'opening' }))
   toast.dismiss('opening')
-  toast('Logged out')
-  toast('Look for fixed-photo.jpg.', { duration: 8000 })
+  during(() => toast('Logged out'), { wide: false, label: 700 })
+  during(() => toast('Look for fixed-photo.jpg.', { duration: 8000 }), { label: 760 })
   const shown = await ready()
   assert.deepEqual(news, [{ Toaster: shown.Toaster }])
   assert.deepEqual(
@@ -21,6 +31,7 @@ test('a message waits for the code that shows it, and one that was taken back me
       ['Look for fixed-photo.jpg.', 8000],
     ],
   )
+  assert.deepEqual(placed, [['--above-label'], ['--above-label'], ['--above-label', '152px']]) // wherever the photo ends
 })
 
 test('messages stand above a phone’s button bar, however many rows its buttons take', async (t) => {
@@ -61,7 +72,7 @@ test('a message is still said when that code can’t be had', async (t) => {
   const { listen, ready, toast } = await load('lib/toast.ts')
   const news = []
   listen((n) => news.push(n))
-  toast('We couldn’t reach the checker.')
+  during(() => toast('We couldn’t reach the checker.'))
   await assert.rejects(ready())
   assert.deepEqual(news, [{ words: 'We couldn’t reach the checker.' }])
 })

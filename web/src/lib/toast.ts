@@ -36,11 +36,22 @@ export function barRef(bar: HTMLElement | null) {
   }
 }
 
-const say = (show: (toast: Code['toast']) => void, words?: string) =>
+/* On a computer a message lies on the photo, above the label in its corner. How far up that is depends on the photo's
+   shape. */
+function clearLabel() {
+  const { style } = document.documentElement
+  const label = matchMedia('(min-width: 1024px)').matches && document.querySelector('.vt-stage [data-corner]')
+  if (label) style.setProperty('--above-label', `${innerHeight - label.getBoundingClientRect().top + 12}px`)
+  else style.removeProperty('--above-label')
+}
+
+const say = (show: (toast: Code['toast']) => void, words?: string) => {
+  if (words) clearLabel()
   void ready().then(
     (c) => show(c.toast),
     () => words && tell({ words }),
   )
+}
 
 export const toast = Object.assign(
   (words: string, options?: { duration: number; id?: string }) => say((show) => show(words, options), words),

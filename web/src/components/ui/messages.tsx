@@ -21,7 +21,7 @@ export function Messages() {
         role="status"
         className={
           words
-            ? 'fixed inset-x-4 bottom-[var(--toast-bottom,16px)] z-50 text-balance rounded-xl bg-ink-1 p-4 text-body text-page min-[601px]:bottom-[var(--toast-bottom,52px)] min-[601px]:left-6 min-[601px]:right-auto min-[601px]:w-max min-[601px]:max-w-[280px]'
+            ? 'fixed inset-x-4 bottom-[var(--toast-bottom,16px)] z-50 text-balance rounded-xl bg-ink-1 p-4 text-body text-page min-[601px]:bottom-[var(--above-label,var(--toast-bottom,52px))] min-[601px]:left-6 min-[601px]:right-auto min-[601px]:w-max min-[601px]:max-w-[280px]'
             : 'sr-only'
         }
       >
