@@ -30,6 +30,7 @@ import { spoken } from '@/lib/spoken'
 import { CameraCapture } from '@/components/product/camera-capture'
 import { GuardProvider } from '@/components/product/guard'
 import { AccountMenu } from '@/components/account/account-menu'
+import { toHeading } from '@/lib/heading'
 import { readPrefs } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
@@ -87,6 +88,13 @@ export default function Check() {
   const headerOnBand = step === 'start' && !capturing
   // from the moment there is a photo it runs edge to edge down the left side, and stays there
   const bleed = step !== 'start' && desktop
+
+  const view = capturing ? 'camera' : step
+  const last = React.useRef<string>(view)
+  React.useLayoutEffect(() => {
+    if (last.current !== view) toHeading()
+    last.current = view
+  }, [view])
 
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
 import { Route, Router, Switch, useSearch } from 'wouter'
 import { useHashPath } from '@/lib/hash-location'
+import { toHeading } from '@/lib/heading'
 import { openPage } from '@/lib/open-page'
 import Landing from '@/pages/Landing'
 import { PageBoundary } from '@/components/site/page-boundary'
@@ -40,11 +41,33 @@ export default function App() {
             <Route path="/settings" component={Settings} />
             <Route component={Landing} />
           </Switch>
+          <Opened path={path} />
         </Suspense>
       </PageBoundary>
       <Toaster />
     </Router>
   )
+}
+
+const NAMES: Record<string, string> = {
+  '/check': 'Fix a photo',
+  '/screens': 'App screens',
+  '/login': 'Log in',
+  '/signup': 'Create an account',
+  '/photos': 'Saved photos',
+  '/settings': 'Settings',
+}
+let opened: string | undefined
+
+/* Beside the page, so it is only here once the page's code is: the tab takes the page's name, and a page opened
+   from another one puts the keyboard on its heading. */
+function Opened({ path }: { path: string }) {
+  useLayoutEffect(() => {
+    document.title = NAMES[path] ? `${NAMES[path]} · Before You Post` : 'Before You Post'
+    if (opened !== undefined && opened !== path) toHeading()
+    opened = path
+  }, [path])
+  return null
 }
 
 // a new query (another sample or step) starts the flow fresh instead of keeping old state
