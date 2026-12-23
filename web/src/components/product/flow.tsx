@@ -969,7 +969,7 @@ function Fact({ icon: Icon, children }: { icon: React.ComponentType<{ className?
   return (
     <li className="flex gap-3">
       <Icon className="mt-0.5 size-[18px] shrink-0 text-ink-3" strokeWidth={1.5} />
-      <span className="text-body text-ink-2">{children}</span>
+      <span className="text-pretty text-body text-ink-2">{children}</span>
     </li>
   )
 }
