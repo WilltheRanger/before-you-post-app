@@ -5,6 +5,7 @@ import { PhoneScreen, staticCtx } from '@/components/product/phone-screen'
 import { PhoneFrame, StatusBar, AppBar } from '@/components/product/phone'
 import { CompactContext, Panel, Stage, WhichOneGoesOut, type FlowCtx } from '@/components/product/flow'
 import { GuardContext } from '@/components/product/guard'
+import { AccountsOff } from '@/components/account/accounts-off'
 import { AuthLayout, useAuthFlow, type AuthMode, type AuthStep } from '@/components/account/auth'
 import { useSaveAuth } from '@/components/account/save-to-account'
 import { SavedScreen, ViewerBody } from '@/components/account/saved'
@@ -154,6 +155,9 @@ export default function Screens() {
         <Board n={26} title="Phone app, while recording (planned)">
           <RecordingPhone />
         </Board>
+        <Board n={27} title="No accounts yet">
+          <AuthPhone label="No accounts yet" mode="login" off />
+        </Board>
       </main>
     </div>
   )
@@ -206,10 +210,12 @@ function AuthPhone({
   label,
   mode,
   initial,
+  off = false,
 }: {
   label: string
   mode: AuthMode
   initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean }
+  off?: boolean // the server has no accounts
 }) {
   const scale = useBoardScale()
   const flow = useAuthFlow({ mode, onDone: () => {}, initial: initial ?? {}, board: true })
@@ -220,22 +226,26 @@ function AuthPhone({
         <AppBar />
         <div className="flex flex-1 flex-col overflow-y-auto [scrollbar-width:none]">
           <AccountSplit>
-            <AuthLayout
-              flow={flow}
-              switcher={
-                flow.step === 'email' ? (
-                  mode === 'login' ? (
-                    <>
-                      New here? <span className="text-brand-ink underline underline-offset-4">Create an account</span>
-                    </>
-                  ) : (
-                    <>
-                      Have an account? <span className="text-brand-ink underline underline-offset-4">Log in</span>
-                    </>
-                  )
-                ) : null
-              }
-            />
+            {off ? (
+              <AccountsOff />
+            ) : (
+              <AuthLayout
+                flow={flow}
+                switcher={
+                  flow.step === 'email' ? (
+                    mode === 'login' ? (
+                      <>
+                        New here? <span className="text-brand-ink underline underline-offset-4">Create an account</span>
+                      </>
+                    ) : (
+                      <>
+                        Have an account? <span className="text-brand-ink underline underline-offset-4">Log in</span>
+                      </>
+                    )
+                  ) : null
+                }
+              />
+            )}
           </AccountSplit>
         </div>
       </CompactContext.Provider>
