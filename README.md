@@ -19,7 +19,7 @@ recorded on December 22.*
 
 | 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 1,700 tests |
 |---|---|---|---|
-| were put within 3 miles by a strong AI, [from the picture alone](#what-we-measured) | photos that it still placed after our fix, in two groups ([with blur boxes: 8 and 7](#what-we-measured)) | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
+| were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | photos that it still placed after our fix, in two groups ([with blur boxes: 8 and 7](#what-we-measured)) | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 
 *ForgeHacks, December 2026, AI + Cybersecurity track*
 
@@ -29,10 +29,11 @@ On December 19 we gave an AI agent with a web browser an ordinary street photo. 
 in the background, looked the name up, and placed the photo within about 10 meters. Our first checker had
 just passed that photo.
 
-It wasn't one lucky photo. This week a strong AI put 31 of 40 new phone photos within 3 miles of where they were
-taken, and 23 of them within 1,850 feet, [from the picture alone](#what-we-measured). 1,850 feet is what California's
-privacy law calls a precise location. In [DoxBench](https://arxiv.org/abs/2504.19373) (ICLR 2026), a set of 500
-photos, mostly from California, the best model came that close for 1 in 5, and people without training for 6 in 100.
+It wasn't one lucky photo. This week a strong AI with three guesses put 31 of 40 new phone photos within 3 miles of
+where they were taken, and 23 of them within 1,850 feet, [from the picture alone](#what-we-measured). 1,850 feet is
+what California's privacy law calls a precise location. In [DoxBench](https://arxiv.org/abs/2504.19373) (ICLR 2026),
+a set of 500 photos, mostly from California, the best model came that close for 1 in 5, and people without training
+for 6 in 100.
 Removing the GPS from the file doesn't help, and [most people don't know that](https://privacyinternational.org/report/5736/nowhere-hide-privacy-risks-and-policy-implications-ai-geolocation).
 
 So this is for anyone about to post a photo taken close to home: the new front door, the dog in the yard, a

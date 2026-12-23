@@ -140,8 +140,8 @@ function WhyRow() {
           A photo can say where you live
         </h2>
         <p className="text-lead text-ink-2">
-          A strong AI put 31 of 40 new phone photos in the right town, from the picture alone. Turning off location on your
-          phone doesn’t stop it.
+          Given three guesses, a strong AI put 31 of 40 new phone photos in the right town, from the picture alone. Turning
+          off location on your phone doesn’t stop it.
         </p>
       </Reveal>
       <TiltedGridHero
