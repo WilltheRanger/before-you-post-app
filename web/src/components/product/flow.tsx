@@ -164,6 +164,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
           step === 'miss'
             ? sample.clues
                 .filter((c) => c.rect && showing(c))
+                .sort((a, b) => b.rect!.w - a.rect!.w) // the widest first, so its line runs under the labels of the others
                 .map((c) => <ClueOutline key={c.n} rect={{ ...pad(c.rect!), b: 'bl' }} n={c.n} tone="clue" label="Still shows" />)
             : undefined
         }
