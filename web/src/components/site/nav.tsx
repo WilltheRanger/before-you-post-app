@@ -271,7 +271,7 @@ export function SiteFooter() {
           </ul>
           <ThemeSwitch />
         </div>
-        <p className="mt-8 max-w-[64rem] pb-12 text-small">
+        <p className="mt-8 max-w-[64rem] pb-12 text-small text-night-ink-2">
           Built for ForgeHacks 2026. Map data © OpenStreetMap contributors. The sample photos are AI-made, and the places,
           names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim
           Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan, with the names on the pass and the
