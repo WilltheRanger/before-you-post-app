@@ -17,7 +17,7 @@ import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard } from './guard'
 import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
-import type { savePhoto } from '@/lib/account'
+import { useSession, type savePhoto } from '@/lib/account'
 import { SPENT } from '@/lib/api'
 import { listed } from '@/lib/listed'
 import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
@@ -51,6 +51,7 @@ export type FlowCtx = {
     again?: boolean // it is swapping what its last attack still found
     shares: boolean // this device opens its share sheet; others download the copy
     demo?: boolean // the server gives example answers
+    accounts?: boolean // false: nobody can log in yet, so there is no account to save the copy to
     why?: string // why the check didn't finish, or why there is no score
     sent?: Sent // what left this device, once there is an answer
   }
@@ -569,6 +570,7 @@ const PREPARED = Array(4).fill(0.3)
 
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
+  const session = useSession()
   const sample = numbered(ctx)
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
@@ -769,7 +771,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             .filter(Boolean)
             .join(' ')
       const next = SAMPLES[(SAMPLES.findIndex((s) => s.id === sample.id) + 1) % SAMPLES.length]
-      const account = own ? (
+      const account = own && (session || own.accounts !== false) ? (
         <SaveToAccount
           className={sample.clues.length ? 'my-0 -mr-2' : undefined}
           input={

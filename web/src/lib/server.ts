@@ -21,6 +21,7 @@ export type Capabilities = {
   turnstile: boolean // every upload needs its own proof that a person sent it
   fixes: boolean
   anywhere: boolean // also fixes a photo sent without a location, and gives it no score
+  accounts: boolean // can email a code, so there is something to log in to
 }
 
 /* Why no photo can go from this site to that server, if none can. */
@@ -47,5 +48,6 @@ export async function capabilities(): Promise<Capabilities> {
     turnstile: data.turnstile === true,
     fixes: data.server_fix === true,
     anywhere: data.anywhere === true,
+    accounts: data.accounts === true,
   }
 }

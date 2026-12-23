@@ -25,6 +25,19 @@ test('a photo that broke can be tried again, unless no photo gets a check before
   assert.deepEqual(after(503), ['Back to the start'])
 })
 
+test('a fixed photo offers no account where nobody can log in', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  for (const accounts of [true, false]) {
+    const own = { scored: true, clues: [], shares: false, accounts }
+    const page = html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'result', own }) })
+    assert.equal(buttons(page).includes('Save to your account'), accounts)
+    assert.ok(buttons(page).includes('Save fixed photo'))
+  }
+})
+
 test('a photo with nothing to swap is checked as it is, and the wait says so', async (t) => {
   const { load, html } = await components(t)
   const { Panel, Stage } = await load('components/product/flow.tsx')

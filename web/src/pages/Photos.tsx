@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Link, useSearch } from 'wouter'
 import { AccountMenu } from '@/components/account/account-menu'
+import { AccountsOff, useAccountsOff } from '@/components/account/accounts-off'
 import { AppHeader } from '@/components/account/app-header'
 import { SavedNone, SavedScreen, SavedViewer } from '@/components/account/saved'
 import { AccountSplit } from '@/components/account/split'
@@ -17,6 +18,7 @@ export default function Photos() {
     window.scrollTo({ top: 0 })
   }, [])
   const session = useSession()
+  const off = useAccountsOff(!session)
   const items = useSaved()
   // looked up each time, so a photo that is deleted, here or in another tab, closes
   const openId = new URLSearchParams(useSearch()).get('photo')
@@ -36,7 +38,7 @@ export default function Photos() {
             right={
               <>
                 {/* one main button on the page: with nothing to show, it is the one under the words */}
-                {any || !session ? (
+                {any || (!session && !off) ? (
                   <Button asChild size="sm" variant={any ? 'primary' : 'secondary'} className="px-3 max-[379px]:px-2 md:px-4">
                     <Link href="/check">Fix a photo</Link>
                   </Button>
@@ -52,7 +54,7 @@ export default function Photos() {
           ) : (
             <main className="flex flex-1 flex-col">
               <AccountSplit>
-                <SavedNone loggedIn={!!session} />
+                {off ? <AccountsOff /> : <SavedNone loggedIn={!!session} />}
               </AccountSplit>
             </main>
           )}

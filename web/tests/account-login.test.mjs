@@ -6,6 +6,7 @@ server.address = 'https://check.example'
 globalThis.location ??= { origin: 'https://app.example' }
 const { currentSession, deleteAccount, deleteAllSaved, savePhoto, verifyCode } = await import('../src/lib/account.ts')
 const { LoginError } = await import('../src/lib/login.ts')
+const { capabilities } = await import('../src/lib/server.ts')
 
 const own = () => ({ kind: 'photo', aspect: '4 / 5', file: new Blob(['a photo']) })
 const answers = (t, ...list) =>
@@ -51,4 +52,11 @@ test('a login the server no longer takes ends, so the person can log in again', 
   await assert.rejects(deleteAccount(), runOut)
   assert.equal(currentSession(), null)
   assert.equal(files.size, 1)
+})
+
+test('there are accounts only where the server says so', async (t) => {
+  for (const [accounts, there] of [[true, true], [false, false], [undefined, false]]) {
+    answers(t, [200, { ok: true, providers: 'live', server_fix: true, anywhere: true, turnstile: false, accounts }])
+    assert.equal((await capabilities()).accounts, there)
+  }
 })

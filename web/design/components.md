@@ -59,6 +59,7 @@ With screen security on (Settings), every step above keeps the original off scre
 | Create your account / Create an account | The title + "Create account" / "Email me a code" (disabled until 18+) | The 18+ box | What an account keeps, in one plain paragraph; "Have an account? Log in" |
 | Save to your account (from a result) | The result stays L1 | A quiet "Save to your account" row under the lead; logged out it opens the log in flow in a sheet titled "Log in to save this photo" | "Saved to your account" + View once saved |
 | Saved photos | The wall of fixed copies, with no words on them | "Saved photos" and its line; "Fix a photo" in the header | "Saved photos stay in this browser". With nothing to show, the log in layout: "Saved photos" + "Log in" and "Create an account" when logged out, "No saved photos yet" + "Fix a photo" when logged in |
+| No accounts yet (the server's `/healthz` says so) | "Accounts aren’t switched on yet" + "Fix a photo" | "You can still fix photos without one", in the place of the log in form and of the logged out saved photos | A result has no "Save to your account" |
 | A saved photo (the whole window) | The photo + "Download" | "Share" where the device can share files; the other photos, small | Name and date; "Delete from your account", which asks first |
 | Settings | "Settings" | The groups: Account, On this device, Delete | The close-up of what a screenshot would catch; "Browsers can’t block either one"; "Saved photos stay in this browser" |
 

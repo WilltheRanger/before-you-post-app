@@ -3,6 +3,7 @@ import { Link, useSearch } from 'wouter'
 import { toast } from '@/lib/toast'
 import { X } from 'lucide-react'
 import { AppHeader } from '@/components/account/app-header'
+import { AccountsOff, useAccountsOff } from '@/components/account/accounts-off'
 import { AuthLayout, useAuthFlow, type AuthMode } from '@/components/account/auth'
 import { AccountSplit } from '@/components/account/split'
 import { CompactContext, PageHeadingContext } from '@/components/product/layout-context'
@@ -26,6 +27,7 @@ export default function Login({ mode }: { mode: AuthMode }) {
   const session = useSession()
   const finished = React.useRef(false)
   const desktop = useMedia('(min-width: 1024px)', true)
+  const off = useAccountsOff()
   const flow = useAuthFlow({
     mode,
     onDone: (_email, created) => {
@@ -56,20 +58,24 @@ export default function Login({ mode }: { mode: AuthMode }) {
         <CompactContext.Provider value={!desktop}>
           <PageHeadingContext.Provider value={true}>
             <AccountSplit>
-              <AuthLayout
-                flow={flow}
-                switcher={
-                  flow.step !== 'email' ? null : mode === 'login' ? (
-                    <>
-                      New here? <Other href={`/signup${query}`}>Create an account</Other>
-                    </>
-                  ) : (
-                    <>
-                      Have an account? <Other href={`/login${query}`}>Log in</Other>
-                    </>
-                  )
-                }
-              />
+              {off ? (
+                <AccountsOff />
+              ) : (
+                <AuthLayout
+                  flow={flow}
+                  switcher={
+                    flow.step !== 'email' ? null : mode === 'login' ? (
+                      <>
+                        New here? <Other href={`/signup${query}`}>Create an account</Other>
+                      </>
+                    ) : (
+                      <>
+                        Have an account? <Other href={`/login${query}`}>Log in</Other>
+                      </>
+                    )
+                  }
+                />
+              )}
             </AccountSplit>
           </PageHeadingContext.Provider>
         </CompactContext.Provider>

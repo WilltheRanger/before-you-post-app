@@ -107,6 +107,7 @@ export default function Check() {
   const [saved, setSaved] = React.useState<File | null>(null) // and once it is in their account
   const [why, setWhy] = React.useState('')
   const [demo, setDemo] = React.useState(false)
+  const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
   const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
   // a check that didn't finish shows no copy to save
@@ -247,6 +248,7 @@ export default function Check() {
       setCopy(new File([fixed], 'fixed-photo.jpg', { type: 'image/jpeg' }))
       setWhy(result.why ?? '')
       setDemo(can.fake)
+      setAccounts(can.accounts)
       setSent({ size: copied.size, located: !!where, saved })
       go(result.outcome)
     }
@@ -349,7 +351,7 @@ export default function Check() {
     share: shareFixed,
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
-    own: upload ? { scored: upload.scored, clues, again, shares, demo, why, sent } : undefined,
+    own: upload ? { scored: upload.scored, clues, again, shares, demo, accounts, why, sent } : undefined,
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
     // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
     saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,

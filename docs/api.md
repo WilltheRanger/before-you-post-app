@@ -28,7 +28,7 @@ Send the same photo again to see the screen for a photo that has had both (`no_c
 
 Returns `ok`, `version` (the commit that was deployed, like `1a2b3c4`, with a `+` if files were changed since; `null` on your
 own machine), `providers` (`fake` or `live`) and boolean flags `server_fix`, `anywhere` (`/v1/fix`
-takes a photo without a location), `nano`, `geo`, `deep`, `turnstile` and `own_reader` (our own sign reader
+takes a photo without a location), `nano`, `geo`, `deep`, `turnstile`, `accounts` and `own_reader` (our own sign reader
 works beside Google's). Only offer available features; a missing flag means no. Fake mode never earns a live verdict.
 With the [bot check](photo-fixer.md#bot-check) on, every photo needs its own proof. API replies use `Cache-Control: private, no-store`.
 
@@ -314,8 +314,8 @@ server doesn't send either.
 
 `web/` calls the server when it is built with `VITE_API_BASE_URL`: the server's address, or `/`
 when the server also serves the app (set `BYP_WEB_DIR` to `web/dist`; `pilot/modal_app.py` does).
-It uses two routes: `/healthz`, asked when somebody picks a photo, and `/v1/fix` with `stream=true` once
-they agree. It sends `compare=true` with a location, and neither without one. The consent step covers
+It uses two routes: `/healthz`, asked when somebody picks a photo or opens a page to log in, and `/v1/fix` with
+`stream=true` once they agree. It sends `compare=true` with a location, and neither without one. The consent step covers
 `consent_original` and `age_18_plus`, and the image is a copy drawn again without the file's own data.
 See [how a photo gets fixed](photo-fixer.md).
 
