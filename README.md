@@ -80,11 +80,11 @@ The editor follows a tree or wire past the edge of its box so a treetop or half 
 left behind. It looks for distant plates even when only the colours are visible. A **NO PARKING**
 sign keeps those two words, while local details like the street-sweeping schedule come off.
 
-On Dec 23 all of this ran on 27 real photos. What came out is next.
+On Dec 23 the fix ran on 27 real photos. What came out is next.
 
 ## What we measured
 
-**The main test, Dec 23.** We gave a strong AI 80 ordinary photos from the United States, one at a time: 40 from
+**The main test, Dec 23.** We gave a strong AI 80 photos from the United States, one at a time: 40 from
 [DoxBench](https://arxiv.org/abs/2504.19373), and 40 new phone photos from Wikimedia Commons that are younger than the
 AI. It saw only the picture, without a web search, and named three places. The closest one counts. It put **34 of the
 40 and 31 of the 40 within 3 miles** of where they were taken, and 18 and 23 of them within 1,850 feet.
@@ -97,14 +97,14 @@ as it was taken, one more at the same clues under blur boxes, and one more at ou
 Within 1,850 feet it was 14 of the 15 new photos as taken, 5 with blur boxes and 4 with our fix. Of the 12 from DoxBench
 it was 6, and then none.
 
-- **Our fix hides a place about as well as blur boxes do.** It isn't shown to be better: 5 against 8 can be luck
-  (p = 0.38, exact McNemar test). That it hides the new photos at all isn't luck (p = 0.002). For DoxBench, 12 photos
-  are too few to say (p = 0.06).
+- **Our fix hid about as many places as blur boxes did.** With so few photos we can't say which is better: 5 against 8
+  can be luck (p = 0.38, exact McNemar test). That the AI found fewer of the new photos after our fix is very unlikely
+  to be luck (p = 0.002). For DoxBench, 12 photos are too few to say (p = 0.06).
 - **It doesn't hide every place.** 5 of the 15 and 7 of the 12 could still be put within 3 miles.
 - **Our own check is strict, and still let two through.** It passed 3 of the 15 and 4 of the 12. The AI placed none of
   the 3, but 2 of the 4, and in one of those our check had found nothing to change. So our check was happy and the AI
   was lost in 3 of the 15 and 2 of the 12. The other way round, there were 10 new photos that the AI couldn't place any
-  more, and our check failed 7 of them.
+  more, and our check failed 7 of them. Part of that strictness is [a mistake](#what-changed-our-minds).
 - **Some edits show.** We looked at 13 of the new pairs. Five had a mistake that anybody would see, like the numerals of
   a clock left in the sky after its tower was gone. What caused four of them is repaired since, but only tried on
   drawings. The numbers here are from before.
@@ -127,7 +127,7 @@ and the full results.
   searches the web. 15 and 12 are few, and they are two tests, so please don't add them up.
 - People put sights on Wikimedia Commons more often than their own street. Photos from a normal phone may be harder to
   place.
-- We don't say which AI that was. Its maker hears it from us first, and results for each model come out later.
+- We leave the AI's name out of these results until its maker has heard from us. Results for each model come out later.
 - The agent of Dec 19 is one photo and one run by hand. It changed our design. It isn't a rate.
 - The porch was made with an image model. Real photos are harder.
 - The first three costs are worked out at Google's prices from the requests our code really makes, against made-up
@@ -215,7 +215,7 @@ the app says that the answers were examples. Running it live and deploying it ar
 | What a photo costs, and the 16 requests | `cd pilot && python scripts/cost_of_a_fix.py` (offline, about a minute) |
 | 73% of the matching points | `cd pilot && python -m eval.match_views --manifest eval/samples/splits.csv --versions eval/samples/versions.csv` (offline) |
 | Signs that give orders | `cd pilot && python scripts/make_injection_photos.py`, then `python scripts/injection_probe.py` (live, about $1) |
-| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (guesses on your own Claude plan, about 25 cents a fix) |
+| Thursday's test against a strong AI | [Its rules](docs/thursday.md) and [how to run it](pilot/README.md#eval-workflow) (a fix cost 38 cents on average, and the guesses need a plan with the AI's maker) |
 | What was built when | `python docs/built_when.py` |
 
 ## What was built when

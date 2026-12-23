@@ -16,7 +16,7 @@ export function Results() {
     <section id="results" aria-labelledby="results-title" className="mx-auto max-w-[1344px] scroll-mt-24 px-6 py-12 md:px-12 md:py-16">
       <Reveal data-stagger className="flex flex-col gap-4">
         <h2 id="results-title" className="max-w-[44rem] text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          After a fix, the AI finds the place less often
+          After our fix, the AI found fewer places
         </h2>
         <p className="max-w-[44rem] text-lead text-ink-2">
           Real photos that a strong AI could place. A new copy of it looked at each one as taken, under blur boxes and
@@ -65,8 +65,8 @@ export function Results() {
       </div>
       <Reveal className="mt-8 grid gap-4 lg:grid-cols-2 lg:gap-6">
         <p className="max-w-[34rem] text-lead text-ink-1">
-          Our fix did about as well as blur boxes, which tell everyone that something is hidden. Neither hides every
-          place, and some of our edits showed.
+          Our fix hid about as many places as blur boxes did, and those tell everyone that something is hidden. Neither
+          hid every place, and some of our edits showed.
         </p>
         <p className="text-small text-ink-2">
           Tested on {RESULTS.on}, by rules we wrote before the first guess. The AI named three places for each picture,
