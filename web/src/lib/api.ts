@@ -294,8 +294,8 @@ export function drawAnswer(
   }
   const checked = fake ? null : verdict(r.after)
   const why = checked?.state === 'unscored' ? UNSCORED[r.after.reasons[0]] : undefined
-  // sent without a location, nothing was looked up near the person
-  const placed = r.after?.reasons?.[0] !== 'no_location'
+  // sent without a location, nothing was looked up near the person, and a sample's house is near nobody
+  const placed = !original.recording && r.after?.reasons?.[0] !== 'no_location'
   const did = ({ kind, action }: FixResponse['fixes'][number]) => {
     if (action === 'filled' && TAKEN_OUT.includes(kind)) return 'Taken out'
     if (action === 'filled') return FIXED.filled

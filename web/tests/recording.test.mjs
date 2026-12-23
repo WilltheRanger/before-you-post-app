@@ -8,7 +8,7 @@ const recordings = await Promise.all(
   names.map(async (name) => ({ name, photo: `${name}.webp`, ...JSON.parse(await readFile(new URL(`${name}.json`, folder), 'utf8')) })),
 )
 // a sample as it is before it plays, with answers somebody prepared
-const prepared = { photo: { original: 'before', fixed: 'prepared' }, clues: [{ n: 1, fix: 'Prepared' }], before: 'block' }
+const prepared = { recording: {}, photo: { original: 'before', fixed: 'prepared' }, clues: [{ n: 1, fix: 'Prepared' }], before: 'block' }
 
 test('a recorded sample ends on a pass that adds up, with what the server changed', async () => {
   const { played } = await import('../src/lib/recording.ts')
@@ -23,6 +23,8 @@ test('a recorded sample ends on a pass that adds up, with what the server change
     // the server's own clues, and none of the prepared ones
     assert.equal(sample.clues.length, result.fixes.length + result.not_fixed.length)
     assert.ok(sample.clues.every((c) => c.rect && c.fix !== 'Prepared'))
+    // the house is made up, so no street is near it, or isn't
+    assert.deepEqual([...new Set(sample.clues.filter((c) => c.type === 'Street sign').map((c) => c.fix))], ['Another street name'])
   }
 })
 
