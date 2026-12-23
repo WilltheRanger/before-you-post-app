@@ -68,7 +68,7 @@ test("a field's outline and the focus ring can be seen on every surface", () => 
 
 test('the grain bands leave their words readable and the button the brightest thing', () => {
   const stops = THEMES.flatMap(([, theme]) => theme['--start-gradient'].match(/#[\da-f]{6}/gi))
-  atLeast(5, ['#ffffff', '#c9d6ff', '--night-ink-1'].map((words) => [words, ...stops]))
+  atLeast(5, ['#ffffff', '--dusk-ink', '--night-ink-1'].map((words) => [words, ...stops]))
   atLeast(1.5, [['--brand', ...stops]])
 })
 

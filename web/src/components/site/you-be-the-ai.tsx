@@ -135,7 +135,7 @@ export function YouBeTheAI() {
     }
     // the ring is the highlighter near a clue, and plain white once the clues are gone
     const near = state.fix === 'no' ? Math.max(0, Math.min(1, 1.35 - any / 170)) : 0
-    lens.current?.style.setProperty('--lens', `color-mix(in oklab, var(--highlight) ${(near * 100).toFixed(0)}%, #f6f9fc)`)
+    lens.current?.style.setProperty('--lens', `color-mix(in oklab, var(--highlight) ${(near * 100).toFixed(0)}%, var(--ink-1))`)
     L.dwell = hit ? L.dwell + dt : 0
     if (hit && L.dwell > 150) {
       L.dwell = 0
@@ -356,7 +356,7 @@ export function YouBeTheAI() {
             size={g.r * 2}
             className="rounded-full"
             style={{ '--lens-k': g.s * ZOOM } as React.CSSProperties}
-            over={<span className="absolute inset-0 rounded-full shadow-[inset_0_0_0_4px_var(--lens,#f6f9fc),inset_0_0_0_5px_rgb(4_8_15/0.5)]" />}
+            over={<span className="absolute inset-0 rounded-full shadow-[inset_0_0_0_4px_var(--lens,var(--ink-1)),inset_0_0_0_5px_rgb(4_8_15/0.5)]" />}
           >
             <img src={porch.photo!.original} alt="" loading="lazy" draggable={false} className="porch-edge absolute inset-0 size-full max-w-none" />
             <div className="night-behind-lens absolute inset-0">
@@ -372,7 +372,7 @@ export function YouBeTheAI() {
             <h2 id="ai-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
               You be the AI
             </h2>
-            <p className="min-h-[2lh] text-lead text-[#c9d6ff]">
+            <p className="min-h-[2lh] text-lead text-dusk-ink">
               {/* a sentence to a line where there is room for it */}
               <span className="md:block">{line} </span>
               <span className="md:block">{then}</span>
@@ -385,7 +385,7 @@ export function YouBeTheAI() {
                 <Button asChild>
                   <Link href="/check">Fix a photo</Link>
                 </Button>
-                <button type="button" onClick={again} className="rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-[#c9d6ff]">
+                <button type="button" onClick={again} className="rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
                   Play again
                 </button>
               </>
@@ -438,7 +438,7 @@ function Address({ found, fixed }: { found: PorchClue[]; fixed: boolean }) {
         const text = has ? (fixed ? c.to : c.from) : ''
         return (
           <div key={id} className={cn('flex min-w-0 flex-col-reverse gap-1.5', id === 'door' ? 'basis-[4.5rem]' : id === 'street' ? 'grow' : 'basis-[5.5rem]')}>
-            <dt className="text-small text-[#8fa3c8]">{c.slot}</dt>
+            <dt className="text-small text-ink-3">{c.slot}</dt>
             <dd className="relative h-8 border-b border-white/30 text-lead font-medium leading-7 text-white">
               <span key={text} className="big-slot block whitespace-nowrap">
                 {text}

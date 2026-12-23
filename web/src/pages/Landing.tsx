@@ -296,7 +296,7 @@ function SwapBand() {
           >
             Screenshots get a decoy town
           </h2>
-          <p className="max-w-[28rem] text-pretty text-lead text-[#c9d6ff]">
+          <p className="max-w-[28rem] text-pretty text-lead text-dusk-ink">
             The map, the address, the names and the photos all change to match one decoy town, so the screenshot still
             lines up.
           </p>

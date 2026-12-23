@@ -50,7 +50,7 @@ export function Hero() {
             </span>{' '}
             hide the address
           </h1>
-          <p className="intro max-w-[31rem] text-lead text-[#c9d6ff] [--i:1]">
+          <p className="intro max-w-[31rem] text-lead text-dusk-ink [--i:1]">
             Before You Post swaps the house number, the street sign and other clues for stand-ins. Then an AI tries to
             find the place again.
           </p>
