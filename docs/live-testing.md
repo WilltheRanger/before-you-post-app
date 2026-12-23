@@ -10,9 +10,8 @@ first](decisions.md#threat-model-and-rules).
 - **An AI agent with a browser placed IMG_1771 within about 10 m** by reading a small street-name sign
   in the background and looking it up. Our first checker (single-shot Gemini) had passed the same
   photo near chance.
-- Conclusion: single-shot models are a pre-screen, not the benchmark. Any readable street sign,
-  house number or address text now fails the check on its own, and the headline eval number
-  comes from the strongest tool-using agent.
+- Conclusion: a model that gets one look and no tools is only a pre-screen, and an agent that searches is the
+  attacker to defend against. Any readable street sign, house number or address text now fails the check on its own.
 - IMG_1771 also showed a campaign yard sign; there was no checklist item for yard or campaign signs
   then. The checklist now asks about them, and a strong yes fails the check.
 
@@ -73,7 +72,7 @@ and too weak for the interactive path**, so it is an opt-in deep check and an ev
   demand", free) for a quarter of an hour, then answered in 20 seconds, and 4 Carbon was full most of the time. The
   same question cost 3.1 Pro 2 cents on two photos and 9 on a third.
 
-## Attacker benchmark (Thursday Dec 24)
+## The main test (Dec 23)
 
-[Its rules](thursday.md), and [how to run it](../pilot/README.md#eval-workflow). The attacker there sees one picture and
-has no browser, so it says nothing about an agent that searches.
+[Its rules and results](thursday.md), and [how to run it](../pilot/README.md#eval-workflow). The attacker there sees one
+picture and has no browser, so it says nothing about an agent that searches.

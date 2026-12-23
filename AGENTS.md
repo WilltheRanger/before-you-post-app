@@ -61,9 +61,9 @@ These are not style preferences. Breaking one is a bug even if every test passes
 - **Users are 18+.** Keep the consent and 18+ checks (`consent` and `age_18_plus` must be `true`). The
   consent step says "For ages 18 and over" and agreeing covers it, without a box to tick (owner, Dec 22);
   creating an account asks. Don't add a student or under-18 mode.
-- **Adults own every API and cloud account.** Never create accounts,
-  sign up for services, accept terms, buy anything, or change billing or spend limits. If a task
-  needs that, stop and tell the human to ask the adult account owner.
+- **Adults own every API and cloud account**, because many of these services are only for people over
+  18. Never create accounts, sign up for services, accept terms, buy anything, or change billing or
+  spend limits. If a task needs that, stop and tell the human to ask the adult account owner.
 - **Never commit secrets.** No API keys, tokens, salts or `.env` files in code, tests, fixtures,
   docs, commit messages or PR text. Use env vars; `.env` is git-ignored. If you find a secret in
   the repo, stop and tell the human.
@@ -130,7 +130,7 @@ Include:
 
 | Path | What | Owner |
 |---|---|---|
-| `web/` | Vite + React + TypeScript web app; Capacitor later | On-device ML owner (app shell with product lead) |
+| `web/` | Vite + React + TypeScript web app | On-device ML owner (app shell with product lead) |
 | `web/src/lib/` | what the app sends and what it makes of the answer: the copy to send, the live location, `/v1/fix`, the last look at the verdict | On-device ML owner |
 | `pilot/byp/` | FastAPI check server on Modal | Attack and rules owner |
 | `pilot/byp/rules.py` | the band and pass rules; code decides, not the AI | Attack and rules owner |

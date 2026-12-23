@@ -9,8 +9,7 @@ The attacker we defend against is a **tool-using agent**: a strong model with
 web search, maps and Street View that reads every sign in the photo and looks
 it up. On Dec 19, one with a browser read a small "Example Street"
 sign in a photo our first checker had passed and found the curb within about
-10 m. Single-shot models with no tools are not the
-benchmark.
+10 m. A model that gets one look and no tools is easier to beat.
 
 So a check runs in two stages:
 
@@ -31,9 +30,9 @@ So a check runs in two stages:
    didn't beat the pre-screen rules in live tests (numbers below).
 
 The response says which stage a pass survived (`tested_against`: `prescreen`
-or `search`), and the app never calls a photo "safe". The headline number in
-the writeup comes from the strongest agent (a model with a browser), which the
-team runs and records with `eval/add_manual_result.py`.
+or `search`), and the app never calls a photo "safe". `eval/add_manual_result.py`
+records what an agent with a browser found, run by hand. [The main
+test](../docs/thursday.md) used a strong AI that can't search, and says so.
 
 Three parts:
 
@@ -41,13 +40,10 @@ Three parts:
   Decision 2 leak score and clue checklist, the Gemini Flash re-attack,
   OpenStreetMap checks of named clues, and the code rules that set the band.
 - `eval/`: the offline benchmark: splits, photo versions, attackers
-  (Flash, Gemini Pro, Opus 5.5, Sonnet 5.5, and GeoCLIP run locally), Wilson intervals, McNemar
-  tests and the pilot go/no-go.
-
+  (Gemini and Claude models, and GeoCLIP run locally), Wilson intervals and McNemar
+  tests.
 - `byp/fix/`: the fix step: find clues, swap them, attack again. Every photo
   the app fixes goes through it.
-
-The deep fix, the learned layer and the privacy signal are not here.
 
 ## Quick start (no keys)
 
@@ -285,8 +281,9 @@ shows that the script works. It never asks for the same thing twice (`scripts/re
 
 ### Checking one real export
 
-The new distant-plate, wire, hill and tree edits have only been tested offline. Look for cut-off wires,
-floating treetops and the old ridgeline. A plate's colours alone can identify a region. A NO PARKING
+Thursday's test ran the distant-plate, wire, hill and tree edits on real photos for the first time, and
+[some of them show](../docs/thursday.md#the-results). Look for cut-off wires, floating treetops, words left in the air
+and the old ridgeline. A plate's colours alone can identify a region. A NO PARKING
 notice should keep those words even if the nearby signs change language. Check that the local
 schedule is gone and that the editor hasn't changed the restriction. If the answer lists the sign as
 `still_found`, it has to look exactly as it did in the original.
@@ -325,8 +322,9 @@ python -m eval.thursday report doxbench
 - **Every step goes on where it stopped**, with the same command. Nothing is asked or paid for twice.
 - **Publish the hash** that `photos doxbench` prints in `docs/status.md` before `screen`. The list for Commons is in this
   repository. Nobody opens a photo of the test before that, and nobody tunes anything on one after it.
-- **The guesses cost nothing.** Each comes from a new Claude on your own Claude plan (`byp/providers/claude_code.py`), so
-  Claude Code has to be installed and signed in. Turn off "Help improve Claude" in its privacy settings first, or the
+- **The guesses cost nothing extra.** The script asks Claude Code on your own Claude plan, with a new Claude for every
+  picture (`byp/providers/claude_code.py`). So Claude Code has to be installed and signed in. For another AI use
+  `run_attack` with its API (below). Turn off "Help improve Claude" in its privacy settings first, or the
   photos may be used for training. When the plan's limit is reached, the run stops and says when it goes on.
 - **`fix` needs the yes of the person who pays**, and `--limit-usd` is the sum that they have said yes to. Every request
   to Google is counted before it leaves (`eval/meter.py`), and what might not fit isn't sent. The stop is a dollar below

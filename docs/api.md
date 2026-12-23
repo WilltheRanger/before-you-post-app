@@ -1,7 +1,6 @@
 # API for the app
 
-How `web/` (later `app/`) talks to the check server. The server lives in `pilot/` for now; the
-routes and shapes are meant to carry over to `server/`.
+How `web/` talks to the check server in `pilot/`.
 
 ## Run it with no keys
 
@@ -75,7 +74,7 @@ clues: they are not listed, looked up or changed (`byp/names.py`).
 On by default (`BYP_SERVER_FIX=0` turns it off). `BYP_FIX_ENGINE=fill` switches to the earlier
 find-and-fill flow (`fix/flow.py`), which needs no image model. A live run on the porch sample
 took about 40 to 50 seconds on Dec 21 (one to two minutes before the speed-up). A photo costs about 1 cent
-with nothing to hide, 6 with one house number and 12 with six clues
+with nothing to hide, 6 with one house number and 12 for the porch
 ([how we know](../pilot/README.md#what-a-photo-costs)).
 
 It runs live from a cloud container too, because the open map files can be read there. For a made-up place,
