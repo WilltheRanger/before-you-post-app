@@ -13,6 +13,7 @@ export type Group = {
   passedButPlaced: number // our worst mistake, so it is never left out
 }
 
+// on: the day of the test, as in 'December 24'
 export const RESULTS: { on: string; groups: Group[] } | null = null
 
 /* The three rows of a group: how many of its photos the AI placed. */
@@ -22,6 +23,15 @@ export function rowsOf(g: Group): { name: string; placed: number }[] {
     { name: 'Blurred', placed: g.blurred },
     { name: 'Fixed', placed: g.fixed },
   ]
+}
+
+/* The 95% interval of k out of n, by the report's own formula (`wilson` in pilot/eval/metrics.py). */
+export function range(k: number, n: number): string {
+  const z2 = 1.959964 ** 2
+  const p = k / n
+  const middle = (p + z2 / (2 * n)) / (1 + z2 / n)
+  const half = Math.sqrt(z2 * ((p * (1 - p)) / n + z2 / (4 * n * n))) / (1 + z2 / n)
+  return `${Math.round(100 * Math.max(0, middle - half))} to ${Math.round(100 * Math.min(1, middle + half))}%`
 }
 
 /* What is wrong with a group's counts, so that a slip while copying them can't reach the page. */

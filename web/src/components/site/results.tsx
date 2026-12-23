@@ -1,5 +1,5 @@
 import { Reveal } from '@/components/site/reveal'
-import { RESULTS, rowsOf } from '@/lib/results'
+import { range, RESULTS, rowsOf } from '@/lib/results'
 import { cn } from '@/lib/utils'
 
 /*
@@ -29,6 +29,7 @@ export function Results() {
                     <dt className="font-medium text-ink-1">{row.name}</dt>
                     <dd className="tabular text-ink-2">
                       {row.placed} of {g.photos}
+                      <span className="ml-3 text-small text-ink-3">{range(row.placed, g.photos)}</span>
                     </dd>
                   </div>
                   <div aria-hidden className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(20, g.photos)}, minmax(0, 1fr))` }}>
@@ -52,8 +53,9 @@ export function Results() {
         ))}
       </div>
       <p className="mt-4 text-small text-ink-2">
-        A filled dot is a photo the AI placed. The rules were written down before the test, on {RESULTS.on}, and they and
-        every miss are in the repository.
+        Tested on {RESULTS.on}, by rules we wrote before the first guess. A filled dot is a photo that the AI put in the
+        right town or closer. With this few photos, the true rate is likely somewhere in the range beside the count (95%
+        interval).
       </p>
     </section>
   )
