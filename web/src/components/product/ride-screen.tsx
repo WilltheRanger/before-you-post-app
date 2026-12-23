@@ -6,8 +6,10 @@ import { cn } from '@/lib/utils'
 /*
   A ride app screenshot drawn in code (390 × 844), in two versions: the original, and the fixed one
   where the map, the pickup address, the driver's name, photo and plate all come from one decoy town,
-  so everything still lines up. Places and people are made up. It is the ride sample's "photo":
-  PhoneFrame shows it on the landing, ScreenShot scales it into any photo slot in the app.
+  so everything still lines up. Places and people are made up. The decoy town has a street plan of its own,
+  so nobody takes its map for the first one turned round, and no line or marker touches a street's name.
+  It is the ride sample's "photo": Phone3D shows it on the landing, ScreenShot scales it into any photo slot
+  in the app.
 */
 export type Version = 'original' | 'fixed'
 
@@ -15,8 +17,8 @@ const TOWN: Record<
   Version,
   {
     streets: { d: string; w: number }[]
-    labels: { x: number; y: number; r?: number; t: string }[]
-    park: { x: number; y: number; w: number; h: number }
+    labels: { x: number; y: number; r?: number; t: string }[] // x and y: the middle of its line
+    park: string
     route: string
     car: [number, number]
     pickup: [number, number]
@@ -36,11 +38,11 @@ const TOWN: Record<
       { d: 'M-10 40 L400 190', w: 12 },
     ],
     labels: [
-      { x: 252, y: 252, t: 'Wrenfield Ln' },
-      { x: 238, y: 520, r: -90, t: 'Oak St' },
-      { x: 120, y: 68, r: 20, t: 'Larkin Ave' },
+      { x: 128, y: 297, t: 'Wrenfield Ln' },
+      { x: 253, y: 205, r: -90, t: 'Oak St' },
+      { x: 172, y: 88, r: 20, t: 'Larkin Ave' },
     ],
-    park: { x: 248, y: 286, w: 82, h: 120 },
+    park: 'M258 286 h62 a10 10 0 0 1 10 10 v100 a10 10 0 0 1 -10 10 h-62 a10 10 0 0 1 -10 -10 v-100 a10 10 0 0 1 10 -10 Z',
     route: 'M74 150 V262 H190',
     car: [74, 150],
     pickup: [190, 262],
@@ -50,23 +52,23 @@ const TOWN: Record<
   },
   fixed: {
     streets: [
-      { d: 'M-10 310 H400', w: 18 },
-      { d: 'M150 -10 V560', w: 18 },
-      { d: 'M-10 150 H400', w: 10 },
-      { d: 'M-10 452 H400', w: 10 },
-      { d: 'M36 -10 V560', w: 10 },
-      { d: 'M300 -10 V560', w: 10 },
-      { d: 'M400 60 L-10 236', w: 12 },
+      { d: 'M206 -10 C198 60, 222 112, 290 134 S396 150, 410 152', w: 12 },
+      { d: 'M312 140 C302 200, 326 258, 318 317', w: 10 },
+      { d: 'M122 158 C112 226, 58 286, 68 372 S92 480, 84 570', w: 10 },
+      { d: 'M66 356 C120 392, 196 378, 238 254', w: 10 },
+      { d: 'M262 286 C250 360, 268 430, 256 570', w: 10 },
+      { d: 'M40 -10 C50 50, 28 100, 40 153', w: 10 },
+      { d: 'M-10 152 C70 156, 130 142, 186 188 S246 312, 330 318 S400 316, 410 314', w: 18 },
     ],
     labels: [
-      { x: 176, y: 300, t: 'Ashcombe St' },
-      { x: 162, y: 530, r: -90, t: 'Elm St' },
-      { x: 236, y: 96, r: -23, t: 'Harper Ave' },
+      { x: 154, y: 134, r: 11, t: 'Ashcombe St' },
+      { x: 74, y: 244, r: -69, t: 'Elm St' },
+      { x: 246, y: 141, r: 32, t: 'Harper Ave' },
     ],
-    park: { x: 44, y: 330, w: 90, h: 108 },
-    route: 'M300 176 V310 H214',
-    car: [300, 176],
-    pickup: [214, 310],
+    park: 'M226 176 C250 160 288 166 296 196 C302 226 306 262 284 272 C256 278 240 236 228 214 C220 200 214 186 226 176 Z',
+    route: 'M84 153.4 C121.2 155.1, 154.2 161.9, 186 188 C223.4 218.8, 237.6 263.8, 268 292.1', // along the main street
+    car: [268, 292],
+    pickup: [84, 153],
     address: '4352 Ashcombe St',
     driver: 'Sam K.',
     plate: '6RBN271',
@@ -82,16 +84,15 @@ export function RideScreen({ version, marks = false }: { version: Version; marks
       {/* the map */}
       <svg viewBox="0 0 390 560" className="absolute inset-x-0 top-0 h-[560px] w-[390px]" aria-hidden>
         <rect width="390" height="560" fill="var(--raised)" />
-        <rect x={t.park.x} y={t.park.y} width={t.park.w} height={t.park.h} rx="10" fill="var(--sunken)" />
+        <path d={t.park} fill="var(--sunken)" />
         {t.streets.map((s) => (
           <path key={s.d} d={s.d} stroke="var(--card-surface)" strokeWidth={s.w} strokeLinecap="round" fill="none" />
         ))}
         {t.labels.map((l) => (
           <text
             key={l.t}
-            x={l.x}
-            y={l.y}
-            transform={l.r ? `rotate(${l.r} ${l.x} ${l.y})` : undefined}
+            transform={`translate(${l.x} ${l.y}) rotate(${l.r ?? 0})`}
+            textAnchor="middle"
             fill="var(--ink-3)"
             fontSize="13"
             fontWeight="500"
