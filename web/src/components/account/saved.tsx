@@ -301,13 +301,15 @@ export function ViewerBody({
   )
   if (compact)
     return (
-      <div className="flex flex-1 flex-col">
+      <div className="@container flex flex-1 flex-col">
         {photo}
-        <div className="flex flex-1 flex-col px-4 pt-5">
+        <div className="flex flex-1 flex-col px-4 pt-5 @2xl:px-12">
           {words ? words(name, saved) : <>{name}{saved}</>}
           {others ? <div className="mt-3">{others}</div> : null}
           <div className="flex">{remove}</div>
-          {actions ? <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]">{actions}</div> : null}
+          {actions ? (
+            <div data-bar className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12">{actions}</div>
+          ) : null}
         </div>
       </div>
     )
