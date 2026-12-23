@@ -370,7 +370,7 @@ export default function Check() {
       >
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between px-4 md:px-12">
           <Link href="/" className="-my-2.5 rounded-md py-2.5" aria-label="Before You Post, home">
-            <Wordmark />
+            <Wordmark className="max-[349px]:text-body" />
           </Link>
           <div className="flex items-center gap-2">
             {/* logged in, the account menu; logged out the header stays quiet, and saving asks */}
