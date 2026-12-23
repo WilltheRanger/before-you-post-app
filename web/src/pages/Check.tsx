@@ -20,7 +20,7 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { LEVEL_NAME, isLevel, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
-import { afterError, type Sent } from '@/lib/outcome'
+import { afterError, fixed as isFixed, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
@@ -111,7 +111,7 @@ export default function Check() {
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
   const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
-  const unsaved = copy && copy !== kept
+  const unsaved = copy && copy !== kept && isFixed(sample.clues)
   const lose = upload && step === 'scan' ? 'Your photo is still being fixed.' : unsaved ? 'Your fixed photo isn’t saved.' : undefined
   const mayDrop = useLosable(lose)
   const server = React.useRef<Promise<Capabilities> | null>(null)

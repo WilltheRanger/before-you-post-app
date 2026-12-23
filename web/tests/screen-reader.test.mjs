@@ -46,6 +46,8 @@ test('the work is said as it starts and moves on, and it ends on both answers', 
   const scored = { sample: { ...porch, before: 'block', after: 'far' }, own }
   assert.equal(say('result', scored), 'Done. The AI’s answer: your block for the original, far off for the fixed photo.')
   assert.match(say('miss', { ...scored, sample: { ...porch, before: 'block', after: 'town' } }), /your block for the original, your town for the fixed photo/)
+  // nothing was changed: there is one copy, and no fixed one
+  assert.equal(say('result', { ...scored, sample: { ...scored.sample, clues: [] } }), 'Done. The AI’s answer: far off.')
   assert.match(say('unscored', { sample: { ...porch, before: undefined, after: undefined }, own }), /no score/)
   // without a score, what the photo still gives away is said as the headline says it
   const headline = (ctx) => heard(html(Panel, { ctx: staticCtx(ctx) }))

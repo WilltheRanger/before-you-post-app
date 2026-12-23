@@ -19,7 +19,7 @@ import { Receipt } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
+import { fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLeft, VIEW_LEAD, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
 import { barRef } from '@/lib/toast'
 
@@ -801,7 +801,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           actions={
             own
               ? row(
-                  main(`${own.shares ? 'Share' : 'Save'} fixed ${word}`, ctx.share),
+                  main(`${own.shares ? 'Share' : 'Save'} ${fixed(sample.clues) ? `fixed ${word}` : 'this copy'}`, ctx.share),
                   // with nothing else in the way, the next step is the level that changes the view
                   view && step === 'unscored' && !own.over ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
                 )

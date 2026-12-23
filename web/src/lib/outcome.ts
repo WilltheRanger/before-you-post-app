@@ -15,6 +15,9 @@ export const afterError = (e: unknown, had?: StepId): StepId =>
   had ?? (e instanceof ApiError && [400, 403, 429].includes(e.status) ? 'consent' : 'unknown')
 
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
+/* Whether anything was swapped, or removed from the file. Where nothing was, the copy is the photo they already have,
+   so nobody calls it fixed, and leaving loses nothing. */
+export const fixed = (clues: Clue[]) => clues.some((c) => !kept(c))
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
 export const showing = (c: Clue) => kept(c) || !!c.still
 

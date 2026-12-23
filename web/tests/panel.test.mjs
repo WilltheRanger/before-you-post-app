@@ -63,6 +63,26 @@ test('what left the device can be read after every answer', async (t) => {
       }
 })
 
+test('a photo nothing was changed in is not called fixed', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const { PART_OF_VIEW } = await load('lib/api.ts')
+  const porch = getSample('porch')
+  const [sign] = porch.clues
+  const first = (clues, step, shares) =>
+    buttons(html(Panel, { ctx: staticCtx({ sample: { ...porch, clues }, step, own: { scored: true, clues: [], shares } }) })).find((b) => /^(Save|Share) (?!to)/.test(b))
+  for (const step of ['result', 'unscored']) {
+    assert.equal(first([sign], step, false), 'Save fixed photo')
+    assert.equal(first([{ n: 1, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }], step, false), 'Save fixed photo')
+    for (const clues of [[], [{ ...sign, fix: PART_OF_VIEW }]]) {
+      assert.equal(first(clues, step, false), 'Save this copy')
+      assert.equal(first(clues, step, true), 'Share this copy')
+    }
+  }
+})
+
 test('a photo with nothing to swap is checked as it is, and the wait says so', async (t) => {
   const { load, html } = await components(t)
   const { Panel, Stage } = await load('components/product/flow.tsx')
