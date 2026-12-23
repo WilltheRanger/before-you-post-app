@@ -572,6 +572,20 @@ async def test_no_parking_ban_brings_a_part_of_the_name_behind_it_back(street, b
     assert (np.abs(photo - 128)[around].mean() < 8) == (ban == 9) == bool(out.not_fixed)
 
 
+async def test_signs_that_touch_are_made_plain_in_one_picture_whatever_their_size():
+    """The large one once came from the picture for scenery and showed a part of what the small one really says."""
+    small, given = Box(0.45, 0.38, 0.55, 0.43), pixels(grey(7)).astype(np.uint8)
+    given[inside(given, small)] = REAL
+    buf = io.BytesIO()
+    Image.fromarray(given).save(buf, "JPEG", quality=95)
+    looks = [found(("street_sign", "HOLLOWAY RD", BLADE), ("house_number", "4821", small)), FAR_OFF]
+    editor = Tries(FIRST, SECOND, FIRST, FIRST)
+    lp, _ = loop(looks, editor=editor, reader=Leaks(BLADE, "HOLLOWAY RD", 2), social_long_edge=1200)
+    out = await lp.run(buf.getvalue(), lat=LAT, lon=LON)
+    assert [f.action for f in out.fixes] == ["filled"] * 2 and out.after.verdict.passed
+    assert not is_(pixels(out.photo), REAL).any() and len(editor.jobs) == 3
+
+
 @pytest.mark.parametrize(("times", "became"), [(9, ["filled"] * 2), (0, ["swapped"] * 2)])
 async def test_a_second_try_that_got_one_of_two_right_counts_after_an_unusable_first_one(times, became):
     """The two touch, so both are made plain. The photo once went back untouched, as if nothing had come at all."""

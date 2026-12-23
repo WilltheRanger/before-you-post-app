@@ -1392,7 +1392,8 @@ class EditLoop:
         # Big scene edits (trees, hills, towers, houses) share one call of their own, so neighbouring
         # parts come from the same picture and the model isn't juggling them with small fixes; small
         # objects get another; lettering gets tight crops of its own.
-        scene = [e.box for e in edits if _is_scene(e)]
+        # (Signs to be made plain are small ones, whatever their size: those that touch have to share a picture.)
+        scene = [e.box for e in edits if _is_scene(e) and not (e.kind in SIGN_KINDS and e.action == "blank")]
         small = [e.box for e in edits if e.box not in scene]
         signs = [x.box for x in letters]
         jobs = crop_jobs(w, h, scene, max_calls=1) + crop_jobs(w, h, small, max_calls=2)
