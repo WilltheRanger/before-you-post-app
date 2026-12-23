@@ -27,8 +27,10 @@ export function ResponsiveSheet({
   // Radix gives the focus back to its own trigger, and there is none here: so to what had it when this opened
   const opener = React.useRef<HTMLElement | null>(null)
   const focus = {
-    onOpenAutoFocus: () => {
+    onOpenAutoFocus: (e: Event) => {
       opener.current = document.activeElement as HTMLElement | null
+      // the drawer leaves it on the page behind; on its first field it would bring up the keyboard
+      if (!desktop) (e.currentTarget as HTMLElement).focus({ preventScroll: true })
     },
     onCloseAutoFocus: (e: Event) => {
       e.preventDefault()
