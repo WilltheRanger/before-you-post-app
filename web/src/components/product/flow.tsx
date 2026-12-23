@@ -504,7 +504,7 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
                 {picture(s)}
                 {s.screen ? <span className="absolute inset-0 rounded-md shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
               </span>
-              <span className="min-w-0 flex-1 [&>:last-child]:truncate">{words(s)}</span>
+              <span className="min-w-0 flex-1">{words(s)}</span>
             </button>
           </li>
         ))}
