@@ -10,20 +10,25 @@ const STAYS_MS = 6000 // a message
   is something to lose the page stands in the browser's history twice: whoever goes back is still here the first time
   and is told, and leaves the second time.
 */
-export function stay(page: Window, lose: () => string | undefined, tell: (words: string) => void) {
+export function stay(page: Window, tell: (words: string) => void) {
   const here = page.location.hash
   const second = () => !!page.history.state?.second
+  let lose: string | undefined
   let was = second()
   const arm = () => {
-    if (lose() && !second()) page.history.pushState({ second: true }, '')
+    if (lose && !second()) page.history.pushState({ second: true }, '')
     was = second()
+  }
+  // what leaving would lose from now on. Whoever went back once already is told about this too.
+  const now = (words?: string) => {
+    lose = words
+    arm()
   }
   const moved = () => {
     const left = was && !second() && page.location.hash === here
     was = second()
     if (!left) return
-    const words = lose()
-    if (words) tell(words)
+    if (lose) tell(lose)
     else page.history.back() // there is nothing to lose any more: one press goes all the way
   }
   page.addEventListener('popstate', moved)
@@ -33,7 +38,7 @@ export function stay(page: Window, lose: () => string | undefined, tell: (words:
     page.removeEventListener('popstate', moved)
     page.removeEventListener('click', arm, true)
   }
-  return { arm, stop }
+  return { now, stop }
 }
 
 /* The same for "Close" and every other link: the first press is told, and the next one leaves while the message is there. */
@@ -70,7 +75,7 @@ export function useLosable(words: string | undefined) {
       hush() // said in the other way a moment ago
       toast(`${what} ${next}`, { id: `leaving-${++told.current}`, duration: STAYS_MS })
     }
-    guard.current = stay(window, () => lose.current, tell('Go back again to leave.'))
+    guard.current = stay(window, tell('Go back again to leave.'))
     beforeLeaving(askOnce(() => lose.current, tell('Press again to leave.')))
     drop.current = askOnce(() => lose.current, tell('Press again to drop it.'))
     return () => {
@@ -78,14 +83,13 @@ export function useLosable(words: string | undefined) {
       beforeLeaving()
     }
   }, [])
-  const some = !!words
   React.useEffect(() => {
-    if (!some) return
-    guard.current?.arm()
+    guard.current?.now(words)
+    if (!words) return
     // closing the tab or loading the page again: the browser asks in its own words
     const ask = (e: Event) => e.preventDefault()
     addEventListener('beforeunload', ask)
     return () => removeEventListener('beforeunload', ask)
-  }, [some])
+  }, [words])
   return drop
 }

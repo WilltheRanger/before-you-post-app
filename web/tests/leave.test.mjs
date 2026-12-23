@@ -29,21 +29,32 @@ function tab() {
 test('going back says first what would be lost, and leaves the second time', () => {
   const page = tab()
   const said = []
-  let lose
-  const guard = stay(page, () => lose, (words) => said.push(words))
-  lose = 'being fixed'
-  guard.arm()
+  const guard = stay(page, (words) => said.push(words))
+  guard.now('being fixed')
   page.back()
   assert.deepEqual([page.location.hash, said], ['#/check', ['being fixed']])
   page.back()
   assert.deepEqual([page.location.hash, said.length], ['#/', 1])
 })
 
+test('somebody who went back during the fix is told again once it is something else they would lose', () => {
+  const page = tab()
+  const said = []
+  const guard = stay(page, (words) => said.push(words))
+  guard.now('being fixed')
+  page.back()
+  guard.now('not saved') // the fix is done, and nobody has pressed anything
+  page.back()
+  assert.deepEqual([page.location.hash, said], ['#/check', ['being fixed', 'not saved']])
+  page.back()
+  assert.deepEqual([page.location.hash, said.length], ['#/', 2])
+})
+
 test('somebody who stays is told again the next time', () => {
   const page = tab()
   const said = []
-  const guard = stay(page, () => 'not saved', (words) => said.push(words))
-  guard.arm()
+  const guard = stay(page, (words) => said.push(words))
+  guard.now('not saved')
   page.back()
   page.press()
   page.back()
@@ -87,20 +98,19 @@ test('whatever leads to another page asks the page that is open', (t) => {
 
 test('without anything to lose one press is enough, wherever the page stands in the history', () => {
   const page = tab()
-  let lose = 'not saved'
   const said = []
-  const guard = stay(page, () => lose, (words) => said.push(words))
-  guard.arm()
-  lose = undefined // saved
+  const guard = stay(page, (words) => said.push(words))
+  guard.now('not saved')
+  guard.now() // saved
   page.press()
   page.back()
   assert.deepEqual([page.location.hash, said], ['#/', []])
 
   const other = tab()
-  const first = stay(other, () => 'not saved', () => {})
-  first.arm()
+  const first = stay(other, () => {})
+  first.now('not saved')
   first.stop() // another page was opened, and somebody comes back from it
-  const later = stay(other, () => undefined, (words) => said.push(words))
+  const later = stay(other, (words) => said.push(words))
   other.back()
   assert.deepEqual([other.location.hash, said], ['#/', []])
   later.stop()
