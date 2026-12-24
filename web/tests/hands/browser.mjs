@@ -21,6 +21,13 @@ const CHROME = [
   '/usr/bin/chromium',
 ]
 const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
+// how a camera saves the place in a file: a list with one entry, which leads to the place's own list. Made up: 10° 30' N, 20° 15' E
+const PLACE = Buffer.from(
+  'ffe10088' + '457869660000' + '4d4d002a00000008' + '0001' + '88250004000000010000001a' + '00000000' +
+    '0004' + '00010002000000024e000000' + '000200050000000300000050' + '000300020000000245000000' + '000400050000000300000068' + '00000000' +
+    '0000000a000000010000001e000000010000000000000001' + '00000014000000010000000f000000010000000000000001',
+  'hex',
+)
 
 /**
  * A page of the site on a computer or a phone, in a Chrome of its own until the test is over.
@@ -176,10 +183,11 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
       await gesture()
       return js('__stop()')
     },
-    /** Puts a made-up photo into the page's file field, as if somebody had picked it. */
-    pick: async (w = 1200, h = 1500) => {
+    /** Puts a made-up photo into the page's file field, as if somebody had picked it. place: with a location saved in it. */
+    pick: async (w = 1200, h = 1500, { place } = {}) => {
       const file = join(own, 'photo.jpg')
-      writeFileSync(file, Buffer.from(await js(drawPhoto(w, h)), 'base64'))
+      const photo = Buffer.from(await js(drawPhoto(w, h)), 'base64')
+      writeFileSync(file, place ? Buffer.concat([photo.subarray(0, 2), PLACE, photo.subarray(2)]) : photo)
       const { result } = await send('Runtime.evaluate', { expression: `document.querySelector('input[type=file]')` })
       await send('DOM.setFileInputFiles', { files: [file], objectId: result.objectId })
     },

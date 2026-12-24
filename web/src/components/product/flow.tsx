@@ -999,8 +999,8 @@ export function PanelShell({
             // scrolled to, it stops clear of the header, or with a line of its reason over a phone's buttons
             'scroll-mb-30 scroll-mt-20 max-[319px]:scroll-mb-40 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
-            // on one line, where its buttons have to fit into a low window with everything above them
-            !compact && !pinned && '[@media(max-height:640px)]:text-[24px] [@media(max-height:640px)]:leading-[30px] [@media(max-height:640px)]:tracking-[-0.01em]',
+            // on one line, where its buttons have to fit into a low window with everything above them, an iPad mini's too
+            !compact && !pinned && '[@media(max-height:640px),(max-width:1199px)_and_(max-height:690px)]:text-[24px] [@media(max-height:640px),(max-width:1199px)_and_(max-height:690px)]:leading-[30px] [@media(max-height:640px),(max-width:1199px)_and_(max-height:690px)]:tracking-[-0.01em]',
             // on the band the heading has room to be the screen's headline, like the desktop start's
             onBand && 'text-[34px] leading-[40px] tracking-[-0.02em]',
           )}

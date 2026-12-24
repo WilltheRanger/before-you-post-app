@@ -157,13 +157,16 @@ test('the keyboard stays on "Not now" when the window gets narrower and the two 
   }
 })
 
-test('on a tablet held sideways the button to agree is whole in the window beside a wide photo', async (t) => {
-  const page = await open(t, '#/check', { width: 1024, height: 728 })
-  await page.pick(1600, 1200)
-  await page.until(`!!__at('Agree and fix') && ${RESTS}`)
-  const { y, h } = await page.at('Agree and fix')
-  assert.ok(y + h <= 728, `it ends at ${y + h}`)
-})
+// the second is an iPad mini, and a location saved in the file makes the words a line longer
+for (const [width, height, place] of [[1024, 728, false], [1133, 668, true]])
+  test(`on a tablet held sideways the button to agree is whole in the window beside a wide photo${place ? ' with a location' : ''}`, async (t) => {
+    const page = await open(t, '#/check', { width, height })
+    await page.pick(1600, 1200, { place })
+    await page.until(`!!__at('Agree and fix') && ${RESTS}`)
+    assert.equal(await page.js(`document.querySelector('main').innerText.includes('The location saved in the file')`), place)
+    const { y, h } = await page.at('Agree and fix')
+    assert.ok(y + h <= height, `it ends at ${y + h}`)
+  })
 
 test('in a low window an answer shows its labels, its headline, the reason and its whole buttons', async (t) => {
   const page = await open(t, '#/check', { width: 640, height: 340, server: { answer: 'failed', pace: 60 } })
