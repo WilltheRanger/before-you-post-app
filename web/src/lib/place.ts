@@ -34,9 +34,10 @@ let held = 0
 function hold(top: number, go: () => void) {
   const { style, clientWidth } = document.documentElement
   if (clientWidth === innerWidth) style.overflow = 'hidden' // a flick stops at nothing else. A scrollbar would go with it
-  let until: number | undefined
+  let frames = 0
+  let until = 0
   const again = (now: number) => {
-    until ??= now + 100
+    if (frames++ < 2) until = now + 100 // drawing the page for the first time may take a slow phone longer than that
     const stays = (history.state?.y ?? 0) === top // no link has been pressed since
     if (stays) go()
     if (stays && now < until) held = requestAnimationFrame(again)
@@ -56,8 +57,9 @@ export function keepPlaceOverLoads() {
     if (page() === shown && history.state?.y !== place()) keepPlace()
   }
   addEventListener('scroll', () => {
-    clearTimeout(moving)
-    moving = setTimeout(rest, 300) // Safari takes 100 of these in 30 seconds
+    clearTimeout(moving) // Safari takes 100 of these in 30 seconds
+    // the second wait is for a slow phone, which may only hear now that it is still moving
+    moving = setTimeout(() => (moving = setTimeout(rest, 50)), 250)
   })
 }
 

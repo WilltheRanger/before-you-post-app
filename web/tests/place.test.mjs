@@ -119,7 +119,8 @@ test('a page is found where it was read to, however it was left', (t) => {
   const read = (y) => {
     globalThis.scrollY = y
     heard.scroll()
-    t.mock.timers.tick(300)
+    t.mock.timers.tick(250)
+    t.mock.timers.tick(50)
   }
   const load = () => {
     globalThis.scrollY = 0
@@ -150,8 +151,9 @@ test('a flick that is still going takes no other page along', (t) => {
   scrollY = 5000
   navigate('/photos')
   heard.scroll()
+  t.mock.timers.tick(400) // a slow phone was busy, and hears of nothing meanwhile
   back()
-  for (const now of [1000, 1050, 1100]) {
+  for (const now of [1000, 1400, 1450, 1500]) { // and draws the page slowly
     if (root.style.overflow !== 'hidden') scrollY += 80
     frame(now)
   }
