@@ -6,6 +6,9 @@
 */
 const ROLL = 10 // px
 
+/** Safari and every other browser on an iPhone or iPad. */
+export const isIPhone = () => CSS.supports('-webkit-touch-callout', 'none')
+
 export function keepTaps(page: EventTarget = window) {
   let from: { x: number; y: number } | undefined
   const hear = (type: string, on: (e: TouchEvent) => void) => page.addEventListener(type, on as EventListener, { capture: true, passive: true })

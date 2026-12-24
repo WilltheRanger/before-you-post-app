@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { beforeLeaving, navigate } from '../src/lib/hash-location.ts'
-import { askOnce, stay } from '../src/lib/leave.ts'
+import { askOnce, holdTop, stay } from '../src/lib/leave.ts'
 
 /* A tab that came to the check page from the first page. `back` is the browser's button. */
 function tab() {
@@ -77,6 +77,27 @@ test('a link on the page says it too, and leaves with the next press while the m
   assert.deepEqual(said, ['being fixed', 'being fixed', 'being fixed', 'not saved'])
   lose = undefined
   assert.equal(mayLeave(28300), true)
+})
+
+test('a pull down at the top does not load the page again, and every other movement goes on', () => {
+  const page = Object.assign(new EventTarget(), { scrollTop: 0, parentElement: null })
+  const free = holdTop(page)
+  const heard = (type, ...touches) => {
+    const e = Object.assign(new Event(type, { cancelable: true }), { touches: touches.map(([clientX, clientY]) => ({ clientX, clientY })) })
+    return page.dispatchEvent(e)
+  }
+  const pull = (...to) => (heard('touchstart', [100, 200]), to.map((at) => heard('touchmove', at)))
+  assert.deepEqual(pull([100, 204], [101, 230], [102, 300]), [true, false, false])
+  assert.deepEqual(pull([140, 220], [100, 150]), [true, true]) // sideways, and up
+  assert.ok(heard('touchstart', [100, 200], [200, 200]) && heard('touchmove', [100, 260], [200, 160])) // two that zoom
+  page.parentElement = { scrollTop: 40, parentElement: null } // the page, or a sheet, that can go back up
+  assert.deepEqual(pull([100, 260]), [true])
+  page.parentElement = null
+  globalThis.visualViewport = { scale: 2 }
+  assert.deepEqual(pull([100, 260]), [true])
+  delete globalThis.visualViewport
+  free()
+  assert.deepEqual(pull([100, 260]), [true])
 })
 
 test('whatever leads to another page asks the page that is open', (t) => {
