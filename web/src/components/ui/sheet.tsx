@@ -28,27 +28,74 @@ export function ResponsiveSheet({
   useCloseOnBack(open, () => onOpenChange(false))
   // Radix gives the focus back to its own trigger, and there is none here: so to what had it when this opened
   const opener = React.useRef<HTMLElement | null>(null)
+  const showing = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (!open) return
+    opener.current = document.activeElement as HTMLElement | null
+    showing.current = true
+    return () => void (showing.current = false)
+  }, [open])
+  const sheet = React.useRef<HTMLDivElement>(null)
+  const words = React.useRef<HTMLDivElement>(null)
   const focus = {
-    onOpenAutoFocus: (e: Event) => {
-      opener.current = document.activeElement as HTMLElement | null
-      // the drawer leaves it on the page behind; on its first field it would bring up the keyboard
-      if (!desktop) (e.currentTarget as HTMLElement).focus({ preventScroll: true })
+    onOpenAutoFocus: () => {
+      // the drawer leaves it on the page behind, and on its first field it would bring up the keyboard. On what
+      // scrolls, the arrows work in a low window
+      if (!desktop) words.current?.focus({ preventScroll: true })
     },
     onCloseAutoFocus: (e: Event) => {
       e.preventDefault()
-      backTo(opener.current, { preventScroll: true })
+      // a window that is zoomed or turned swaps one kind for the other, and the sheet is still open
+      if (!showing.current) backTo(opener.current, { preventScroll: true })
     },
   }
+  // A field that takes the focus as it appears (the code) has it before Radix listens, and the first Tab out of it
+  // would end on the sheet itself
+  React.useEffect(() => {
+    if (!open) return
+    const tell = setTimeout(() => {
+      const at = document.activeElement
+      if (sheet.current?.contains(at)) at?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    })
+    return () => clearTimeout(tell)
+  }, [open, desktop])
+  // On a computer or an iPhone, Back goes past the sheet to the page, which answers with a message. That would lie
+  // under the sheet, so it closes
+  React.useEffect(() => {
+    if (!open) return
+    const close = () => onOpenChange(false)
+    window.addEventListener('popstate', close)
+    return () => window.removeEventListener('popstate', close)
+  }, [open, onOpenChange])
+  // A phone's keyboard covers the lower part of the window. The drawer stands on it, no taller than what is left.
+  // Vaul would also fix the drawer's height, which then stays when a step has more to say, or less
+  React.useEffect(() => {
+    const view = window.visualViewport
+    if (desktop || !view) return
+    const fit = () => {
+      if (!sheet.current || view.scale > 1.01) return // zoomed in on by hand
+      const covered = innerHeight - view.offsetTop - view.height
+      sheet.current.style.bottom = `${covered > 60 ? covered : 0}px`
+      sheet.current.style.maxHeight = `${view.height - 24}px`
+    }
+    view.addEventListener('resize', fit)
+    view.addEventListener('scroll', fit)
+    return () => {
+      view.removeEventListener('resize', fit)
+      view.removeEventListener('scroll', fit)
+    }
+  }, [desktop])
   if (desktop) {
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
+          <Dialog.Overlay className="fixed inset-0 z-60 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
           <Dialog.Content
+            ref={sheet}
             {...focus}
             {...(description ? {} : { 'aria-describedby': undefined })} // Radix asks for one or the other
             className={cn(
-              'fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface p-8',
+              'fixed left-1/2 top-1/2 z-60 max-h-[calc(100dvh-48px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-surface p-8 outline-none',
               'shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)]',
             )}
             style={{ width: `min(${width}px, calc(100vw - 48px))` }}
@@ -70,13 +117,17 @@ export function ResponsiveSheet({
     )
   }
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
-        <Drawer.Content {...focus} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-24px)] flex-col rounded-b-none rounded-t-2xl bg-surface pt-3 outline-none">
+        <Drawer.Overlay className="fixed inset-0 z-60 bg-[var(--overlay)]" />
+        <Drawer.Content
+          ref={sheet}
+          {...focus}
+          className="fixed inset-x-0 bottom-0 z-60 flex max-h-[calc(100dvh-24px)] flex-col rounded-b-none rounded-t-2xl bg-surface pt-3 outline-none"
+        >
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
           {/* what a small window has no room for scrolls */}
-          <div className="overflow-y-auto px-6 pb-8">
+          <div ref={words} tabIndex={-1} className="overflow-y-auto px-6 pb-8 outline-none">
             <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
             {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
             <div className="mt-6">{children}</div>
