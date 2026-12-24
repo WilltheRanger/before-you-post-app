@@ -4,14 +4,13 @@ import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
 import { closing, nearest, wantsLight, type Spot } from '@/lib/light'
-import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
+import streetDay from '@/assets/photos/night/street-day.webp'
+import skyDay from '@/assets/photos/night/sky-day.webp'
 import streetLight from '@/assets/photos/night/street-light.webp'
 import streetLit from '@/assets/photos/night/street-lit.webp'
-
-const porch = getSample('porch')
 
 /*
   "You be the AI": the porch photo at night, and a light to look round it with. Three things in it give
@@ -65,14 +64,8 @@ const NUDGE = 6
 /** How far beside the light, in CSS pixels, a finger still gets hold of it: fingers are wide. */
 const GRIP = 12
 
-/** The street by night, which goes on beside the photo and above it, and the photo cut out the same way: without its sky. */
+/** The street by night goes on beside the photo and above it. */
 const STREET = { left: -1500, top: -220, width: 3068, height: 1372 }
-const SKYLESS: React.CSSProperties = {
-  maskImage: `url(${streetNight})`,
-  maskPosition: `${STREET.left}px ${STREET.top}px`,
-  maskSize: `${STREET.width}px ${STREET.height}px`,
-  maskRepeat: 'no-repeat',
-}
 
 /**
  * Where everything goes, from the section's own size. s: CSS pixels per photo pixel; x, y: the photo's
@@ -457,7 +450,7 @@ export function YouBeTheAI() {
           {/* the light: a soft pool of it, then the lens */}
           <Light innerRef={poolIn} ref={pool} r={g.r * POOL} size={size} className="[mask-image:radial-gradient(closest-side,rgb(0_0_0/0.42)_24%,transparent)]">
             <Scene g={g}>
-              <img src={streetLit} alt="" loading="lazy" draggable={false} className="porch-edge absolute inset-0 size-full max-w-none" />
+              <img src={streetLit} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
           </Light>
@@ -466,25 +459,23 @@ export function YouBeTheAI() {
             ref={lens}
             r={g.r}
             size={size}
-            className="shadow-[0_0_0_1px_rgb(4_8_15/0.5)]"
+            className="[clip-path:circle(50%)]"
             over={
               <span
                 ref={ring}
-                className="absolute inset-0 rounded-full shadow-[inset_0_0_0_4px_var(--lens,var(--ink-1)),inset_0_0_0_5px_rgb(4_8_15/0.5)]"
+                className="absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_rgb(4_8_15/0.5),inset_0_0_0_5px_var(--lens,var(--ink-1)),inset_0_0_0_6px_rgb(4_8_15/0.5)]"
               />
             }
           >
             <div className="night-day absolute inset-0" />
             <Scene g={g}>
-              <img src={porch.photo!.original} alt="" loading="lazy" draggable={false} className="porch-edge absolute inset-0 size-full max-w-none" />
+              <img src={skyDay} alt="" loading="lazy" draggable={false} className="absolute left-0 top-0 max-w-none" style={{ width: PORCH.w, height: 656 }} />
             </Scene>
             {/* the word stands before the sky and behind the trees, as it does outside */}
             <Answer g={g} level={level} />
             <Scene g={g}>
               <img src={streetNight} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={STREET} />
-              <div className="porch-edge absolute inset-0">
-                <img src={porch.photo!.original} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" style={SKYLESS} />
-              </div>
+              <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
             {g.phone ? <Ground g={g} /> : null}
@@ -573,7 +564,10 @@ function Ground({ g }: { g: Layout }) {
 }
 
 type LightProps = { innerRef: React.Ref<HTMLDivElement>; r: number; size: { w: number; h: number }; className?: string; children: React.ReactNode; over?: React.ReactNode }
-/* A round window, and in it the whole section once more, which `draw` keeps in step with where the window is. */
+/*
+  A window, and in it the whole section once more, which `draw` keeps in step with where the window is.
+  Not made round with rounded corners: Firefox would cut every picture in it anew in each frame.
+*/
 const Light = React.forwardRef<HTMLDivElement, LightProps>(
   function Light({ innerRef, r, size, className, children, over }, ref) {
     return (
@@ -581,7 +575,7 @@ const Light = React.forwardRef<HTMLDivElement, LightProps>(
         ref={ref}
         aria-hidden
         className={cn(
-          'pointer-events-none absolute left-0 top-0 overflow-hidden rounded-full transition-[opacity,scale] duration-[var(--dur-press)] ease-[var(--ease)] will-change-[translate,scale,opacity]',
+          'pointer-events-none absolute left-0 top-0 overflow-hidden transition-[opacity,scale] duration-[var(--dur-press)] ease-[var(--ease)] will-change-[translate,scale,opacity]',
           'group-data-[light=aside]/night:scale-75 group-data-[light=aside]/night:opacity-0',
           className,
         )}

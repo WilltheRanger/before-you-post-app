@@ -728,11 +728,6 @@ html.theme-swap::view-transition-new(root) {
 .night-day {
   background: linear-gradient(180deg, #5c99dd, #6094c9 var(--hz));
 }
-/* the photo's edge melts into the street inside the light */
-.porch-edge {
-  mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent), linear-gradient(180deg, transparent, black 5%, black);
-  mask-composite: intersect;
-}
 /*
   The fix crosses the street from left to right. One number, how far it has come, moves the line and
   everything that changes behind it, so they can't drift apart: the ember sky and the porch light go,
