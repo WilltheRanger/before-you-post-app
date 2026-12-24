@@ -1,0 +1,99 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { open, wait } from './browser.mjs'
+
+/** Counts what happens to a button instead of letting it happen: presses, how often the mouse comes to it, what eases. */
+const count = (page, words) =>
+  page.js(`(() => {
+    const button = [...document.querySelectorAll('button, a')].find((e) => e.innerText.trim() === ${JSON.stringify(words)})
+    window.met = { presses: 0, visits: 0, eased: [] }
+    button.addEventListener('pointerenter', () => met.visits++)
+    button.addEventListener('transitionend', (e) => met.eased.push(e.propertyName))
+    button.addEventListener('click', (e) => { met.presses++; e.preventDefault(); e.stopPropagation() })
+  })()`)
+
+test('a press counts while a new theme opens, and the next one opens from there', async (t) => {
+  const page = await open(t, '#/settings')
+  // a circle that takes its time, so that a slow computer still presses while it opens
+  await page.js(`document.head.append(Object.assign(document.createElement('style'), { textContent: '::view-transition-new(root) { animation-duration: 20s !important }' }))`)
+  const press = async (words) => {
+    const { cx, cy } = await page.at(words)
+    await page.mouse.click(cx, cy)
+    return cx
+  }
+  const shows = (theme) => page.until(`(document.documentElement.dataset.theme ?? 'light') === '${theme}'`)
+  await press('Dark')
+  await shows('dark')
+  await press('Keep originals off screen')
+  await page.until(`document.querySelector('[role=switch]').ariaChecked === 'true'`)
+  await press('Light')
+  await shows('light')
+  const x = await press('Dark')
+  await shows('dark')
+  assert.ok(Math.abs((await page.js(`parseFloat(document.documentElement.style.getPropertyValue('--swap-x'))`)) - x) < 1)
+})
+
+test('whoever goes on tapping where the menu button was closes the menu', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  const menu = `!!document.querySelector('[role=dialog]')`
+  const { cx, cy } = await page.at('Open menu')
+  await page.finger.tap(cx, cy)
+  await page.until(menu)
+  for (let i = 0; i < 8 && (await page.js(menu)); i++) await page.finger.tap(cx, cy)
+  assert.equal(await page.js(menu), false)
+})
+
+test('a button eases, keeps still under a mouse on its edge, and can be pressed there', async (t) => {
+  const page = await open(t, '#/login')
+  const { x, y, w, h, cx, cy } = await page.at('Email me a code')
+  await page.mouse.glide([cx, y + h + 40])
+  await count(page, 'Email me a code')
+  await page.mouse.glide([cx, y + h - 0.5])
+  await wait(500)
+  assert.equal(await page.js('met.visits'), 1)
+  const press = async (x, y) => {
+    await page.mouse.glide([x, y, 60])
+    await wait(200)
+    await page.mouse.press()
+    await wait(200)
+    await page.mouse.release()
+    return page.js('met.presses')
+  }
+  assert.deepEqual([await press(cx, y + h - 0.5), await press(x + 0.5, cy), await press(x + w - 0.5, cy)], [1, 2, 3])
+  assert.equal(await press(x + w + 2, cy), 3, 'beside it')
+  await page.until(`met.eased.includes('scale') && met.eased.includes('translate')`)
+})
+
+test('a link that looks like a button is still pressed when the hand slips, and only where it is', async (t) => {
+  const page = await open(t, '#/login')
+  await count(page, 'Close')
+  const { cx, cy } = await page.at('Close')
+  await page.mouse.click(cx - 6, cy, 12)
+  assert.equal(await page.js('met.presses'), 1)
+  assert.equal(await page.under(cx, cy), 'Close')
+  assert.notEqual(await page.under(cx, cy + 300), 'Close')
+})
+
+test('every button shows the hand, and the level that can be pulled its own', async (t) => {
+  const page = await open(t, '#/settings', { saved: 1 })
+  const buttons = await page.js(`[...document.querySelectorAll('button')].map((e) => [e.innerText || e.ariaLabel || e.role, getComputedStyle(e).cursor])`)
+  assert.ok(buttons.length > 9)
+  for (const [name, cursor] of buttons) assert.equal(cursor, name === 'Normal' ? 'grab' : 'pointer', name)
+})
+
+test('the keyboard is never under a bar that stays put, on the way down and back', async (t) => {
+  const page = await open(t, '#/photos', { width: 640, height: 400, saved: 5 })
+  await page.js(`document.querySelector('main ul button').focus()`)
+  await page.keys.press('Enter')
+  await page.until(`!!__at('Download')`)
+  for (const shift of [false, true])
+    for (let i = 0; i < 9; i++) {
+      await page.keys.press('Tab', { shift })
+      const [name, seen] = await page.js(`(() => {
+        const e = document.activeElement
+        const b = e.getBoundingClientRect()
+        return [e.innerText || e.ariaLabel, e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))]
+      })()`)
+      assert.ok(seen, `${shift ? 'back' : 'down'} to "${name}"`)
+    }
+})
