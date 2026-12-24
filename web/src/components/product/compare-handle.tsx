@@ -114,7 +114,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       step={held ? 0.1 : 1} // the keys go by whole percents
       thumbAlignment="center" // the handle stays on the line
       aria-label="Compare original and fixed photo"
-      className="absolute inset-0 flex cursor-ew-resize items-center"
+      className="absolute inset-0 flex cursor-ew-resize items-center @container-size"
     >
       <Slider.Track className="relative h-full grow">
         <Slider.Range className="absolute h-full" />
@@ -123,7 +123,9 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         aria-label="Divider between original and fixed"
         aria-valuenow={Math.round(pos)}
         className={cn(
-          'grid size-10 touch-pan-y touch-pinch-zoom place-items-center rounded-full bg-white text-[#0a2540] outline-none',
+          'relative grid size-10 touch-pan-y touch-pinch-zoom place-items-center rounded-full bg-white text-[#0a2540] outline-none',
+          // a finger can take the line above and below it as well
+          !zoomed && 'after:absolute after:inset-x-0 after:top-1/2 after:h-[100cqh] after:-translate-y-1/2 pointer-fine:after:hidden',
           wait && 'pointer-events-none opacity-0 focus-visible:opacity-100',
           'shadow-[0_0_0_1px_rgb(10_37_64/0.08),0_2px_4px_rgb(10_37_64/0.12),0_8px_20px_-4px_rgb(10_37_64/0.28)] transition-[box-shadow,opacity] duration-[var(--dur-press)] ease-[var(--ease)]',
           'focus-visible:shadow-[0_0_0_3px_var(--brand),0_8px_20px_-4px_rgb(10_37_64/0.28)]',
