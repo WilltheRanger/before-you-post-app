@@ -17,7 +17,8 @@ export function stay(page: Window, tell: (words: string) => void) {
   let lose: string | undefined
   let was = second()
   const arm = () => {
-    if (lose && !second()) page.history.pushState({ second: true }, '')
+    // while the next page is coming, the address is that page's already
+    if (lose && !second() && page.location.hash === here) page.history.pushState({ second: true }, '')
     was = second()
   }
   // what leaving would lose from now on. Whoever went back once already is told about this too, if they have pressed
@@ -106,9 +107,11 @@ export function useLosable(words: string | undefined) {
     guard.current = stay(window, tell('Go back again to leave.'))
     beforeLeaving(askOnce(() => lose.current, tell('Press again to leave.')))
     drop.current = askOnce(() => lose.current, tell('Press again to drop it.'))
+    addEventListener('hashchange', hush) // on the way out "Opening…" may come in its place
     return () => {
       guard.current?.stop()
       beforeLeaving()
+      removeEventListener('hashchange', hush)
     }
   }, [])
   React.useEffect(() => {

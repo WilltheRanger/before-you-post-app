@@ -22,6 +22,7 @@ function tab() {
     },
     back: () => go(-1),
     forward: () => go(1),
+    open: (hash) => void entries.splice(++at, Infinity, { hash, state: null }),
     press: () => page.dispatchEvent(new Event('click')),
   })
 }
@@ -48,6 +49,16 @@ test('somebody who went back during the fix is told again once it is something e
   assert.deepEqual([page.location.hash, said], ['#/check', ['being fixed', 'not saved']])
   page.back()
   assert.deepEqual([page.location.hash, said.length], ['#/', 2])
+})
+
+test('while the next page is coming, nothing is put into the history under its address', () => {
+  const page = tab()
+  const guard = stay(page, () => {})
+  guard.now('being fixed')
+  page.open('#/settings')
+  page.press()
+  guard.now('not saved')
+  assert.equal(page.history.state, null)
 })
 
 test('somebody who stays is told again the next time', () => {

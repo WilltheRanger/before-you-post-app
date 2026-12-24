@@ -88,12 +88,13 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
   await there
   clearTimeout(late)
   if (saved) await js(savePhotos(saved, email))
-  await wait(900)
 
   const until = async (expression, ms = 6000) => {
     for (const end = Date.now() + ms; Date.now() < end; await wait(20)) if (await js(expression)) return
     throw new Error(`After ${ms} ms it still isn't so: ${expression}`)
   }
+  await until(`[...document.querySelectorAll('main h1')].some((e) => e.getClientRects().length)`, 20000) // a page's own code can come late
+  await wait(900)
   const scrolled = async (gesture) => {
     const before = await js('scrollY')
     await gesture()
