@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
-import { closing, lowest, nearest, SLIP, wantsLight, type Spot } from '@/lib/light'
+import { closing, lowest, nearest, round, SLIP, wantsLight, type Spot } from '@/lib/light'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
@@ -65,6 +65,8 @@ const NUDGE = 6
 const GRIP = 12
 /** How far clear of the words, in CSS pixels, a light that went out there has to be to come back, or it would flicker along their edge. */
 const CLEAR = 12
+/** How fast it goes up beside the words on its way round them, in CSS pixels a ms. */
+const RISE = 0.9
 
 /** The street goes on beside the photo and above it, by night, and by day inside the lens, which never sees its foot. */
 const STREET = { left: -1500, top: -220, width: 3068 }
@@ -123,6 +125,7 @@ export function YouBeTheAI() {
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
+    ro.observe(words.current!) // they grow with the browser's font size, and the light stays off them
     // not on a tablet, whose address bar comes and goes while the page scrolls
     const desk = window.matchMedia('(pointer: fine)').matches
     if (desk) window.addEventListener('resize', measure)
@@ -158,12 +161,22 @@ export function YouBeTheAI() {
     const boxes = [...words.current!.querySelectorAll('h2, p > span, dl, a, button')].flatMap((el) => [...el.getClientRects()])
     return lowest(x + b.left, live.current.g.r + clear, boxes) - b.top
   }
+  const clueAt = ({ x, y }: Spot) => {
+    const { g } = live.current
+    return nearest({ x: (x - g.x) / g.s, y: (y - g.y) / g.s }, CLUES)
+  }
   /** Whether it has to go out at a place, or stay out, for the words. A clue there comes first: it stays on for one, and comes back for one still to be found. */
   const onWords = ({ x, y }: Spot, out = false) => {
     if (y <= low(x, out ? CLEAR : 0)) return false
+    const { clue, away } = clueAt({ x, y })
+    return away > REACH || (out && live.current.state.found.includes(clue.id))
+  }
+  /** The place, or one above it that is off the words. For a clue still to be found it goes down to the top of that. */
+  const above = ({ x, y }: Spot): Spot => {
     const { g, state } = live.current
-    const { clue, away } = nearest({ x: (x - g.x) / g.s, y: (y - g.y) / g.s }, CLUES)
-    return away > REACH || (out && state.found.includes(clue.id))
+    const { clue, away } = clueAt({ x, y })
+    const top = away <= REACH && !state.found.includes(clue.id) ? g.y + clue.box[1] * g.s : -Infinity
+    return { x, y: Math.min(y, Math.max(low(x), top)) }
   }
 
   const draw = React.useCallback(() => {
@@ -205,8 +218,9 @@ export function YouBeTheAI() {
     const tick = (now: number) => {
       const dt = Math.max(0, Math.min(120, now - last))
       last = now
-      L.gap = closing(L.gap, dt, L.held)
-      if (L.round) L.gap.y = Math.min(L.gap.y, low(L.to.x + L.gap.x) - L.to.y)
+      const was = L.gap
+      L.gap = closing(was, dt, L.held)
+      if (L.round) L.gap = round(was, L.gap, low(L.to.x + L.gap.x) - L.to.y, RISE * dt)
       const there = Math.hypot(L.gap.x, L.gap.y) < 0.2
       if (there) L.gap = NONE
       draw()
@@ -229,20 +243,8 @@ export function YouBeTheAI() {
   const place = React.useCallback((at: 'rest' | Clue): Spot => {
     const { g } = live.current
     const [x, y] = at === 'rest' ? g.rest : at.aim
-    const to = { x: g.x + x * g.s, y: g.y + y * g.s }
-    return at === 'rest' ? to : { x: to.x, y: Math.max(g.y + at.box[1] * g.s, Math.min(to.y, low(to.x))) }
+    return above({ x: g.x + x * g.s, y: g.y + y * g.s })
   }, [])
-
-  React.useLayoutEffect(() => {
-    if (!size.w) return
-    const L = live.current
-    const was = L.laid
-    // in a window that changes size it stays where it was sent, or on the same part of the photo
-    if (L.at || !was || was.phone !== g.phone) L.to = place((L.at ??= 'rest'))
-    else L.to = { x: g.x + ((L.to.x - was.x) / was.s) * g.s, y: g.y + ((L.to.y - was.y) / was.s) * g.s }
-    L.laid = g
-    draw()
-  }, [size, g, draw, place])
 
   /** Sends the light to a place. `by` is how far the hand that has it moved it: that much it goes along with at once. */
   const send = React.useCallback(
@@ -252,7 +254,9 @@ export function YouBeTheAI() {
       L.gap = reduced ? NONE : { x: L.to.x + L.gap.x + own.x - x, y: L.to.y + L.gap.y + own.y - y }
       L.to = { x, y }
       L.held = !!by
-      L.round = y < low(x) + 1
+      L.round = y <= low(x) + 0.1
+      // a hand that is quick can have moved it over the words
+      if (by && L.round) L.gap.y = Math.min(L.gap.y, low(x + L.gap.x) - y)
       run()
     },
     [reduced, run],
@@ -284,11 +288,24 @@ export function YouBeTheAI() {
       }
       show('held')
       if (out) L.hand = null
-      carry(at.x, Math.min(at.y, low(at.x)))
+      const to = above(at)
+      carry(to.x, to.y)
       if (out) L.gap = NONE
     },
     [carry],
   )
+
+  React.useLayoutEffect(() => {
+    if (!size.w) return
+    const L = live.current
+    const was = L.laid
+    // in a window that changes size it stays where it was sent, with the mouse, or on the same part of the photo
+    if (L.at || !was || was.phone !== g.phone) L.to = place((L.at ??= 'rest'))
+    else L.to = above({ x: g.x + ((L.to.x - was.x) / was.s) * g.s, y: g.y + ((L.to.y - was.y) / was.s) * g.s })
+    L.laid = g
+    if (L.hand && !finger.current) hold(L.hand)
+    draw()
+  }, [size, g, draw, place, hold])
 
   const goTo = React.useCallback(
     (at: 'rest' | Clue) => {
@@ -313,7 +330,7 @@ export function YouBeTheAI() {
         const e = seen[seen.length - 1]
         setOnScreen(e.intersectionRect.height >= window.innerHeight / 2 || e.intersectionRatio >= 0.8)
       },
-      { threshold: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] },
+      { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] },
     )
     io.observe(el)
     return () => io.disconnect()
@@ -334,6 +351,7 @@ export function YouBeTheAI() {
     if (!all || !playing || fixed) return
     const t = window.setTimeout(
       () => {
+        if (crossing) pass()
         dispatch({ type: 'fix', to: crossing ? 'done' : 'crossing' })
         if (crossing) setSaid(`The signs and the number now show stand-ins. How close you are: ${GUESS[0]}`)
       },
@@ -363,15 +381,19 @@ export function YouBeTheAI() {
     const zoom = () => el?.toggleAttribute('data-zoomed', !!view && view.scale > 1.01)
     zoom()
     view?.addEventListener('resize', zoom)
+    view?.addEventListener('scroll', letGo) // it is pushed about under the mouse
     return () => {
       el?.removeEventListener('touchmove', holdPage)
       view?.removeEventListener('resize', zoom)
+      view?.removeEventListener('scroll', letGo)
     }
   }, [])
 
+  /** Nobody has the light any more, and the mouse has its arrow back until it moves. */
   const letGo = () => {
     finger.current = null
     live.current.hand = null
+    if (root.current?.dataset.light === 'held') show('alone')
   }
 
   const take = () => {
@@ -417,7 +439,7 @@ export function YouBeTheAI() {
       x = Math.max(0, Math.min(b.width, x))
       if (!up) y -= L.g.r + 10 // above a finger that pulls it, which would cover what it shows
       // not up under the page's header, and not down over the words
-      carry(x, Math.max(L.g.top, Math.min(low(x), b.height, y)))
+      carry(x, Math.max(L.g.top, above({ x, y: Math.min(b.height, y) }).y))
     }
     if (up) letGo()
   }
@@ -451,6 +473,7 @@ export function YouBeTheAI() {
   // handed to the next one, unless it has moved on by itself.
   const actions = React.useRef<HTMLDivElement>(null)
   const handOver = React.useRef(false)
+  const pass = () => (handOver.current = !!actions.current?.contains(document.activeElement))
   React.useLayoutEffect(() => {
     if (!handOver.current || (all && !fixed)) return
     handOver.current = false
@@ -460,17 +483,19 @@ export function YouBeTheAI() {
   const showMe = () => {
     if (!next || !root.current) return
     setTaken(true)
-    handOver.current = true
     goTo(next)
     live.current.showing = true
     // on a small screen the photo may have scrolled away above the button: all of the section comes back, or as much as shows the clue
     const b = root.current.getBoundingClientRect()
-    const y = b.top + live.current.to.y
-    const off = Math.min(0, y - 180) + Math.max(0, y + g.r + 16 - window.innerHeight)
-    if (off) window.scrollBy({ top: b.height > window.innerHeight ? off : b.top, behavior: reduced ? 'auto' : 'smooth' })
+    // zoomed in, only a part of the window is on the screen
+    const { offsetTop, height } = window.visualViewport ?? { offsetTop: 0, height: window.innerHeight }
+    const top = b.top - offsetTop
+    const y = top + live.current.to.y
+    const off = Math.min(0, y - 180) + Math.max(0, y + g.r + 16 - height)
+    if (off) window.scrollBy({ top: b.height > height ? off : top, behavior: reduced ? 'auto' : 'smooth' })
   }
   const again = () => {
-    handOver.current = true
+    pass()
     dispatch({ type: 'again' })
     setSaid('')
     goTo('rest')
@@ -565,7 +590,7 @@ export function YouBeTheAI() {
             over={
               <span
                 ref={ring}
-                className="absolute inset-0 rounded-full shadow-[inset_0_0_0_1px_rgb(4_8_15/0.5),inset_0_0_0_5px_var(--lens,var(--ink-1)),inset_0_0_0_6px_rgb(4_8_15/0.5)]"
+                className="absolute inset-0 rounded-full forced-color-adjust-none shadow-[inset_0_0_0_1px_rgb(4_8_15/0.5),inset_0_0_0_5px_var(--lens,var(--ink-1)),inset_0_0_0_6px_rgb(4_8_15/0.5)]"
               />
             }
           >

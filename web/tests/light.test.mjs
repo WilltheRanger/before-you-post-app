@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closing, lowest, nearest, wantsLight } from '../src/lib/light.ts'
+import { closing, lowest, nearest, round, wantsLight } from '../src/lib/light.ts'
 
 const after = (gap, ms, held) => {
   for (let t = 0; t < ms; t += 16) gap = closing(gap, 16, held)
@@ -58,4 +58,18 @@ test('between two clues the light is on the nearer one', () => {
   assert.deepEqual([nearest({ x: 60, y: 26 }, clues).clue.id, nearest({ x: 60, y: 26 }, clues).away], ['upper', 6])
   assert.deepEqual([nearest({ x: 60, y: 31 }, clues).clue.id, nearest({ x: 60, y: 31 }, clues).away], ['lower', 5])
   assert.equal(nearest({ x: 50, y: 10 }, clues).away, 0)
+})
+
+test('beside the words the light first goes up, a step at a time, and then over them', () => {
+  const words = [{ left: 300, right: 700, top: 500 }]
+  let at = { x: 200, y: 700 }
+  for (let i = 0; i < 400; i++) {
+    // on its way to 900, 300, and a tenth of the way each time
+    const now = { x: at.x + (900 - at.x) * 0.1, y: at.y + (300 - at.y) * 0.1 }
+    const next = round(at, now, lowest(now.x, 84, words), 15)
+    assert.ok(next.y <= lowest(next.x, 84, words) + 1e-9, `${next.x}, ${next.y} is off the words`)
+    assert.ok(at.y - next.y < 45 && next.x >= at.x)
+    at = next
+  }
+  assert.ok(Math.hypot(at.x - 900, at.y - 300) < 0.2)
 })

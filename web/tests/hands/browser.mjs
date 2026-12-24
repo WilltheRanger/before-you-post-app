@@ -77,7 +77,8 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
   await send('Browser.setDownloadBehavior', { behavior: 'deny' })
   await send('Page.enable')
   await send('Runtime.enable')
-  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: phone ? 2 : 1, mobile: phone })
+  const turn = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: phone ? 2 : 1, mobile: phone })
+  await turn(width, height)
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true })
   if (still) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   await send('Page.addScriptToEvaluateOnNewDocument', { source: standIn({ ...server, dark, email }) })
@@ -139,6 +140,8 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
     js,
     errors,
     until,
+    /** Gives the window another size, as when a phone or tablet is turned. */
+    turn,
     /** Puts an element `top` px below the top of the window. */
     show: async (selector, top = 0) => {
       await js(`scrollTo({ top: document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top + scrollY - ${top}, behavior: 'instant' })`)

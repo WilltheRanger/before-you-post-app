@@ -41,6 +41,15 @@ export function lowest(x: number, r: number, boxes: readonly { left: number; rig
   return y
 }
 
+/**
+ * One step of the way round the words, from `was` to `now`. most: how far down it can be there. Where that is
+ * far above it, beside the words, it goes up first, by `step`.
+ */
+export function round(was: Spot, now: Spot, most: number, step: number): Spot {
+  if (now.y <= most) return now
+  return most < was.y - step ? { x: was.x, y: Math.min(now.y, was.y - step) } : { x: now.x, y: most }
+}
+
 /** The clue nearest to a place in the photo, and how far away its box is. */
 export function nearest<C extends { box: readonly number[] }>({ x, y }: Spot, clues: readonly C[]) {
   let clue = clues[0]
