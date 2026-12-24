@@ -197,12 +197,13 @@ export function useAuthFlow({
     </label>
   )
 
+  const sent = `We sent a six-digit code to ${address}`
   if (step === 'code')
     return {
       step,
       busy,
       title: 'Check your email',
-      lead: `We sent a six-digit code to ${address}`,
+      lead: sent,
       form: (
         <Form
           onSubmit={(e) => {
@@ -226,8 +227,12 @@ export function useAuthFlow({
               invalid={error === 'code'}
               readOnly={busy}
               autoFocus={!initial}
-              describedBy={`${ids}-line`}
+              describedBy={`${ids}-sent ${ids}-line`}
             />
+            {/* the keyboard goes straight to the boxes, so a screen reader hears it with them */}
+            <p id={`${ids}-sent`} hidden>
+              {sent}
+            </p>
             {line}
           </div>
           <Submit busy={busy} disabled={code.length < 6}>
