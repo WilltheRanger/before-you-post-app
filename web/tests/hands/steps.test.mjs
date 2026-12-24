@@ -4,20 +4,8 @@ import { open } from './browser.mjs'
 
 const ANSWER = `!!document.querySelector('main [role=slider]')` // only an answer has a divider
 const LISTED = `document.querySelectorAll('[aria-label=Clues] li').length === 3`
-const MARKED = `[...document.querySelectorAll('.vt-stage div')].some((e) => e.style.background === 'var(--marker-halo)')`
+const MARKED = `[...document.querySelectorAll('.vt-stage div')].some((e) => e.style.boxShadow.includes('3px var(--marker-halo)'))`
 const RESTS = `!document.getAnimations().some((a) => a.playState === 'running')`
-
-// as our server answers: a check whose name the site knows, and a photo without the colour profile Chrome puts into it
-const PLAIN = `(() => {
-  const { encode } = TextEncoder.prototype
-  const plain = (photo) => {
-    const raw = atob(photo), at = raw.indexOf('ICC_PROFILE') - 4
-    return at < 0 ? photo : btoa(raw.slice(0, at) + raw.slice(at + 2 + raw.charCodeAt(at + 2) * 256 + raw.charCodeAt(at + 3)))
-  }
-  TextEncoder.prototype.encode = function (line) {
-    return encode.call(this, line.replace('"tested_against":"made-up"', '"tested_against":"search"').replace(/(?<=base64,)[^"]+/, plain))
-  }
-})()`
 
 const press = async (page, words, phone) => {
   const { cx, cy } = await page.at(words)
@@ -25,7 +13,6 @@ const press = async (page, words, phone) => {
 }
 /** A photo of one's own on its way to an answer. `ready`: when "Agree and fix" is pressed. */
 const agree = async (page, { phone, ready = RESTS } = {}) => {
-  await page.js(PLAIN)
   await page.pick()
   await page.until(`!!__at('Agree and fix') && ${ready}`)
   await press(page, 'Agree and fix', phone)
