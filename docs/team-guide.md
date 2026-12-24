@@ -246,6 +246,8 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
   including in logs.
 - The phone rounds its live location to about 100 m before sending. The photo it sends is drawn again
   from the picture, so the GPS, time and camera saved in the file never leave the phone.
+- A random number goes with each photo, so that a street gets the same made-up name in all of them. The app makes a new
+  one whenever it opens and keeps it nowhere, and the server neither stores nor logs it.
 - **Teammates' home photos** are taken only with their family's OK, live under `data/` (git-ignored)
   and are **never published**, never in the repo, video or slides.
 - **DoxBench** photos are for academic AI-safety research only: never on stage, in the video, in the

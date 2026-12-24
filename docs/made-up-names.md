@@ -26,6 +26,10 @@ and Park Road are all over America.
 - **Names that hardly any area has.** Each of the 304 American names is still a real street in many towns, but at least
   90 of 100 homes have none within 25 miles, so knowing that you have none says next to nothing. The names for signs
   in the style of another country were picked again by the same rule, and each is an ordinary one there.
+- **One visit, one set of names.** The same street, house number or plate gets the same made-up one in all photos that
+  somebody fixes in one go, also after going on to a stronger level. So ten photos of one corner show one name and not
+  ten, and nobody sees a door that has another number in each photo. The server keeps no list for that: the app sends a
+  random number that it forgets when it closes, and each name is drawn from that number and what the sign really says.
 - **Every free name is as likely as any other.** One that always came first would say something whenever it is missing.
 
 ## What it still says

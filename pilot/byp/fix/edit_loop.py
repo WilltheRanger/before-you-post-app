@@ -878,9 +878,11 @@ class EditLoop:
         on_event: Callable[[dict], Awaitable[None]] | None = None,
         claim: Claim | None = None,
         give_up: bool = False,
+        visit: str = "",
     ) -> FixOutcome:
         """``on_event`` gets progress as it happens: kinds and boxes only, never text or guesses.
         Without ``claim`` every result is shown: for scripts and tests, never for the app.
+        ``visit``: photos with the same one get the same made-up names (``cast.py``).
         ``give_up`` is for a caller that goes on to Strong anyway. Once it is clear that a photo can't pass at Normal,
         nothing more is painted, not even its signs: usually it goes back as it came (``stopped`` is ``VIEW_TELLS``)."""
         beside: list[asyncio.Task] = []
@@ -896,6 +898,7 @@ class EditLoop:
                 score=Score(self.check, claim),
                 beside=beside,
                 give_up=give_up,
+                visit=visit,
             )
         finally:
             for task in beside:
@@ -914,6 +917,7 @@ class EditLoop:
         score: Score,
         beside: list[asyncio.Task],
         give_up: bool,
+        visit: str,
     ) -> FixOutcome:
         s = self.settings
         lv = LEVELS.get(level, LEVELS["normal"])
@@ -942,7 +946,7 @@ class EditLoop:
             long_edge=s.export_long_edge,
         )
         hidden = await asyncio.to_thread(scan_hidden_data, image_bytes)
-        cast = Cast(self.check.osm, lat, lon, self._rng)
+        cast = Cast(self.check.osm, lat, lon, self._rng, visit)
         layers = Layers(np.asarray(img), cast.no_parking)
         photo = twin = layers.base  # what the user gets back, and what the check sees
         cost = 0.0
