@@ -96,6 +96,9 @@ type Layout = ReturnType<typeof layout>
 /** Whether the window is wider than the picture of the street. */
 const beyond = ({ x, s }: Layout, w: number) => x + STREET.left * s > 0 || x + (STREET.left + STREET.width) * s < w
 const NONE: Spot = { x: 0, y: 0 }
+/** A place in the section as one in the photo, and back. */
+const inPhoto = ({ x, y }: Spot, g: Layout): Spot => ({ x: (x - g.x) / g.s, y: (y - g.y) / g.s })
+const onPage = ({ x, y }: Spot, g: Layout): Spot => ({ x: g.x + x * g.s, y: g.y + y * g.s })
 
 export function YouBeTheAI() {
   const root = React.useRef<HTMLElement>(null)
@@ -146,7 +149,8 @@ export function YouBeTheAI() {
     seen: null as Spot | null, // where a mouse was that doesn't have it yet
     showing: false, // on its way because "Show me" was pressed
     slid: -Infinity, // when the page last moved
-    laid: null as Layout | null, // the layout its place was worked out for
+    spot: NONE, // where it was sent, in the photo: that stays when the window changes size
+    phone: undefined as boolean | undefined, // which of the two layouts that was in
     raf: 0,
     dwell: 0,
     g,
@@ -161,10 +165,7 @@ export function YouBeTheAI() {
     const boxes = [...words.current!.querySelectorAll('h2, p > span, dl, a, button')].flatMap((el) => [...el.getClientRects()])
     return lowest(x + b.left, live.current.g.r + clear, boxes) - b.top
   }
-  const clueAt = ({ x, y }: Spot) => {
-    const { g } = live.current
-    return nearest({ x: (x - g.x) / g.s, y: (y - g.y) / g.s }, CLUES)
-  }
+  const clueAt = (at: Spot) => nearest(inPhoto(at, live.current.g), CLUES)
   /** Whether it has to go out at a place, or stay out, for the words. A clue there comes first: it stays on for one, and comes back for one still to be found. */
   const onWords = ({ x, y }: Spot, out = false) => {
     if (y <= low(x, out ? CLEAR : 0)) return false
@@ -195,8 +196,8 @@ export function YouBeTheAI() {
   /** Looks what the light is on, and says whether that is a clue still to find. */
   const sense = React.useCallback((dt: number) => {
     const L = live.current
-    const { to, gap, g, state } = L
-    const { clue, away } = nearest({ x: (to.x + gap.x - g.x) / g.s, y: (to.y + gap.y - g.y) / g.s }, CLUES)
+    const { to, gap, state } = L
+    const { clue, away } = clueAt({ x: to.x + gap.x, y: to.y + gap.y })
     // the ring is the highlighter near a clue, and plain white once the clues are gone
     const near = state.fix === 'no' ? Math.max(0, Math.min(1, 1.35 - away / 170)) : 0
     ring.current?.style.setProperty('--lens', `color-mix(in oklab, var(--highlight) ${(near * 100).toFixed(0)}%, var(--ink-1))`)
@@ -243,7 +244,7 @@ export function YouBeTheAI() {
   const place = React.useCallback((at: 'rest' | Clue): Spot => {
     const { g } = live.current
     const [x, y] = at === 'rest' ? g.rest : at.aim
-    return above({ x: g.x + x * g.s, y: g.y + y * g.s })
+    return above(onPage({ x, y }, g))
   }, [])
 
   /** Sends the light to a place. `by` is how far the hand that has it moved it: that much it goes along with at once. */
@@ -253,6 +254,7 @@ export function YouBeTheAI() {
       const own = by ?? NONE
       L.gap = reduced ? NONE : { x: L.to.x + L.gap.x + own.x - x, y: L.to.y + L.gap.y + own.y - y }
       L.to = { x, y }
+      L.spot = inPhoto(L.to, L.g)
       L.held = !!by
       L.round = y <= low(x) + 0.1
       // a hand that is quick can have moved it over the words
@@ -298,11 +300,9 @@ export function YouBeTheAI() {
   React.useLayoutEffect(() => {
     if (!size.w) return
     const L = live.current
-    const was = L.laid
     // in a window that changes size it stays where it was sent, with the mouse, or on the same part of the photo
-    if (L.at || !was || was.phone !== g.phone) L.to = place((L.at ??= 'rest'))
-    else L.to = above({ x: g.x + ((L.to.x - was.x) / was.s) * g.s, y: g.y + ((L.to.y - was.y) / was.s) * g.s })
-    L.laid = g
+    L.to = L.at || L.phone !== g.phone ? place((L.at ??= 'rest')) : above(onPage(L.spot, g))
+    L.phone = g.phone
     if (L.hand && !finger.current) hold(L.hand)
     draw()
   }, [size, g, draw, place, hold])

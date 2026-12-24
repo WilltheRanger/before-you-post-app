@@ -106,6 +106,12 @@ test('a light that was left in the street stays off the words when a tablet is t
   await wait(500)
   const over = await page.js(OVER)
   assert.ok(over < 2, `${over} px`)
+  // and turned back, it is where it was
+  await page.turn(1180, 820)
+  await page.until(`innerWidth === 1180`)
+  await page.show('#game')
+  await wait(200)
+  assert.ok(near(await page.js(LIGHT), { x: 650, y: 640 }) < 4)
 })
 
 test('the light stays on a sign it has found, also right above the words', async (t) => {
