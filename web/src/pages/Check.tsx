@@ -156,6 +156,7 @@ export default function Check() {
     setSample(opened.sample)
     setCapturing(false)
     setStep('start')
+    toast.dismiss('saved')
   }
 
   // the steps of a sample with prepared answers advance one at a time, then the flow moves on
@@ -329,8 +330,8 @@ export default function Check() {
     !!copy && matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [copy] })
   const shareFixed = () => {
     if (!copy) return
-    // the better the fix, the easier it is to post the wrong one later
-    const remind = (which: string) => toast(`${which} The original looks the same.`, { duration: 8000 })
+    // the better the fix, the easier it is to post the wrong one later. On a phone it lies on the page's last line
+    const remind = (which: string) => toast(`${which} The original looks the same.`, { id: 'saved', duration: desktop ? 8000 : 5000 })
     const save = () => {
       if (!download(sample.photo!.fixed, copy.name)) return
       setKept(copy)
