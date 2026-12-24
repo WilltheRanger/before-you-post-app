@@ -35,24 +35,30 @@ export function MagnifierLens({ zoom = 2.5, size = 128, children }: { zoom?: num
       backgroundPosition: `${start(at.x - b.left, b.width, zoom, size)}px ${start(at.y - b.top, b.height, zoom, size)}px`,
     })
   }, [zoom, size])
+  const leave = React.useCallback(() => {
+    hand.current = null
+    place()
+  }, [place])
 
-  // the page also moves under a hand that lies still
+  // The page also moves under a hand that lies still. A zoom, or a push at a page that two fingers have zoomed,
+  // changes where in the window that hand is, and nothing says so: the arrow is back until it moves.
   React.useEffect(() => {
+    const glass = window.visualViewport
+    // Firefox also says it of a page that isn't zoomed, whenever it rounds where that has scrolled to
+    const push = () => glass!.scale > 1 && leave()
     window.addEventListener('scroll', place, { passive: true })
-    window.addEventListener('resize', place)
+    glass?.addEventListener('resize', leave)
+    glass?.addEventListener('scroll', push)
     return () => {
       window.removeEventListener('scroll', place)
-      window.removeEventListener('resize', place)
+      glass?.removeEventListener('resize', leave)
+      glass?.removeEventListener('scroll', push)
     }
-  }, [place])
+  }, [place, leave])
 
   const follow = (e: React.PointerEvent) => {
     if (e.pointerType === 'touch') return
     hand.current = { x: e.clientX, y: e.clientY }
-    place()
-  }
-  const leave = () => {
-    hand.current = null
     place()
   }
 
