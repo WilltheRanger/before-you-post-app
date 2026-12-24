@@ -15,6 +15,9 @@ async function opened(t, options) {
   return page
 }
 
+/** Some people tap everything twice. */
+const tapTwice = (page, x, y) => Promise.all([page.finger.tap(x, y), wait(200).then(() => page.finger.tap(x, y))])
+
 test('from saved photo to saved photo the row and the buttons stay, and the next one is there at once', async (t) => {
   const page = await opened(t, { saved: 6 }) // one of every shape
   // everything the page shows on the way, also what is gone before it is painted
@@ -91,15 +94,16 @@ test('the wheel moves the row of small photos, and the arrow keys keep the open 
   }
 })
 
-test('a tap beside the account menu only closes it, and a scroll that starts on the circle opens nothing', async (t) => {
+test('a tap beside the account menu only closes it, also a double one, and a scroll that starts on the circle opens nothing', async (t) => {
   const page = await open(t, '#/photos', { phone: true, saved: 8 })
   const MENU = `!!document.querySelector('[role=menu]')`
   const circle = await page.at('[aria-label^="Account"]')
   await page.finger.tap(circle.cx, circle.cy)
   await page.until(MENU)
-  await page.finger.tap(60, 420)
+  await tapTwice(page, 60, 420)
   await page.until(`!${MENU}`)
   assert.equal(await page.js(HASH), '#/photos')
+  await wait(800)
   await page.finger.tap(60, 420) // and the next one counts
   await page.until(`${HASH}.includes('photo=')`)
   await page.keys.press('Escape')
