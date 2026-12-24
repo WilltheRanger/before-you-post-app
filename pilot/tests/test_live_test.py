@@ -137,8 +137,9 @@ def test_an_answer_that_took_two_rounds_can_be_played_too(monkeypatch, tmp_path)
 
 async def test_an_answer_that_did_not_pass_is_not_for_the_app(online, drawings, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(live_test, "RECORDINGS", tmp_path / "recordings")
-    online(FakeGemini(drawings["porch.webp"]))
-    assert await main(["--only", "porch", "--record", "--budget-usd", "0.06"]) == 1
+    gemini = FakeGemini(drawings["porch.webp"])
+    online(lambda request: httpx.Response(400) if "nano-banana" in request.url.path else gemini(request))  # paints nothing
+    assert await main(["--only", "porch", "--record"]) == 1
     assert "Not recorded" in capsys.readouterr().out and not (tmp_path / "recordings").exists()
     with pytest.raises(SystemExit):
         await main(["--rehearse", "--record"])
@@ -161,7 +162,9 @@ async def test_it_stops_when_the_credits_are_used_up(online, drawings, capsys):
 async def test_it_stops_at_its_budget(online, drawings, capsys):
     online(gemini := FakeGemini(drawings["porch.webp"]))
     assert await main(["--only", "porch", "--budget-usd", "0.06"]) == 1
-    assert sum(usd for _, usd in gemini.bills) <= 0.06 and "budget" in capsys.readouterr().out
+    assert sum(usd for _, usd in gemini.bills) <= 0.06
+    said = capsys.readouterr().out
+    assert "no answer: We're out of checks for now" in said and "Stopped at the $0.06 budget" in said
 
 
 async def test_answers_that_were_paid_for_only_come_back_when_asked_for(online, drawings, monkeypatch, tmp_path):
