@@ -4,9 +4,9 @@ import test from 'node:test'
 import { files, kept, trouble } from './browser-storage.mjs'
 
 // built without a server, an account lives in this browser alone
-const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savePhoto, showFile, shownUrl } = await import('../src/lib/account.ts')
+const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savedFile, savePhoto, showFile, shownUrl } = await import('../src/lib/account.ts')
 const fixed = { kind: 'photo', aspect: '4 / 5', after: 'far', sample: 'porch' }
-const own = () => ({ kind: 'photo', aspect: '4 / 5', after: 'far', file: new Blob(['a photo']) })
+const own = () => ({ kind: 'photo', aspect: '4 / 5', after: 'far', file: new Blob(['a photo'], { type: 'image/jpeg' }) })
 const listed = () => Object.values(JSON.parse(kept.get('byp-saved') ?? '{}')).flat()
 // waits until the photo's file was looked for, and gives back what to call when it is no longer shown there
 const show = async (id) => {
@@ -100,6 +100,16 @@ test('all the places that show a saved photo have one address, released when the
   large()
   assert.equal(shownUrl(id), undefined)
   assert.equal(resolveObjectURL(url), undefined)
+  await deleteAllSaved()
+})
+
+test('a photo is kept as bytes, and one kept as a file before is still there', async () => {
+  await createAccount('hana@example.com')
+  const [now, before] = [await savePhoto(own()), await savePhoto(own())]
+  files.set(before.id, new Blob(['an older photo'], { type: 'image/jpeg' }))
+  const file = await savedFile(now)
+  assert.deepEqual([await file.text(), file.type], ['a photo', 'image/jpeg'])
+  assert.equal(await (await savedFile(before)).text(), 'an older photo')
   await deleteAllSaved()
 })
 

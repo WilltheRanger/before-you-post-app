@@ -261,6 +261,8 @@ export async function savedFile(p: SavedPhoto): Promise<Blob | undefined> {
 
 /* ---------- the files, in IndexedDB ---------- */
 
+type Kept = { type: string; bytes: ArrayBuffer }
+
 const files = (() => {
   let opening: Promise<IDBDatabase> | null = null
   const db = () =>
@@ -286,8 +288,15 @@ const files = (() => {
     })
   }
   return {
-    put: (id: string, blob: Blob) => run('readwrite', (s) => s.put(blob, id)),
-    get: (id: string) => run<Blob>('readonly', (s) => s.get(id) as IDBRequest<Blob>),
+    // as bytes, because Safari stores no Blob in a private window. Older photos were stored as one
+    put: async (id: string, blob: Blob) => {
+      const kept: Kept = { type: blob.type, bytes: await blob.arrayBuffer() }
+      return run('readwrite', (s) => s.put(kept, id))
+    },
+    get: async (id: string) => {
+      const kept = await run<Kept | Blob>('readonly', (s) => s.get(id))
+      return !kept || kept instanceof Blob ? kept : new Blob([kept.bytes], { type: kept.type })
+    },
     remove: (ids: string[]) =>
       run('readwrite', (s) => {
         ids.forEach((id) => s.delete(id))

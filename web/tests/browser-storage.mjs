@@ -47,7 +47,10 @@ const db = {
       return request
     }
     tx.objectStore = () => ({
-      put: (blob, id) => ask(() => files.set(id, blob)),
+      put: (kept, id) => {
+        if (kept instanceof Blob) throw new DOMException('BlobURLs are not yet supported.', 'DataCloneError') // as Safari in a private window
+        return ask(() => files.set(id, kept))
+      },
       get: (id) => ask(() => files.get(id)),
       delete: (id) => ask(() => files.delete(id)),
     })
