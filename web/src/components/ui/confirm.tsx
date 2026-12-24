@@ -34,7 +34,7 @@ export function Confirm({
   return (
     <AlertDialog.Root open={open} onOpenChange={change}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
+        <AlertDialog.Overlay className="fixed inset-0 z-60 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
         <AlertDialog.Content
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement | null
@@ -44,13 +44,15 @@ export function Confirm({
             backTo(opener.current, { preventScroll: true })
           }}
           className={
-            'fixed inset-x-3 bottom-3 z-50 rounded-2xl bg-surface p-6 shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)] ' +
-            'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[400px] md:-translate-x-1/2 md:-translate-y-1/2 md:p-8'
+            'fixed inset-x-3 bottom-3 z-60 rounded-2xl bg-surface p-6 shadow-[var(--shadow-float),0_0_0_1px_var(--hairline)] data-[state=open]:animate-[sheet-up_300ms_var(--ease)] ' +
+            'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[400px] md:-translate-x-1/2 md:-translate-y-1/2 md:p-8 ' +
+            // zoomed in four times, a window has room for the question only with its buttons side by side
+            '[@media(max-height:320px)]:p-4'
           }
         >
           <AlertDialog.Title className="text-lead font-semibold text-ink-1">{title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-body text-ink-2">{description}</AlertDialog.Description>
-          <div className="mt-6 flex flex-col-reverse gap-2 md:flex-row md:justify-end">
+          <div className="mt-6 flex flex-col-reverse gap-2 md:flex-row md:justify-end [@media(max-height:320px)]:mt-3 [@media(max-height:320px)]:flex-row [@media(max-height:320px)]:*:flex-1 [@media(max-height:320px)]:*:px-2">
             <AlertDialog.Cancel asChild>
               <Button variant="ghost" size="tall" disabled={busy}>
                 Cancel
@@ -59,8 +61,10 @@ export function Confirm({
             <Button
               variant="danger"
               size="tall"
-              disabled={busy}
+              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              aria-disabled={busy} // switched off, it would lose the keyboard
               onClick={async () => {
+                if (busy) return
                 setBusy(true)
                 try {
                   await onAction()
@@ -70,7 +74,11 @@ export function Confirm({
                 }
               }}
             >
-              {action}
+              {/* both words keep the one place, so that Cancel stays where it is */}
+              <span className="grid justify-items-center *:[grid-area:1/1]">
+                <span className={busy ? 'invisible' : undefined}>{action}</span>
+                <span className={busy ? undefined : 'invisible'}>Deleting…</span>
+              </span>
             </Button>
           </div>
         </AlertDialog.Content>
