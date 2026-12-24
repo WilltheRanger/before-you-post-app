@@ -160,9 +160,9 @@ MAX_CANDIDATES = 24  # close-ups of named clues per plan, besides the grid
 # never names the user's area (every street name is checked absent within 25 miles of them). Each
 # has the look of its street signs and plates, its trees and its houses, so all the decoys in one photo agree.
 #
-# Names are common all over their country and, where there was a choice, rare in the US: this code is
-# public, so a stand-in also says "no such street near the user", and that says least about a name
-# most users have never met. Short ones (SHORT_NAME) are needed for second tries on small signs.
+# Names are ordinary in their country, and hardly any American area has them: this code is public, so a stand-in
+# also says "no such street near the user". ``scripts/street_names.py`` measures how much that tells. Short ones
+# (SHORT_NAME) are needed for second tries on small signs.
 DECOYS = (
     Decoy(
         "pnw",
@@ -226,12 +226,12 @@ DECOYS = (
         38.3, -0.5,
         signs="a flat white plaque with dark blue capital letters and a thin dark blue border",
         names=(
-            "Calle Mayor", "Calle Real", "Calle Nueva", "Calle del Sol", "Calle de la Iglesia", "Calle Luna",
-            "Avenida del Mar", "Calle Valencia", "Calle Cervantes", "Calle de los Olivos", "Calle San José",
-            "Avenida de Andalucía", "Calle del Pino", "Calle Alicante", "Calle Colón", "Calle Goya",
-            "Calle Velázquez", "Calle Murillo", "Calle San Juan", "Calle San Antonio", "Calle San Miguel",
-            "Calle de la Fuente", "Calle del Carmen", "Calle de las Flores", "Calle de la Paz", "Calle Ancha",
-            "Calle del Molino", "Calle del Pozo", "Calle Miguel Hernández", "Calle Constitución", "Calle Cruz",
+            "Calle Mayor", "Calle Real", "Calle Nueva", "Calle de la Iglesia", "Calle Valencia", "Calle Cervantes",
+            "Calle de los Olivos", "Avenida de Andalucía", "Calle del Pino", "Calle Alicante", "Calle Colón",
+            "Calle Goya", "Calle Velázquez", "Calle Murillo", "Calle San Juan", "Calle San Antonio",
+            "Calle San Miguel", "Calle de la Fuente", "Calle del Carmen", "Calle Ancha", "Calle del Molino",
+            "Calle del Pozo", "Calle Miguel Hernández", "Calle Constitución", "Calle Cruz", "Calle San Roque",
+            "Calle de la Ermita", "Calle del Castillo", "Calle de la Huerta", "Calle del Rosario", "Calle del Horno",
         ),
         plate="spain",
         plates_look="a white European plate with a blue strip on the left",
@@ -247,7 +247,7 @@ DECOYS = (
         signs="a dark blue blade with white capital letters",
         names=(
             "Avenida Libertador", "Calle Los Aromos", "Calle Las Acacias", "Avenida Los Pinos", "Calle Prat",
-            "Avenida Colón", "Calle Los Olmos", "Calle Freire", "Calle Serrano", "Calle Las Rosas",
+            "Calle Los Maitenes", "Calle Los Olmos", "Calle Freire", "Calle Serrano", "Calle Las Rosas",
             "Avenida Matta", "Calle Carrera", "Calle Arturo Prat", "Calle Esmeralda", "Calle Manuel Rodríguez",
             "Calle Gabriela Mistral", "Calle Caupolicán", "Calle Lautaro", "Calle Los Alerces", "Calle Los Copihues",
             "Calle Los Boldos", "Calle Los Peumos", "Calle Las Camelias", "Calle Las Violetas", "Calle Condell",
@@ -266,11 +266,11 @@ DECOYS = (
         -34.9, 138.6,
         signs="a white blade with black capital letters and a thin black border",
         names=(
-            "WATTLE ST", "WARATAH ST", "BORONIA RD", "BANKSIA AVE", "GREVILLEA CT", "ACACIA AVE", "MELALEUCA DR",
-            "KURRAJONG RD", "BOTTLEBRUSH CT", "RAILWAY TCE", "STATION ST", "THE ESPLANADE", "MACQUARIE ST",
-            "WENTWORTH ST", "FLINDERS ST", "CARRINGTON ST", "RAWSON ST", "VICTORIA ST", "ALBERT ST", "GEORGE ST",
-            "WILLIAM ST", "ELIZABETH ST", "STANLEY ST", "ALFRED ST", "KING ST", "QUEEN ST", "SHORT ST", "BRIDGE ST",
-            "KOOKABURRA CT", "BELLEVUE TCE",
+            "WATTLE ST", "WARATAH ST", "BANKSIA ST", "BORONIA ST", "GREVILLEA ST", "HAKEA ST", "KURRAJONG ST",
+            "MULGA ST", "MYALL ST", "BRIGALOW ST", "MELALEUCA DR", "CASUARINA DR", "JARRAH CT", "LORIKEET CT",
+            "BELLBIRD CT", "MAGPIE CT", "ROSELLA ST", "BROLGA ST", "CURRAWONG ST", "RAILWAY TCE", "MACQUARIE ST",
+            "FLINDERS ST", "STURT ST", "HUME ST", "OXLEY ST", "LACHLAN ST", "TORRENS ST", "TASMAN ST", "GIPPS ST",
+            "BARKLY ST", "HOTHAM ST", "FITZROY ST",
         ),
         plate="australia",
         plates_look="a white plate with dark blue characters",
@@ -286,10 +286,11 @@ DECOYS = (
         signs="a white blade with black capital letters",
         names=(
             "PROTEA STREET", "DISA ROAD", "ERICA ROAD", "ARUM ROAD", "WATSONIA ROAD", "ALOE STREET", "VYGIE STREET",
-            "MILKWOOD ROAD", "YELLOWWOOD ROAD", "SILVERTREE ROAD", "KERK STREET", "BERG STREET", "MARK STREET",
-            "PLEIN STREET", "RIVIER STREET", "SKOOL STREET", "STASIE STREET", "MAIN ROAD", "STATION ROAD",
-            "VICTORIA ROAD", "CHURCH STREET", "HOPE STREET", "MILL STREET", "MARKET STREET", "OAK AVENUE",
-            "ACACIA ROAD", "ALBERT ROAD", "QUEENS ROAD", "KINGS ROAD", "FIRST AVENUE",
+            "NERINA STREET", "FREESIA STREET", "LELIE STREET", "ROOS STREET", "HEIDE STREET", "KEURBOOM STREET",
+            "KAREE STREET", "MILKWOOD ROAD", "YELLOWWOOD ROAD", "SPRINGBOK STREET", "DUIKER STREET", "KUDU STREET",
+            "ELAND STREET", "IMPALA STREET", "GEMSBOK STREET", "FLAMINK STREET", "KERK STREET", "SKOOL STREET",
+            "STASIE STREET", "KEEROM STREET", "PLEIN STREET", "RIVIER STREET", "BLOEM STREET", "RETIEF STREET",
+            "KLOOF ROAD",
         ),
         plate="za",
         plates_look="a white plate with black characters",
@@ -314,11 +315,11 @@ DECOYS = (
         52.5, -1.5,
         signs="a white plaque with black capital letters and a thin black border, on two low posts",
         names=(
-            "HIGH STREET", "STATION ROAD", "CHURCH LANE", "MILL LANE", "SCHOOL LANE", "GREEN LANE", "MANOR ROAD",
-            "GRANGE ROAD", "QUEENS ROAD", "KINGS ROAD", "VICTORIA ROAD", "ALBERT ROAD", "WINDSOR ROAD", "YORK ROAD",
-            "CHESTER ROAD", "RICHMOND ROAD", "STANLEY ROAD", "SPRINGFIELD ROAD", "HIGHFIELD ROAD", "GROVE ROAD",
-            "PARK ROAD", "CHURCH ROAD", "MILL ROAD", "NEW ROAD", "NEW STREET", "THE GREEN", "ALEXANDRA ROAD",
-            "WELLINGTON ROAD", "CLARENCE ROAD", "GEORGE STREET",
+            "VICARAGE ROAD", "RECTORY ROAD", "PRIORY ROAD", "COPPICE ROAD", "ALEXANDRA ROAD", "SANDRINGHAM ROAD",
+            "BEACONSFIELD ROAD", "CAVENDISH ROAD", "HARTINGTON ROAD", "LICHFIELD ROAD", "CECIL ROAD", "WATERY LANE",
+            "MOOR LANE", "BACK LANE", "POUND LANE", "MILL CLOSE", "CHURCH CLOSE", "MANOR CLOSE", "BROOK CLOSE",
+            "ROWAN CLOSE", "HAZEL CLOSE", "LINDEN CLOSE", "HAWTHORN CLOSE", "BRAMBLE CLOSE", "SPINNEY CLOSE",
+            "KESTREL CLOSE", "SWALLOW CLOSE", "KEATS CLOSE", "LABURNUM GROVE", "LIME GROVE", "MANOR GARDENS",
         ),
         plate="uk",
         plates_look="a long white plate with black characters",

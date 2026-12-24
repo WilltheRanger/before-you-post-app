@@ -1,6 +1,7 @@
 """One photo's stand-ins: consistent, unlike the real signs, and never a street near the user."""
 
 import random
+from collections import Counter
 
 import pytest
 from byp.fix.cast import SHORT_NAME, Cast
@@ -87,10 +88,10 @@ async def test_no_usable_name_gives_words_that_name_no_street(near):
     assert (await c.write("street_sign", A))[0] == "CAMINO PRIVADO"
 
 
-async def test_names_like_the_real_ones_are_never_picked():
-    near = {n for n in US_STREETS if not n.startswith(("Oak ", "Maple ", "Birch "))}
+async def test_names_like_the_real_ones_are_never_picked(monkeypatch):
+    monkeypatch.setattr("byp.fix.cast.US_STREETS", ("Oak Dr", "Maple Ln", "Birch Ct"))
     for seed in range(20):
-        c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), near=near, seed=seed)
+        c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), seed=seed)
         assert street((await c.write("street_sign", A))[0]).core == "birch"
 
 
@@ -106,11 +107,11 @@ async def test_a_street_map_holds_nobody_else_up(monkeypatch):
     assert len(compared) < len(US_STREETS) * 2 * len(boxes)  # each once, with the real names and the new ones
 
 
-async def test_every_ending_is_as_likely_as_any_other():
-    # Always preferring St and Ave would tell someone who read this code that the user lives
-    # where there is no Oak St for 25 miles, which is almost nowhere.
-    seen = [(await cast(("street_sign", None, A), seed=i).write("street_sign", A))[0].split()[-1] for i in range(120)]
-    assert len(set(seen)) == 10 and max(seen.count(e) for e in set(seen)) < 30
+async def test_every_free_name_is_as_likely_as_any_other():
+    # A name that is taken first whenever it is free would say, each time another one is seen, that the user lives
+    # near a street of that name.
+    seen = Counter([(await cast(("street_sign", None, A), seed=i).write("street_sign", A))[0] for i in range(400)])
+    assert len(seen) > len(US_STREETS) / 2 and max(seen.values()) < 10
 
 
 async def test_numbers_plates_and_addresses_agree_too():

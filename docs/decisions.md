@@ -88,9 +88,10 @@ record; this is the short list. Newest first within each section.
   edit at once on small crops, no checks in between, one final check, and one more round only if
   that fails. `/v1/fix` can stream its progress (`stream=true`).
 - **Decoys, never blanks** (owner, Dec 21). Signs, plates and numbers get believable stand-ins;
-  garbled lettering is fine, a plain sign is the last resort. Street names are **real, common
-  names** (owner, Dec 21), each checked absent within 25 miles of the user, in pairs that plausibly
-  cross. When the map can't be asked, the sign gets words that name no street (PRIVATE ROAD).
+  garbled lettering is fine, a plain sign is the last resort. Street names are **real ones** (owner, Dec 21), each
+  checked absent within 25 miles of the user. Since Dec 24 they are names that hardly any area has: the most common
+  ones told where somebody doesn't live ([why](made-up-names.md)). When the map can't be asked, the sign gets words
+  that name no street (PRIVATE ROAD).
 - **The map is read from Overture's open files, and Overpass is the spare** (Dec 23). Overpass is a free service that
   other people pay for. On the evening of Dec 22 none of the three servers that we tried answered all of our questions,
   and a check without a map can't pass. The files have OpenStreetMap's streets and more shops, so a few more names check out than

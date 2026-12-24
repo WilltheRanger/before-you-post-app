@@ -111,7 +111,7 @@ class Decoy:
     lon: float
     # How a street-name sign looks there; empty = the plain green blade used across the US.
     signs: str = ""
-    # Whole, common street names there (empty = the US list with numbered streets and suffixes).
+    # Whole, ordinary street names there (empty = the American ones in street_names.py).
     names: tuple[str, ...] = ()
     plate: str = "us"  # plate number format: us, canada, spain, chile, australia, za, uk
     plates_look: str = US_PLATE  # how a plate looks there

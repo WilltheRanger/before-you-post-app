@@ -388,16 +388,18 @@ real one, can still show what they said.
 When a reader gives no answer, nobody could judge other lettering either, so none is bought: the reader at
 Google is asked once more after five seconds, and without an answer the signs of that round are made plain.
 
-Decoy street names come from names common all over the country, so a search for the pair returns hundreds of
-towns. The sign blade is also repainted in the look-alike place's plain style (a city's own sign shape or
-emblem gives it away), and words painted on the road are worn off. A plate is repainted too, in that place's
-plain design and number pattern: with only its characters changed, its design would still name the state.
+Decoy street names are real ones that many towns have, and that at least 90 of 100 American homes still don't have
+within 25 miles. This code is public, so a name also says that the user has none near
+([what that gives away](made-up-names.md)). The sign blade is also repainted in the look-alike place's plain style (a
+city's own sign shape or emblem gives it away), and words painted on the road are worn off. A plate is repainted too,
+in that place's plain design and number pattern: with only its characters changed, its design would still name the
+state.
 
 One photo keeps one cast of decoys (`fix/cast.py`): the same real street, number or plate becomes the
 same made-up one everywhere in it, two real streets never become one, and each sign on a corner post
 knows its neighbour's name. Clues that disagree would tell an attacker which of them were changed.
 Street names are picked from all the free ones with equal odds, and when the map can't say
-which are free the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
+which are free, the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
 
 A photo sent without a location has no map to ask. Its street signs get one of seven names that are each
 found in more than 4,000 US cities (Main, Second, Oak, Elm, Pine, Church and Maple St), picked at random

@@ -3,8 +3,8 @@
 - The same real street, number or plate always becomes the same made-up one, and two real streets
   never become the same one. Each sign on a corner post is told its neighbour's name, so two edits
   of one post agree. Clues that disagree tell an attacker which of them were changed.
-- Street names are picked evenly from a long list of common ones, minus every street on the map
-  within 25 miles: one map question for the whole list instead of one per try.
+- Street names are picked evenly from a long list of real ones that hardly any area has, minus every
+  street on the map within 25 miles: one map question for the whole list instead of one per try.
 - When the map can't be asked, or has them all, the sign gets words that name no street at all
   (PRIVATE ROAD) instead of a blank. Other signs get everyday words then: what the image model makes up
   has to be looked up before it may stay.
