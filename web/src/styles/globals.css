@@ -347,6 +347,10 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
     border-radius: 4px;
+    scroll-margin-block: 92px var(--toast-bottom, 16px); /* clear of the header, and of a phone's bar of buttons */
+  }
+  :is(header, .sticky) :focus-visible {
+    scroll-margin-block: 0; /* this stays put itself */
   }
   ::selection {
     background: var(--brand-tint);
