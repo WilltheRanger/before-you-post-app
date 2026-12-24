@@ -86,16 +86,21 @@ function Opening() {
     return () => clearTimeout(t)
   }, [coming])
   return (
-    <p
-      role="status"
-      className={
-        coming && late
-          ? 'fixed inset-x-4 bottom-[var(--toast-bottom,16px)] z-60 animate-[overlay-in_200ms_var(--ease)] rounded-xl bg-ink-1 p-4 text-body text-page min-[601px]:bottom-[var(--toast-bottom,52px)] min-[601px]:left-6 min-[601px]:right-auto'
-          : 'sr-only'
-      }
-    >
-      {coming && late ? 'Opening…' : ''}
-    </p>
+    <>
+      {coming ? (
+        // its wait is the animation's: a slow phone that is drawing the page has no time for a timer
+        <p
+          aria-hidden
+          className="pointer-events-none fixed inset-x-4 bottom-[var(--toast-bottom,16px)] z-60 animate-[overlay-in_200ms_var(--ease)_400ms_both] rounded-xl bg-ink-1 p-4 text-body text-page min-[601px]:bottom-[var(--toast-bottom,52px)] min-[601px]:left-6 min-[601px]:right-auto"
+        >
+          Opening…
+        </p>
+      ) : null}
+      {/* aria-live by name too, or an open menu hides it */}
+      <p role="status" aria-live="polite" className="sr-only">
+        {coming && late ? 'Opening…' : ''}
+      </p>
+    </>
   )
 }
 
