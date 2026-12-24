@@ -40,16 +40,31 @@ import { levelAt } from '@/lib/preferences'
 // in-app camera, or with a location saved in the file to compare with theirs.
 type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean; saved: string[] }
 
+const photoTop = () => document.querySelector('.vt-stage')?.getBoundingClientRect().top ?? NaN
+let latest: ViewTransition
+
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
   photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
   simply change step. With `more`, the step stays and gets more in it: the words that were there don't dim.
+  What a transition takes a picture of hears no press until it is over, so it takes the old step alone.
 */
 function softly(update: () => void, more = false) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
-  document.documentElement.classList.toggle('same-step', more)
+  const { classList, style } = document.documentElement
+  classList.remove('step-in')
+  const change = (latest = document.startViewTransition(() => {
+    const before = photoTop()
+    flushSync(update)
+    const moved = photoTop() - before || 0 // a scrolled page goes back to its top
+    style.setProperty('--moved', `${moved}px`)
+    classList.toggle('photo-moves', !!moved)
+    classList.toggle('same-step', more)
+    classList.add('step-in')
+  }))
   // a change that comes before the last one has settled skips it, which is fine and not an error
-  document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
+  change.ready.catch(() => {})
+  void change.finished.then(() => change === latest && classList.remove('step-in'))
 }
 
 // The steps a link can open on. Consent and "not scored" need a photo of the person's own: a sample
@@ -407,7 +422,8 @@ export default function Check() {
             ) : bleed ? (
               // the photo is the window's left side, edge to edge; the words are centred in the rest
               <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
-                <Stage ctx={ctx} className="vt-stage" />
+                {/* over the words, also while they rise in: the divider's handle starts half on them */}
+                <Stage ctx={ctx} className="vt-stage z-[1]" />
                 <div className="vt-panel flex px-8 xl:px-12">
                   <div className="mx-auto flex w-full max-w-[clamp(460px,41vw,600px)] flex-col justify-center py-6">
                     <Panel ctx={ctx} />

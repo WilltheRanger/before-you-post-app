@@ -628,38 +628,37 @@
   }
 }
 
-/* 5 · app steps: the words and actions cross-fade with a short rise; the photo stays put and only
-   its marks cross-fade (View Transitions; where a browser has none, the step simply changes) */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 260ms;
-  animation-timing-function: var(--ease);
+/* 5 · app steps: the step that goes is a picture, which fades over the next one. That is the page itself, so
+   every press on it is heard from its first frame (View Transitions; where a browser has none, the step simply
+   changes). Its words and actions rise in; the photo stays put, so only its marks cross-fade */
+::view-transition {
+  pointer-events: none;
 }
+html.step-in {
+  view-transition-name: none;
+}
+html.step-in::view-transition-old(root) {
+  animation:
+    vt-out 200ms var(--ease) both,
+    vt-along 500ms var(--ease) both;
+}
+/* always a layer of its own, or its letters would change their edges once it has risen */
 .vt-panel {
-  view-transition-name: flow-panel;
+  will-change: opacity;
 }
-.vt-stage {
-  view-transition-name: flow-stage;
+html.step-in:not(.same-step) .vt-panel {
+  animation: vt-in 420ms var(--ease) 80ms backwards;
 }
-::view-transition-group(flow-panel),
-::view-transition-group(flow-stage) {
-  animation-duration: 420ms;
-  animation-timing-function: var(--ease);
+/* a photo that was scrolled away glides back under the header, and the old words go along */
+html.step-in.photo-moves::view-transition-old(root) {
+  clip-path: inset(calc(4rem + 1px) 0 0);
 }
-::view-transition-old(flow-panel) {
-  animation: vt-out 180ms var(--ease) both;
-}
-::view-transition-new(flow-panel) {
-  animation: vt-in 420ms var(--ease) 80ms both;
-}
-::view-transition-old(flow-stage),
-::view-transition-new(flow-stage) {
-  animation-duration: 300ms;
+html.step-in.photo-moves .vt-stage {
+  animation: vt-back 500ms var(--ease);
 }
 @keyframes vt-out {
   to {
     opacity: 0;
-    transform: translateY(-6px);
   }
 }
 @keyframes vt-in {
@@ -668,18 +667,14 @@
     transform: translateY(10px);
   }
 }
-/* the same step with more in it: old and new add up, so the words that stay keep their full colour */
-html.same-step::view-transition-old(flow-panel),
-html.same-step::view-transition-new(flow-panel) {
-  animation: vt-fade 300ms var(--ease) both;
-  mix-blend-mode: plus-lighter;
-}
-html.same-step::view-transition-new(flow-panel) {
-  animation-name: overlay-in;
-}
-@keyframes vt-fade {
+@keyframes vt-along {
   to {
-    opacity: 0;
+    transform: translateY(var(--moved));
+  }
+}
+@keyframes vt-back {
+  from {
+    transform: translateY(calc(-1 * var(--moved)));
   }
 }
 
