@@ -44,7 +44,7 @@ test('a saved photo has one address wherever it is shown, and none once it is de
   const alive = () => page.js(`Promise.all(${JSON.stringify(addresses)}.map((src) => new Promise((done) => Object.assign(new Image(), { onload: () => done(true), onerror: () => done(false), src }))))`)
   assert.deepEqual(await alive(), [true, true, true, true])
   for (const words of ['Delete from your account', 'Delete photo']) {
-    await page.until(`!!__at('${words}')`)
+    await page.until(`!!__at('${words}') && !document.getAnimations().some((a) => a.playState === 'running')`)
     const { cx, cy } = await page.at(words)
     await page.mouse.click(cx, cy)
   }

@@ -61,7 +61,8 @@ export function Confirm({
             <Button
               variant="danger"
               size="tall"
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+              // a second tap on what asked this may come down here before it can be read
+              className="animate-[hear-late_1ms_700ms_backwards] aria-disabled:pointer-events-none aria-disabled:opacity-50"
               aria-disabled={busy} // switched off, it would lose the keyboard
               onClick={async () => {
                 if (busy) return
