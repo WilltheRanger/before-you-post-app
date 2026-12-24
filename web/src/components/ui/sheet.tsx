@@ -84,25 +84,29 @@ export function ResponsiveSheet({
     window.addEventListener('popstate', close)
     return () => window.removeEventListener('popstate', close)
   }, [open, onOpenChange])
-  // A phone's keyboard covers the lower part of the window. The drawer stands on it, no taller than what is left.
-  // Vaul would also fix the drawer's height, which then stays when a step has more to say, or less
+  // A phone's keyboard covers the lower part of the window. The drawer stands on it, no taller than what is left, and
+  // slides out from there. Vaul would also fix the drawer's height, which then stays when a step has more to say, or less
   React.useEffect(() => {
     const view = window.visualViewport
-    if (desktop || !view) return
+    if (!open || desktop || !view) return
     const fit = () => {
       if (!sheet.current || view.scale > 1.01) return // zoomed in on by hand
+      const { style } = sheet.current
       const keyboard = innerHeight - view.height
       const up = keyboard > 60 // less is the browser's own bars
-      sheet.current.style.bottom = up ? `${keyboard - view.offsetTop}px` : ''
-      sheet.current.style.maxHeight = up ? `${view.height - 24}px` : ''
+      style.bottom = up ? `${keyboard - view.offsetTop}px` : ''
+      style.maxHeight = up ? `${view.height - 24}px` : ''
+      style.setProperty('--initial-transform', up ? `calc(100% + ${style.bottom})` : '') // how far Vaul slides it
     }
+    const first = setTimeout(fit) // a phone was turned, and its keyboard is up already
     view.addEventListener('resize', fit)
     view.addEventListener('scroll', fit)
     return () => {
+      clearTimeout(first)
       view.removeEventListener('resize', fit)
       view.removeEventListener('scroll', fit)
     }
-  }, [desktop])
+  }, [open, desktop])
   if (desktop) {
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
