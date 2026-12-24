@@ -271,7 +271,8 @@ export function SiteFooter() {
     <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
       <div
         aria-hidden
-        className="grain absolute inset-0 -z-10 [--grain:0.16] [clip-path:polygon(0_10.5vw,100%_0,100%_100%,0_100%)]"
+        // a little too long: at some widths the page ends on half a pixel, which would stay light
+        className="grain absolute inset-x-0 -bottom-0.5 top-0 -z-10 [--grain:0.16] [clip-path:polygon(0_10.5vw,100%_0,100%_100%,0_100%)]"
         style={{ backgroundImage: DUSK_FLIPPED }}
       />
       <div className="mx-auto max-w-[1344px] px-6 pt-[calc(10.5vw+200px)] md:px-12">
