@@ -264,13 +264,23 @@ export function YouBeTheAI() {
 
   // A finger that has just come down may be about to scroll the page: it has the light once it shows that it wants it.
   const finger = React.useRef<{ x: number; y: number; at: number; on: boolean; has: boolean } | null>(null)
+  const wants = (at: { clientX: number; clientY: number }, now: number) => {
+    const f = finger.current
+    if (f) f.has ||= wantsLight(at.clientX - f.x, at.clientY - f.y, now - f.at, f.on)
+    return !!f?.has
+  }
   // pulling the light up or down must not scroll the page as well; Chrome only heeds this on the section itself
   React.useEffect(() => {
     const el = root.current
-    const holdPage = (e: TouchEvent) => void (finger.current?.has && e.cancelable && e.preventDefault())
+    const holdPage = (e: TouchEvent) => void (wants(e.touches[0], e.timeStamp) && e.cancelable && e.preventDefault())
     el?.addEventListener('touchmove', holdPage, { passive: false })
     return () => el?.removeEventListener('touchmove', holdPage)
   }, [])
+
+  const letGo = () => {
+    finger.current = null
+    live.current.hand = null
+  }
 
   /** Whether a place is on the words or in the corner beside them. It takes a little more to leave, or the light would flicker along their edge. */
   const onWords = (x: number, y: number) => {
@@ -281,27 +291,27 @@ export function YouBeTheAI() {
 
   const follow = (e: React.PointerEvent) => {
     const el = root.current
+    // a second finger zooms the page
+    if (!e.isPrimary && e.type === 'pointerdown') letGo()
     if (!el || !e.isPrimary) return
     const L = live.current
     const aside = onWords(e.clientX, e.clientY)
     const b = el.getBoundingClientRect()
     let x = e.clientX - b.left
     let y = e.clientY - b.top
-    if (e.pointerType === 'touch') {
+    const touch = e.pointerType === 'touch'
+    if (touch) {
       const f = finger.current
       if (e.type === 'pointerdown') {
-        L.hand = null
         const on = Math.hypot(x - L.to.x - L.gap.x, y - L.to.y - L.gap.y) < L.g.r + GRIP
         finger.current = aside && !on ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp, on, has: false }
         return
       }
-      if (e.type === 'pointerup') finger.current = null
-      if (!f || (f.has && !finger.current)) return
-      if (finger.current) {
-        f.has ||= wantsLight(e.clientX - f.x, e.clientY - f.y, e.timeStamp - f.at, f.on)
-        if (!f.has) return
-        y -= L.g.r + 10 // above the finger, which would cover what it shows
-      }
+      if (e.type === 'pointerup') {
+        letGo()
+        if (!f || f.has) return
+      } else if (wants(e, e.timeStamp)) y -= L.g.r + 10 // above the finger, which would cover what it shows
+      else return
       x = Math.max(0, Math.min(b.width, x))
       // not up under the page's header, and on a phone not down over the words
       y = Math.max(L.g.top, Math.min(L.g.phone ? L.g.y + 600 * L.g.s : b.height, y))
@@ -311,12 +321,32 @@ export function YouBeTheAI() {
       if (aside || (e.type === 'pointermove' && (L.showing || Math.hypot(e.clientX - from.x, e.clientY - from.y) < NUDGE))) return
     }
     const by = L.hand ? { x: e.clientX - L.hand.x, y: e.clientY - L.hand.y } : NONE
-    L.hand = { x: e.clientX, y: e.clientY }
+    if (!touch || finger.current) L.hand = { x: e.clientX, y: e.clientY }
     L.showing = false
     setTaken(true)
-    show(aside && e.pointerType !== 'touch' ? 'aside' : 'held')
+    show(aside && !touch ? 'aside' : 'held')
     send(x, y, by)
   }
+  // the page was scrolled under a mouse that has the light: it comes back to the mouse once the page rests
+  React.useEffect(() => {
+    let t = 0
+    const rested = () => {
+      const { hand } = live.current
+      const b = root.current?.getBoundingClientRect()
+      if (!hand || !b) return
+      show(onWords(hand.x, hand.y) ? 'aside' : 'held')
+      send(hand.x - b.left, hand.y - b.top, NONE)
+    }
+    const scrolled = () => {
+      window.clearTimeout(t)
+      t = window.setTimeout(rested, 90)
+    }
+    window.addEventListener('scroll', scrolled, { passive: true })
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('scroll', scrolled)
+    }
+  }, [send])
   // when the mouse goes, the light goes back to its place, and on with its walk
   const leave = (e: React.PointerEvent) => {
     const L = live.current
@@ -381,7 +411,7 @@ export function YouBeTheAI() {
       onPointerDown={follow}
       onPointerUp={follow}
       onPointerLeave={leave}
-      onPointerCancel={() => (finger.current = null)}
+      onPointerCancel={letGo}
       className="night group/night scheme-night relative isolate flex touch-pan-y touch-pinch-zoom select-none flex-col justify-end overflow-hidden bg-[#04080f] data-[light=held]:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >
