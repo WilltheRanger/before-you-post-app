@@ -7,10 +7,11 @@ const TITLE = `${SHEET}?.querySelector('h2').innerText`
 const STILL = `${SHEET}?.getAnimations().every((a) => a.playState === 'finished')`
 const FIELD = `${SHEET}?.querySelector('input')`
 
-// whether the message can be seen. Beside an open sheet nothing can be pressed, so its place is asked for as if it could be
+// whether the message can be seen, once it has come. Beside an open sheet nothing can be pressed, so its place is asked for as if it could be
 const MESSAGE = `(() => {
   const message = document.querySelector('[data-sonner-toast]')
   if (!message) return null
+  if (getComputedStyle(message).opacity !== '1') return undefined
   message.style.pointerEvents = 'auto'
   const { x, y, width, height } = message.getBoundingClientRect()
   return message.contains(document.elementFromPoint(x + width / 2, y + height / 2))
