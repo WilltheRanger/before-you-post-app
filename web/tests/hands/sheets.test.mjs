@@ -93,9 +93,12 @@ test('in a low window the arrows scroll an open sheet, which takes the message d
 
 const SHARES = `Object.assign(navigator, { canShare: () => true, share: async () => {} })`
 
-for (const [ends, button] of [['passed', 'Share fixed photo'], ['failed', 'Share anyway']])
-  test(`a message on a phone lies on no word of an answer that ${ends}, and on no button`, async (t) => {
-    const page = await answer(t, { phone: true, height: 664, server: { answer: ends } }, SHARES)
+// a browser that can't share, and a server without accounts: there are no quiet buttons under the answer
+const BARE = `Object.assign(navigator, { canShare: undefined })`
+
+for (const [ends, button, accounts = true] of [['passed', 'Share fixed photo'], ['failed', 'Share anyway'], ['failed', 'Download anyway', false]])
+  test(`a message on a phone lies on no word of an answer that ${ends}, and on no button${accounts ? '' : ', without the quiet ones too'}`, async (t) => {
+    const page = await answer(t, { phone: true, height: 664, server: { answer: ends, accounts } }, accounts ? SHARES : BARE)
     await press(page, button)
     await page.until(`${MESSAGE} === true`)
     await wait(400) // it eases to its place
@@ -139,9 +142,6 @@ test('that a photo couldn’t be saved is said once, and no longer when it is', 
   await page.until(`!!__at('View') && ${said} === 0`)
 })
 
-test('the save sheet stands on a phone’s keyboard, as tall as its step, and goes down with it', async (t) => {
-  // a keyboard, played: while a field has the focus it covers 336 px, and the view is shifted by 100, as on an iPhone
-  const page = await answer(t, { phone: true, server: { known: false } }, `(() => {
 test('a login that ran out in an open tab is asked for again by the first press', async (t) => {
   const page = await answer(t, { email: 'ana@example.com' })
   await page.js('Date.now = ((now) => () => now() + 2 * 3600e3)(Date.now)')
@@ -149,6 +149,9 @@ test('a login that ran out in an open tab is asked for again by the first press'
   await page.until(`${TITLE} === 'Log in to save this photo'`)
 })
 
+test('the save sheet stands on a phone’s keyboard, as tall as its step, and goes down with it', async (t) => {
+  // a keyboard, played: while a field has the focus it covers 336 px, and the view is shifted by 100, as on an iPhone
+  const page = await answer(t, { phone: true, server: { known: false } }, `(() => {
     const view = new EventTarget()
     let keyboard = 0
     Object.defineProperties(view, { width: { get: () => innerWidth }, height: { get: () => innerHeight - keyboard }, offsetTop: { get: () => keyboard && 100 }, scale: { value: 1 } })

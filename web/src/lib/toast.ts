@@ -42,6 +42,7 @@ export function barRef(part: HTMLElement | null) {
     window.visualViewport?.removeEventListener('resize', clearFoot)
     document.documentElement.style.removeProperty('--toast-bottom')
     document.documentElement.style.removeProperty('--above-label')
+    queueMicrotask(clearLabel) // a tablet that was turned has a computer's page now
   }
 }
 
@@ -55,12 +56,13 @@ export function clearFoot() {
   const end = Math.min(innerHeight, ...[...foot].map((part) => part.getBoundingClientRect().top)) - 16
   style.setProperty('--toast-bottom', `${innerHeight - end}px`)
   const tall = document.querySelector<HTMLElement>('[data-sonner-toast][data-front=true]')?.offsetHeight
-  const keep = document.querySelector('[data-keep]')?.getBoundingClientRect()
+  const quiet = document.querySelector('[data-keep]') // not there where the server has no accounts: then it's the words
+  const keep = (quiet ?? document.querySelector('.vt-stage + .vt-panel h1')?.parentElement)?.getBoundingClientRect()
   const wide = innerWidth > 600 // there a message ends 304 px from the left (ui/toaster.tsx)
   let at: number | undefined
   if (tall && keep && keep.bottom > end - tall) {
     const label = document.querySelector('.vt-stage [data-corner]')?.getBoundingClientRect().top ?? 0
-    const lies = keep.top < end && (!wide || keep.left < 304)
+    const lies = quiet && keep.top < end && (!wide || keep.left < 304)
     // a flat photo has no room for it, and a low window none at all: it stays in that, and off "Close"
     at = [label < end && label - 12, lies && keep.top - 16].find((bottom) => bottom && bottom - tall > (wide ? 8 : 64)) || undefined
   }
