@@ -32,6 +32,7 @@ export function LogoMark({ className, small = false, title }: { className?: stri
 export function Logo({ className }: { className?: string }) {
   return (
     <span
+      translate="no"
       className={cn(
         'inline-flex items-center gap-[0.451em] align-top text-lead font-semibold leading-none tracking-[-0.01em] text-ink-1',
         className,
