@@ -15,7 +15,7 @@ export class LoginError extends Error {
   }
 }
 
-const CANT_LOG_IN = 'Logging in isn’t working right now. Try again later.'
+const CANT_LOG_IN = 'Logging in isn’t working. Try again later.'
 const CANT_DELETE = 'We couldn’t delete your account. Try again later.'
 const SAY: Record<number, string> = {
   400: 'Enter an email like name@example.com',
