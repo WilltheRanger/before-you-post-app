@@ -127,10 +127,14 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     and the buttons take 296 px (svh: with the browser's bars showing), and a drawn phone leaves it the same.
     A tall tablet has room to spare, so there it stops at two thirds. A sample's clues are listed above its
     buttons, which takes 108 more; for those its photo may lose a strip of ground at the foot, so it still
-    fills the width of a tall phone. A drawn screenshot never gets narrower than its label.
+    fills the width of a tall phone. In a low window (a phone on its side, a page at 200%) a photo goes down to
+    120 px, but a drawn screenshot never gets narrower than its label.
   */
   const listed = !fromServer(ctx) && !isEnding(step)
-  const room = listed ? (given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`) : given.compact ? '516px' : 'min(68svh, max(240px, 100svh - 296px))'
+  const left = `max(${screenshot ? 240 : 120}px, 100svh - 296px)`
+  const room = listed
+    ? given.compact ? '416px' : `max(${screenshot ? '344px' : `min(220px, ${left})`}, 100svh - 404px)`
+    : given.compact ? '516px' : `min(68svh, ${left})`
   const trim = compact && listed && !screenshot
   // the fixed copy's label steps away while screen security shows the original
   const swappedOut = compared && guard.on && guard.shown
@@ -937,7 +941,8 @@ export function PanelShell({
         <Heading
           key={title} // a new one, so that the focus moves to it and it is read out
           className={cn(
-            'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
+            // scrolled to, it stops clear of the header, or with a line of its reason over a phone's buttons
+            'scroll-mb-30 scroll-mt-20 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
             // on the band the heading has room to be the screen's headline, like the desktop start's
             onBand && 'text-[34px] leading-[40px] tracking-[-0.02em]',

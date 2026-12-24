@@ -107,7 +107,12 @@ export default function Check() {
   const view = capturing ? 'camera' : step
   const last = React.useRef<string>(view)
   React.useLayoutEffect(() => {
-    if (last.current !== view) toHeading()
+    if (last.current !== view) {
+      toHeading()
+      // every step starts at its top, or, in a window too low for its photo and its words (a page at 200%), at the words
+      window.scrollTo({ top: 0 })
+      document.querySelector('.vt-stage + .vt-panel h1')?.scrollIntoView({ block: 'nearest' })
+    }
     last.current = view
   }, [view])
 
@@ -150,7 +155,6 @@ export default function Check() {
     setSample(opened.sample)
     setCapturing(false)
     setStep('start')
-    window.scrollTo({ top: 0 })
   }
 
   // the steps of a sample with prepared answers advance one at a time, then the flow moves on
@@ -195,7 +199,6 @@ export default function Check() {
       softly(() => {
         setSample(end.sample)
         setStep(end.outcome)
-        window.scrollTo({ top: 0 })
       })
     }
     void show(recording)
@@ -220,7 +223,6 @@ export default function Check() {
         setSample(upload.sample)
       }
       setStep(s)
-      window.scrollTo({ top: 0 })
     })
   }
 
@@ -318,7 +320,6 @@ export default function Check() {
       setCopy(null)
       setSample(s)
       setStep('consent')
-      window.scrollTo({ top: 0 })
     })
   }
 
@@ -364,7 +365,6 @@ export default function Check() {
         setAgain(false)
         setProgress(0)
         setStep('scan')
-        window.scrollTo({ top: 0 })
       }),
     share: shareFixed,
     onPhoto,
