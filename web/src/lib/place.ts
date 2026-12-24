@@ -15,13 +15,14 @@ const startsOver = () => /^#\/(check|login|signup)$/.test(page()) // it comes ba
 let shown: string | undefined // the address changes a moment before the page does
 const place = () => (page() === shown && !startsOver() ? scrollY : 0)
 
-/* To the place kept for the page that has just come, or to its top. */
+/* To the place kept for the page that has just come, or to its top. A section's link can also be opened in another tab. */
 export function toPlace() {
   shown = page()
   const top: number = history.state?.y ?? 0
-  const go = () => scrollTo({ top, behavior: 'instant' })
+  const part = history.state?.y === undefined ? document.getElementById(location.hash.slice(1)) : null
+  const go = () => (part ? part.scrollIntoView() : scrollTo({ top, behavior: 'instant' }))
   go()
-  if (top) queueMicrotask(go) // what measures itself first has its height only now, still before anything is painted
+  if (top || part) queueMicrotask(go) // what measures itself first has its height only now, still before anything is painted
   if (moving) hold(top, go)
 }
 

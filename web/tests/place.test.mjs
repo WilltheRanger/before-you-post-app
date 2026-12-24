@@ -30,7 +30,7 @@ Object.assign(globalThis, {
   requestAnimationFrame: (draw) => void (frame = draw),
   cancelAnimationFrame() {},
   matchMedia: () => ({ matches: false }),
-  document: { documentElement: root },
+  document: { documentElement: root, getElementById: (id) => (id === 'how' ? { scrollIntoView: () => (globalThis.scrollY = 3000) } : null) },
   innerWidth: 390,
   getComputedStyle: () => ({ scrollMarginTop: '96px' }),
   scrollTo: ({ top, behavior }) => void (globalThis.scrollY = short && behavior === 'smooth' ? (scrollY + top) / 2 : top),
@@ -66,6 +66,16 @@ test('a page that comes back as its first step, whichever it was left on, is at 
   assert.equal(back(), 0)
   scrollY = 240 // where the browser still is
   assert.equal(back(), 0)
+})
+
+test('the address of a section opens the page there, and Back where it was read to', () => {
+  open('#how')
+  assert.equal(scrollY, 3000)
+  scrollY = 3400
+  navigate('/settings')
+  toPlace()
+  assert.equal(scrollY, 0)
+  assert.equal(back(), 3400)
 })
 
 test('a page that was left before it had come opens at its top', () => {

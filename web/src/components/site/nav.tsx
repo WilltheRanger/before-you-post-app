@@ -24,7 +24,8 @@ const LINKS = [
 ] as const
 
 // hash routing owns the URL, so in-page links go by id
-function toSection(e: { preventDefault: () => void }, hash: string) {
+function toSection(e: Event | React.MouseEvent, hash: string) {
+  if ('ctrlKey' in e && (e.ctrlKey || e.metaKey || e.shiftKey)) return // in another tab
   e.preventDefault()
   const section = document.getElementById(hash.slice(1))
   if (!section) return
