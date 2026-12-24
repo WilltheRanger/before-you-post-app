@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CodeInput } from '@/components/ui/code-input'
@@ -40,7 +39,7 @@ export function useAuthFlow({
   /** the save prompt words its first step around saving */
   copy?: { title: string; lead: string }
   /** the screens board opens a step with its fields filled */
-  initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean; error?: boolean }
+  initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean; error?: boolean; again?: boolean }
   /** on that board no code is emailed and nobody is logged in */
   board?: boolean
 }): AuthFlow {
@@ -49,6 +48,7 @@ export function useAuthFlow({
   const [code, setCode] = React.useState(initial?.code ?? '')
   const [adult, setAdult] = React.useState(initial?.adult ?? false)
   const [error, setError] = React.useState<'email' | 'code' | null>(initial?.error ? (initial.step === 'code' ? 'code' : 'email') : null)
+  const [again, setAgain] = React.useState(initial?.again ?? false) // a new code is on its way
   const [problem, setProblem] = React.useState('') // what the server couldn't do, in words
   const [busy, setBusy] = React.useState(false)
   const ids = React.useId()
@@ -87,7 +87,10 @@ export function useAuthFlow({
     setBusy(true)
     try {
       const answer = await verifyCode(address, value)
-      if (answer === 'wrong') return setError('code')
+      if (answer === 'wrong') {
+        setAgain(false)
+        return setError('code')
+      }
       setError(null)
       if (answer === 'ok') return done(false)
       // a new address: made at once when the person already confirmed 18+ on the create form. The mode
@@ -123,12 +126,13 @@ export function useAuthFlow({
   async function sendAgain() {
     if (busy || board) return
     setProblem('')
+    setAgain(false)
     setBusy(true)
     try {
       await sendCode(address)
       setCode('')
       setError(null)
-      toast(ACCOUNT_PREVIEW ? 'New code ready. In this preview, any six digits work.' : `New code sent to ${address}`)
+      setAgain(true)
     } catch (e) {
       setProblem(said(e))
     } finally {
@@ -144,6 +148,7 @@ export function useAuthFlow({
 
   const restart = () => {
     setProblem('')
+    setAgain(false)
     setStep('email')
     setCode('')
     setError(null)
@@ -192,6 +197,11 @@ export function useAuthFlow({
                 That code didn’t work. Check it, or send a new one.
               </p>
             ) : null}
+            {/* mounted from the start, empty, so screen readers hear the line when it fills in. Not a message: those lie on
+                the boxes, or behind a phone's keyboard */}
+            <p role="status" className={again ? 'text-small text-ink-2' : 'sr-only'}>
+              {again ? (ACCOUNT_PREVIEW ? 'New code ready' : 'New code sent') : null}
+            </p>
             {ACCOUNT_PREVIEW ? (
               <p id={`${ids}-preview`} className="text-small text-ink-3">
                 This preview sends no email. Any six digits work.

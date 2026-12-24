@@ -2,8 +2,10 @@ import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Drawer } from 'vaul'
 import { X } from 'lucide-react'
+import { standOnKeyboard } from '@/lib/above-keyboard'
 import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/use-media'
 
@@ -31,6 +33,7 @@ export function ResponsiveSheet({
   const focus = {
     onOpenAutoFocus: (e: Event) => {
       opener.current = document.activeElement as HTMLElement | null
+      toast.dismiss() // what the page was saying would lie on it
       // the drawer leaves it on the page behind; on its first field it would bring up the keyboard
       if (!desktop) (e.currentTarget as HTMLElement).focus({ preventScroll: true })
     },
@@ -55,7 +58,7 @@ export function ResponsiveSheet({
           >
             <Dialog.Title className="pr-8 text-lead font-semibold text-ink-1">{title}</Dialog.Title>
             {description ? (
-              <Dialog.Description className="mt-2 text-body text-ink-2">{description}</Dialog.Description>
+              <Dialog.Description className="mt-2 break-words text-body text-ink-2">{description}</Dialog.Description>
             ) : null}
             <div className="mt-6">{children}</div>
             <Dialog.Close
@@ -70,19 +73,26 @@ export function ResponsiveSheet({
     )
   }
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false /* Grip does that */}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
         <Drawer.Content {...focus} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-24px)] flex-col rounded-b-none rounded-t-2xl bg-surface pt-3 outline-none">
-          <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
+          <Grip />
           {/* what a small window has no room for scrolls */}
           <div className="overflow-y-auto px-6 pb-8">
             <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
-            {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
+            {description ? <Drawer.Description className="mt-2 break-words text-body text-ink-2">{description}</Drawer.Description> : null}
             <div className="mt-6">{children}</div>
           </div>
         </Drawer.Content>
       </Drawer.Portal>
     </Drawer.Root>
   )
+}
+
+/* The bar at a drawer's top. It comes and goes with the drawer, so it's also what keeps that above a keyboard. */
+function Grip() {
+  const bar = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => standOnKeyboard(bar.current!.parentElement!), [])
+  return <div ref={bar} aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
 }

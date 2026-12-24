@@ -74,7 +74,7 @@ Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game pl
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
 | Pin to comma | on load, once | the headline's comma | transform, opacity; then the path | drops from 1.2em above at 2.6×, lands, then its tail swings past the comma and settles | drop 400ms after 580ms, ease-in; bend 620ms, a damped spring. On phones the hole closes as it bends |
-| The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, until someone takes it | the round light, its soft pool | transform | eases toward the pointer (0.26 of the way a frame), or to the next clue (0.055) | runs only while it moves |
+| The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, until someone takes it | the round light, its soft pool | transform | eases toward the pointer (0.26 of the way a frame), or to the next clue, and back to where it waits once it is let go (0.055) | runs only while it moves |
 | The ring | distance to the nearest clue | the light's edge | colour | white → highlighter yellow, from 230 to 60 of the photo's pixels away | follows the light |
 | The guess | a clue is found (the light on it for 150ms) | the giant word's letters | transform, opacity | the old letters sink, then the new ones come up from behind the rooftops, 42ms apart; "Your" stays while only the end changes | 220ms out; 620ms in, from 140ms |
 | The sky | the same | two warmer skies over the cold one | opacity | 0 ↔ 1 | 800ms, `--ease` |

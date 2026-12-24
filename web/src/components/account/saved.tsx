@@ -10,7 +10,7 @@ import { Confirm } from '@/components/ui/confirm'
 import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
-import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { deleteSaved, savedFile, savedFileName, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
 import { backTo } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { share } from '@/lib/share'
@@ -216,18 +216,17 @@ export function ViewerBody({
 }) {
   const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
-  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
   const [copy, setCopy] = React.useState<File | null>()
   React.useEffect(() => {
     let alive = true
     setCopy(undefined)
     savedFile(item)
       .catch(() => undefined)
-      .then((blob) => alive && setCopy(blob ? new File([blob], file, { type: blob.type }) : null))
+      .then((blob) => alive && setCopy(blob ? new File([blob], savedFileName(item, blob), { type: blob.type }) : null))
     return () => {
       alive = false
     }
-  }, [item, file])
+  }, [item])
   const canShare = !!copy && !!navigator.canShare?.({ files: [copy] })
   async function shareCopy() {
     if (copy && (await share(copy)) === 'refused') toast('Couldn’t share. Download the copy instead.')
@@ -238,14 +237,14 @@ export function ViewerBody({
     <VerdictChip state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0" />
   ) : null
   const picture = (
-    <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
+    <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={savedName(item)}>
       <SavedPicture item={item} />
     </div>
   )
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
   const photo = compact ? (
     <div className={cn('flex justify-center bg-sunken', drawn(item) && 'py-5')}>
-      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
+      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : item.still ? 380 : 356}px) * ${r})` }}>
         {picture}
         {answer}
       </div>
@@ -266,7 +265,12 @@ export function ViewerBody({
   )
 
   const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
-  const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
+  const saved = (
+    <p className="mt-1 text-body text-ink-2">
+      Saved {when.format(item.savedAt)}
+      {item.still ? '. It still gives the place away.' : null}
+    </p>
+  )
   // the ride screenshot is drawn by the page: there is no picture to save or share
   const actions = drawn(item) ? null : url === null ? (
     <p className="text-body text-ink-2">This browser no longer has this photo’s file.</p>
@@ -279,7 +283,7 @@ export function ViewerBody({
       ) : null}
       {url ? (
         <Button asChild size="tall" className="flex-1">
-          <a href={url} download={file}>
+          <a href={url} download={savedFileName(item, copy)}>
             <Download strokeWidth={1.5} /> Download
           </a>
         </Button>
