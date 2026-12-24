@@ -135,6 +135,7 @@ test('where only the height of the window changes, the page stays where it is', 
   assert.ok((await phone.js('visualViewport.scale')) > 1.3, 'they haven’t zoomed')
   for (let i = 0; i < 3 && (await phone.js('visualViewport.scale')) > 1; i++) await phone.finger.spread(300, 150, { back: true })
   assert.equal(await phone.js('visualViewport.scale'), 1)
+  await phone.until(`new Promise((rests) => { const from = scrollY; setTimeout(() => rests(scrollY === from), 250) })`) // two fingers leave it gliding
   await phone.js(`scrollTo({ top: 60, behavior: 'instant' })`)
   await phone.turn(700, 340)
   await wait(400)
