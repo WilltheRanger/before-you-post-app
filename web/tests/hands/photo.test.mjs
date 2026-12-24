@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { open } from './browser.mjs'
+import { open, wait } from './browser.mjs'
 
 test('a clue pointed at in the list stands out on the photo and can still be read', async (t) => {
   const page = await open(t, '#/check?sample=screenshot&step=found')
@@ -32,6 +32,25 @@ test('a click on the words of the drop card opens the file window, also when the
   // Firefox lets a click go by 3 px from where the press was, unless the press is prevented
   const press = `new MouseEvent('mousedown', { bubbles: true, cancelable: true })`
   assert.equal(await page.js(`document.querySelector('label p').dispatchEvent(${press})`), false)
+})
+
+test('a browser that hands out made-up pixels sends no photo and says why', async (t) => {
+  const page = await open(t, '#/check')
+  await page.js(`(() => {
+    const { getImageData } = CanvasRenderingContext2D.prototype
+    CanvasRenderingContext2D.prototype.getImageData = function (...where) {
+      const read = getImageData.apply(this, where)
+      read.data.forEach((_, i) => (read.data[i] = (i * 97) % 256))
+      return read
+    }
+  })()`)
+  await page.pick()
+  await page.until(`!!__at('Agree and fix')`)
+  await wait(800) // it is heard once it can be read
+  const { cx, cy } = await page.at('Agree and fix')
+  await page.mouse.click(cx, cy)
+  await page.until(`document.querySelector('.vt-panel [role=alert]')?.innerText.includes('browser')`)
+  assert.equal(await page.js(`server.asked.includes('/v1/fix')`), false)
 })
 
 test('the level’s knob is let go wherever the mouse is, and a pull may leave the pill on its way', async (t) => {

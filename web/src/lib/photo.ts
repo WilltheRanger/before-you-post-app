@@ -58,6 +58,11 @@ export async function copyToSend(url: string): Promise<{ photo: Blob; size: [num
   const scale = Math.min(1, LONG_EDGE / Math.max(w, h))
   canvas.width = Math.max(1, Math.round(w * scale))
   canvas.height = Math.max(1, Math.round(h * scale))
+  // strict protection against fingerprinting (Tor Browser) hands a page made-up pixels, and those would be sent
+  ctx.fillStyle = '#2468ac'
+  ctx.fillRect(0, 0, 1, 1)
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+  if (Math.abs(r - 0x24) + Math.abs(g - 0x68) + Math.abs(b - 0xac) > 24) return null
   // a JPEG has no see-through parts: without a ground, a PNG's would turn black
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)

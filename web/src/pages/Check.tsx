@@ -278,7 +278,7 @@ export default function Check() {
       if (signal.aborted) return
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
       const copied = await copyToSend(sample.photo!.original)
-      if (!copied) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
+      if (!copied) throw new ApiError('This browser couldn’t copy that photo. Try another photo or browser.', 400)
       const steps = paced(follow, signal)
       const response = await fixPhoto(copied.photo, where, signal, proof, level, steps.add)
       const result = resultSample(sample, response, can.fake)
