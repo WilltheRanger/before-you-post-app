@@ -44,6 +44,13 @@ test('Back finds a page where it was left, in every frame, with the level that w
   })
   assert.deepEqual([...new Set(seen)].filter((y) => y !== false), [await page.js('left')])
   assert.equal(await page.js(level), 'Max')
+  await page.show('footer a[href="#/settings"]', 400)
+  await click(page, 'footer a[href="#/settings"]')
+  await page.until(shows('Settings'))
+  await click(page, 'Strong')
+  await back(page)
+  await page.until(shows('Post'))
+  assert.equal(await page.js(level), 'Strong') // the newer one
 })
 
 test('Back finds the place on a phone with less motion too, though the night street gets its height late', async (t) => {
@@ -111,4 +118,31 @@ test('the name in the bar leads to the top, and Back retraces each step, however
   await page.until(at(there))
   await back(page)
   await page.until(at(5000))
+})
+
+test('a flick that is still going takes no other page along, and one that starts over is at its top', async (t) => {
+  const page = await start(t, '#/', { phone: true, height: 664, saved: 14 })
+  const menu = async (link) => {
+    await tap(page, 'Open menu')
+    await page.until(`!!document.querySelector('[role=dialog]')`)
+    await tap(page, `[role=dialog] a[href="${link}"]`)
+  }
+  await from(page, 4000)
+  await menu('#/photos')
+  await page.until(shows('Saved photos'))
+  await page.finger.pull([200, 600], [0, -420], { ms: 80 })
+  await back(page)
+  await page.until(shows('Post'))
+  await wait(600)
+  assert.ok(await page.js(at(4000)), `${await page.js('scrollY')}`)
+  await menu('#/check')
+  await page.until(shows('Fix a photo'))
+  assert.equal(await page.js('scrollY'), 0)
+  assert.ok((await page.finger.pull([200, 600], [0, -300])) > 0)
+  await wait(600)
+  await back(page)
+  await page.until(shows('Post'))
+  await page.js('history.forward()')
+  await page.until(shows('Fix a photo'))
+  assert.deepEqual(await page.js(`[scrollY, document.activeElement.tagName]`), [0, 'H1'])
 })
