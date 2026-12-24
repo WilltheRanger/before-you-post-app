@@ -38,8 +38,12 @@
     <title>Before You Post</title>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript><p class="p-6">Before You Post needs JavaScript. Turn it on, then load this page again.</p></noscript>
+    <div id="root">
+      <!-- seen only where the app hasn't started after 5 s: a browser too old for it, or code that doesn't come -->
+      <style>@keyframes late { to { visibility: visible } }</style>
+      <p style="margin: 0; padding: 24px; font: 16px/24px sans-serif; visibility: hidden; animation: late 1ms 5s forwards">Before You Post is taking a long time to open. If nothing comes, load this page again, or try a newer browser or another device.</p>
+    </div>
+    <noscript><style>#root { display: none }</style><p class="p-6">Before You Post needs JavaScript. Turn it on, then load this page again.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
