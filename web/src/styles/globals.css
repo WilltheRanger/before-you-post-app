@@ -641,6 +641,12 @@
 ::view-transition {
   pointer-events: none;
 }
+/* Firefox takes the picture from the highest thing drawn, and the band of the phone's start begins above the page */
+@supports (-moz-appearance: none) {
+  #root {
+    overflow: clip;
+  }
+}
 html.step-in {
   view-transition-name: none;
 }
