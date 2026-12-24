@@ -287,7 +287,7 @@ export function SiteFooter() {
     chosen = { level: next, over: own }
   }
   return (
-    <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
+    <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden supports-[overflow:clip]:overflow-clip text-night-ink-2">
       <div
         aria-hidden
         // a little too long: at some widths the page ends on half a pixel, which would stay light

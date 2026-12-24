@@ -199,6 +199,12 @@ test('after Back the keyboard goes on from what is in the window, also where its
   assert.ok(top < 700 && bottom > 0, `it is from ${Math.round(top)} to ${Math.round(bottom)}`)
 })
 
+test('nothing pushes the words of the footer up and leaves a light strip under them', async (t) => {
+  const page = await start(t, '#/')
+  await page.js(`document.querySelector('footer p:last-child').scrollIntoView({ block: 'center', behavior: 'instant' })`)
+  assert.equal(await page.js(`document.querySelector('footer').scrollTop`), 0)
+})
+
 test('a flick that is still going takes no other page along, and one that starts over is at its top', async (t) => {
   const page = await start(t, '#/', { phone: true, height: 664, saved: 14 })
   const menu = async (link) => {
