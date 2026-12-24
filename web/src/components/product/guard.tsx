@@ -24,12 +24,6 @@ export const GuardContext = React.createContext<Guard>({ on: false, shown: true,
 
 export const useGuard = () => React.useContext(GuardContext)
 
-/** true when an original should not be drawn right now */
-export const useOriginalHidden = () => {
-  const g = useGuard()
-  return g.on && !g.shown
-}
-
 export function GuardProvider({ children }: { children: React.ReactNode }) {
   const { screenSecurity } = usePrefs()
   const [held, setHeld] = React.useState(false)
