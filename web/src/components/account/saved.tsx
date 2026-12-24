@@ -364,7 +364,8 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
     const turn = (e: WheelEvent) => {
       pressed.current.time = -Infinity // the next press is a new one
       const from = ul.scrollLeft
-      if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) ul.scrollLeft += e.deltaY
+      const by = e.deltaY * (e.deltaMode === e.DOM_DELTA_PAGE ? ul.clientWidth : 1) // a wheel can be set to whole screens
+      if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) ul.scrollLeft += by
       if (ul.scrollLeft !== from) e.preventDefault()
     }
     ul.addEventListener('wheel', turn, { passive: false }) // with React's onWheel the page would go along
