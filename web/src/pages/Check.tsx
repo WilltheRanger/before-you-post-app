@@ -44,6 +44,18 @@ const photoTop = () => document.querySelector('.vt-stage')?.getBoundingClientRec
 let latest: ViewTransition
 
 /*
+  Every step starts at its top, or, in a window too low for its photo and its words (a page at 200%), at the words.
+  Gives back how far down the page its headline is gone.
+*/
+function toStart() {
+  window.scrollTo({ top: 0 })
+  const headline = document.querySelector('.vt-stage + .vt-panel h1')
+  const gone = (headline?.getBoundingClientRect().top ?? 0) - 64
+  headline?.scrollIntoView({ block: 'nearest' })
+  return gone
+}
+
+/*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
   photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
   simply change step. With `more`, the step stays and gets more in it: the words that were there don't dim.
@@ -106,16 +118,28 @@ export default function Check() {
 
   const view = capturing ? 'camera' : step
   const last = React.useRef<string>(view)
+  const readOn = React.useRef(0) // whoever is further down than this has read on
   React.useLayoutEffect(() => {
     if (last.current !== view) {
       toHeading()
       setHovered(null) // the list it was in is gone, and never says that the mouse has left
-      // every step starts at its top, or, in a window too low for its photo and its words (a page at 200%), at the words
-      window.scrollTo({ top: 0 })
-      document.querySelector('.vt-stage + .vt-panel h1')?.scrollIntoView({ block: 'nearest' })
+      readOn.current = toStart()
     }
     last.current = view
   }, [view])
+  // it starts again when a phone is turned or the page is zoomed, unless somebody has read on
+  React.useEffect(() => {
+    let width = window.innerWidth
+    const resized = () => {
+      if (window.innerWidth === width) return // only a phone's own bars, which come and go
+      width = window.innerWidth
+      requestAnimationFrame(() => {
+        if (window.scrollY < readOn.current) readOn.current = toStart()
+      })
+    }
+    window.addEventListener('resize', resized)
+    return () => window.removeEventListener('resize', resized)
+  }, [])
 
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
