@@ -40,7 +40,7 @@ const back = () => {
 
 test('Back finds each page where it was left, and a page that is newly opened starts at its top', () => {
   open('#/')
-  history.replaceState({ level: 'max' }, '') // what the page itself keeps there stays
+  history.replaceState({ second: true }, '') // what is kept there already stays
   scrollY = 8763
   navigate('/check')
   toPlace()
@@ -49,7 +49,7 @@ test('Back finds each page where it was left, and a page that is newly opened st
   navigate('/settings')
   assert.equal(back(), 240)
   assert.equal(back(), 8763)
-  assert.deepEqual(history.state, { level: 'max', y: 8763 })
+  assert.deepEqual(history.state, { second: true, y: 8763 })
 })
 
 test('a page that was left before it had come opens at its top', () => {

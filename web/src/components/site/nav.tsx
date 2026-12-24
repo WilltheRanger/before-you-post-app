@@ -6,7 +6,7 @@ import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/site/reveal'
-import { isLevel, PrivacyLevel, type Level } from '@/components/product/privacy-level'
+import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
@@ -268,13 +268,16 @@ const FOOTER_LINKS: [string, string][] = [
   ['All app screens', '#/screens'],
 ]
 
+let chosen: { level: Level; over: Level } | undefined // the level picked here, and the one in Settings at that time
+
 export function SiteFooter() {
-  // starts on the level picked in Settings, or after Back on the one picked here; the link names a level only when it
-  // differs from the one in Settings
-  const [level, setLevel] = React.useState<Level>(() => (isLevel(history.state?.level) ? history.state.level : readPrefs().level))
+  // starts on the level picked in Settings, or after Back on the one picked here, unless Settings has another one since;
+  // the link names a level only when it differs from the one in Settings
+  const own = readPrefs().level
+  const [level, setLevel] = React.useState(chosen?.over === own ? chosen.level : own)
   const pick = (next: Level) => {
     setLevel(next)
-    history.replaceState({ ...history.state, level: next }, '')
+    chosen = { level: next, over: own }
   }
   return (
     <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
@@ -292,7 +295,7 @@ export function SiteFooter() {
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
             <PrivacyLevel value={level} onChange={pick} className="w-full sm:w-[264px]" />
             <Button asChild size="lg">
-              <Link href={level === readPrefs().level ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
+              <Link href={level === own ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
             </Button>
           </div>
         </Reveal>
