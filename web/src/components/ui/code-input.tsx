@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
   one field. Three and three, with a short rule between them, as wide as the field before it.
 */
 export function CodeInput({
+  ref,
   value,
   onChange,
   onComplete,
@@ -17,11 +18,12 @@ export function CodeInput({
   id,
   describedBy,
 }: {
+  ref?: React.Ref<HTMLInputElement>
   value: string
   onChange: (v: string) => void
   onComplete?: (v: string) => void
   invalid?: boolean
-  readOnly?: boolean // while the code is checked: a field that is switched off loses the keyboard
+  readOnly?: boolean // while the code is checked
   autoFocus?: boolean
   id?: string
   describedBy?: string
@@ -40,6 +42,7 @@ export function CodeInput({
   }
   return (
     <OTPInput
+      ref={ref}
       id={id}
       maxLength={6}
       value={value}
@@ -56,6 +59,7 @@ export function CodeInput({
         by.current = ''
       }}
       onChange={(v) => {
+        if (readOnly) return
         const others = [...v].filter((digit, i) => digit !== value[i]).length
         // filled in by the phone. Typing over a code changes one digit at a time, and isn't done after the first
         if (v.length === 6 && others > 1) replace(v)
@@ -63,20 +67,20 @@ export function CodeInput({
       }}
       onPasteCapture={(e) => {
         const pasted = e.clipboardData.getData('text/plain').replace(/\D/g, '')
-        if (readOnly || pasted.length !== 6) return
+        if (pasted.length !== 6) return
         e.preventDefault() // at the caret it would mix with the code before it
         e.stopPropagation()
-        replace(pasted)
+        if (!readOnly) replace(pasted)
       }}
       onComplete={onComplete}
       pattern={REGEXP_ONLY_DIGITS}
       inputMode="numeric"
       autoComplete="one-time-code"
       autoFocus={autoFocus}
-      readOnly={readOnly}
+      aria-readonly={readOnly || undefined} // the field itself isn't: a phone would put its keyboard away
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
-      containerClassName="flex items-center gap-2 has-[input:read-only]:opacity-60"
+      containerClassName={cn('flex items-center gap-2', readOnly && 'opacity-60')}
       render={({ slots }) => (
         <>
           <div className="flex flex-1 gap-2">

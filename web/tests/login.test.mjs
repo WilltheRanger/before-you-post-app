@@ -15,8 +15,8 @@ test('the code field keeps the keyboard while a code is checked', async (t) => {
   const { load, html } = await components(t)
   const { CodeInput } = await load('components/ui/code-input.tsx')
   const field = /<input[^>]*>/.exec(html(CodeInput, { value: '123456', onChange() {}, readOnly: true }))[0]
-  assert.match(field, / readonly=""/i)
-  assert.doesNotMatch(field, / disabled/)
+  assert.match(field, / aria-readonly="true"/)
+  assert.doesNotMatch(field, / (disabled|readonly)=/i) // a phone puts its keyboard away for either
 })
 
 test('a code that takes the place of a wrong one is sent, as the first one is', async (t) => {
@@ -41,7 +41,8 @@ test('a code that takes the place of a wrong one is sent, as the first one is', 
     assert.deepEqual([now, sent], [text.replace(/\D/g, ''), [now]])
   }
   assert.equal(paste('12', '123456'), true) // and does so with anything else
-  assert.equal(paste('654321', '123456', { readOnly: true }), true)
+  assert.equal(paste('654321', '123456', { readOnly: true }), false) // being checked: neither a paste nor a key changes it
+  field('123456', { readOnly: true }).onChange('12345')
   assert.deepEqual([now, sent], ['123456', []])
   paste('654321', '12')
   assert.deepEqual([now, sent], ['654321', []]) // the field itself reports the first whole one
