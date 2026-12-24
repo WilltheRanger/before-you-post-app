@@ -356,9 +356,11 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
     center(row.current!, pressed.current.id === item.id)
     pressed.current.id = ''
   }, [item])
-  // A plain mouse's wheel goes up and down only: over the row it moves the row, and the page once the row is at its end.
   React.useEffect(() => {
     const ul = row.current!
+    const ro = new ResizeObserver(() => center(ul)) // the phone was turned
+    ro.observe(ul)
+    // A plain mouse's wheel goes up and down only: over the row it moves the row, and the page once the row is at its end.
     const turn = (e: WheelEvent) => {
       pressed.current.time = -Infinity // the next press is a new one
       const from = ul.scrollLeft
@@ -366,7 +368,10 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
       if (ul.scrollLeft !== from) e.preventDefault()
     }
     ul.addEventListener('wheel', turn, { passive: false }) // with React's onWheel the page would go along
-    return () => ul.removeEventListener('wheel', turn)
+    return () => {
+      ro.disconnect()
+      ul.removeEventListener('wheel', turn)
+    }
   }, [])
   return (
     // tabIndex: in Firefox what scrolls would be a stop of its own
