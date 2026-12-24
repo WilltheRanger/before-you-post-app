@@ -104,6 +104,13 @@ test('a thumb on the boarding pass that scrolls it into view sees its clues mark
   assert.deepEqual(await page.js('marked'), [[1, 100], [3, 100], [5, 100], [6, 100], [7, 100]])
 })
 
+test('the fixed pass is fetched before the divider uncovers it', async (t) => {
+  const page = await open(t)
+  await page.show(PASS, 60)
+  await page.until(`${DRAWN} > 2`)
+  assert.ok(await page.js(`performance.getEntriesByType('resource').some((e) => e.name.includes('pass-fixed'))`))
+})
+
 test('the first key ends the marking and shows the line it moves', async (t) => {
   const page = await open(t)
   await page.show(PASS, 60)
