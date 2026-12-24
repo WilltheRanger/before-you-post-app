@@ -51,13 +51,27 @@ const CORNER = {
   none: 'rounded-br-[10px]',
 }
 
+/* A thumb drifts while it holds, and the browser would take that for a scroll and let go. After half a second it is no
+   scroll any more. (The page's own listeners, because React's can't stop a scroll.) */
+function keepHold(label: HTMLButtonElement) {
+  let since = 0
+  const down = (e: TouchEvent) => void (since = e.timeStamp)
+  const drift = (e: TouchEvent) => void (e.timeStamp - since > 500 && e.cancelable && e.preventDefault())
+  label.addEventListener('touchstart', down, { passive: true })
+  label.addEventListener('touchmove', drift, { passive: false })
+  return () => {
+    label.removeEventListener('touchstart', down)
+    label.removeEventListener('touchmove', drift)
+  }
+}
+
 /*
   Press and hold to see the original. Over the fixed copy it sits flush in the photo's top left
   corner, like the verdict label sits in the bottom one, in ink: a control, not an answer. Over an
   empty frame (before the fix, or when the check couldn't run) it is the frame's one thing: the
   whole frame is the button, with an eye and its words in the middle, which step away while held so
   the original shows whole. A pointer holds it with pointer capture, so sliding a finger off
-  doesn't leave the original up; a finger waits a beat first, so a scroll that starts on the frame
+  doesn't leave the original up; a finger waits a beat first, so a scroll that starts there
   lets go before anything shows. The keyboard holds it with Space or Enter. No long-press menu, so
   the original can't be saved from here. While the planned phone app sees a recording (locked),
   the empty frame says why it stays empty instead.
@@ -100,8 +114,8 @@ export function HoldToSee({
       if (e.button !== 0) return
       e.currentTarget.setPointerCapture(e.pointerId)
       window.clearTimeout(wait.current)
-      // a finger on the whole frame may be starting a scroll, which cancels the pointer: wait a beat
-      if (place === 'center' && e.pointerType === 'touch') wait.current = window.setTimeout(() => g.setShown(true), 120)
+      // a finger may be starting a scroll, which cancels the pointer: wait a beat
+      if (e.pointerType !== 'mouse') wait.current = window.setTimeout(() => g.setShown(true), 120)
       else g.setShown(true)
     },
     onPointerUp: release,
@@ -148,11 +162,12 @@ export function HoldToSee({
     )
   return (
     <button
+      ref={keepHold}
       type="button"
       aria-pressed={g.shown}
       {...hold}
       className={cn(
-        'absolute left-0 top-0 z-10 inline-flex min-h-9 touch-none select-none items-center gap-1.5 px-3 text-[13px] font-semibold leading-[18px] tracking-[-0.005em] [-webkit-touch-callout:none]',
+        'absolute left-0 top-0 z-10 inline-flex min-h-9 touch-pan-y select-none items-center gap-1.5 px-3 text-[13px] font-semibold leading-[18px] tracking-[-0.005em] [-webkit-touch-callout:none]',
         'bg-ink-1 text-page outline-none transition-colors duration-[var(--dur-press)] focus-visible:shadow-[inset_0_0_0_2px_currentColor]',
         // a finger-sized target without a bigger label: the hit area runs on past the label's edges
         'after:absolute after:-bottom-2 after:-right-2 after:left-0 after:top-0',
