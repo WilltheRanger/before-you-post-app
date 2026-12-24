@@ -290,8 +290,7 @@ export function ViewerBody({
   const saved = (
     // with a second line for every photo as soon as one of them needs it
     <p className={cn('mt-1 text-body text-ink-2', !compact && items.some((i) => i.still) && 'min-h-[2lh]')}>
-      Saved {when.format(item.savedAt)}
-      {item.still ? '. It still gives the place away.' : null}
+      {`Saved ${when.format(item.savedAt)}${item.still ? '. It still gives the place away.' : ''}`}
     </p>
   )
   // the ride screenshot is drawn by the page: there is no picture to save or share

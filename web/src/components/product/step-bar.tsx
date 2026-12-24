@@ -62,7 +62,7 @@ export function StepBar({
         </span>
         {/* a narrow phone keeps the line for the name: on two, it would push the clues down */}
         <span className={cn('tabular shrink-0 text-small text-ink-3', long ? 'max-[374px]:hidden' : 'max-[329px]:hidden', over && 'invisible')}>
-          {at + 1} of {steps.length}
+          {`${at + 1} of ${steps.length}`}
         </span>
       </p>
     </div>

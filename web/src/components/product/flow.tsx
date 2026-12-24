@@ -629,7 +629,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     <>
       {/* on a phone that can't share, the longer word needs the icon's room, or the bar grows a second row */}
       {own?.shares ? <Share /> : compact ? null : <Download />}
-      {own?.shares ? 'Share' : 'Download'} {what}
+      <span>{`${own?.shares ? 'Share' : 'Download'} ${what}`}</span>
     </>
   )
   // What else to do with it is quiet, by the list's heads: keep it in the account, and on a phone have the file too,

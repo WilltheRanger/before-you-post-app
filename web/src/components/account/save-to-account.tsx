@@ -86,7 +86,7 @@ export function SaveToAccount({
           }}
         >
           <BookmarkPlus strokeWidth={1.5} />
-          {busy ? 'Saving…' : 'Save to your account'}
+          <span>{busy ? 'Saving…' : 'Save to your account'}</span>
         </Button>
       )}
       <SaveSheet
@@ -139,7 +139,7 @@ export function useSaveAuth(
       {flow.form}
       {flow.step === 'email' ? (
         <p className="mt-6 text-body text-ink-2">
-          {mode === 'login' ? 'New here? ' : 'Have an account? '}
+          <span>{mode === 'login' ? 'New here? ' : 'Have an account? '}</span>
           <button
             type="button"
             onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}

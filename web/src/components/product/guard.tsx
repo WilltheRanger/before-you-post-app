@@ -175,7 +175,7 @@ export function HoldToSee({
       )}
     >
       <Eye aria-hidden className="size-[15px]" strokeWidth={2} />
-      {g.shown ? 'Showing original' : 'Hold to see original'}
+      <span>{g.shown ? 'Showing original' : 'Hold to see original'}</span>
     </button>
   )
 }

@@ -11,7 +11,8 @@ export function RollText({ text, stagger = 18 }: { text: string; stagger?: numbe
     <span key={text}>
       <span className="sr-only">{text}</span>
       {[...text].map((ch, i) => (
-        <span aria-hidden key={i} className="roll-char" style={{ animationDelay: `${i * stagger}ms` }}>
+        // a browser that translates the page would take each letter for a word
+        <span aria-hidden translate="no" key={i} className="roll-char" style={{ animationDelay: `${i * stagger}ms` }}>
           {ch}
         </span>
       ))}

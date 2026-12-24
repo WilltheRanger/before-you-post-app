@@ -29,7 +29,8 @@ export function BigWord({ text, hang, right = false, className }: { text: string
     })
   }, [text, hang, className])
   return (
-    <div aria-hidden className="relative">
+    // a browser that translates the page would take each letter for a word
+    <div aria-hidden translate="no" className="relative">
       {words.map((w, k) => {
         const next = words[k + 1]
         return (
