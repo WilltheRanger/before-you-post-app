@@ -978,10 +978,10 @@ export function PanelShell({
           ref={compact && onPage ? barRef : undefined}
           className={cn(
             'flex flex-col gap-2',
-            // on phones the actions sit in a bar at the bottom; on desktop they follow the content, and in
-            // a short window the content fades out under them
+            // on phones the actions sit in a bar at the bottom, unless it would take most of a page at 400%; on desktop
+            // they follow the content, and in a short window the content fades out under them
             compact
-              ? 'sticky bottom-0 z-10 mx-[calc(-1*var(--gutter,16px))] mt-auto gap-1 bg-page px-[var(--gutter,16px)] pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
+              ? 'sticky bottom-0 z-10 [@media(max-height:320px)_and_(max-width:520px)]:static mx-[calc(-1*var(--gutter,16px))] mt-auto gap-1 bg-page px-[var(--gutter,16px)] pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
               : 'pt-8 [@media(max-height:720px)]:pt-6',
             !compact &&
               onPage &&

@@ -365,6 +365,12 @@
   :is(header, .sticky) :focus-visible {
     scroll-margin-block: 0; /* this stays put itself */
   }
+  /* on a page at 400% the check's button bar lies at its end (PanelShell), so messages needn't stand above it */
+  @media (max-height: 320px) and (max-width: 520px) {
+    :root {
+      --toast-bottom: 16px !important;
+    }
+  }
   ::selection {
     background: var(--brand-tint);
     color: var(--ink-1);
