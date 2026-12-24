@@ -75,6 +75,15 @@ test('a finger that came down before something came doesn’t press it when it l
   assert.equal(send('click', { target: agree, timeStamp: 1200, detail: 0 }), true) // a key
 })
 
+test('a field that has just come takes a quick tap', (t) => {
+  const [save, email] = [{ closest: () => null }, { closest: (selector) => (selector === ':read-write' ? {} : null) }]
+  let page = [save]
+  const send = listen(t, () => page)
+  assert.equal(send('pointerdown', { target: save, timeStamp: 1000 }), true)
+  page = [email]
+  assert.deepEqual(['pointerdown', 'mousedown', 'click'].map((type) => send(type, { target: email, timeStamp: 1600 })), [true, true, true])
+})
+
 test('a tap beside a sheet counts, though that ground is marked like what the sheet covers', (t) => {
   const beside = { closest: () => ({}) }
   const send = listen(t, () => [beside])

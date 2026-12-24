@@ -30,8 +30,8 @@ export function ignoreHaste() {
   const isHasty = hasty(() => [...document.querySelectorAll('*')].filter((e) => !e.closest('[data-aria-hidden]')))
   let ignoring = false
   const hear = (e: Event) => {
-    // a tap is aimed anew when the finger lifts, and by then something may have come
-    if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = isHasty(e as PointerEvent)
+    // a tap is aimed anew when the finger lifts, and by then something may have come. In a field it can do no harm
+    if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = isHasty(e as PointerEvent) && !(e.target as Element).closest(':read-write')
     // a key that presses a button makes a click too, one that counts no presses
     if (!ignoring || (e.type === 'click' && !(e as MouseEvent).detail)) return
     e.stopImmediatePropagation()
