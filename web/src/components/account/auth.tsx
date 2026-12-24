@@ -63,6 +63,7 @@ export function useAuthFlow({
   }, [])
   const done = (created: boolean) => {
     if (here.current) onDone(address, created)
+    here.current = false // the button goes on working until the next page is there
   }
 
   // the keyboard goes on in the field, and what is typed there takes the place of what it holds
@@ -119,7 +120,7 @@ export function useAuthFlow({
       // it may be right: the button tries it again, and typing starts it over
       if (document.activeElement === field.current) field.current?.select()
     } finally {
-      setBusy(false)
+      if (here.current) setBusy(false)
     }
   }
 
@@ -134,7 +135,7 @@ export function useAuthFlow({
     } catch (e) {
       setProblem(said(e))
     } finally {
-      setBusy(false)
+      if (here.current) setBusy(false)
     }
   }
 
