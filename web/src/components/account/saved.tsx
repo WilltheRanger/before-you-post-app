@@ -347,6 +347,17 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
         ? Math.max(here.offsetLeft + PEEK - room, Math.min(here.offsetLeft - PEEK, scrollLeft))
         : here.offsetLeft - room / 2
   }, [item])
+  // A plain mouse's wheel goes up and down only: over the row it moves the row, and the page once the row is at its end.
+  React.useEffect(() => {
+    const ul = row.current!
+    const turn = (e: WheelEvent) => {
+      const from = ul.scrollLeft
+      if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) ul.scrollLeft += e.deltaY
+      if (ul.scrollLeft !== from) e.preventDefault()
+    }
+    ul.addEventListener('wheel', turn, { passive: false }) // with React's onWheel the page would go along
+    return () => ul.removeEventListener('wheel', turn)
+  }, [])
   return (
     <ul ref={row} aria-label="Your saved photos" className="relative -m-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none]">
       {items.map((i) => (
