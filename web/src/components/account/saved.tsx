@@ -11,6 +11,7 @@ import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
 import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { HASTE_MS } from '@/lib/haste'
 import { backTo } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { share } from '@/lib/share'
@@ -147,8 +148,9 @@ export function SavedViewer({
               backTo(last.current && document.getElementById(tileId(last.current)))
             }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowRight') step(1)
-              if (e.key === 'ArrowLeft') step(-1)
+              if ((e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') || e.altKey || e.ctrlKey || e.metaKey) return
+              e.preventDefault() // the browser would move the row as well, if the keyboard is in it
+              step(e.key === 'ArrowRight' ? 1 : -1)
             }}
           >
             <header className="sticky top-0 z-20 shrink-0 bg-page">
@@ -328,12 +330,22 @@ export function ViewerBody({
   )
 }
 
+const PEEK = 24 // px of the row beside the open photo that stay in sight, so that the next one shows
+
 /* The other saved photos, small, in one row that scrolls sideways. The one that is open has the ring. */
 function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto; onOpen?: (item: SavedPhoto) => void }) {
   const row = React.useRef<HTMLUListElement>(null)
+  const pressed = React.useRef({ id: '', time: -Infinity, x: 0 })
   React.useEffect(() => {
     const here = row.current?.querySelector<HTMLElement>('[aria-current]')
-    if (here && row.current) row.current.scrollLeft = here.offsetLeft - (row.current.clientWidth - here.offsetWidth) / 2
+    if (!here || !row.current) return
+    const { scrollLeft, clientWidth } = row.current
+    const room = clientWidth - here.offsetWidth
+    // it goes to the middle, but after a press on it the row moves only as far as it has to
+    row.current.scrollLeft =
+      pressed.current.id === item.id
+        ? Math.max(here.offsetLeft + PEEK - room, Math.min(here.offsetLeft - PEEK, scrollLeft))
+        : here.offsetLeft - room / 2
   }, [item])
   return (
     <ul ref={row} aria-label="Your saved photos" className="relative -m-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none]">
@@ -343,7 +355,13 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
             type="button"
             aria-label={`${savedName(i)}, saved ${when.format(i.savedAt)}`}
             aria-current={i.id === item.id || undefined}
-            onClick={() => onOpen?.(i)}
+            onClick={(e) => {
+              const { time, x } = pressed.current
+              // the second press of a double one was meant for the same photo, though the row may have moved by then
+              if (e.detail && e.timeStamp - time < HASTE_MS && Math.abs(e.clientX - x) < e.currentTarget.offsetWidth / 2) return
+              pressed.current = { id: i.id, time: e.timeStamp, x: e.clientX }
+              onOpen?.(i)
+            }}
             className={cn(
               'relative block h-16 w-[52px] overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
               i.id === item.id
