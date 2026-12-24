@@ -1,3 +1,4 @@
+import * as React from 'react'
 import { OTPInput, REGEXP_ONLY_DIGITS, type SlotProps } from 'input-otp'
 import { cn } from '@/lib/utils'
 
@@ -30,11 +31,30 @@ export function CodeInput({
     onChange(v)
     if (value.length === 6) onComplete?.(v)
   }
+  const by = React.useRef('') // mouse, touch or pen; nothing for a press on the label, or a screen reader's
+  // the real digits lie squeezed together under the first box, so the browser takes every press for one behind the last
+  const toBox = ({ currentTarget: field, clientX }: React.MouseEvent<HTMLInputElement>) => {
+    const [, ...later] = field.closest('[data-input-otp-container]')!.querySelectorAll('[data-box]')
+    const i = Math.min(later.filter((box) => box.getBoundingClientRect().left <= clientX).length, value.length)
+    field.setSelectionRange(i, Math.min(i + 1, value.length))
+  }
   return (
     <OTPInput
       id={id}
       maxLength={6}
       value={value}
+      onPointerDown={(e) => (by.current = e.pointerType)}
+      onMouseDown={(e) => {
+        if (by.current !== 'mouse' || e.button) return
+        e.preventDefault()
+        e.currentTarget.focus()
+        toBox(e)
+      }}
+      // a finger's press counts once it ends: until then it can become a scroll, or a long press to paste
+      onClick={(e) => {
+        if (by.current && by.current !== 'mouse') toBox(e)
+        by.current = ''
+      }}
       onChange={(v) => {
         const others = [...v].filter((digit, i) => digit !== value[i]).length
         // filled in by the phone. Typing over a code changes one digit at a time, and isn't done after the first
@@ -79,6 +99,7 @@ export function CodeInput({
 function Slot({ char, isActive, hasFakeCaret, invalid }: SlotProps & { invalid: boolean }) {
   return (
     <div
+      data-box
       className={cn(
         'tabular relative grid h-14 min-w-0 flex-1 place-items-center rounded-lg bg-surface text-[24px] font-semibold leading-none text-ink-1',
         'shadow-[inset_0_0_0_1px_var(--edge)] transition-shadow duration-[var(--dur-press)] ease-[var(--ease)]',
