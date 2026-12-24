@@ -204,6 +204,12 @@ def dhash(img: Image.Image, size: int = 8) -> bytes:
     return bits.to_bytes(size * size // 8, "big")
 
 
+def is_empty(img: Image.Image) -> bool:
+    """Nothing but white or nothing but black: what a browser sends that failed to draw the photo."""
+    low, high = zip(*img.getextrema(), strict=True)
+    return min(low) > 250 or max(high) < 5
+
+
 def salted_fingerprint(img: Image.Image, salt: str) -> str:
     """Keyed fingerprint so the stored value can't be matched to a photo
     without the server's salt."""
