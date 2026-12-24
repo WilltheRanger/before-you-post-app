@@ -78,8 +78,14 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
   return (
     <label
       data-over={over || undefined}
+      // a label lets a click go by when the hand slips (Chrome once a word is marked, Firefox from 3 px on), so pass it on here
+      onClick={(e) => {
+        const field = e.currentTarget.control
+        if (e.target === field) return
+        e.preventDefault()
+        field?.click()
+      }}
       className={cn(
-        // a hand that slips during the click would mark the words, and a click that marks words opens nothing
         'group flex w-full cursor-pointer select-none flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
         // at night the card and the band behind it are two dark blues, so it takes a lighter one
         '[--drop:var(--card-surface)] [[data-theme=dark]_&]:[--drop:var(--slot)]',
