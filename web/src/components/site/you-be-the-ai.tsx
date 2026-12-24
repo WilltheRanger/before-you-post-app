@@ -10,7 +10,6 @@ import streetNight from '@/assets/photos/night/street-night.webp'
 import streetDay from '@/assets/photos/night/street-day.webp'
 import skyDay from '@/assets/photos/night/sky-day.webp'
 import streetLight from '@/assets/photos/night/street-light.webp'
-import streetLit from '@/assets/photos/night/street-lit.webp'
 
 /*
   "You be the AI": the porch photo at night, and a light to look round it with. Three things in it give
@@ -450,7 +449,7 @@ export function YouBeTheAI() {
           {/* the light: a soft pool of it, then the lens */}
           <Light innerRef={poolIn} ref={pool} r={g.r * POOL} size={size} className="[mask-image:radial-gradient(closest-side,rgb(0_0_0/0.42)_24%,transparent)]">
             <Scene g={g}>
-              <img src={streetLit} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
+              <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
           </Light>
