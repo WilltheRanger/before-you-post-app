@@ -10,6 +10,7 @@ what has already been decided, what we have measured, and how the environment be
 | [decisions.md](decisions.md) | before proposing a change to scope, models, rules or the UI; settled questions and open ones |
 | [api.md](api.md) | before wiring the app to the server; fields, responses and fake mode |
 | [made-up-names.md](made-up-names.md) | to see what a made-up street name still says about you, and how we measured it |
+| [SECURITY.md](../SECURITY.md) | to see how we tried to break it ourselves, what worked, and what is still open |
 | [photo-fixer.md](photo-fixer.md) | to see what happens to a photo, run the app with the server, or connect optional providers |
 | [live-testing.md](live-testing.md) | before touching the attacker, rules or thresholds; what real API runs showed |
 | [environment.md](environment.md) | before running anything in a Claude Code cloud session or against live APIs |
