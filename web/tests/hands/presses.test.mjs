@@ -55,9 +55,7 @@ test('whoever goes on tapping agrees to nothing and deletes nothing', async (t) 
     for (let i = 0; i < 5 && !(await asked()).length; i++) await page.finger.tap(cx, y + h * down)
     const pause = await page.js('Math.max(...taps.map((ms, i) => ms - (taps[i - 1] ?? ms)))')
     if (pause > 650) return t.skip(`a tap ${Math.round(pause)} ms after the last one counts, as it should`)
-    assert.deepEqual(await asked(), [])
-    await wait(800) // it hears once the tapping is over
-    assert.equal(await page.under(cx, y + h * down), comes)
+    assert.deepEqual([await asked(), await page.under(cx, y + h * down)], [[], comes])
   }
   await page.js('scrollTo(0, 1e6)')
   await goOn('Delete account', 0.8, 'Delete account') // the red one of the question
@@ -77,21 +75,6 @@ test('whoever goes on tapping agrees to nothing and deletes nothing', async (t) 
   await page.finger.tap(cx, cy)
   await page.until(`[...document.querySelectorAll('button')].some((e) => e.innerText === 'Take photo' && !e.disabled)`)
   await goOn('Take photo', 0.3, 'Agree and fix')
-})
-
-test('a hand that goes on tapping and strays deletes nothing either, and a calm tap does', async (t) => {
-  const page = await open(t, '#/settings', { phone: true, saved: 1 })
-  await page.js(`(scrollTo(0, 1e6), window.taps = [], addEventListener('touchstart', (e) => taps.push(e.timeStamp)))`)
-  const { cx, y, h } = await page.at('Delete account')
-  const deleted = `server.asked.includes('/v1/account/delete')`
-  const at = (i) => [cx + (i % 2) * 40, y + h * 0.8] // on the red one of the question
-  await page.finger.play(...Array.from({ length: 9 }, (_, i) => [[i * 200, 'touchStart', at(i)], [i * 200 + 60, 'touchEnd']]).flat())
-  const pause = await page.js('Math.max(...taps.map((ms, i) => ms - (taps[i - 1] ?? ms)))')
-  if (pause > 650) return t.skip(`a tap ${Math.round(pause)} ms after the last one counts, as it should`)
-  assert.equal(await page.js(deleted), false)
-  await wait(800)
-  await page.finger.tap(...at(0))
-  await page.until(deleted)
 })
 
 test('a second tap deletes nothing before its question can be read, wherever it lands', async (t) => {

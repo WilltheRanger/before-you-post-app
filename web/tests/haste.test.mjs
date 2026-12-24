@@ -37,7 +37,7 @@ test('whoever goes on pressing gets through to the X of a menu, but not to a but
 function listen(t, page) {
   const hear = {}
   // `late` is on what doesn't hear presses yet
-  const late = (e) => ({ animationName: 'hear-late', effect: { target: e }, set currentTime(ms) { e.late.push(ms) } })
+  const late = (target) => ({ animationName: 'hear-late', effect: { target } })
   globalThis.document = { querySelectorAll: page, getAnimations: () => [{ animationName: 'caret-blink' }, ...page().filter((e) => e.late).map(late)] }
   globalThis.addEventListener = (type, listener) => (hear[type] = listener)
   t.after(() => {
@@ -77,17 +77,16 @@ test('a finger that came down before something came doesn’t press it when it l
   assert.equal(send('click', { target: agree, timeStamp: 1200, detail: 0 }), true) // a key
 })
 
-test('a finger that came down before a button heard it makes that wait anew, and doesn’t press it when it lifts', (t) => {
+test('a finger that came down before a button heard it doesn’t press it when it lifts, and the next one does', (t) => {
   const step = { closest: () => null }
-  const agree = { closest: () => null, contains: (e) => e === agree, late: [] }
+  const agree = { closest: () => null, contains: (e) => e === agree, late: true }
   const send = listen(t, () => [step, agree])
   const lift = (timeStamp) => ['mousedown', 'mouseup', 'click'].map((type) => send(type, { target: agree, timeStamp }))
   assert.equal(send('pointerdown', { target: step, timeStamp: 1000 }), true)
-  assert.deepEqual(agree.late, [0])
   delete agree.late
-  assert.deepEqual(lift(2100), [false, false, false])
-  assert.equal(send('pointerdown', { target: agree, timeStamp: 2900 }), true)
-  assert.deepEqual(lift(2980), [true, true, true])
+  assert.deepEqual(lift(1400), [false, false, false])
+  assert.equal(send('pointerdown', { target: agree, timeStamp: 1800 }), true)
+  assert.deepEqual(lift(1880), [true, true, true])
 })
 
 test('a field that has just come takes a quick tap', (t) => {

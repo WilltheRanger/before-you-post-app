@@ -33,11 +33,9 @@ export function ignoreHaste() {
   const hear = (e: Event) => {
     const at = e.target as Element
     if (e.type === 'pointerdown') {
-      // a button that hears no presses yet waits anew after each of them, for a hand that goes on beside it, and is
-      // never pressed by a finger that came down before it heard
+      // a button that hears no presses yet isn't pressed either by a finger that lifts once it does
       const late = document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'hear-late')
       deaf = late.map((a) => (a.effect as KeyframeEffect).target)
-      late.forEach((a) => (a.currentTime = 0))
     }
     // a tap is aimed anew when the finger lifts, and by then something may have come. In a field it can do no harm
     if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = (isHasty(e as PointerEvent) || deaf.some((b) => b?.contains(at))) && !at.closest(':read-write')
