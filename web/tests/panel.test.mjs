@@ -106,6 +106,20 @@ test('what left the device can be read after every answer', async (t) => {
       }
 })
 
+test('on a phone the small print is right above the button bar, however short the page, because messages count on it', async (t) => {
+  const { load, html } = await components(t)
+  const { CompactContext, Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const own = { scored: true, clues: [], shares: true, sent: { size: [2048, 1152], located: false, saved: [] } }
+  for (const [step, first] of [['result', 'What left'], ['unscored', 'What left'], ['miss', 'Another photo']]) {
+    const page = html(CompactContext.Provider, { value: true }, createElement(Panel, { ctx: staticCtx({ sample: getSample('porch'), step, own }) }))
+    // the box round the list takes the room that is left over, and the small print goes to its foot
+    assert.match(page, new RegExp(`<div class="[^"]*\\bgrow\\b[^"]*">.*<div class="[^"]*\\bmt-auto\\b[^"]*"><button[^>]*>${first}`), step)
+    assert.equal(page.match(/ data-keep="/g).length, 1) // the quiet buttons, which messages look for
+  }
+})
+
 test('a photo nothing was changed in is not called fixed', async (t) => {
   const { load, html } = await components(t)
   const { Panel } = await load('components/product/flow.tsx')

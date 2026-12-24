@@ -624,7 +624,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   const accounts = !!session || own?.accounts !== false
   const keep =
     own && (own.shares || accounts) ? (
-      <div className={cn('flex flex-wrap items-center gap-x-4', clued ? 'justify-end' : '-my-2')}>
+      <div data-keep className={cn('flex flex-wrap items-center gap-x-4', clued ? 'justify-end' : '-my-2')}>
         {own.shares ? (
           <Button variant="ghost" className={cn('-ml-2 px-2 text-small', !accounts && '-mr-2')} onClick={ctx.download}>
             <Download strokeWidth={1.5} />
@@ -969,10 +969,13 @@ export function PanelShell({
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
       {children || (compact && foot) ? (
-        <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
+        <div
+          className={cn('flex flex-col gap-6', compact && foot && 'grow', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}
+        >
           {children}
           {compact && foot ? (
-            <div ref={onPage ? barRef : undefined} className="-mx-4 flex flex-wrap justify-center">
+            // right above the bar on a page shorter than the screen too: that is where messages stay clear of it
+            <div ref={onPage ? barRef : undefined} className="-mx-4 mt-auto flex flex-wrap justify-center">
               {foot}
             </div>
           ) : null}

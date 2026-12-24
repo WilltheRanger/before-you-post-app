@@ -4,6 +4,7 @@ import { Drawer } from 'vaul'
 import { X } from 'lucide-react'
 import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/use-media'
 
@@ -31,6 +32,7 @@ export function ResponsiveSheet({
   const focus = {
     onOpenAutoFocus: (e: Event) => {
       opener.current = document.activeElement as HTMLElement | null
+      toast.dismiss() // what the page was saying would lie on it
       // the drawer leaves it on the page behind; on its first field it would bring up the keyboard
       if (!desktop) (e.currentTarget as HTMLElement).focus({ preventScroll: true })
     },
