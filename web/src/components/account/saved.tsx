@@ -245,7 +245,7 @@ export function ViewerBody({
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
   const photo = compact ? (
     <div className={cn('flex justify-center bg-sunken', drawn(item) && 'py-5')}>
-      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(200px, 100svh - ${drawn(item) ? 396 : 356}px) * ${r})` }}>
+      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(${drawn(item) ? '160px, 100svh - 396px' : '200px, 100svh - 356px'}) * ${r})` }}>
         {picture}
         {answer}
       </div>
@@ -253,7 +253,7 @@ export function ViewerBody({
   ) : (
     <div
       className="sticky top-16 flex h-[calc(100dvh-64px)] items-center justify-center self-start bg-sunken"
-      style={{ width: `min(62vw, calc((100dvh - 64px) * ${drawn(item) ? 0.8 : r}))` }}
+      style={{ width: `min(100%, calc((100dvh - 64px) * ${drawn(item) ? 0.8 : r}))` }}
     >
       <div
         className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
@@ -269,7 +269,7 @@ export function ViewerBody({
   const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
   // the ride screenshot is drawn by the page: there is no picture to save or share
   const actions = drawn(item) ? null : url === null ? (
-    <p className="text-body text-ink-2">This browser no longer has this photo’s file.</p>
+    <p className="flex min-h-12 items-center text-body text-ink-2">This browser no longer has this photo’s file.</p>
   ) : (
     <div className="flex gap-2">
       {canShare ? (
@@ -297,27 +297,29 @@ export function ViewerBody({
       Delete from your account
     </Button>
   )
+  // The small photos and the buttons keep their places from photo to photo, whatever its shape: on a phone at the foot
+  // of the window, on a computer in a column of one width. Where there are no buttons their place stays empty.
   if (compact)
     return (
       <div className="@container flex flex-1 flex-col">
         {photo}
         <div className="flex flex-1 flex-col px-4 pt-5 @2xl:px-12">
           {words ? words(name, saved) : <>{name}{saved}</>}
-          {others ? <div className="mt-3">{others}</div> : null}
-          <div className="flex">{remove}</div>
+          {others ? <div className="mt-auto pb-1.5 pt-3">{others}</div> : null}
+          <div className={cn('flex', others && !actions && 'mb-22')}>{remove}</div>
           {actions ? (
-            <div ref={barRef} className="sticky bottom-0 -mx-4 mt-auto bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12">{actions}</div>
+            <div ref={barRef} className={cn('sticky bottom-0 -mx-4 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12', !others && 'mt-auto')}>{actions}</div>
           ) : null}
         </div>
       </div>
     )
   return (
-    <div className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
+    <div className="grid flex-1 grid-cols-[minmax(0,1fr)_38vw]">
       {photo}
       <div className="flex px-8 xl:px-12">
         <div className="mx-auto flex w-full max-w-[440px] flex-col justify-center py-6">
           {words ? words(name, saved) : <>{name}{saved}</>}
-          {actions ? <div className="mt-8">{actions}</div> : null}
+          {actions || others ? <div className="mt-8 min-h-12">{actions}</div> : null}
           <div className="mt-2 flex">{remove}</div>
           {others ? <div className="mt-8">{others}</div> : null}
         </div>
