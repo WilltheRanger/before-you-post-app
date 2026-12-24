@@ -32,6 +32,18 @@ export const standIn = (options) => `(() => {
     failed: { band: 'block', passed: false, reasons: ['attacker_picked_street'], near_chance: { town: false, street: false } },
     unscored: { band: 'unknown', passed: false, reasons: ['no_location'], near_chance: { town: null, street: null } },
   }
+  // Chrome puts a colour profile into the JPEG. The server never does, and the app takes nothing extra from it.
+  const bare = (url) => {
+    const raw = atob(url.split(',')[1])
+    let at = 2
+    let kept = raw.slice(0, 2)
+    while (raw.charCodeAt(at + 1) !== 0xda) {
+      const end = at + 2 + raw.charCodeAt(at + 2) * 256 + raw.charCodeAt(at + 3)
+      if (raw.charCodeAt(at + 1) !== 0xe2) kept += raw.slice(at, end)
+      at = end
+    }
+    return 'data:image/jpeg;base64,' + btoa(kept + raw.slice(at))
+  }
   const fix = async (form) => {
     const picture = await createImageBitmap(form.get('image'))
     const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height })
@@ -42,11 +54,11 @@ export const standIn = (options) => `(() => {
     const swapped = CLUES.map((clue) => ({ ...clue, action: 'swapped' }))
     const failed = server.answer === 'failed'
     const result = {
-      type: 'result', request_id: 'made-up', photo: canvas.toDataURL('image/jpeg', 0.9),
+      type: 'result', request_id: 'made-up', photo: bare(canvas.toDataURL('image/jpeg', 0.9)),
       fixes: failed ? swapped.slice(1) : swapped,
       not_fixed: failed ? [{ ...CLUES[0], reason: 'still_found' }] : [],
       before: server.answer === 'unscored' ? null : { band: 'block' },
-      after: { hidden_data: [], checklist_hits: [], tested_against: 'made-up', clues: [], ...AFTER[server.answer] },
+      after: { hidden_data: [], checklist_hits: [], tested_against: 'search', clues: [], ...AFTER[server.answer] },
     }
     const lines = [{ type: 'found', clues: CLUES }, ...CLUES.map((clue) => ({ type: 'fixed', ...clue })), { type: 'checking' }, result]
     const body = new ReadableStream({
