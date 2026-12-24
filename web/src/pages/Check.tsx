@@ -286,9 +286,9 @@ export default function Check() {
       if (signal.aborted) return
       const shut = closed(can)
       if (shut) throw new ApiError(shut, 0, true)
-      const proof = can.turnstile ? await challenge(bot.current, signal) : null
+      const proof = can.turnstile ? await challenge(bot.current, signal).catch(() => null) : null // a blocker may stop its script
       if (signal.aborted) return
-      if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)
+      if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser. A content blocker may be in the way.', 403)
       const where = scored ? await eligibleUpload(file, camera) : null
       if (signal.aborted) return
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
