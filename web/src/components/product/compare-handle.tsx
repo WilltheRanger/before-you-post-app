@@ -24,7 +24,10 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         moves sideways, or lifts without having moved.
       */
       style={{ touchAction: 'pan-y' }}
-      onPointerDownCapture={() => setHeld(true)} // before Radix hears the press, so that it lands under the hand too
+      onPointerDownCapture={(e) => {
+        if (e.button) e.stopPropagation() // the browser's own: its menu, and its scrolling with the wheel pressed
+        else setHeld(true) // before Radix hears the press, so that it lands under the hand too
+      }}
       onLostPointerCapture={() => setHeld(false)}
       onPointerDown={(e) => {
         finger.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null
