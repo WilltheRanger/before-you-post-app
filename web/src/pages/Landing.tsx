@@ -179,7 +179,7 @@ function Split({
   body: string
   panel: 'surface' | 'raised' | 'tint'
   flip?: boolean
-  full?: boolean // what is in the panel fills it and gives it its height; it rounds its own corners, so a lens can hang over them
+  full?: boolean // what is in the panel fills it, gives it its height and rounds its own corners
   children: React.ReactNode
 }) {
   const panelBg = { surface: 'bg-surface', raised: 'bg-raised', tint: 'bg-panel-blue' }[panel]
