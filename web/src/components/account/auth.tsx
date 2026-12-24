@@ -116,6 +116,7 @@ export function useAuthFlow({
       setStep('finish')
     } catch (e) {
       setProblem(said(e))
+      field.current?.select() // it may be right: the button tries it again, and typing starts it over
     } finally {
       setBusy(false)
     }

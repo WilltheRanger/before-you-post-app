@@ -20,8 +20,11 @@ const toCode = async (page) => {
 }
 
 test('after a wrong code the right one is typed over it, and goes in', async (t) => {
-  const page = await open(t, '#/login')
+  const page = await open(t, '#/login', { server: { fails: { '/v1/login': 1 } } }) // no answer at all: a status that can't be
   await toCode(page)
+  await page.keys.type('000000')
+  await page.until(says('Check your connection'))
+  await page.js('server.fails = {}')
   await page.keys.type('000000')
   await page.until(says('That code didn’t work'))
   await page.keys.type('123456')
