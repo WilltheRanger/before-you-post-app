@@ -163,7 +163,7 @@ export default function Check() {
   const [demo, setDemo] = React.useState(false)
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
-  const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
+  const had = React.useRef<{ sample: Sample; clues: Clue[]; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
   const lost = copy && copy !== kept ? unsaved(sample.clues, !!upload?.camera) : undefined
   const mayDrop = useLosable(upload && step === 'scan' ? 'Your photo is still being fixed.' : lost)
   const server = React.useRef<Promise<Capabilities> | null>(null)
@@ -191,7 +191,7 @@ export default function Check() {
     setSample(opened.sample)
     setCapturing(false)
     setStep('start')
-    toast.dismiss('saved')
+    toast.dismiss() // what was said is about the step before, here and wherever a new one starts
   }
 
   // a sample's fixed photo comes while its first steps play, or the close-ups and the answer would begin empty
@@ -255,7 +255,8 @@ export default function Check() {
       if (s === 'start') return reset()
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan') {
-        had.current = at && { sample, step, why, level }
+        toast.dismiss()
+        had.current = at && { sample, clues, step, why, level }
         if (step === 'consent') setAgreed(true) // "Agree and fix"
         setClues([])
         setAgain(false)
@@ -317,6 +318,7 @@ export default function Check() {
       go(next, last?.level)
       if (last) {
         setSample(last.sample)
+        setClues(last.clues)
         setWhy(last.why)
         toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { duration: 8000 })
       } else setWhy(reason)
@@ -402,6 +404,7 @@ export default function Check() {
     pick: (id) =>
       softly(() => {
         sequence.current++
+        toast.dismiss()
         setUpload(null)
         setCopy(null)
         setSample(getSample(id))

@@ -98,24 +98,6 @@ test('why a photo was turned away stands by the button until the next try', asyn
   await page.until(`${ANSWER} && !document.querySelector('[role=alert]')`)
 })
 
-test('in a low window an answer shows its labels, its headline, the reason and its whole buttons', async (t) => {
-  const page = await open(t, '#/check', { width: 640, height: 340, server: { answer: 'failed', pace: 60 } })
-  await agree(page)
-  await page.until(`${ANSWER} && ${RESTS}`)
-  const [headline, reason, button] = [await page.at('main h1'), await page.at('main h1 + p'), await page.at('Try Strong')]
-  assert.deepEqual([await page.under(headline.x + 9, headline.cy), await page.under(reason.x + 9, reason.y + 12)], ['H1', 'P'])
-  assert.ok(button.y + button.h <= 340, `the button ends at ${button.y + button.h}`)
-  const labels = `[...document.querySelectorAll('.vt-stage [data-corner]')].filter((e) => e.checkVisibility({ opacityProperty: true })).length`
-  assert.equal(await page.js(labels), 2, 'the photo is too narrow for the answers before and after')
-})
-
-test('a clue is only marked while the mouse is on its row', async (t) => {
-  const page = await open(t, '#/check', { server: { answer: 'failed', pace: 300 } })
-  await agree(page)
-  await page.until(LISTED)
-  const row = await page.at('[aria-label=Clues] li')
-  await page.mouse.glide([row.cx, row.cy])
-  await page.until(MARKED)
 test('whoever looks closely at the photo, zoomed in with two fingers, still sees it when the answer comes', async (t) => {
   const page = await open(t, '#/check', { phone: true, height: 664, server: { pace: 700 } })
   await agree(page, true)
@@ -145,6 +127,24 @@ test('the keyboard stays on "Not now" when the window gets narrower and the two 
   }
 })
 
+test('in a low window an answer shows its labels, its headline, the reason and its whole buttons', async (t) => {
+  const page = await open(t, '#/check', { width: 640, height: 340, server: { answer: 'failed', pace: 60 } })
+  await agree(page)
+  await page.until(`${ANSWER} && ${RESTS}`)
+  const [headline, reason, button] = [await page.at('main h1'), await page.at('main h1 + p'), await page.at('Try Strong')]
+  assert.deepEqual([await page.under(headline.x + 9, headline.cy), await page.under(reason.x + 9, reason.y + 12)], ['H1', 'P'])
+  assert.ok(button.y + button.h <= 340, `the button ends at ${button.y + button.h}`)
+  const labels = `[...document.querySelectorAll('.vt-stage [data-corner]')].filter((e) => e.checkVisibility({ opacityProperty: true })).length`
+  assert.equal(await page.js(labels), 2, 'the photo is too narrow for the answers before and after')
+})
+
+test('a clue is only marked while the mouse is on its row', async (t) => {
+  const page = await open(t, '#/check', { server: { answer: 'failed', pace: 300 } })
+  await agree(page)
+  await page.until(LISTED)
+  const row = await page.at('[aria-label=Clues] li')
+  await page.mouse.glide([row.cx, row.cy])
+  await page.until(MARKED)
   await page.until(`${ANSWER} && ${RESTS}`) // it took the list away from under the mouse
   await press(page, 'Try Strong')
   await page.mouse.glide([1400, 200])

@@ -116,6 +116,20 @@ test('the save sheet stands on a phone’s keyboard, as tall as its step, and go
     const move = () => setTimeout(() => {
       keyboard = document.activeElement.matches('input:not([type=checkbox])') ? 336 : 0
       view.dispatchEvent(new Event('resize'))
+test('that a photo couldn’t be saved is said once, and no longer when it is', async (t) => {
+  const page = await answer(t, { email: 'ana@example.com' }, `(window.open = indexedDB.open.bind(indexedDB), indexedDB.open = () => { throw new Error('full') })`)
+  const said = `[...document.querySelectorAll('[data-sonner-toast][data-removed=false]')].filter((e) => e.innerText.startsWith('We couldn’t save')).length`
+  for (let i = 0; i < 3; i++) {
+    await press(page, 'Save to your account')
+    await page.until(`${said} > 0`)
+    await wait(300)
+  }
+  assert.equal(await page.js(said), 1)
+  await page.js('indexedDB.open = window.open')
+  await press(page, 'Save to your account')
+  await page.until(`!!__at('View') && ${said} === 0`)
+})
+
     }, 100)
     addEventListener('focusin', move)
     addEventListener('focusout', move)

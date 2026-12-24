@@ -43,8 +43,9 @@ export function SaveToAccount({
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
       setSaved(true)
       onSaved?.()
+      toast.dismiss('unsaved')
     } catch {
-      toast('We couldn’t save this photo. Try again.')
+      toast('We couldn’t save this photo. Try again.', { id: 'unsaved', duration: 4000 + Math.random() }) // another length starts its clock anew
     } finally {
       setBusy(false)
     }
