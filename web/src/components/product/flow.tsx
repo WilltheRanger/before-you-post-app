@@ -642,15 +642,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       /* Names only, like a model's effort picker. Max warns before it runs, as the plan asks. A sample has no
          picker: it has one fixed picture, which no level would change. */
       const level = (
-        <div className="flex flex-col gap-2">
+        <div className="relative flex flex-col gap-2">
           {/* on a phone the two share a line, and the control starts where the main button under it does */}
           <div className={cn('flex gap-2', compact ? 'items-center max-[349px]:flex-col max-[349px]:items-stretch' : 'flex-col')}>
             <p className={cn('shrink-0 text-small text-ink-3', compact && 'w-[89px]')}>Privacy level</p>
             <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} className={compact ? 'min-w-0 flex-1' : undefined} />
           </div>
-          {/* nothing under the hand moves when it comes: a phone's bar grows at its top, and a desktop keeps its place free */}
-          {ctx.level === 'max' || !compact ? (
-            <p className={cn('text-center text-small text-ink-2', compact && 'order-first', ctx.level !== 'max' && 'invisible')}>
+          {/* nothing under the hand moves when it comes: a phone's bar grows at its top, and on a desktop it goes beside
+              the label, up into the gap where the column is too narrow for one line */}
+          {ctx.level === 'max' ? (
+            <p className={cn('text-small text-ink-2', compact ? 'order-first text-center' : 'absolute bottom-[calc(100%-20px)] right-0 max-w-[calc(100%-96px)] text-balance text-right')}>
               Max changes more of the photo. It may look edited.
             </p>
           ) : null}
