@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Drawer } from 'vaul'
 import { X } from 'lucide-react'
+import { standOnKeyboard } from '@/lib/above-keyboard'
 import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
 import { toast } from '@/lib/toast'
@@ -72,11 +73,11 @@ export function ResponsiveSheet({
     )
   }
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false /* Grip does that */}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-[var(--overlay)]" />
         <Drawer.Content {...focus} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-24px)] flex-col rounded-b-none rounded-t-2xl bg-surface pt-3 outline-none">
-          <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
+          <Grip />
           {/* what a small window has no room for scrolls */}
           <div className="overflow-y-auto px-6 pb-8">
             <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
@@ -87,4 +88,11 @@ export function ResponsiveSheet({
       </Drawer.Portal>
     </Drawer.Root>
   )
+}
+
+/* The bar at a drawer's top. It comes and goes with the drawer, so it's also what keeps that above a keyboard. */
+function Grip() {
+  const bar = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => standOnKeyboard(bar.current!.parentElement!), [])
+  return <div ref={bar} aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
 }
