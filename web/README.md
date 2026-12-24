@@ -12,7 +12,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run hands` plays with the page as a person does, with a real mouse and finger, in the Chrome of your computer: it opens without a window and needs no package. It takes about 20 seconds. `SITE=http://localhost:5173/ npm run hands` tries a site that is already running.
+`npm run hands` plays with the page as a person does, with a real mouse, finger and keyboard, in the Chrome of your computer: it opens without a window and needs no package. What the page would ask our server is answered inside the page, so nothing is sent. `npm run hands -- light` tries only the files in `tests/hands` that start with that word.
 
 Open [the app](http://localhost:5173/#/check). Without a server it only plays its samples, and says so when somebody picks a photo.
 

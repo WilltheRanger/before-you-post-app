@@ -1,15 +1,14 @@
 /*
-  A mouse and a finger for the page, in the Chrome of this computer: its own input path, so scrolling, hover and
-  touch behave as they do for a person. No packages. Chrome has no window here, reaches nothing but the site,
-  can't download, and its profile is deleted afterwards.
+  A mouse, a finger and a keyboard for the page, in the Chrome of this computer: its own input path, so scrolling,
+  hover and touch behave as they do for a person. No packages. Chrome has no window here, reaches nothing but the
+  site, can't download, and its profile is deleted afterwards. `npm run hands` (run.mjs) starts the site.
 */
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createServer } from 'vite'
+import { drawPhoto, savePhotos, standIn } from './server.mjs'
 
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -21,27 +20,20 @@ const CHROME = [
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
 ]
+const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
 
-/** The site from these files, or the one at SITE, until the tests are over. */
-export async function serve() {
-  if (process.env.SITE) return { url: process.env.SITE, close: () => {} }
-  // files of its own, so that it doesn't get in the way of an `npm run dev`
-  const cacheDir = mkdtempSync(join(tmpdir(), 'hands-site-'))
-  const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } })
-  await vite.listen()
-  const close = async () => {
-    await vite.close()
-    rmSync(cacheDir, { recursive: true, force: true })
-  }
-  return { url: `http://127.0.0.1:${vite.httpServer.address().port}/`, close }
-}
-
-/** Its landing page on a computer or a phone, in a Chrome of its own until the test is over, and the hand for it. */
-export async function open(t, url, { phone = false, width = phone ? 390 : 1440, height = phone ? 844 : 812 } = {}) {
+/**
+ * A page of the site on a computer or a phone, in a Chrome of its own until the test is over.
+ * still: reduced motion · server: what the stand-in for our server does (server.mjs) · email: logged in with it ·
+ * saved: with this many saved photos.
+ */
+export async function open(t, address = '#/', { phone = false, width = phone ? 390 : 1440, height = phone ? 844 : 812, dark = false, still = false, server, saved = 0, email = saved ? 'ana@example.com' : '' } = {}) {
+  const site = process.env.SITE
+  if (!site) throw new Error('No site to try. `npm run hands` starts one, and SITE=http://localhost:5173/ is one that is running')
   const chrome = CHROME.find((path) => path && existsSync(path))
   if (!chrome) throw new Error('No Chrome found. Say where it is: CHROME=/path/to/chrome')
-  const own = mkdtempSync(join(tmpdir(), 'hands-chrome-'))
-  const flags = ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${own}`, `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(url).hostname}`]
+  const own = mkdtempSync(join(process.env.HANDS ?? tmpdir(), 'hands-chrome-'))
+  const flags = ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--mute-audio', `--user-data-dir=${own}`, `--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE ${new URL(site).hostname}`]
   const child = spawn(chrome, [...flags, 'about:blank'], { stdio: 'ignore' })
   const gone = once(child, 'exit')
   let quit = () => child.kill()
@@ -58,11 +50,13 @@ export async function open(t, url, { phone = false, width = phone ? 390 : 1440, 
   const socket = new WebSocket(tab.webSocketDebuggerUrl)
   await new Promise((done, no) => Object.assign(socket, { onopen: done, onerror: no }))
   const asked = new Map()
+  const errors = []
   let id = 0
   let loaded
   socket.onmessage = ({ data }) => {
-    const { id, method, result, error } = JSON.parse(data)
+    const { id, method, params, result, error } = JSON.parse(data)
     if (method === 'Page.loadEventFired') loaded?.()
+    if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text)
     if (!id) return
     const { done, no } = asked.get(id)
     asked.delete(id)
@@ -82,72 +76,155 @@ export async function open(t, url, { phone = false, width = phone ? 390 : 1440, 
   }
   await send('Browser.setDownloadBehavior', { behavior: 'deny' })
   await send('Page.enable')
+  await send('Runtime.enable')
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: phone ? 2 : 1, mobile: phone })
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+  if (still) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: standIn({ ...server, dark, email }) })
   const there = new Promise((done) => (loaded = done))
-  await send('Page.navigate', { url })
-  await Promise.race([there, wait(20000)])
+  await send('Page.navigate', { url: new URL(address, site).href })
+  const late = setTimeout(loaded, 20000)
+  await there
+  clearTimeout(late)
+  if (saved) await js(savePhotos(saved, email))
   await wait(900)
 
-  const at = { x: 0, y: 0 }
-  const mouseEvent = (type, more) => send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, ...more })
-  const touch = (type, ...points) => send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 11, radiusY: 11 })) })
+  const until = async (expression, ms = 6000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await wait(20)) if (await js(expression)) return
+    throw new Error(`After ${ms} ms it still isn't so: ${expression}`)
+  }
   const scrolled = async (gesture) => {
     const before = await js('scrollY')
     await gesture()
     await wait(300)
     return Math.round((await js('scrollY')) - before)
   }
+
+  const at = { x: 0, y: 0 }
+  let down = false
+  const mouseEvent = (type, more) => send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, buttons: down ? 1 : 0, ...more })
+  const glide = async (...points) => {
+    for (const [x, y, ms = 300] of points) {
+      const from = { ...at }
+      for (let t0 = performance.now(), u = 0; u < 1; await wait(8)) {
+        u = Math.min(1, (performance.now() - t0) / ms)
+        const e = u * u * (3 - 2 * u)
+        at.x = from.x + (x - from.x) * e
+        at.y = from.y + (y - from.y) * e
+        await mouseEvent('mouseMoved', { button: down ? 'left' : 'none' })
+      }
+    }
+  }
+  const press = async () => {
+    down = true
+    await mouseEvent('mousePressed', { button: 'left', clickCount: 1 })
+  }
+  const release = async () => {
+    down = false
+    await mouseEvent('mouseReleased', { button: 'left', clickCount: 1 })
+  }
+
+  // steps: [ms from the start, kind, ...points]. Each says when it happened, so a computer that is busy doesn't make the finger slower.
+  const touch = async (steps) => {
+    const t0 = Date.now()
+    const heard = []
+    for (const [ms, type, ...points] of steps) {
+      await wait(Math.max(0, t0 + ms - Date.now()))
+      heard.push(send('Input.dispatchTouchEvent', { type, timestamp: (t0 + ms) / 1000, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 11, radiusY: 11 })) }))
+    }
+    await Promise.all(heard)
+  }
+
   return {
     js,
+    errors,
+    until,
     /** Puts an element `top` px below the top of the window. */
     show: async (selector, top = 0) => {
       await js(`scrollTo({ top: document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top + scrollY - ${top}, behavior: 'instant' })`)
       await wait(300)
     },
+    /** Where the first visible element of a selector is in the window, or the button, link, field or heading with these words. */
+    at: (what) => js(`__at(${JSON.stringify(what)})`),
+    /** The name of what a press there would reach, or the tag of what lies there if it isn't a control. */
+    under: (x, y) => js(`__under(${x}, ${y})`),
+    /** The value of an expression after every frame the browser painted while something is done. */
+    frames: async (expression, gesture) => {
+      await js(`(() => {
+        window.__seen = []
+        let on = true
+        window.__stop = () => { on = false; return __seen }
+        const painted = new MessageChannel()
+        painted.port1.onmessage = () => __seen.push(${expression})
+        const next = () => { if (on) painted.port2.postMessage(0), requestAnimationFrame(next) }
+        requestAnimationFrame(next)
+      })()`)
+      await gesture()
+      return js('__stop()')
+    },
+    /** Puts a made-up photo into the page's file field, as if somebody had picked it. */
+    pick: async (w = 1200, h = 1500) => {
+      const file = join(own, 'photo.jpg')
+      writeFileSync(file, Buffer.from(await js(drawPhoto(w, h)), 'base64'))
+      const { result } = await send('Runtime.evaluate', { expression: `document.querySelector('input[type=file]')` })
+      await send('DOM.setFileInputFiles', { files: [file], objectId: result.objectId })
+    },
     mouse: {
       /** Goes through the points as a hand does, slow at both ends. A point's third number is how long it takes, in ms. */
-      glide: async (...points) => {
-        for (const [x, y, ms = 300] of points) {
-          const from = { ...at }
-          for (let t0 = performance.now(), u = 0; u < 1; await wait(8)) {
-            u = Math.min(1, (performance.now() - t0) / ms)
-            const e = u * u * (3 - 2 * u)
-            at.x = from.x + (x - from.x) * e
-            at.y = from.y + (y - from.y) * e
-            await mouseEvent('mouseMoved')
-          }
-        }
+      glide,
+      press,
+      release,
+      /** slip: how far the hand slides while the button is down. */
+      click: async (x, y, slip = 0) => {
+        await glide([x, y, 60])
+        await press()
+        if (slip) await glide([x + slip, y, 50])
+        await release()
+        await wait(60)
+      },
+      drag: async ([x, y], ...points) => {
+        await glide([x, y, 120])
+        await press()
+        await glide(...points)
+        await release()
       },
       wheel: (dy) =>
         scrolled(async () => {
           for (let i = 0; i < 8; i++, await wait(16)) await mouseEvent('mouseWheel', { deltaX: 0, deltaY: dy / 8 })
         }),
     },
-    /** What a finger does; each says how far the page scrolled. */
+    /** What a finger does; each says how far the page scrolled. A finger is never quite still nor quite straight, so it starts with a pixel to the side. */
     finger: {
-      tap: (x, y) =>
-        scrolled(async () => {
-          await touch('touchStart', [x, y])
-          await wait(60)
-          await touch('touchEnd')
-        }),
+      tap: (x, y, ms = 70) => scrolled(() => touch([[0, 'touchStart', [x, y]], [ms / 2, 'touchMove', [x + 1, y]], [ms, 'touchEnd']])),
       /** It lies still for `rest` ms first. */
       pull: ([x, y], [dx, dy], { ms = 420, rest = 0 } = {}) =>
         scrolled(async () => {
-          await touch('touchStart', [x, y])
-          await wait(rest)
-          for (let i = 1, n = Math.round(ms / 12); i <= n; i++, await wait(12)) await touch('touchMove', [x + (dx * i) / n, y + (dy * i) / n])
-          await touch('touchEnd')
+          const n = Math.round(ms / 12)
+          const moves = Array.from({ length: n }, (_, i) => [rest + 12 + ((i + 1) * ms) / n, 'touchMove', [x + (dx * (i + 1)) / n, y + (dy * (i + 1)) / n]])
+          await touch([[0, 'touchStart', [x, y]], [rest + 6, 'touchMove', [x + 1, y]], ...moves, [rest + ms + 16, 'touchEnd']])
         }),
       /** With a second one, going apart. */
       spread: (x, y) =>
         scrolled(async () => {
-          await touch('touchStart', [x, y])
-          await touch('touchStart', [x, y], [x + 60, y + 60])
-          for (let i = 1; i <= 20; i++, await wait(12)) await touch('touchMove', [x - i * 3, y - i * 2], [x + 60 + i * 3, y + 60 + i * 2])
-          await touch('touchEnd')
+          const moves = Array.from({ length: 20 }, (_, i) => [40 + i * 12, 'touchMove', [x - i * 3, y - i * 2], [x + 60 + i * 3, y + 60 + i * 2]])
+          await touch([[0, 'touchStart', [x, y]], [20, 'touchStart', [x, y], [x + 60, y + 60]], ...moves, [290, 'touchEnd']])
         }),
+    },
+    keys: {
+      press: async (key, { shift = false } = {}) => {
+        const e = { key, code: key === ' ' ? 'Space' : key, windowsVirtualKeyCode: KEYS[key], modifiers: shift ? 8 : 0 }
+        const text = { Enter: '\r', ' ': ' ' }[key]
+        await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', text, ...e })
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', ...e })
+        await wait(50)
+      },
+      type: async (text) => {
+        for (const key of text) {
+          await send('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key })
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key })
+          await wait(30)
+        }
+      },
     },
   }
 }
