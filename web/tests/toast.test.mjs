@@ -143,11 +143,13 @@ test('a message on a phone never lies on an ending’s quiet buttons, wherever t
   assert.equal(after('drawn', { message: 104 }), '307px') // one of three lines doesn't
 })
 
-test('where it would lie on them it goes on the photo, above its labels, and leaves the headline free', async (t) => {
+test('where it would lie on them, or on the answer over them, it goes on the photo, above its labels', async (t) => {
   const after = await phone(t)
   assert.equal(after('drawn', { top: 484, label: 380 }), '313px') // 12 above the labels
-  assert.equal(after('drawn', { label: 140 }), '213px') // a flat photo has no room for it
-  assert.equal(after('drawn', { top: 390, label: 286 }), USUAL)
+  assert.equal(after('drawn', { top: 620 }), '313px') // they are still under the bar
+  assert.equal(after('drawn', { label: 560 }), USUAL) // and so are the labels: it lies on the photo as it is
+  assert.equal(after('drawn', { top: 484, label: 140 }), '213px') // a flat photo has no room for it
+  assert.equal(after('drawn', { top: 390, label: 286 }), USUAL) // all of it is clear above the message
 })
 
 test('it looks for that place as soon as it is drawn', async (t) => {

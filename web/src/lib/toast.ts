@@ -45,9 +45,9 @@ export function barRef(part: HTMLElement | null) {
   }
 }
 
-/* An ending's quiet buttons (`data-keep`) scroll with the page, and a phone's keyboard moves that too. So a message looks
-   where they are when it's drawn, and again whenever the page has come to rest. If it would lie on them it goes on the
-   photo, above the labels in its corners, so that the headline between the two can be read as well. */
+/* An ending's answer stands between its photo and its quiet buttons (`data-keep`). They scroll with the page, and a
+   phone's keyboard moves that too. So a message looks where they are when it's drawn, and again whenever the page has
+   come to rest. If all of it isn't clear above the message, that goes on the photo, above the labels in its corners. */
 export function clearFoot() {
   if (!foot.size) return
   const { style } = document.documentElement
@@ -57,10 +57,13 @@ export function clearFoot() {
   const tall = document.querySelector<HTMLElement>('[data-sonner-toast][data-front=true]')?.offsetHeight
   const keep = document.querySelector('[data-keep]')?.getBoundingClientRect()
   const wide = innerWidth > 600 // there a message ends 304 px from the left (ui/toaster.tsx)
-  const lies = tall && keep && keep.top < end && keep.bottom > end - tall && (!wide || keep.left < 304)
-  const label = document.querySelector('.vt-stage [data-corner]')?.getBoundingClientRect().top ?? 0
-  // a flat photo has no room for it, and a low window none at all: it stays in that, and off "Close"
-  const at = lies && [label - 12, keep.top - 16].find((bottom) => bottom - tall > (wide ? 8 : 64))
+  let at: number | undefined
+  if (tall && keep && keep.bottom > end - tall) {
+    const label = document.querySelector('.vt-stage [data-corner]')?.getBoundingClientRect().top ?? 0
+    const lies = keep.top < end && (!wide || keep.left < 304)
+    // a flat photo has no room for it, and a low window none at all: it stays in that, and off "Close"
+    at = [label < end && label - 12, lies && keep.top - 16].find((bottom) => bottom && bottom - tall > (wide ? 8 : 64)) || undefined
+  }
   if (at) style.setProperty('--above-label', `${innerHeight - at}px`)
   else style.removeProperty('--above-label')
 }

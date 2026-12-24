@@ -91,18 +91,27 @@ test('in a low window the arrows scroll an open sheet, which takes the message d
   await page.until(`!${SHEET}`)
 })
 
-test('a message on a phone lies on no answer and no button, a tap doesn’t hold it, a finger on it scrolls the page, and a wipe to the right removes it', async (t) => {
-  const page = await answer(t, { phone: true, height: 664 }, `Object.assign(navigator, { canShare: () => true, share: async () => {} })`)
+const SHARES = `Object.assign(navigator, { canShare: () => true, share: async () => {} })`
+
+for (const [ends, button] of [['passed', 'Share fixed photo'], ['failed', 'Share anyway']])
+  test(`a message on a phone lies on no word of an answer that ${ends}, and on no button`, async (t) => {
+    const page = await answer(t, { phone: true, height: 664, server: { answer: ends } }, SHARES)
+    await press(page, button)
+    await page.until(`${MESSAGE} === true`)
+    await wait(400) // it eases to its place
+    const covered = await page.js(`(() => {
+      const at = (e) => e.getBoundingClientRect()
+      const message = at(document.querySelector('[data-sonner-toast]'))
+      const under = (b) => b.top < message.bottom && b.bottom > message.top && b.left < message.right && b.right > message.left
+      return [...document.querySelectorAll('main h1, main h1 + p, main [data-corner], main button')].filter((e) => under(at(e))).map((e) => e.innerText || e.ariaLabel)
+    })()`)
+    assert.deepEqual(covered, [])
+  })
+
+test('a tap doesn’t hold a message, a finger on it scrolls the page, and a wipe to the right removes it', async (t) => {
+  const page = await answer(t, { phone: true, height: 664 }, SHARES)
   await press(page, 'Share fixed photo')
   await page.until(`${MESSAGE} === true`)
-  await wait(400) // it eases to its place
-  const covered = await page.js(`(() => {
-    const at = (e) => e.getBoundingClientRect()
-    const message = at(document.querySelector('[data-sonner-toast]'))
-    const under = (b) => b.top < message.bottom && b.bottom > message.top && b.left < message.right && b.right > message.left
-    return [...document.querySelectorAll('main h1, main [data-corner], main button')].filter((e) => under(at(e))).map((e) => e.innerText || e.ariaLabel)
-  })()`)
-  assert.deepEqual(covered, [])
   const at = await page.at('[data-sonner-toast]')
   await page.finger.tap(at.cx, at.cy)
   assert.equal(await page.js(`document.querySelector('[data-sonner-toast]').dataset.expanded`), 'false')
