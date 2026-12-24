@@ -11,10 +11,10 @@ const press = async (page, words, phone) => {
   const { cx, cy } = await page.at(words)
   await (phone ? page.finger.tap : page.mouse.click)(cx, cy)
 }
-/** A photo of one's own on its way to an answer. `ready`: when "Agree and fix" is pressed. */
-const agree = async (page, { phone, ready = RESTS } = {}) => {
+/** A photo of one's own on its way to an answer. */
+const agree = async (page, phone) => {
   await page.pick()
-  await page.until(`!!__at('Agree and fix') && ${ready}`)
+  await page.until(`!!__at('Agree and fix') && ${RESTS}`)
   await press(page, 'Agree and fix', phone)
   await page.until(`!__at('Agree and fix')`)
 }
@@ -24,7 +24,7 @@ for (const phone of [false, true])
     const page = await open(t, '#/check', { phone, server: { pace: 60 } })
     const { cx, cy } = await page.at('Close')
     const under = await page.frames(`__under(${cx}, ${cy})`, async () => {
-      await agree(page, { phone, ready: true })
+      await agree(page, phone)
       await page.until(LISTED)
       if (phone) await page.js('scrollTo(0, 90)') // the answer brings the page back to its top
       const { x, w } = await page.at('.vt-stage')
@@ -41,6 +41,17 @@ for (const phone of [false, true])
     const deaf = under.filter((name) => name !== 'Close').length
     assert.ok(deaf < 9, `nothing hears a press on "Close" in ${deaf} of ${under.length} frames`)
   })
+
+test('a second tap on a photo agrees to nothing that has only just come', async (t) => {
+  const page = await open(t, '#/check', { phone: true })
+  await page.pick()
+  await page.until(`!!__at('Agree and fix')`)
+  await press(page, 'Agree and fix', true)
+  assert.ok(await page.at('Agree and fix'), 'the photo was sent')
+  await page.until(RESTS)
+  await press(page, 'Agree and fix', true)
+  await page.until(`!__at('Agree and fix')`)
+})
 
 for (const phone of [false, true])
   test(`choosing Max moves nothing that is under ${phone ? 'the finger' : 'the mouse'}`, async (t) => {

@@ -589,8 +589,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // main one on the right, so the bar stays short and the words above it stay in view (a narrow screen or
   // big text puts the main one on top instead). A desktop stacks them, unless the window is short. There the
   // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text).
-  const main = (label: string, onClick: () => void, disabled = false) => (
-    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]'} disabled={disabled} onClick={onClick}>
+  const main = (label: string, onClick: () => void, className?: string) => (
+    <Button size="tall" className={cn(compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]', className)} onClick={onClick}>
       {label}
     </Button>
   )
@@ -668,8 +668,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <>
               {/* on a phone it sits in the bar, so it shows however short the window is */}
               {compact ? <div className="mb-2">{level}</div> : null}
+              {/* a second tap on "Take photo", or on the photo in the picker, may come down here before this can be read */}
               {row(
-                main('Agree and fix', () => ctx.go('scan')),
+                main('Agree and fix', () => ctx.go('scan'), 'animate-[hear-late_1ms_700ms_backwards]'),
                 other('Not now', () => ctx.go('start')),
               )}
               {/* agreeing covers this too: the server only takes a photo from an adult (age_18_plus in api.ts) */}
