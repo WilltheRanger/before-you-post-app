@@ -2,17 +2,18 @@ import { toHeading } from './heading.ts'
 
 /*
   Back returns to where a page was left, and loading the site again stays where it was. The browser looks for the place
-  too early for that: before the other page has come, or its height. So the place is kept in the entry of the history
-  that is left, and gone to once the page is there.
+  too early for that: before the other page has come, or its height. So each entry of the history keeps the place of its
+  page, and it is gone to once the page is there.
 */
 export function keepPlace() {
   history.scrollRestoration = 'manual'
   history.replaceState({ ...history.state, y: place() }, '')
 }
 
-const page = () => location.hash.split('?')[0]
+const page = () => location.hash.split('?')[0] || '#/'
+const startsOver = () => /^#\/(check|login|signup)$/.test(page()) // it comes back as its first step
 let shown: string | undefined // the address changes a moment before the page does
-const place = () => (page() === shown ? scrollY : 0)
+const place = () => (page() === shown && !startsOver() ? scrollY : 0)
 
 /* To the place kept for the page that has just come, or to its top. */
 export function toPlace() {
@@ -21,26 +22,39 @@ export function toPlace() {
   const go = () => scrollTo({ top, behavior: 'instant' })
   go()
   if (top) queueMicrotask(go) // what measures itself first has its height only now, still before anything is painted
+  if (moving) hold(top, go)
 }
 
-/* An entry takes nothing more once the site is on its way out, so over a load the place is kept in here. */
-const KEY = 'byp-place'
+/* A glide or a flick that isn't over would take the page along. So for a moment it is put back in each frame. */
+let held = 0
+function hold(top: number, go: () => void) {
+  const { style, clientWidth } = document.documentElement
+  if (clientWidth === innerWidth) style.overflow = 'hidden' // a flick stops at nothing else. A scrollbar would go with it
+  let until: number | undefined
+  const again = (now: number) => {
+    until ??= now + 100
+    if (now < until && (history.state?.y ?? 0) === top) {
+      go()
+      held = requestAnimationFrame(again)
+    } else style.overflow = ''
+  }
+  cancelAnimationFrame(held)
+  held = requestAnimationFrame(again)
+}
 
+/* The browser's own Back, a typed address and a load say nothing before they leave a page. So its place is also kept
+   whenever it has come to rest. */
+let moving: ReturnType<typeof setTimeout> | undefined
 export function keepPlaceOverLoads() {
   history.scrollRestoration = 'manual'
-  const leaving = () => {
-    try {
-      sessionStorage.setItem(KEY, JSON.stringify([page(), place()]))
-    } catch {
-      // storage is blocked: it will open at its top
-    }
+  const rest = () => {
+    moving = undefined
+    if (page() === shown && history.state?.y !== place()) keepPlace()
   }
-  for (const type of ['pagehide', 'visibilitychange']) addEventListener(type, leaving)
-  try {
-    const [opened] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
-    const [left, y] = JSON.parse(sessionStorage.getItem(KEY) ?? '[]')
-    if (left === page() && opened?.type !== 'navigate') history.replaceState({ ...history.state, y }, '')
-  } catch {}
+  addEventListener('scroll', () => {
+    clearTimeout(moving)
+    moving = setTimeout(rest, 300) // Safari takes 100 of these in 30 seconds
+  })
 }
 
 /* To a part of the page that is open. Back returns to where the link was pressed. */
@@ -67,17 +81,18 @@ export function takeKeyboard(part: HTMLElement) {
 
 /* After Back it goes on from what is in the window: from the page's heading the next Tab would throw the page up. */
 export function toView() {
-  const middle = history.state?.y ? document.elementFromPoint(innerWidth / 2, innerHeight / 2) : null
-  const part = middle?.closest<HTMLElement>('li, section, footer')
+  const at = (height: number) =>
+    document.elementFromPoint(innerWidth / 2, innerHeight * height)?.closest<HTMLElement>('li, section, footer')
+  const part = history.state?.y ? (at(0.5) ?? at(0.6)) : null // the middle can lie between two of them
   if (part && document.activeElement === document.body) takeKeyboard(part)
   else toHeading()
 }
 
 /* Back from one part of a page to another: the address stays the same, so nothing else hears of it. */
 export function hearBack() {
-  const here = location.hash
+  const here = page()
   const back = () => {
-    if (location.hash !== here || history.state?.y === undefined) return
+    if (page() !== here || history.state?.y === undefined) return
     toPlace()
     ;(document.activeElement as HTMLElement | null)?.blur() // on the part that was left
     toView()

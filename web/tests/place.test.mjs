@@ -4,8 +4,9 @@ import { navigate } from '../src/lib/hash-location.ts'
 import { goTo, keepPlaceOverLoads, toPlace } from '../src/lib/place.ts'
 
 /* A tab, as far as its history and its scrolling go. A glide has arrived at once, unless it is stopped `short`. */
-let entries, at, short
+let entries, at, short, frame
 const heard = {}
+const root = { scrollHeight: 9900, clientHeight: 900, clientWidth: 390, style: {} }
 const open = (hash) => {
   entries = [{ hash, state: null }]
   at = 0
@@ -26,8 +27,11 @@ Object.assign(globalThis, {
   HashChangeEvent: Event,
   dispatchEvent() {},
   addEventListener: (type, hear) => void (heard[type] = hear),
+  requestAnimationFrame: (draw) => void (frame = draw),
+  cancelAnimationFrame() {},
   matchMedia: () => ({ matches: false }),
-  document: { documentElement: { scrollHeight: 9900, clientHeight: 900 } },
+  document: { documentElement: root },
+  innerWidth: 390,
   getComputedStyle: () => ({ scrollMarginTop: '96px' }),
   scrollTo: ({ top, behavior }) => void (globalThis.scrollY = short && behavior === 'smooth' ? (scrollY + top) / 2 : top),
 })
@@ -42,7 +46,7 @@ test('Back finds each page where it was left, and a page that is newly opened st
   open('#/')
   history.replaceState({ second: true }, '') // what is kept there already stays
   scrollY = 8763
-  navigate('/check')
+  navigate('/photos')
   toPlace()
   assert.equal(scrollY, 0)
   scrollY = 240
@@ -50,6 +54,18 @@ test('Back finds each page where it was left, and a page that is newly opened st
   assert.equal(back(), 240)
   assert.equal(back(), 8763)
   assert.deepEqual(history.state, { second: true, y: 8763 })
+})
+
+test('a page that comes back as its first step, whichever it was left on, is at its top', () => {
+  open('#/check?sample=porch')
+  scrollY = 240
+  navigate('/login')
+  toPlace()
+  scrollY = 240
+  navigate('/settings')
+  assert.equal(back(), 0)
+  scrollY = 240 // where the browser still is
+  assert.equal(back(), 0)
 })
 
 test('a page that was left before it had come opens at its top', () => {
@@ -87,32 +103,47 @@ test('Back after a jump returns to where the link was pressed, one press for one
   assert.equal(back(), 5000)
 })
 
-test('loading the site again stays where it was, but not on a page that had only just been asked for', (t) => {
-  const kept = new Map()
-  Object.defineProperty(globalThis, 'sessionStorage', {
-    configurable: true,
-    value: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value) },
-  })
-  let how
-  t.mock.method(performance, 'getEntriesByType', () => [{ type: how }])
-  const load = (type) => {
-    heard.pagehide?.()
-    how = type
+test('a page is found where it was read to, however it was left', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  keepPlaceOverLoads()
+  const read = (y) => {
+    globalThis.scrollY = y
+    heard.scroll()
+    t.mock.timers.tick(300)
+  }
+  const load = () => {
     globalThis.scrollY = 0
-    keepPlaceOverLoads()
     toPlace()
     return scrollY
   }
   open('#/')
-  assert.equal(load('navigate'), 0)
-  scrollY = 4600
-  assert.equal(load('reload'), 4600)
-  assert.equal(load('back_forward'), 4600) // from another site
-  open('#/') // the address typed anew
-  scrollY = 4600
-  assert.equal(load('navigate'), 0)
-  scrollY = 4600
-  navigate('/check') // its code is still on the way
-  assert.equal(load('reload'), 0)
+  read(4600)
+  assert.equal(load(), 4600)
+  navigate('/photos')
+  toPlace()
+  read(700)
   assert.equal(back(), 4600)
+  read(6100)
+  at++ // the browser's Forward
+  assert.equal(load(), 700)
+  navigate('/settings') // its code is still on the way
+  read(900)
+  assert.equal(load(), 0)
+  assert.equal(back(), 700)
+  assert.equal(back(), 6100)
+})
+
+test('a flick that is still going takes no other page along', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  keepPlaceOverLoads()
+  open('#/')
+  scrollY = 5000
+  navigate('/photos')
+  heard.scroll()
+  back()
+  for (const now of [1000, 1050, 1100]) {
+    if (root.style.overflow !== 'hidden') scrollY += 80
+    frame(now)
+  }
+  assert.deepEqual([scrollY, root.style.overflow], [5000, ''])
 })
