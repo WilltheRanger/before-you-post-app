@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closing, nearest, wantsLight } from '../src/lib/light.ts'
+import { closing, lowest, nearest, wantsLight } from '../src/lib/light.ts'
 
 const after = (gap, ms, held) => {
   for (let t = 0; t < ms; t += 16) gap = closing(gap, 16, held)
@@ -34,6 +34,20 @@ test('beside the light a finger scrolls up and down, and has the light come when
   // a thumb rolls a little to the side before it goes up, and in a tap
   assert.equal(wantsLight(1, -0.3, 8, false), false)
   assert.equal(wantsLight(6, 0, 60, false), false)
+  // zoomed in, sideways is a way to push the page too
+  assert.equal(wantsLight(12, 5, 20, false, true), false)
+  assert.equal(wantsLight(0, -12, 150, true, true), true)
+})
+
+test('the light stops where its edge would touch the words', () => {
+  const words = [
+    { left: 40, right: 240, top: 500 },
+    { left: 40, right: 400, top: 560 },
+  ]
+  assert.equal(lowest(140, 80, words), 420)
+  assert.equal(lowest(300, 100, words), 420) // beside the first line, by its corner
+  assert.equal(lowest(340, 80, words), 480) // too far from it: down to the second
+  assert.equal(lowest(490, 80, words), Infinity)
 })
 
 test('between two clues the light is on the nearer one', () => {

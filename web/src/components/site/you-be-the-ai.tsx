@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
-import { closing, nearest, SLIP, wantsLight, type Spot } from '@/lib/light'
+import { closing, lowest, nearest, SLIP, wantsLight, type Spot } from '@/lib/light'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
@@ -25,9 +25,9 @@ import streetLight from '@/assets/photos/night/street-light.webp'
   The lens shows all of it by day and closer, the word too, so nothing in it is cut off at an edge.
 
   Until someone takes the light it walks from clue to clue by itself, so the story also reaches people
-  who only look, and it goes on with that when the mouse leaves. A mouse has it everywhere but on the
-  words, where the arrow is back. A finger pulls it anywhere, or has it come by moving sideways or
-  tapping, so the page still scrolls. Its ring turns highlighter yellow near a clue.
+  who only look, and it goes on with that when the mouse leaves. A mouse has it wherever it doesn't touch
+  the words; there the arrow is back. A finger pulls it anywhere above them, or has it come by moving
+  sideways or tapping, so the page still scrolls. Its ring turns highlighter yellow near a clue.
   "Show me" sends it to the next one, which is also how it is played with a keyboard.
 */
 type Clue = { id: PorchClue; box: [number, number, number, number]; aim: [number, number]; from: string; to: string; slot: string; said: string }
@@ -62,6 +62,8 @@ const REACH = 18
 const NUDGE = 6
 /** How far beside the light, in CSS pixels, a finger still gets hold of it: fingers are wide. */
 const GRIP = 12
+/** How far clear of the words, in CSS pixels, a light that went out there has to be to come back, or it would flicker along their edge. */
+const CLEAR = 12
 
 /** The street by night goes on beside the photo and above it. */
 const STREET = { left: -1500, top: -220, width: 3068, height: 1372 }
@@ -78,10 +80,11 @@ function layout(w: number, vh: number) {
   const h = Math.min(980, Math.max(720, vh))
   const s = h * 0.00088
   const side = Math.max(24, (w - 1500) / 2)
-  const x = Math.max(w * 0.3, w - PORCH.w * s - side)
-  // any further right and the house number leaves the screen of an upright tablet; there the light waits above the words
-  const edge = w - 790 * s
-  return { phone: false, s, x: Math.min(x, edge), y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest: x > edge ? [520, 424] : [436, 650] }
+  // any further right and the house number leaves the screen of an upright tablet
+  const x = Math.min(Math.max(w * 0.3, w - PORCH.w * s - side), w - 790 * s)
+  // it waits beside the words, or above them where the window is too narrow for that
+  const rest = x + 436 * s - 84 > 520 ? [436, 650] : [520, 424]
+  return { phone: false, s, x, y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest }
 }
 
 type Layout = ReturnType<typeof layout>
@@ -101,6 +104,7 @@ export function YouBeTheAI() {
   const [said, setSaid] = React.useState('')
   const [onScreen, setOnScreen] = React.useState(false)
   const [taken, setTaken] = React.useState(false)
+  const [street, setStreet] = React.useState(false) // whether its picture has loaded
   const g = React.useMemo(() => layout(size.w, size.vh), [size])
 
   const all = state.found.length === CLUES.length
@@ -114,15 +118,23 @@ export function YouBeTheAI() {
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
-    return () => ro.disconnect()
+    // not on a tablet, whose address bar comes and goes while the page scrolls
+    const desk = window.matchMedia('(pointer: fine)').matches
+    if (desk) window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [])
 
   // The light, moved outside React, in the section's own pixels: where it was sent, and the gap still to close.
   const live = React.useRef({
     to: NONE,
     gap: NONE,
+    at: 'rest' as 'rest' | Clue | null, // what it was sent to, if not to a hand
     held: false,
-    hand: null as Spot | null, // where the hand that has it last was, in the window
+    round: true, // on its way it goes round the words
+    hand: null as Spot | null, // where the hand that has it last held it, in the window
     seen: null as Spot | null, // where a mouse was that doesn't have it yet
     showing: false, // on its way because "Show me" was pressed
     laid: null as Layout | null, // the layout its place was worked out for
@@ -133,6 +145,20 @@ export function YouBeTheAI() {
   })
   live.current.g = g
   live.current.state = state
+
+  /** How far down the light can be at x, in the section's pixels, before its ring touches the words, or comes as near to them as `clear`. */
+  const low = (x: number, clear = 0) => {
+    const b = root.current!.getBoundingClientRect()
+    const boxes = [...words.current!.querySelectorAll('h2, p > span, dl, a, button')].flatMap((el) => [...el.getClientRects()])
+    return lowest(x + b.left, live.current.g.r + clear, boxes) - b.top
+  }
+  /** Whether it would touch the words at a place. A clue there that is still to be found comes first. */
+  const onWords = ({ x, y }: Spot, clear: number) => {
+    if (y <= low(x, clear)) return false
+    const { g, state } = live.current
+    const { clue, away } = nearest({ x: (x - g.x) / g.s, y: (y - g.y) / g.s }, CLUES)
+    return away > REACH || state.found.includes(clue.id)
+  }
 
   const draw = React.useCallback(() => {
     const { to, gap, g } = live.current
@@ -174,29 +200,45 @@ export function YouBeTheAI() {
       const dt = Math.max(0, Math.min(120, now - last))
       last = now
       L.gap = closing(L.gap, dt, L.held)
+      if (L.round) L.gap.y = Math.min(L.gap.y, low(L.to.x + L.gap.x) - L.to.y)
       const there = Math.hypot(L.gap.x, L.gap.y) < 0.2
       if (there) L.gap = NONE
       draw()
       L.raf = sense(dt) || !there ? requestAnimationFrame(tick) : 0
+      if (!L.raf) L.showing = false
     }
     L.raf = requestAnimationFrame(tick)
   }, [draw, sense])
-  React.useEffect(() => () => cancelAnimationFrame(live.current.raf), [])
+  React.useEffect(
+    () => () => {
+      cancelAnimationFrame(live.current.raf)
+      live.current.raf = 0
+    },
+    [],
+  )
   // the ring follows the game too, not only the light
   React.useEffect(() => void sense(0), [sense, state.fix, state.round])
+
+  /** Its resting place, or where it finds a clue: in a low window that is a little higher than the clue, off the words. */
+  const place = React.useCallback((at: 'rest' | Clue): Spot => {
+    const { g } = live.current
+    const [x, y] = at === 'rest' ? g.rest : at.aim
+    const to = { x: g.x + x * g.s, y: g.y + y * g.s }
+    return at === 'rest' ? to : { x: to.x, y: Math.max(g.y + at.box[1] * g.s, Math.min(to.y, low(to.x))) }
+  }, [])
 
   React.useLayoutEffect(() => {
     if (!size.w) return
     const L = live.current
     const was = L.laid
-    // at first it waits at its own place; in a window that changes size it stays on the same part of the photo
-    const [x, y] = was?.phone === g.phone ? [(L.to.x - was.x) / was.s, (L.to.y - was.y) / was.s] : g.rest
-    L.to = { x: g.x + x * g.s, y: g.y + y * g.s }
+    // in a window that changes size it stays where it was sent, or on the same part of the photo
+    if (L.at || !was || was.phone !== g.phone) L.to = place((L.at ??= 'rest'))
+    else L.to = { x: g.x + ((L.to.x - was.x) / was.s) * g.s, y: g.y + ((L.to.y - was.y) / was.s) * g.s }
     L.laid = g
     draw()
-  }, [size, g, draw])
+  }, [size, g, draw, place])
 
-  /** Sends the light to a place. `by` is how far the hand that has it moved: that much it goes along with at once. */
+  /** Sends the light to a place. `by` is how far the hand that has it moved it: that much it goes along with at once. */
   const send = React.useCallback(
     (x: number, y: number, by?: Spot) => {
       const L = live.current
@@ -204,46 +246,86 @@ export function YouBeTheAI() {
       L.gap = reduced ? NONE : { x: L.to.x + L.gap.x + own.x - x, y: L.to.y + L.gap.y + own.y - y }
       L.to = { x, y }
       L.held = !!by
+      L.round = y < low(x) + 1
       run()
     },
     [reduced, run],
   )
-  /** In a hand the light is the mouse's arrow ('held'); on the words the arrow is back and the light gone ('aside'). */
-  const show = (as: 'held' | 'aside' | 'alone') => root.current?.setAttribute('data-light', as)
-
-  const goTo = React.useCallback(
-    ([x, y]: number[]) => {
+  /** Has it go where a hand holds it now. */
+  const carry = React.useCallback(
+    (x: number, y: number) => {
       const L = live.current
-      L.hand = L.seen = null
-      show('alone')
-      send(L.g.x + x * L.g.s, L.g.y + y * L.g.s)
+      const b = root.current!.getBoundingClientRect()
+      const hand = { x: x + b.left, y: y + b.top }
+      const by = L.hand ? { x: hand.x - L.hand.x, y: hand.y - L.hand.y } : NONE
+      L.hand = hand
+      send(x, y, by)
     },
     [send],
+  )
+  /** In a mouse's hand the light is its arrow ('held'); on the words the arrow is back and the light gone ('aside'). */
+  const show = (as: 'held' | 'aside' | 'alone') => root.current?.setAttribute('data-light', as)
+  /** The mouse has the light, until it would touch the words: there it goes out where it is, and later comes back at the mouse. */
+  const hold = React.useCallback(
+    (mouse: Spot) => {
+      const L = live.current
+      const b = root.current!.getBoundingClientRect()
+      const at = { x: mouse.x - b.left, y: mouse.y - b.top }
+      const out = root.current!.dataset.light === 'aside'
+      if (onWords(at, out ? CLEAR : 0)) {
+        L.hand = mouse
+        return show('aside')
+      }
+      show('held')
+      if (out) L.hand = null
+      carry(at.x, Math.min(at.y, low(at.x)))
+      if (out) L.gap = NONE
+    },
+    [carry],
+  )
+
+  const goTo = React.useCallback(
+    (at: 'rest' | Clue) => {
+      const L = live.current
+      // gone on the words, it comes back at its resting place
+      if (root.current?.dataset.light === 'aside') [L.to, L.gap] = [place('rest'), NONE]
+      L.hand = L.seen = null
+      L.at = at
+      show('alone')
+      const { x, y } = place(at)
+      send(x, y)
+    },
+    [place, send],
   )
 
   React.useEffect(() => {
     const el = root.current
     if (!el) return
     // on screen: it fills at least half of the window, or four fifths of it show in a window too tall to half fill
-    const io = new IntersectionObserver(([e]) => setOnScreen(e.intersectionRect.height >= window.innerHeight / 2 || e.intersectionRatio >= 0.8), {
-      threshold: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
-    })
+    const io = new IntersectionObserver(
+      (seen) => {
+        const e = seen[seen.length - 1]
+        setOnScreen(e.intersectionRect.height >= window.innerHeight / 2 || e.intersectionRatio >= 0.8)
+      },
+      { threshold: [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] },
+    )
     io.observe(el)
     return () => io.disconnect()
   }, [])
 
-  // while nobody has the light, it walks from clue to clue by itself
+  // while nobody has the light, it walks from clue to clue by itself, but not from under a finger that lies on it
   const next = CLUES.find((c) => !state.found.includes(c.id))
   React.useEffect(() => {
-    if (!onScreen || reduced || !next || taken) return
-    const t = window.setTimeout(() => goTo(next.aim), next === CLUES[0] ? START : WALK)
-    return () => window.clearTimeout(t)
-  }, [onScreen, reduced, next, taken, goTo])
+    if (!onScreen || !street || reduced || !next || taken) return
+    const t = window.setInterval(() => finger.current?.on || goTo(next), next === CLUES[0] ? START : WALK)
+    return () => window.clearInterval(t)
+  }, [onScreen, street, reduced, next, taken, goTo])
 
-  // with all three found the address stands for a moment, then the fix comes by itself
+  // with all three found the address stands for a moment, then the fix comes by itself; once it crosses, it also arrives
+  const crossing = state.fix === 'crossing'
+  const playing = onScreen || crossing
   React.useEffect(() => {
-    if (!all || !onScreen || fixed) return
-    const crossing = state.fix === 'crossing'
+    if (!all || !playing || fixed) return
     const t = window.setTimeout(
       () => {
         dispatch({ type: 'fix', to: crossing ? 'done' : 'crossing' })
@@ -252,7 +334,7 @@ export function YouBeTheAI() {
       crossing ? (reduced ? 50 : FIX) : STAND,
     )
     return () => window.clearTimeout(t)
-  }, [all, onScreen, fixed, state.fix, reduced])
+  }, [all, playing, fixed, crossing, reduced])
 
   // A finger that has just come down may be about to scroll the page: it has the light once it shows that it wants it.
   // Until it has gone further than a tap that rolls, the light stays where it is.
@@ -261,7 +343,7 @@ export function YouBeTheAI() {
     const f = finger.current
     if (!f) return false
     const [dx, dy] = [at.clientX - f.x, at.clientY - f.y]
-    f.has ||= wantsLight(dx, dy, now - f.at, f.on)
+    f.has ||= wantsLight(dx, dy, now - f.at, f.on, root.current?.hasAttribute('data-zoomed'))
     f.far ||= Math.hypot(dx, dy) > SLIP
     return f.has
   }
@@ -270,7 +352,15 @@ export function YouBeTheAI() {
     const el = root.current
     const holdPage = (e: TouchEvent) => void (wants(e.touches[0], e.timeStamp) && e.cancelable && e.preventDefault())
     el?.addEventListener('touchmove', holdPage, { passive: false })
-    return () => el?.removeEventListener('touchmove', holdPage)
+    // zoomed in, a finger has to be able to push the page sideways too
+    const view = window.visualViewport
+    const zoom = () => el?.toggleAttribute('data-zoomed', !!view && view.scale > 1.01)
+    zoom()
+    view?.addEventListener('resize', zoom)
+    return () => {
+      el?.removeEventListener('touchmove', holdPage)
+      view?.removeEventListener('resize', zoom)
+    }
   }, [])
 
   const letGo = () => {
@@ -278,11 +368,10 @@ export function YouBeTheAI() {
     live.current.hand = null
   }
 
-  /** Whether a place is on the words or in the corner beside them. It takes a little more to leave, or the light would flicker along their edge. */
-  const onWords = (x: number, y: number) => {
-    const b = words.current!.getBoundingClientRect()
-    const more = root.current!.dataset.light === 'aside' ? 24 : 0
-    return x < b.right + more && y > b.top - more
+  const take = () => {
+    live.current.at = null
+    live.current.showing = false
+    setTaken(true)
   }
 
   const follow = (e: React.PointerEvent) => {
@@ -291,47 +380,45 @@ export function YouBeTheAI() {
     if (!e.isPrimary && e.type === 'pointerdown') letGo()
     if (!el || !e.isPrimary) return
     const L = live.current
-    const aside = onWords(e.clientX, e.clientY)
+    const at = { x: e.clientX, y: e.clientY }
     const b = el.getBoundingClientRect()
-    let x = e.clientX - b.left
-    let y = e.clientY - b.top
-    const touch = e.pointerType === 'touch'
-    if (touch) {
-      const f = finger.current
-      if (e.type === 'pointerdown') {
-        const on = Math.hypot(x - L.to.x - L.gap.x, y - L.to.y - L.gap.y) < L.g.r + GRIP
-        finger.current = aside && !on ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp, on, has: false, far: false }
-        return
+    let x = at.x - b.left
+    let y = at.y - b.top
+    if (e.pointerType === 'mouse') {
+      if (!L.hand) {
+        // on the words, after "Show me" and when the mouse was only nudged, the light goes on by itself
+        const from = (L.seen ??= at)
+        if (L.showing || (e.type === 'pointermove' && Math.hypot(at.x - from.x, at.y - from.y) < NUDGE) || onWords({ x, y }, 0)) return
       }
-      if (e.type === 'pointerup') {
-        letGo()
-        if (!f || f.far) return
-      } else if (wants(e, e.timeStamp) && f?.far) y -= L.g.r + 10 // above the finger, which would cover what it shows
-      else return
-      x = Math.max(0, Math.min(b.width, x))
-      // not up under the page's header, and on a phone not down over the words
-      y = Math.max(L.g.top, Math.min(L.g.phone ? L.g.y + 600 * L.g.s : b.height, y))
-    } else if (!L.hand) {
-      // on the words, after "Show me" and when the mouse was only nudged, the light goes on by itself
-      const from = (L.seen ??= { x: e.clientX, y: e.clientY })
-      if (aside || (e.type === 'pointermove' && (L.showing || Math.hypot(e.clientX - from.x, e.clientY - from.y) < NUDGE))) return
+      take()
+      return hold(at)
     }
-    const by = L.hand ? { x: e.clientX - L.hand.x, y: e.clientY - L.hand.y } : NONE
-    if (!touch || finger.current) L.hand = { x: e.clientX, y: e.clientY }
-    L.showing = false
-    setTaken(true)
-    show(aside && !touch ? 'aside' : 'held')
-    send(x, y, by)
+    // a finger, or a pen
+    if (e.type === 'pointerdown') {
+      letGo()
+      const on = el.dataset.light !== 'aside' && Math.hypot(x - L.to.x - L.gap.x, y - L.to.y - L.gap.y) < L.g.r + GRIP
+      if (on || !words.current!.contains(e.target as Node)) finger.current = { ...at, at: e.timeStamp, on, has: false, far: false }
+      return
+    }
+    const f = finger.current
+    const up = e.type === 'pointerup'
+    // lifted without having gone far, it has tapped. The second of two quick taps on "Show me" can miss the button, when the first has scrolled the page
+    if (up ? f && !f.far && !L.showing : wants(e, e.timeStamp) && f?.far) {
+      take()
+      show('alone')
+      x = Math.max(0, Math.min(b.width, x))
+      if (!up) y -= L.g.r + 10 // above a finger that pulls it, which would cover what it shows
+      // not up under the page's header, and not down over the words
+      carry(x, Math.max(L.g.top, Math.min(low(x), b.height, y)))
+    }
+    if (up) letGo()
   }
   // the page was scrolled under a mouse that has the light: it comes back to the mouse once the page rests
   React.useEffect(() => {
     let t = 0
     const rested = () => {
       const { hand } = live.current
-      const b = root.current?.getBoundingClientRect()
-      if (!hand || !b) return
-      show(onWords(hand.x, hand.y) ? 'aside' : 'held')
-      send(hand.x - b.left, hand.y - b.top, NONE)
+      if (hand && !finger.current) hold(hand)
     }
     const scrolled = () => {
       window.clearTimeout(t)
@@ -342,14 +429,13 @@ export function YouBeTheAI() {
       window.clearTimeout(t)
       window.removeEventListener('scroll', scrolled)
     }
-  }, [send])
+  }, [hold])
   // when the mouse goes, the light goes back to its place, and on with its walk
   const leave = (e: React.PointerEvent) => {
-    const L = live.current
-    L.seen = null
-    if (e.pointerType === 'touch' || !L.hand) return
+    if (e.pointerType !== 'mouse') return
+    live.current.seen = null
     setTaken(false)
-    goTo(L.g.rest)
+    if (root.current?.dataset.light !== 'alone') goTo('rest')
   }
 
   // The buttons change as the game goes on. If the one in use goes away, the keyboard's focus is
@@ -366,17 +452,20 @@ export function YouBeTheAI() {
     if (!next || !root.current) return
     setTaken(true)
     handOver.current = true
-    // on a small screen the photo may have scrolled away above the button
-    const y = root.current.getBoundingClientRect().top + g.y + next.aim[1] * g.s
-    if (y < 140 || y > window.innerHeight - 60) root.current.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })
-    goTo(next.aim)
+    goTo(next)
     live.current.showing = true
+    // on a small screen the photo may have scrolled away above the button: all of the section comes back, or as much as shows the clue
+    const b = root.current.getBoundingClientRect()
+    const y = b.top + live.current.to.y
+    const off = Math.min(0, y - 180) + Math.max(0, y + g.r + 16 - window.innerHeight)
+    if (off) window.scrollBy({ top: b.height > window.innerHeight ? off : b.top, behavior: reduced ? 'auto' : 'smooth' })
   }
   const again = () => {
     handOver.current = true
     dispatch({ type: 'again' })
     setSaid('')
-    goTo(g.rest)
+    goTo('rest')
+    live.current.gap = NONE // on its way there it could find something
   }
   // a clue is as dark as the street until it is found; the number is only fully lit under the porch light
   const look = (id: PorchClue): React.CSSProperties => ({
@@ -408,7 +497,7 @@ export function YouBeTheAI() {
       onPointerUp={follow}
       onPointerLeave={leave}
       onPointerCancel={letGo}
-      className="night group/night scheme-night relative isolate flex touch-pan-y touch-pinch-zoom select-none flex-col justify-end overflow-hidden bg-[#04080f] data-[light=held]:cursor-none"
+      className="night group/night scheme-night relative isolate flex touch-pan-y touch-pinch-zoom select-none flex-col justify-end overflow-hidden bg-[#04080f] data-zoomed:touch-manipulation data-[light=held]:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >
       {/* the sky, three of them, the warmer ones fading in over the cold one */}
@@ -422,7 +511,7 @@ export function YouBeTheAI() {
           <Answer g={g} level={level} />
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <Scene g={g}>
-              <img src={streetNight} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={STREET} />
+              <img src={streetNight} alt="" loading="lazy" draggable={false} onLoad={() => setStreet(true)} className="absolute max-w-none" style={STREET} />
             </Scene>
             {/* the porch light, on for as long as the guess is the door */}
             <div className="night-ahead absolute inset-0">
@@ -481,7 +570,6 @@ export function YouBeTheAI() {
               <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
-            {g.phone ? <Ground g={g} /> : null}
           </Light>
         </>
       ) : null}
@@ -489,13 +577,13 @@ export function YouBeTheAI() {
       <div className="pointer-events-none relative z-10 w-full max-w-[1344px] self-center px-6 pb-8 md:px-12 md:pb-12" style={g.phone ? { paddingTop: g.y + 670 * g.s } : undefined}>
         <div ref={words} className="pointer-events-auto flex max-w-[27rem] flex-col items-start gap-4 md:gap-5">
           <div className="flex flex-col gap-2">
-            <h2 id="ai-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
+            <h2 id="ai-title" className="w-fit text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
               You be the AI
             </h2>
             <p className="min-h-[2lh] text-lead text-dusk-ink">
               {/* a sentence to a line where there is room for it */}
-              <span className="md:block">{line} </span>
-              <span className="md:block">{then}</span>
+              <span className="md:block md:w-fit">{line} </span>
+              <span className="md:block md:w-fit">{then}</span>
             </p>
           </div>
           <Address found={state.found} fixed={fixed} />
@@ -509,8 +597,9 @@ export function YouBeTheAI() {
                   Play again
                 </button>
               </>
-            ) : all ? null : (
-              <Button variant="secondary" onClick={showMe}>
+            ) : (
+              // while the fix comes there is nothing to press, but the keyboard's focus stays here
+              <Button variant="secondary" onClick={showMe} aria-disabled={all} className="aria-disabled:pointer-events-none aria-disabled:opacity-0 aria-disabled:focus-visible:opacity-50">
                 Show me
               </Button>
             )}

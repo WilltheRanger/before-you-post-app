@@ -10,6 +10,17 @@ const LIGHT = `(() => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2, as: game.dataset.light, opacity: +getComputedStyle(lens).opacity, cursor: getComputedStyle(game).cursor }
 })()`
 const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+// how far its ring lies over a line of the words, in px, while it can be seen
+const OVER = `(() => {
+  const game = document.getElementById('game')
+  const lens = [...game.querySelectorAll('div')].filter((d) => d.style.translate).at(-1)
+  const { x, y, width } = lens.getBoundingClientRect()
+  const r = width / 2
+  const from = (t) => Math.hypot(Math.max(t.left - x - r, 0, x + r - t.right), Math.max(t.top - y - r, 0, y + r - t.bottom))
+  const lines = [...game.querySelectorAll('h2, p > span, dl, a, button')].flatMap((el) => [...el.getClientRects()])
+  return +getComputedStyle(lens).opacity < 0.02 ? 0 : Math.max(0, ...lines.map((t) => r - from(t)))
+})()`
+const LEFT = `document.querySelectorAll('#game dd .sr-only').length`
 
 test('the light is where the mouse is, in every frame', async (t) => {
   const page = await open(t)
@@ -40,6 +51,19 @@ test('on the words the arrow is back and the light gone, and beside them it is t
   await wait(300)
   const street = await page.js(LIGHT)
   assert.deepEqual([street.as, street.opacity, street.cursor], ['held', 1, 'none'])
+})
+
+test('the light never lies on the words, in a hand or on its way, in a low window either', async (t) => {
+  const page = await open(t, '#/', { width: 900, height: 640 })
+  await page.show('#game')
+  const { x, y } = await page.at('You be the AI')
+  const over = await page.frames(OVER, async () => {
+    await page.mouse.glide([700, 300, 200], [x + 100, y - 60], [x + 200, y + 60], [x + 500, y + 40], [x + 350, y - 20], [x + 440, y + 180])
+    const { cx, cy } = await page.at('Show me')
+    await page.mouse.click(cx, Math.min(cy, 636))
+    await wait(1500)
+  })
+  assert.ok(over.length > 60 && Math.max(...over) < 2, `up to ${Math.max(...over)} px in ${over.length} frames`)
 })
 
 test('after a turn of the wheel the light comes back to the mouse', async (t) => {
@@ -75,6 +99,58 @@ test('a finger pulls the light any way, by any part of it, and the page stays', 
     assert.ok(near(light, wanted) < 3, `held at ${grip}, pulled ${pull}: ${near(light, wanted)} px off`)
     assert.equal(scrolled, 0, `held at ${grip}, pulled ${pull}`)
   }
+})
+
+test('a finger pulls the light down to the words and no further', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  await page.show('#game', 60)
+  await page.finger.tap(200, 290)
+  const { x, y } = await page.js(LIGHT)
+  const over = await page.frames(OVER, () => page.finger.pull([x, y], [-60, 330], { rest: 130 }))
+  assert.ok(Math.max(...over) < 2, `up to ${Math.max(...over)} px`)
+  assert.ok((await page.js(LIGHT)).y > y + 60)
+})
+
+test('"Show me" brings the clue into a low window, and quick presses find one each', async (t) => {
+  const page = await open(t, '#/', { width: 844, height: 390 })
+  for (const left of [2, 1, 0]) {
+    const { cx, cy } = await page.at('Show me')
+    await page.js(`scrollBy({ top: ${cy} - 200, behavior: 'instant' })`)
+    await page.mouse.click(cx, 200)
+    await page.mouse.click(cx, 200)
+    await page.until(`${LEFT} === ${left}`)
+    await wait(700)
+    const light = await page.js(LIGHT)
+    assert.ok(light.y > 90 && light.y < 300 && (await page.js(LEFT)) === left, `${left} left, the light at ${Math.round(light.y)} of 390`)
+  }
+})
+
+test('with the keyboard, the focus is always on something that can be seen, and the page stays', async (t) => {
+  const page = await open(t)
+  await page.show('#game')
+  await page.js(`document.querySelector('#game button').focus({ focusVisible: true })`)
+  const at = await page.js('scrollY')
+  for (const left of [2, 1, 0]) {
+    await page.keys.press('Enter')
+    await page.until(`${LEFT} === ${left}`)
+  }
+  await page.keys.press(' ')
+  const focus = `(({ textContent, tagName }) => tagName === 'BODY' ? '' : textContent)(document.activeElement)`
+  assert.deepEqual([await page.js(focus), await page.js('scrollY')], ['Show me', at])
+  await page.until(`${focus} === 'Fix a photo'`, 9000)
+  assert.equal(await page.js('scrollY'), at)
+})
+
+test('the light walks on by itself when the mouse has left over the words', async (t) => {
+  const page = await open(t)
+  await page.show('#game', -60)
+  const { cx, cy } = await page.at('Show me')
+  await page.mouse.click(cx, cy)
+  await page.until(`${LEFT} === 2`)
+  await page.mouse.glide([cx, 800, 200])
+  await wait(600)
+  assert.equal(await page.js(LEFT), 2, 'one press finds one')
+  await page.until(`${LEFT} === 1`)
 })
 
 test('a finger on its way past scrolls the page, on the light as beside it, and two zoom it', async (t) => {

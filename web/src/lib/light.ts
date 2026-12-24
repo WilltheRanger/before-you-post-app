@@ -24,10 +24,21 @@ export const SLIP = 8
 
 /**
  * Whether a finger that moved wants the light or the page. Sideways it is the light, wherever it came
- * down. Up and down it is the page, unless the finger took hold of the light itself.
+ * down, except in a page that is zoomed in, which moves sideways too. Up and down it is the page, unless
+ * the finger took hold of the light itself.
  */
-export function wantsLight(dx: number, dy: number, ms: number, onLight: boolean) {
-  return Math.abs(dx) > Math.max(SLIP, Math.abs(dy)) || (onLight && ms > FLICK && Math.hypot(dx, dy) < PAST * ms)
+export function wantsLight(dx: number, dy: number, ms: number, onLight: boolean, zoomed = false) {
+  return (!zoomed && Math.abs(dx) > Math.max(SLIP, Math.abs(dy))) || (onLight && ms > FLICK && Math.hypot(dx, dy) < PAST * ms)
+}
+
+/** How far down the middle of a light of radius r can be at x before it touches one of the boxes. */
+export function lowest(x: number, r: number, boxes: readonly { left: number; right: number; top: number }[]) {
+  let y = Infinity
+  for (const { left, right, top } of boxes) {
+    const beside = Math.max(left - x, 0, x - right)
+    if (beside < r) y = Math.min(y, top - Math.sqrt(r * r - beside * beside))
+  }
+  return y
 }
 
 /** The clue nearest to a place in the photo, and how far away its box is. */

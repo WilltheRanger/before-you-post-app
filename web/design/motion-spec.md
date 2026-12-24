@@ -75,7 +75,7 @@ Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game pl
 |---|---|---|---|---|---|
 | Pin to comma | on load, once | the headline's comma | transform, opacity; then the path | drops from 1.2em above at 2.6×, lands, then its tail swings past the comma and settles | drop 400ms after 580ms, ease-in; bend 620ms, a damped spring. On phones the hole closes as it bends |
 | The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, while nobody has it | the round light, its soft pool | translate, transform | in a hand it moves with it at once, and only the way from where it was picked up closes (to a third every 55ms); by itself it eases to the next clue (to a third every 295ms) | runs only while it moves |
-| The light on the words | the mouse comes onto the words or leaves them by 24px | the same | opacity, scale | 1 ↔ 0, 1 ↔ 0.75, the arrow in its place | 140ms, `--ease` |
+| The light at the words | in a mouse's hand its edge would touch them, or is clear of them by 12px | the same | opacity, scale | it goes out where it is: 1 ↔ 0, 1 ↔ 0.75, the arrow in its place, and comes back at the mouse | 140ms, `--ease` |
 | The ring | distance to the nearest clue | the light's edge | colour | white → highlighter yellow, from 230 to 60 of the photo's pixels away | follows the light |
 | The guess | a clue is found (the middle of the light within 18 of the photo's pixels of it for 150ms) | the giant word's letters | transform, opacity | the old letters sink, then the new ones come up from behind the rooftops, 42ms apart; "Your" stays while only the end changes | 220ms out; 620ms in, from 140ms |
 | The sky | the same | two warmer skies over the cold one | opacity | 0 ↔ 1 | 800ms, `--ease` |
