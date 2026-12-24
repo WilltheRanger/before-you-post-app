@@ -195,12 +195,12 @@ export function Clues({
     <div className={compact ? '[--shot:84px]' : final ? LARGE : SHOT} style={compact ? undefined : shot(rows, taken + words)}>
       {/* where the two don't fit on one line, the action goes above the column heads. Two buttons have that line to
           themselves in a narrow column, or the list would move when their words change ("Saving…"). */}
-      <div className={cn('flex flex-wrap-reverse items-center gap-x-4', action ? '-mt-2 @max-[560px]:has-[button+div]:-mt-4' : 'pb-2')}>
+      <div className={cn('flex flex-wrap-reverse items-center gap-x-4', action ? '-mt-2 @max-[600px]:has-[button+div]:-mt-4' : 'pb-2')}>
         <span aria-hidden className={cn(pair, 'text-small text-ink-3', action && 'py-2')}>
           {hidden ? null : <span className={column}>Original</span>}
           <span>Fixed</span>
         </span>
-        {action ? <div className="ml-auto max-[360px]:ml-0 max-[340px]:w-full @max-[560px]:has-[button+div]:w-full">{action}</div> : null}
+        {action ? <div className="ml-auto max-[360px]:ml-0 max-[340px]:w-full @max-[600px]:has-[button+div]:w-full">{action}</div> : null}
       </div>
       <div className="border-t border-hairline">
         <ol aria-label="Clues">
