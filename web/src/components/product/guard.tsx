@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
   screenshot (userDidTakeScreenshotNotification).
 */
 /** locked: nothing can show the original (the planned phone app, while the screen is recorded) */
-export type Guard = { on: boolean; shown: boolean; setShown: (shown: boolean) => void; locked?: boolean }
+export type Guard = { on: boolean; shown: boolean; setShown: (shown: boolean, after?: number) => void; locked?: boolean }
 
 const noop = () => {}
 export const GuardContext = React.createContext<Guard>({ on: false, shown: true, setShown: noop })
@@ -27,8 +27,15 @@ export const useGuard = () => React.useContext(GuardContext)
 export function GuardProvider({ children }: { children: React.ReactNode }) {
   const { screenSecurity } = usePrefs()
   const [held, setHeld] = React.useState(false)
+  const wait = React.useRef<number | undefined>(undefined)
+  // the wait before it shows (`after`, in ms) is kept here, so whatever hides the original ends it too
+  const setShown = React.useCallback((shown: boolean, after = 0) => {
+    window.clearTimeout(wait.current)
+    if (after) wait.current = window.setTimeout(setHeld, after, shown)
+    else setHeld(shown)
+  }, [])
   React.useEffect(() => {
-    const hide = () => setHeld(false)
+    const hide = () => setShown(false)
     const onVisibility = () => document.visibilityState !== 'visible' && hide()
     addEventListener('blur', hide)
     addEventListener('pagehide', hide)
@@ -38,10 +45,10 @@ export function GuardProvider({ children }: { children: React.ReactNode }) {
       removeEventListener('pagehide', hide)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [])
+  }, [setShown])
   const value = React.useMemo<Guard>(
-    () => ({ on: screenSecurity, shown: !screenSecurity || held, setShown: setHeld }),
-    [screenSecurity, held],
+    () => ({ on: screenSecurity, shown: !screenSecurity || held, setShown }),
+    [screenSecurity, held, setShown],
   )
   return <GuardContext.Provider value={value}>{children}</GuardContext.Provider>
 }
@@ -87,17 +94,10 @@ export function HoldToSee({
   className?: string
 }) {
   const g = useGuard()
-  const wait = React.useRef<number | undefined>(undefined)
   const { setShown } = g
   const holder = React.useRef(0)
   // taken away while held (the answer came), the button never hears the release: leaving is one, before the next paint
-  React.useLayoutEffect(
-    () => () => {
-      window.clearTimeout(wait.current)
-      setShown(false)
-    },
-    [setShown],
-  )
+  React.useLayoutEffect(() => () => setShown(false), [setShown])
   if (!g.on) return null
   if (g.locked)
     return place === 'center' ? (
@@ -106,10 +106,7 @@ export function HoldToSee({
         <span className="text-balance text-center text-small text-ink-2">Hidden while recording</span>
       </div>
     ) : null
-  const release = () => {
-    window.clearTimeout(wait.current)
-    g.setShown(false)
-  }
+  const release = () => setShown(false)
   // a second finger that comes and goes doesn't end the first one's hold
   const letGo = (e: React.PointerEvent) => void (e.pointerId === holder.current && release())
   const hold = {
@@ -118,10 +115,8 @@ export function HoldToSee({
       if (e.button !== 0 || g.shown) return
       holder.current = e.pointerId
       e.currentTarget.setPointerCapture(e.pointerId)
-      window.clearTimeout(wait.current)
       // a finger may be starting a scroll, which cancels the pointer: wait a beat
-      if (e.pointerType !== 'mouse') wait.current = window.setTimeout(() => g.setShown(true), 120)
-      else g.setShown(true)
+      setShown(true, e.pointerType === 'mouse' ? 0 : 120)
     },
     onPointerUp: letGo,
     onPointerCancel: letGo,
@@ -129,7 +124,7 @@ export function HoldToSee({
     onKeyDown: (e: React.KeyboardEvent) => {
       if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
         e.preventDefault()
-        g.setShown(true)
+        setShown(true)
       }
     },
     onKeyUp: (e: React.KeyboardEvent) => {
