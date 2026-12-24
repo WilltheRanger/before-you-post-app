@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement } from 'react'
 import { components } from './render.mjs'
 
 const later = Math.floor(Date.now() / 1000) + 3600
@@ -53,6 +54,16 @@ test('a code that takes the place of a wrong one is sent, as the first one is', 
     field('123456').onChange(typed)
     assert.deepEqual([now, sent], [typed, []])
   }
+})
+
+test('a tablet can be turned while somebody types: both layouts are the same elements', async (t) => {
+  const { load, html } = await components(t)
+  const { AccountSplit } = await load('components/account/split.tsx')
+  const { CompactContext } = await load('components/product/layout-context.ts')
+  const [narrow, wide] = [true, false].map((value) => html(CompactContext.Provider, { value }, createElement(AccountSplit, null, createElement('input'))))
+  const elements = (page) => page.replace(/ [^>]*/g, '')
+  assert.notEqual(narrow, wide)
+  assert.equal(elements(narrow), elements(wide))
 })
 
 test('a build without a server asks nobody for a code', async (t) => {
