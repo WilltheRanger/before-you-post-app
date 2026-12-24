@@ -19,7 +19,7 @@ import { Receipt, Small } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { alike as lookAlike, fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLead, viewLeft, type Sent } from '@/lib/outcome'
+import { alike as lookAlike, fixed, inView, kept, leftIn, MAX, missLead, missTitle, showing, viewLead, viewLeft, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
 import { barRef } from '@/lib/toast'
 
@@ -699,7 +699,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               the label, up into the gap where the column is too narrow for one line */}
           {ctx.level === 'max' ? (
             <p className={cn('text-small text-ink-2', compact ? 'order-first text-center' : 'absolute bottom-[calc(100%-20px)] right-0 max-w-[calc(100%-96px)] text-balance text-right')}>
-              Max changes more of the photo. It may look edited.
+              {MAX}
             </p>
           ) : null}
         </div>
