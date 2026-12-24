@@ -27,7 +27,7 @@ const tapTwice = (page, x, y) => Promise.all([page.finger.tap(x, y), wait(200).t
 for (const phone of [false, true])
   test(`from saved photo to saved photo the row and the buttons stay, and the next one is there at once${phone ? ', on a small phone too' : ''}`, async (t) => {
     // one of every shape, and one that needs a second line
-    const page = await opened(t, { saved: 6, server: { still: 2 }, ...(phone && { phone, width: 375, height: 553 }) })
+    const page = await opened(t, { saved: 6, server: { still: 2 }, ...(phone ? { phone, width: 375, height: 553 } : { width: 1280 }) })
     // everything the page shows on the way, also what is gone before it is painted
     await page.js(`(() => {
       const dialog = document.querySelector('[role=dialog]')

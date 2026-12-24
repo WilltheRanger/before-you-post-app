@@ -164,6 +164,7 @@ export default function Check() {
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
   const had = React.useRef<{ sample: Sample; clues: Clue[]; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
+  const tries = React.useRef(0)
   const lost = copy && copy !== kept ? unsaved(sample.clues, !!upload?.camera) : undefined
   const mayDrop = useLosable(upload && step === 'scan' ? 'Your photo is still being fixed.' : lost)
   const server = React.useRef<Promise<Capabilities> | null>(null)
@@ -191,7 +192,7 @@ export default function Check() {
     setSample(opened.sample)
     setCapturing(false)
     setStep('start')
-    toast.dismiss() // what was said is about the step before, here and wherever a new one starts
+    toast.dismiss() // what was said is about the photo they leave
   }
 
   // a sample's fixed photo comes while its first steps play, or the close-ups and the answer would begin empty
@@ -255,12 +256,12 @@ export default function Check() {
       if (s === 'start') return reset()
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan') {
-        toast.dismiss()
+        toast.dismiss(`try-${tries.current}`) // the last one didn't work. The message about a copy stays its time
         had.current = at && { sample, clues, step, why, level }
         if (step === 'consent') setAgreed(true) // "Agree and fix"
         setClues([])
         setAgain(false)
-      }
+      } else if (at && had.current) setClues(had.current.clues) // back on the answer they had, which has its numbers from these
       if (s === 'scan' && upload) {
         setWhy('')
         setSample(upload.sample)
@@ -318,9 +319,8 @@ export default function Check() {
       go(next, last?.level)
       if (last) {
         setSample(last.sample)
-        setClues(last.clues)
         setWhy(last.why)
-        toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { duration: 8000 })
+        toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { id: `try-${++tries.current}`, duration: 8000 })
       } else setWhy(reason)
     })
     // leaving the step (Close, another photo) drops the answer
