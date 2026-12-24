@@ -28,6 +28,7 @@ export function CameraCapture({
   useCloseOnBack(true, onCancel)
   React.useEffect(() => {
     if (failure) return
+    const feed = video.current
     let current: MediaStream | undefined,
       cancelled = false
     active.current = true
@@ -50,6 +51,7 @@ export function CameraCapture({
     return () => {
       active.current = false
       cancelled = true
+      feed?.pause() // or its last picture, still on the screen, turns black when the camera goes off
       current?.getTracks().forEach((track) => track.stop())
     }
   }, [failure])
@@ -66,7 +68,6 @@ export function CameraCapture({
     }
     setTaken(true)
     ctx.drawImage(feed, 0, 0)
-    feed.pause() // it stands still until the next step is there: a running feed turns black when the camera goes off
     frame.toBlob(
       (blob) => {
         if (!active.current) return
