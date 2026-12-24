@@ -25,27 +25,30 @@ import io
 import logging
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from typing import TypeVar
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from ..images import Box
 from ..injection import looks_like_instructions
 from ..names import ordinary, telling_words
 from ..providers.base import HARD_TEXT_CLUES, Status
 from ..providers.planner import Candidate, Planner
-from .finders import Finder, make_finders
+from .finders import Finder, Turns, make_finders
 from .regions import FOREIGN_STREET, Region, classify_text, corners, overlap
 
 log = logging.getLogger("byp")
+T = TypeVar("T")
 
 # One photo at a time: a read keeps the server's one core busy for two seconds and takes 700 MB.
 _ONE_AT_A_TIME = ThreadPoolExecutor(max_workers=1, thread_name_prefix="own-reader")
-LONGEST_WAIT_S = 60.0
+LONGEST_WAIT_S = 60.0  # for one turn
+LONGEST_READ_S = 150.0  # for all of a photo: a page of small print takes half a minute, and others may be there too
 MAX_UNSURE = 12  # close-ups for the planner, the likeliest first
 MOST_LINES = 4  # a sign has few lines; more than this is a poster, a menu or a page
 
@@ -77,11 +80,12 @@ def own_finders(names: str) -> tuple[Finder, ...]:
     checked without them: better than a server on which nothing ever passes."""
     try:
         finders = tuple(make_finders(names))
-        white = np.full((64, 64, 3), 255, np.uint8)
+        sign = Image.new("RGB", (320, 96), "white")
+        ImageDraw.Draw(sign).text((160, 48), "NOTICE", fill="black", font=ImageFont.load_default(size=48), anchor="mm")
         for f in finders:
-            f.find(white)
+            f.find(np.asarray(sign))
             if hasattr(f, "lines"):
-                f.lines(white)
+                f.lines(np.asarray(sign))
         return finders
     except ValueError:
         raise  # a name we don't know: say so when the server starts
@@ -90,15 +94,44 @@ def own_finders(names: str) -> tuple[Finder, ...]:
         return ()
 
 
-async def read_lines(finders: Sequence[Finder], rgb: np.ndarray) -> list[Region] | None:
-    """Every line of text and every code in a photo. None if a reader broke or took too long."""
+async def in_turn(work: Callable[[], T]) -> T:
+    """What some work gives that keeps the core busy for seconds, once the work before it is done."""
+    running = asyncio.get_running_loop().run_in_executor(_ONE_AT_A_TIME, work)
+    return await asyncio.wait_for(running, LONGEST_WAIT_S)
+
+
+async def in_turns(work: Turns[T]) -> T:
+    """The same for work that stops now and then. Whoever is waiting goes first: four pages of small print sent at once
+    used to hold up everybody else's photo until it failed."""
+    done: list[T] = []
+
+    def go_on() -> bool:
+        try:
+            next(work)
+        except StopIteration as end:
+            done.append(end.value)
+        return not done
+
+    async with asyncio.timeout(LONGEST_READ_S):
+        while await in_turn(go_on):
+            pass
+    return done[0]
+
+
+def _read(finders: Sequence[Finder], rgb: np.ndarray, seen: dict | None) -> Turns[list[Region]]:
+    out: list[Region] = []
+    for f in finders:
+        out += (yield from f.in_turns(rgb, seen)) if hasattr(f, "in_turns") else f.find(rgb)
+    return out
+
+
+async def read_lines(finders: Sequence[Finder], rgb: np.ndarray, seen: dict | None = None) -> list[Region] | None:
+    """Every line of text and every code in a photo. None if a reader broke or took too long. ``seen``: one dictionary
+    for a photo and its edited copies, so that a line which didn't change isn't read again."""
     if not finders:
         return []
-    work = asyncio.get_running_loop().run_in_executor(
-        _ONE_AT_A_TIME, lambda: [r for f in finders for r in f.find(rgb)]
-    )
     try:
-        return await asyncio.wait_for(work, LONGEST_WAIT_S)
+        return await in_turns(_read(finders, rgb, seen))
     except Exception as exc:  # noqa: BLE001 - it runs other people's code on other people's photos
         log.warning("own reader failed=%s", type(exc).__name__)
         return None
@@ -107,7 +140,7 @@ async def read_lines(finders: Sequence[Finder], rgb: np.ndarray) -> list[Region]
 async def read_signs(finders: Sequence[Finder], rgb: np.ndarray) -> list[Read] | None:
     """What may lead to a place, what we are sure of first. None if a reader broke or took too long."""
     lines = await read_lines(finders, rgb)
-    return None if lines is None else signs_from(lines, rgb.shape[1], rgb.shape[0])
+    return None if lines is None else await asyncio.to_thread(signs_from, lines, rgb.shape[1], rgb.shape[0])
 
 
 def _pixels(jpeg: bytes) -> np.ndarray:
@@ -128,6 +161,7 @@ class Reading:
         self._leads: list[Box] = []  # where the planner said that the writing leads somewhere
         self._harmless: list[Box] | None = None  # and where it said that it doesn't; None: not asked yet
         self.first: list[Region] | None = None  # every line and code in the photo itself, whether it counts or not
+        self.seen: dict = {}  # and how it looks there
         self.cost_usd = 0.0
 
     async def look(self, photo: np.ndarray | bytes) -> list[Read] | None:
@@ -136,11 +170,11 @@ class Reading:
             return []
         if isinstance(photo, bytes):
             photo = await asyncio.to_thread(_pixels, photo)
-        lines = await read_lines(self.finders, photo)
+        lines = await read_lines(self.finders, photo, self.seen)
         if lines is None:
             return None
         self.first = lines if self.first is None else self.first
-        read = signs_from(lines, photo.shape[1], photo.shape[0])
+        read = await asyncio.to_thread(signs_from, lines, photo.shape[1], photo.shape[0])
         if self._harmless is None:
             await self._judge(photo, [r for r in read if not r.sure])
         on = lambda r, boxes: any(overlap(r.box, b) > 0.5 for b in boxes or [])  # noqa: E731
@@ -233,27 +267,45 @@ def _level(lines: list[Region], w: int, h: int) -> list[Box]:
     return [Box(*map(min, zip(*shape)), *map(max, zip(*shape))) for shape in turned]
 
 
-def _together(one: Region, other: Region, w: int, h: int) -> bool:
-    """Whether two lines are on one sign: side by side or one under the other, and no further apart than
-    their letters are high."""
-    a, b = _level([one, other], w, h)
-    small, large = sorted((a.y1 - a.y0, b.y1 - b.y0))
-    if small < 0.3 * large:
-        return False  # a headline and its small print
-    down = min(a.y1, b.y1) - max(a.y0, b.y0)  # how much height they share; below zero it is a gap
-    across = min(a.x1, b.x1) - max(a.x0, b.x0)
-    if down >= 0.5 * small:
-        return -across <= 1.2 * large
-    return -down <= 0.8 * small and across >= 0.5 * min(a.x1 - a.x0, b.x1 - b.x0)
+def _turned(shapes: np.ndarray, way: np.ndarray) -> tuple[np.ndarray, ...]:
+    """The left, top, right and bottom of some lines, by their corners, once ``way`` lies level."""
+    (x, y), (dx, dy) = np.moveaxis(shapes, -1, 0), way.T[..., None]
+    along, down = x * dx + y * dy, y * dx - x * dy
+    return along.min(1), down.min(1), along.max(1), down.max(1)
+
+
+def _together(lines: list[Region], w: int, h: int) -> np.ndarray:
+    """Whether each two lines are on one sign: side by side or one under the other, and no further apart than their
+    letters are high. A page has half a million pairs, so a line is held against all others in one go."""
+    shapes = np.array([corners(r) for r in lines], float) * (w, h)
+    ways = shapes[:, 1] - shapes[:, 0]
+    long = np.hypot(*ways.T)
+    near = np.zeros((len(lines),) * 2, bool)
+    for i, shape in enumerate(shapes):
+        # Both held level, as in ``_level``: along the longer one.
+        way = np.where((long[i] >= long)[:, None], ways[i], ways)
+        way[abs(way[:, 1]) > abs(way[:, 0])] = 1.0, 0.0
+        way /= np.maximum(1e-9, np.hypot(*way.T))[:, None]
+        ax0, ay0, ax1, ay1 = _turned(shape[None], way)
+        bx0, by0, bx1, by1 = _turned(shapes, way)
+        small, large = np.minimum(ay1 - ay0, by1 - by0), np.maximum(ay1 - ay0, by1 - by0)
+        down = np.minimum(ay1, by1) - np.maximum(ay0, by0)  # how much height they share; below zero it is a gap
+        across = np.minimum(ax1, bx1) - np.maximum(ax0, bx0)
+        beside = (down >= 0.5 * small) & (-across <= 1.2 * large)
+        under = (down < 0.5 * small) & (-down <= 0.8 * small) & (across >= 0.5 * np.minimum(ax1 - ax0, bx1 - bx0))
+        near[i] = (small >= 0.3 * large) & (beside | under)  # not a headline and its small print
+    return near
 
 
 def _signs(lines: list[Region], w: int, h: int) -> list[list[Region]]:
     """The lines on each sign, in the order one reads them."""
-    groups: list[list[Region]] = []
-    for r in lines:
-        near = [g for g in groups if any(_together(r, o, w, h) for o in g)]
-        groups = [g for g in groups if g not in near] + [[r, *(o for g in near for o in g)]]
-    return [in_order(g, w, h) for g in groups]
+    if not lines:
+        return []
+    groups: list[list[int]] = []
+    for i, close in enumerate(_together(lines, w, h).tolist()):
+        near = [g for g in groups if any(close[j] for j in g)]
+        groups = [g for g in groups if g not in near] + [[i, *(j for g in near for j in g)]]
+    return [in_order([lines[i] for i in g], w, h) for g in groups]
 
 
 def in_order(lines: list[Region], w: int, h: int) -> list[Region]:

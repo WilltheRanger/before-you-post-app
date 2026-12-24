@@ -61,11 +61,16 @@ export const refused = (res: Response) =>
 
 type Place = { lat: number; lon: number }
 
+/* Made anew whenever the page opens, and kept nowhere else. Photos sent with the same one get the same made-up names,
+   so a door doesn't have one number in the first photo and another in the second. */
+const VISIT = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
+
 /* Everything that leaves with a photo. It goes without the file's name, which can say where it was taken. */
 export function fixForm(photo: Blob, where: Place | null, proof: string | null, level: 'normal' | 'strong' | 'max') {
   const form = new FormData()
   form.set('image', photo, 'photo')
   form.set('level', level) // how hard the fix works
+  form.set('visit', VISIT)
   if (proof) form.set('turnstile_token', proof)
   // The consent step covers all of it: that this unfixed photo is sent, and that the app is for ages 18 and over.
   for (const k of ['consent', 'consent_original', 'age_18_plus', 'stream']) form.set(k, 'true')

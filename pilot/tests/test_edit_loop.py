@@ -439,13 +439,33 @@ def test_endpoint_spend_cap_counts_every_edit_round():
 
 def test_endpoint_logs_nothing_private(caplog):
     caplog.set_level(logging.DEBUG)
-    body = post(client(), make_jpeg((220, 30, 30), seed=14))
+    body = post(client(), make_jpeg((220, 30, 30), seed=14), visit="0123456789abcdef" * 2)
     assert body.status_code == 200
     assert "fix rid=" in caplog.text
     # What it cost is for us: in the log, never in the answer.
     assert "usd=0." in caplog.text and "usd" not in body.text.replace(body.json()["photo"], "")
-    for needle in (f"{LAT}", f"{LON}", "Test Street", "Britain"):
-        assert needle not in caplog.text
+    for needle in (f"{LAT}", f"{LON}", "Test Street", "Britain", "0123456789abcdef"):
+        assert needle not in caplog.text and needle not in body.text.replace(body.json()["photo"], "")
+
+
+@pytest.mark.parametrize("visit", ["1234", "x" * 32, "AB" * 16, "ab" * 17, "ab" * 16 + "\n"])
+def test_a_visit_is_a_random_number_and_nothing_else(visit, monkeypatch):
+    monkeypatch.setattr(EditLoop, "run", None)  # nothing is paid for
+    refused = post(client(), make_jpeg(seed=15), visit=visit)
+    assert refused.status_code == 400 and visit not in refused.text
+
+
+def test_the_visit_reaches_the_fix(monkeypatch):
+    seen, run = [], EditLoop.run
+
+    async def spy(self, *a, **kw):
+        seen.append(kw["visit"])
+        return await run(self, *a, **kw)
+
+    monkeypatch.setattr(EditLoop, "run", spy)
+    c = client()
+    assert [post(c, make_jpeg(seed=n), **form).status_code for n, form in enumerate(({"visit": "ab" * 16}, {}))] == [200, 200]
+    assert seen == ["ab" * 16, ""]
 
 
 @pytest.mark.parametrize("form,code", [({"consent": "false"}, 400), ({"age_18_plus": "false"}, 403)])
@@ -518,6 +538,16 @@ async def test_stand_ins_are_made_up_and_lettered_in_the_same_edit():
     assert texts["street_sign"] != "Example Street" and "Example" not in texts["street_sign"]
     name, suffix = texts["street_sign"].rsplit(" ", 1)
     assert " " not in name and name[0].isupper() and name[1:].islower()  # one real word, nothing mashed
+
+
+async def test_photos_of_one_visit_get_the_same_made_up_signs():
+    made = []
+    for visit, level in (("ab" * 16, "normal"), ("ab" * 16, "strong"), ("cd" * 16, "normal"), ("", "normal"), ("", "normal")):
+        lp, writes = standin_loop([two_clues(), AttackResult(Status.OK, guesses=FAR)], FakeOsm(set()))
+        lp._rng.seed(len(made))
+        await lp.run(make_jpeg(seed=18), lat=LAT, lon=LON, level=level, visit=visit)
+        made.append({w.kind: w.text for w in writes})
+    assert made[0] == made[1] and all(a[k] != b[k] for a, b in ((made[0], made[2]), (made[3], made[4])) for k in a)
 
 
 async def test_a_no_parking_notice_keeps_its_sign_and_its_restriction():
@@ -637,7 +667,7 @@ async def test_the_rest_of_the_photo_is_fixed_around_a_real_parking_ban():
 def test_a_second_reader_may_miss_a_word_or_a_letter_but_not_read_another(monkeypatch, second, tries):
     from byp.fix.regions import Region
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         return [Region("community_sign", SIGN, second)]
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
@@ -673,7 +703,7 @@ async def test_our_own_name_on_the_sign_above_is_no_part_of_a_parking_ban(monkey
             names.extend(t for t, _ in expected if t not in ("", "NO PARKING"))
             return Status.OK, [f"{above(names[0])} {t}" if t == "NO PARKING" else t for t, _ in expected], 0.0
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         return [Region("community_sign", SIGN, f"{above(names[0])} NO PARKING")] if names else []
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
@@ -696,7 +726,7 @@ async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypat
             asked.extend(t for t, _ in expected if t)
             return Status.OK, [t for t, _ in expected], 0.0
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         ours = asked[-1].replace("NO PARKING", "") if asked else says
         return [Region(kind, SIGN, f"{ours} NO PARKI".strip())]
 
@@ -710,7 +740,7 @@ async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypat
 async def test_king_is_a_name_and_no_piece_of_a_parking_ban(monkeypatch):
     from byp.fix.regions import Region
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         return [Region("street_sign", SIGN, "KING")]
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)

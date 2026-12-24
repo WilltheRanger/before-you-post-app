@@ -95,6 +95,7 @@ Multipart form:
 | `mode` | `photo` (default) or `screenshot` |
 | `level` | `normal` (default), `strong` or `max`: how hard the fix works. Normal changes every sign, plate and code, road paint, and whatever else Decisions says gives the place away, but keeps the view: a hill, trees, a house or a landmark larger than 3% of the photo stays (`BYP_EDIT_MAX_SCENE`), and with a hill, trees or a landmark like that all the trees, hills and houses do. Where they are all smaller, they change only if the photo doesn't pass with them. Strong always changes the scene too: everything the clue finder pointed at (regional trees, hills, towers, distinctive houses, yard decorations) and parts Decisions is less sure of; Max looks finer, allows bigger edits, takes a round more and, where the server runs the searching attacker, must beat it too |
 | `stream` | `true` streams the answer: progress lines, then one `result` line (below) |
+| `visit` | optional: 32 hex digits, drawn at random whenever the app opens. Photos sent with the same ones get the same [made-up names, numbers and plates](#how-stand-ins-are-made-edit-engine). They are never logged or stored |
 | `turnstile_token` | needed once the server has `TURNSTILE_SECRET` |
 
 ```js
@@ -303,7 +304,7 @@ server doesn't send either.
 
 | Status | Meaning |
 |---|---|
-| 400 | bad file, missing consent, bad location, or a request that is too large: more than a 15 MB photo and a little room for its fields, or 64 KB where no photo belongs |
+| 400 | bad file, a picture that is all white or all black (Safari can fail to draw the photo it sends), missing consent, bad location, or a request that is too large: more than a 15 MB photo and a little room for its fields, or 64 KB where no photo belongs |
 | 403 | under 18, or the bot check failed |
 | 404 | Requested edit or server fixer is disabled |
 | 408 | The request took longer than 90 seconds to arrive |
@@ -388,16 +389,21 @@ real one, can still show what they said.
 When a reader gives no answer, nobody could judge other lettering either, so none is bought: the reader at
 Google is asked once more after five seconds, and without an answer the signs of that round are made plain.
 
-Decoy street names come from names common all over the country, so a search for the pair returns hundreds of
-towns. The sign blade is also repainted in the look-alike place's plain style (a city's own sign shape or
-emblem gives it away), and words painted on the road are worn off. A plate is repainted too, in that place's
-plain design and number pattern: with only its characters changed, its design would still name the state.
+Decoy street names are real ones that many towns have, and that at least 90 of 100 American homes still don't have
+within 25 miles. This code is public, so a name also says that the user has none near
+([what that gives away](made-up-names.md)). The sign blade is also repainted in the look-alike place's plain style (a
+city's own sign shape or emblem gives it away), and words painted on the road are worn off. A plate is repainted too,
+in that place's plain design and number pattern: with only its characters changed, its design would still name the
+state.
 
 One photo keeps one cast of decoys (`fix/cast.py`): the same real street, number or plate becomes the
 same made-up one everywhere in it, two real streets never become one, and each sign on a corner post
 knows its neighbour's name. Clues that disagree would tell an attacker which of them were changed.
+So the photos of one visit share a cast, too: each stand-in is drawn from the app's random number (`visit`) and what
+the sign really says. The server needs no memory for that, and without the number, which nobody keeps, a made-up
+name can't be traced back. A sign that is read differently in the next photo, or that nobody can read, gets another.
 Street names are picked from all the free ones with equal odds, and when the map can't say
-which are free the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
+which are free, the sign gets words that name no street (PRIVATE ROAD) instead of a blank.
 
 A photo sent without a location has no map to ask. Its street signs get one of seven names that are each
 found in more than 4,000 US cities (Main, Second, Oak, Elm, Pine, Church and Maple St), picked at random

@@ -199,7 +199,7 @@ designed so that it gives far less than pasting the photo into a chatbot already
 | **No pins.** The only reference point is the phone's live location, read fresh at check time. A camera-roll photo is scored only if its own GPS matches where the user stands; otherwise it gets fixes but no score. | Typed or dropped pins would let anyone probe the hidden guess. |
 | **Rate limits.** 6 checks per device per hour; 2 scored checks per photo per week (keyed by a salted perceptual-hash fingerprint kept 7 days; the before and after of one fix count as one), after which a photo is still fixed but not scored; a daily spend kill switch. | Bounds probing and cost. |
 | **Sign text is untrusted.** OCR text goes to models only as quoted evidence, never as instructions, and the attacker's task is its system instruction. Writing that gives orders to an AI fails the check (`instruction_text`), and the fix takes it out. | Prompt injection through the photo. |
-| **Stand-ins never point anywhere real.** Random house numbers, common street names checked absent within 25 miles, obviously fake barcode data. A photo sent without a location gets a street name that thousands of towns have, never beside a house number. | A "fix" must not dox a stranger. |
+| **Stand-ins never point anywhere real.** Random house numbers, real street names checked absent within 25 miles, obviously fake barcode data. A photo sent without a location gets a street name that thousands of towns have, never beside a house number. | A "fix" must not dox a stranger. |
 
 ### What the fix looks like
 
@@ -246,6 +246,8 @@ These are hard rules. If a task seems to need breaking one, stop and ask the pro
   including in logs.
 - The phone rounds its live location to about 100 m before sending. The photo it sends is drawn again
   from the picture, so the GPS, time and camera saved in the file never leave the phone.
+- A random number goes with each photo, so that a street gets the same made-up name in all of them. The app makes a new
+  one whenever it opens and keeps it nowhere, and the server neither stores nor logs it.
 - **Teammates' home photos** are taken only with their family's OK, live under `data/` (git-ignored)
   and are **never published**, never in the repo, video or slides.
 - **DoxBench** photos are for academic AI-safety research only: never on stage, in the video, in the

@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import random
+import re
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -45,7 +46,7 @@ from .fix.finders import make_finders
 from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
-from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
+from .images import ImageRejected, decode_safely, encode_jpeg, is_empty, salted_fingerprint
 from .limits import CallBudget, DailyBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
 from .metadata import scan_hidden_data
 from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
@@ -90,6 +91,7 @@ TYPICAL_EDITS = 4
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
 STOP_S = 5.0  # how long a server that stops waits until its last statistics and the day's totals are written down
 EVENTS = "text/event-stream"
+VISIT = re.compile(r"[0-9a-f]{32}")
 
 
 def log_to_stderr() -> None:
@@ -465,6 +467,8 @@ def create_app(
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels, long_edge=1024
         )
+        if is_empty(img):  # no clue to find on it, so it would pass
+            raise ImageRejected("nothing on this picture")
         return salted_fingerprint(img, settings.fingerprint_salt)
 
     async def gate(
@@ -657,6 +661,7 @@ def create_app(
         compare: bool = Form(False),
         level: str = Form("normal"),
         stream: bool = Form(False),
+        visit: str = Form(""),
     ):
         """One photo end to end: find clues, fill them, attack the result.
 
@@ -681,6 +686,8 @@ def create_app(
         scored = 0 if anywhere else 1
         if level not in LEVELS:
             raise HTTPException(400, "level must be normal, strong or max")
+        if visit and not VISIT.fullmatch(visit):
+            raise HTTPException(400, "visit must be 32 hex digits")
         if isinstance(fixer, EditLoop):
             # A look for clues (which the "before" result shares), then a round of plan, edits, proofread and
             # check. Later rounds and retries come out of the same daily limits, call by call.
@@ -717,6 +724,7 @@ def create_app(
                 level=level,
                 on_event=on_event,
                 claim=claim if anywhere else None,
+                visit=visit,
             )
 
         if stream and isinstance(fixer, EditLoop):
@@ -766,12 +774,20 @@ def create_app(
         return await finish(data)
 
     async def finish_fix(
-        data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, on_event=None, claim=None
+        data: bytes, rid: str, pending: Reservation, *, lat, lon, mode, compare, level, visit, on_event=None, claim=None
     ) -> dict:
         with paid_from(pending):
             if isinstance(fixer, EditLoop):
                 out = await fixer.run(
-                    data, lat=lat, lon=lon, mode=mode, compare=compare, level=level, on_event=on_event, claim=claim
+                    data,
+                    lat=lat,
+                    lon=lon,
+                    mode=mode,
+                    compare=compare,
+                    level=level,
+                    on_event=on_event,
+                    claim=claim,
+                    visit=visit,
                 )
             else:
                 out = await fixer.run(data, lat=lat, lon=lon, mode=mode, compare=compare)

@@ -1,6 +1,7 @@
 """One photo's stand-ins: consistent, unlike the real signs, and never a street near the user."""
 
 import random
+from collections import Counter
 
 import pytest
 from byp.fix.cast import SHORT_NAME, Cast
@@ -37,8 +38,8 @@ class Near(FakeOsm):
         return self.names
 
 
-def cast(*signs, near=frozenset(), seed=1, decoy=None) -> Cast:
-    c = Cast(Near(near), LAT, LON, random.Random(seed))
+def cast(*signs, near=frozenset(), seed=1, decoy=None, visit="") -> Cast:
+    c = Cast(Near(near), LAT, LON, random.Random(seed), visit)
     c.see([ClueFinding(kind, text, box) for kind, text, box in signs])
     c.settle(decoy)
     return c
@@ -87,10 +88,10 @@ async def test_no_usable_name_gives_words_that_name_no_street(near):
     assert (await c.write("street_sign", A))[0] == "CAMINO PRIVADO"
 
 
-async def test_names_like_the_real_ones_are_never_picked():
-    near = {n for n in US_STREETS if not n.startswith(("Oak ", "Maple ", "Birch "))}
+async def test_names_like_the_real_ones_are_never_picked(monkeypatch):
+    monkeypatch.setattr("byp.fix.cast.US_STREETS", ("Oak Dr", "Maple Ln", "Birch Ct"))
     for seed in range(20):
-        c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), near=near, seed=seed)
+        c = cast(("street_sign", "OAK ST", A), ("yard_sign", "MAPLE AVE", C), seed=seed)
         assert street((await c.write("street_sign", A))[0]).core == "birch"
 
 
@@ -106,11 +107,50 @@ async def test_a_street_map_holds_nobody_else_up(monkeypatch):
     assert len(compared) < len(US_STREETS) * 2 * len(boxes)  # each once, with the real names and the new ones
 
 
-async def test_every_ending_is_as_likely_as_any_other():
-    # Always preferring St and Ave would tell someone who read this code that the user lives
-    # where there is no Oak St for 25 miles, which is almost nowhere.
-    seen = [(await cast(("street_sign", None, A), seed=i).write("street_sign", A))[0].split()[-1] for i in range(120)]
-    assert len(set(seen)) == 10 and max(seen.count(e) for e in set(seen)) < 30
+@pytest.mark.parametrize("in_a_visit", [False, True])
+async def test_every_free_name_is_as_likely_as_any_other(in_a_visit):
+    # A name that is taken first whenever it is free would say, each time another one is seen, that the user lives
+    # near a street of that name.
+    casts = [cast(("street_sign", "OAK ST", A), seed=i, visit=f"{i:032x}" if in_a_visit else "") for i in range(400)]
+    seen = Counter([(await c.write("street_sign", A))[0] for c in casts])
+    assert len(seen) > len(US_STREETS) / 2 and max(seen.values()) < 10
+
+
+async def written(visit, *signs, seed, near=frozenset()):
+    c = cast(*signs, seed=seed, near=near, visit=visit)
+    return {text: (await c.write(kind, box))[0] for kind, text, box in signs}
+
+
+SIGNS = ("street_sign", "OAK ST", A), ("street_sign", "ELM AVE", B), ("house_number", "4821", C)
+CAR, SHOP = ("license_plate", "BCD 1234", Box(0.4, 0.8, 0.5, 0.83)), ("community_sign", "HARVEST WALK 5", Box(0.5, 0.1, 0.6, 0.2))
+VISIT, ANOTHER = "0123456789abcdef" * 2, "f" * 32
+
+
+async def test_the_photos_of_one_visit_agree():
+    first = await written(VISIT, *SIGNS, CAR, seed=1)
+    assert await written(VISIT, *SIGNS, CAR, seed=2) == first
+    # In the next photo they are seen from the other side, one is gone, and other streets are near.
+    here = {n for n in US_STREETS if n.upper() not in first.values()}
+    near = set(random.Random(3).sample(sorted(here), len(here) // 2))
+    second = await written(VISIT, CAR, SIGNS[2], SIGNS[0], seed=4, near=near)
+    assert second.items() < first.items()
+    for other in (await written(ANOTHER, *SIGNS, CAR, seed=1), await written("", *SIGNS, CAR, seed=1)):
+        assert not set(other.values()) & set(first.values())
+
+
+async def test_a_sign_nobody_could_read_is_not_the_same_sign_in_the_next_photo():
+    signs = ("street_sign", None, A), ("house_number", None, C)
+    seen = [await written(VISIT, *signs, seed=seed) for seed in range(12)]
+    assert len({tuple(made.values()) for made in seen}) > 6
+
+
+async def test_a_second_try_gets_other_words_in_a_visit_too():
+    tries = set()
+    for n in range(20):
+        c = cast(SHOP, visit=f"{n:032x}")
+        c._osm.silent = True  # the map gives no answer, so the first try gets everyday words as well
+        tries.add((await c.write(SHOP[0], SHOP[2]))[0] == (await c.write(SHOP[0], SHOP[2], again=True))[0])
+    assert False in tries
 
 
 async def test_numbers_plates_and_addresses_agree_too():

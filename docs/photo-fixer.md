@@ -18,6 +18,8 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 
 The receipt also says what the AI services keep. The fields, the progress lines and how stand-ins are made are in [api.md](api.md).
 
+A random number goes with each copy. The app makes a new one whenever it opens, so that a street gets [the same new name](made-up-names.md) in every photo of a visit.
+
 ## How it can end
 
 | The app says | When |

@@ -433,6 +433,9 @@ They cost nothing, need no internet and can't be talked into anything by a sign.
 - Hardly anything in a photo lies straight. Lines on a tilted sign or ticket are put in order by their real corners,
   and `byp/fix/codes.py` turns whatever looks like a code level before ZXing reads it: by itself, ZXing finds the long
   code on a boarding pass only within about 3 degrees. That takes a tenth of a second a photo.
+- They read one photo at a time, because that keeps the server's core busy. A page of small print has hundreds of lines
+  and takes half a minute, so it is read in turns of 24 lines and other photos go in between. An edited copy is searched
+  all over again, but a line that looks the same as before isn't read twice.
 - If they break on a photo, its check is `unknown` (`own_reader_unanswered`), never a pass. If they don't
   work on this server at all, they are off, the log says so and `own_reader` in `/healthz` is false.
 
