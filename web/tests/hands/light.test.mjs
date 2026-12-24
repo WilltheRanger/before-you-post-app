@@ -191,6 +191,7 @@ test('on the mouse’s way out past the header the light goes home and stays the
   const page = await open(t)
   await page.show('#game')
   await page.mouse.glide([900, 300], [960, 240], [960, 6, 900], [968, 8, 300])
+  await page.until(`${LIGHT}.as === 'alone'`)
   await wait(600)
   const { as, x, y } = await page.js(LIGHT)
   assert.equal(as, 'alone')
