@@ -141,7 +141,8 @@ export function ResponsiveSheet({
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-60 bg-[var(--overlay)]" />
+        {/* on its way out it leaves presses to the page */}
+        <Drawer.Overlay className="fixed inset-0 z-60 bg-[var(--overlay)] data-[state=closed]:pointer-events-none!" />
         <Drawer.Content
           ref={sheet}
           {...focus}
