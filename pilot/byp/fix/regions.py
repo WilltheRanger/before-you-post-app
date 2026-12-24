@@ -141,6 +141,8 @@ def _common(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> list[
 def shared(a: Region, b: Region) -> float:
     """``overlap`` by the real corners. The boxes around two lines on a tilted ticket overlap although the
     lines don't."""
+    if not overlap(a.box, b.box):
+        return 0.0  # nearly all pairs on a page of print
     one, two = corners(a), corners(b)
     small = min(abs(_surface(one)), abs(_surface(two)))
     return abs(_surface(_common(one, two))) / small if small > 0 else 0.0
