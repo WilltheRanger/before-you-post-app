@@ -60,8 +60,11 @@ How the cloud and API setup behaves, so nobody loses an hour rediscovering it.
 
 ### A judging day
 
-The day's limits are for everybody together. Once they are reached, the app says "We've used up today's checks.
-Try again tomorrow." until midnight UTC, which is 4 pm in California.
+The day's limits are for everybody together. Once they are reached, the app says "We're out of checks for now.
+Try again tomorrow." until midnight UTC, which is 4 pm in California. It says the same while Google's prepaid credits
+are used up, however much is left of the limits. So when `/healthz` says `"out_of_checks": true` early in the day,
+the adult who pays has to [add some](https://aistudio.google.com/billing), and the app goes on by itself within ten
+minutes. `false` proves nothing: a server that has just started only finds out with its first photo.
 
 | On one day | Paid calls | Google's bill |
 |---|---|---|

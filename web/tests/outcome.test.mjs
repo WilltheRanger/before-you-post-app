@@ -34,7 +34,7 @@ test('the way back to the start asks first, except where another photo is all we
   assert.deepEqual(['result', 'unscored', 'miss'].map((step) => asksFirst(step, 'max')), [true, true, false])
   // a stronger level is what we suggest then, and today no photo gets a check
   assert.deepEqual(['normal', 'strong'].map((level) => asksFirst('miss', level)), [true, true])
-  assert.equal(asksFirst('miss', 'max', 'We’ve used up today’s checks. Try again tomorrow.'), true)
+  assert.equal(asksFirst('miss', 'max', 'We’re out of checks for now. Try again tomorrow.'), true)
 })
 
 test('two clues of one kind that still show are named once, with a verb to match', () => {
