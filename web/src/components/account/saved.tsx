@@ -27,15 +27,16 @@ const ratio = (item: SavedPhoto) => {
 
 const tileId = (item: SavedPhoto) => `saved-${item.id}`
 
-/* A saved fixed copy, filling whatever frame it is put in. */
-export function SavedPicture({ item }: { item: SavedPhoto }) {
+/* A saved fixed copy, filling whatever frame it is put in. The large one is decoded before it is painted, so that one
+   photo gives way to the next with no empty frame between them. */
+export function SavedPicture({ item, decoding = 'async' }: { item: SavedPhoto; decoding?: 'async' | 'sync' }) {
   const url = useSavedUrl(item)
   return drawn(item) ? (
     <span className="absolute inset-x-0 top-0 block text-left" style={{ aspectRatio: '390 / 844' }}>
       <ScreenShot version="fixed" />
     </span>
   ) : url ? (
-    <img src={url} alt="" draggable={false} decoding="async" className="absolute inset-0 size-full select-none object-cover" />
+    <img src={url} alt="" draggable={false} decoding={decoding} className="absolute inset-0 size-full select-none object-cover" />
   ) : url === null ? (
     <ImageOff aria-hidden className="absolute inset-0 m-auto size-5 text-ink-3" strokeWidth={1.5} />
   ) : null
@@ -216,21 +217,20 @@ export function ViewerBody({
 }) {
   const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
-  const file = item.sample === 'pass' || item.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
-  const [copy, setCopy] = React.useState<File | null>()
+  const [file, type] = item.sample ? ['fixed-photo.webp', 'image/webp'] : ['fixed-photo.jpg', 'image/jpeg']
+  // read ahead, because a phone only shares right after the press
+  const copy = React.useRef<Promise<File | undefined>>(undefined)
   React.useEffect(() => {
-    let alive = true
-    setCopy(undefined)
-    savedFile(item)
-      .catch(() => undefined)
-      .then((blob) => alive && setCopy(blob ? new File([blob], file, { type: blob.type }) : null))
-    return () => {
-      alive = false
-    }
+    copy.current = savedFile(item).then(
+      (blob) => blob && new File([blob], file, { type: blob.type }),
+      () => undefined,
+    )
   }, [item, file])
-  const canShare = !!copy && !!navigator.canShare?.({ files: [copy] })
+  // asked with an empty file: the button is there before the copy is read, and stays from photo to photo
+  const canShare = !!navigator.canShare?.({ files: [new File([], file, { type })] })
   async function shareCopy() {
-    if (copy && (await share(copy)) === 'refused') toast('Couldn’t share. Download the copy instead.')
+    const ready = await copy.current
+    if (!ready || (await share(ready)) === 'refused') toast('Couldn’t share. Download the copy instead.')
   }
 
   const r = ratio(item)
@@ -239,7 +239,7 @@ export function ViewerBody({
   ) : null
   const picture = (
     <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
-      <SavedPicture item={item} />
+      <SavedPicture item={item} decoding="sync" />
     </div>
   )
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window

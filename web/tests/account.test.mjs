@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict'
+import { resolveObjectURL } from 'node:buffer'
 import test from 'node:test'
 import { files, kept, trouble } from './browser-storage.mjs'
 
 // built without a server, an account lives in this browser alone
-const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savePhoto } = await import('../src/lib/account.ts')
+const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savePhoto, showFile, shownUrl } = await import('../src/lib/account.ts')
 const fixed = { kind: 'photo', aspect: '4 / 5', after: 'far', sample: 'porch' }
 const own = () => ({ kind: 'photo', aspect: '4 / 5', after: 'far', file: new Blob(['a photo']) })
 const listed = () => Object.values(JSON.parse(kept.get('byp-saved') ?? '{}')).flat()
+// waits until the photo's file was looked for, and gives back what to call when it is no longer shown there
+const show = async (id) => {
+  let gone
+  await new Promise((told) => (gone = showFile(id, told)))
+  return gone
+}
 
 test('deleting the account leaves nothing of it in this browser', async () => {
   await createAccount('ana@example.com')
@@ -79,4 +86,45 @@ test("a photo this browser can't keep isn't called saved, and leaves nothing beh
   }
   await savePhoto(own())
   assert.equal(listed().length, 2)
+})
+
+test('all the places that show a saved photo have one address, released when the last of them is gone', async () => {
+  await createAccount('gus@example.com')
+  const { id } = await savePhoto(own())
+  const small = await show(id)
+  const url = shownUrl(id)
+  const large = showFile(id, () => {})
+  assert.equal(shownUrl(id), url) // at once: the file isn't read again
+  small()
+  assert.equal(await resolveObjectURL(url).text(), 'a photo')
+  large()
+  assert.equal(shownUrl(id), undefined)
+  assert.equal(resolveObjectURL(url), undefined)
+  await deleteAllSaved()
+})
+
+test('a photo that is gone from the page before its file was read gets no address', async (t) => {
+  await createAccount('hal@example.com')
+  const [first, second] = [await savePhoto(own()), await savePhoto(own())]
+  const made = t.mock.method(URL, 'createObjectURL')
+  showFile(first.id, () => {})()
+  const gone = await show(second.id)
+  assert.equal(made.mock.callCount(), 1)
+  gone()
+  await deleteAllSaved()
+})
+
+test('a photo whose file is missing is known to be, and looked for again the next time it is shown', async () => {
+  await createAccount('ida@example.com')
+  const { id } = await savePhoto(own())
+  const file = files.get(id)
+  files.delete(id)
+  const places = [await show(id)]
+  assert.equal(shownUrl(id), null)
+  files.set(id, file)
+  places.push(await show(id))
+  assert.ok(resolveObjectURL(shownUrl(id)))
+  places.forEach((gone) => gone())
+  assert.equal(shownUrl(id), undefined)
+  await deleteAllSaved()
 })
