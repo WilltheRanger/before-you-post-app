@@ -46,6 +46,7 @@ type Finger = Spot & {
   came: number
   idle: boolean // it came down on the words
   zooms: boolean
+  again?: boolean // another one has come or gone since
 }
 
 /**
@@ -57,12 +58,13 @@ type Finger = Spot & {
 export function grip(onLight: (at: Spot) => boolean) {
   const down = new Map<number, Finger>()
   let has: Finger | undefined
+  let beside = -Infinity // when one last came down beside the street
   const gone = (id: number) => {
     if (has === down.get(id)) has = undefined
     down.delete(id)
   }
   // when another one comes or goes, they start again from where they are, and won't have tapped
-  const anew = (at: number) => down.forEach((f) => Object.assign(f, f.last, { at, on: onLight(f.last), far: true, zooms: false }))
+  const anew = (at: number) => down.forEach((f) => Object.assign(f, f.last, { at, on: onLight(f.last), far: true, zooms: false, again: true }))
   const way = (f: Finger) => [f.last.x - f.x, f.last.y - f.y] as const
   const rolls = (f: Finger) => Math.hypot(...way(f)) <= ROLL
   const moves = (f: Finger, at: Spot, now: number, zoomed: boolean) => {
@@ -82,7 +84,7 @@ export function grip(onLight: (at: Spot) => boolean) {
         // the first one on the screen: any other has gone without a word
         if (e.isPrimary) down.forEach((o, other) => o.kind === kind && gone(other))
         anew(now)
-        const f = { ...at, at: now, on: onLight(at), far, last: at, kind, came: now, idle, zooms: false }
+        const f = { ...at, at: now, on: onLight(at), far, last: at, kind, came: now, idle, zooms: !e.isPrimary && now - beside <= TOGETHER }
         down.forEach((o) => {
           if (o.kind !== kind || now - o.came > TOGETHER) return
           f.zooms = o.zooms = true
@@ -102,16 +104,23 @@ export function grip(onLight: (at: Spot) => boolean) {
       anew(now)
       return tapped ? 'comes' : undefined
     },
+    /** One came down beside the street. It zooms the page with one that came to the street at the same time. */
+    besides(now: number) {
+      beside = now
+      down.forEach((f) => (f.zooms ||= f.kind === 'touch' && now - f.came <= TOGETHER))
+      if (has?.zooms) has = undefined
+    },
     /**
      * Whether the page has to stay under these touches. They don't say which pointer they are, but one alone is the only
-     * finger. Beside another the browser takes its first pixel for a zoom, so as long as it goes sideways the page waits,
-     * and as long as one only rolls, like a thumb that holds the phone.
+     * finger. Beside another the browser takes its first pixel for a zoom, and after another for a scroll, and then says
+     * nothing of a new one. So as long as it goes sideways the page waits, and as long as it only rolls, like a thumb
+     * that holds the phone, but not for that when one is beside the street, which wants the page.
      */
     holds({ touches, timeStamp }: TouchEvent, zoomed: boolean) {
       const all = [...down.values()]
       if (all.length === 1 && touches.length === 1) moves(all[0], { x: touches[0].clientX, y: touches[0].clientY }, timeStamp, zoomed)
-      if (has || !all.length || touches.length === 1 || zoomed) return !!has
-      return all.every((f) => !f.zooms && (rolls(f) || Math.abs(way(f)[0]) >= Math.abs(way(f)[1])))
+      if (has || !all.length || (touches.length === 1 && !all[0].again) || zoomed) return !!has
+      return all.every((f) => !f.zooms && ((touches.length <= all.length && rolls(f)) || Math.abs(way(f)[0]) >= Math.abs(way(f)[1])))
     },
     has: () => !!has,
     lies: () => [...down.values()].some((f) => f.on),

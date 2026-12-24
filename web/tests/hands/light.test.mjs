@@ -165,6 +165,8 @@ test('the light stays with the mouse while the page scrolls under it', async (t)
   await page.show('#game')
   await page.mouse.glide([900, 300], [950, 420])
   await wait(300)
+  // some browsers say of every scroll that two fingers could have moved what is seen, too
+  await page.js(`addEventListener('scroll', () => visualViewport.dispatchEvent(new Event('scroll')))`)
   let scrolled
   const off = await page.frames(`(({ x, y }) => Math.hypot(x - 950, y - 420))(${LIGHT})`, async () => (scrolled = await page.mouse.wheel(240)))
   assert.ok(scrolled > 120)
@@ -358,6 +360,10 @@ test('two thumbs take turns with the light, one that only holds the phone is in 
   // a thumb that lies there all the time, and is never quite still
   await page.finger.play([0, 'touchStart', left], [500, 'touchStart', left, right], [530, 'touchMove', [70.2, 330.4, 0], right], ...pull(560, right, [-130, 20], left), [1000, 'touchEnd', [200, 320, 1]], [1100, 'touchEnd'])
   await is(200, above(320), 'a finger beside a thumb')
+  // which stays there, and still isn't, while the finger comes back
+  const [low, more] = [[70.2, 330.6, 0], [300, 340, 1]]
+  await page.finger.play([0, 'touchStart', left], [500, 'touchStart', left, right], ...pull(560, right, [-60, 0], left), [900, 'touchEnd', [270, 300, 1]], [960, 'touchMove', low], [1200, 'touchStart', low, more], ...pull(1260, more, [-60, 0], low), [1700, 'touchEnd', [240, 340, 1]], [1800, 'touchEnd'])
+  await is(240, above(340), 'and once more')
   // the second one comes late, and both move
   const apart = Array.from({ length: 20 }, (_, i) => [760 + i * 12, 'touchMove', [180 - i * 3, 280 - i * 2, 0], [240 + i * 3, 340 + i * 2, 1]])
   await page.finger.play([0, 'touchStart', [180, 280, 0]], [700, 'touchStart', [180, 280, 0], [240, 340, 1]], ...apart, [1010, 'touchEnd'])
@@ -378,5 +384,12 @@ test('a finger on its way past scrolls the page, on the light as beside it, and 
   }
   await page.show('#game', 60)
   await page.finger.spread(200, 290)
+  assert.ok((await page.js('visualViewport.scale')) > 1.5)
+})
+
+test('two fingers zoom the page also with the edge of the street between them', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  await page.show('#game', 320)
+  await page.finger.spread(200, 290) // the second one comes down 60 px further down
   assert.ok((await page.js('visualViewport.scale')) > 1.5)
 })

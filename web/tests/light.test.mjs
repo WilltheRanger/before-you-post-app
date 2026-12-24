@@ -107,6 +107,28 @@ test('two fingers that come down together, or that both move, zoom the page', ()
   assert.deepEqual(went, [no, 'follows', no, no, no, 'follows'])
 })
 
+test('so do two with the edge of the street between them, and a thumb beside the street is in nobody’s way', () => {
+  const pull = (light, pointerId, isPrimary, came) => {
+    const hear = (what, clientX, timeStamp) => light.hear({ type: `pointer${what}`, pointerType: 'touch', pointerId, isPrimary, clientX, clientY: 10, timeStamp })
+    return [hear('down', 90, came), hear('move', 60, came + 60)]
+  }
+  const first = grip(() => false)
+  first.besides(1000)
+  assert.deepEqual(pull(first, 2, false, 1045), [no, no])
+  assert.equal(first.holds({ touches: [{}, {}], timeStamp: 1105 }, false), false)
+  const second = grip(() => false)
+  assert.deepEqual(pull(second, 1, true, 1000), [no, 'follows'])
+  second.besides(1100) // right after the other began to pull the light
+  assert.equal(second.holds({ touches: [{}, {}], timeStamp: 1120 }, false), false)
+  const thumb = grip(() => false)
+  thumb.besides(1000)
+  assert.deepEqual(pull(thumb, 2, false, 1500), [no, 'follows'])
+  // it was lifted again, or the next finger wouldn't be the only one
+  const tapped = grip(() => false)
+  tapped.besides(1000)
+  assert.deepEqual(pull(tapped, 2, true, 1200), [no, 'follows'])
+})
+
 test('beside a thumb the page waits for a finger that goes sideways, and for no other', () => {
   // the thumb lies there, and `later` ms after it the finger comes and moves, once by a little and once by more
   const waits = (later, [dx, dy], thumb = [0, 0]) => {
@@ -125,6 +147,24 @@ test('beside a thumb the page waits for a finger that goes sideways, and for no 
   assert.deepEqual(waits(500, [3, -15]), [false, false]) // it scrolls the page
   assert.deepEqual(waits(100, [-15, 3]), [false, false]) // they came together, for a zoom
   assert.deepEqual(waits(500, [-15, 3], [15, -3]), [false, false])
+  // one that rolls while another moves beside the street
+  const light = grip(() => false)
+  const hear = (what, clientY, timeStamp) => light.hear({ type: `pointer${what}`, pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: 20, clientY, timeStamp })
+  hear('down', 90, 0)
+  light.besides(500)
+  hear('move', 90.4, 520)
+  assert.equal(light.holds({ touches: [{}, {}], timeStamp: 520 }, false), false)
+})
+
+test('it waits as well for a thumb that rolls once the finger is gone, so that the finger can come back', () => {
+  const light = grip(() => false)
+  const hear = (what, pointerId, clientX, clientY, timeStamp) => light.hear({ type: `pointer${what}`, pointerType: 'touch', pointerId, isPrimary: pointerId === 1, clientX, clientY, timeStamp })
+  const rolls = (y, timeStamp) => (hear('move', 1, 20, y, timeStamp), light.holds({ touches: [{ clientX: 20, clientY: y }], timeStamp }, false))
+  hear('down', 1, 20, 90, 0)
+  assert.equal(rolls(90.4, 200), false) // alone it is the page's, which waits for more of it by itself
+  hear('down', 2, 90, 10, 500)
+  hear('up', 2, 60, 10, 700)
+  assert.deepEqual([rolls(90.8, 720), rolls(89.9, 740), rolls(80, 760)], [true, true, false]) // and then it scrolls
 })
 
 test('a hand that rests on the screen takes nothing from the pen, and a pen that only hovers moves nothing', () => {

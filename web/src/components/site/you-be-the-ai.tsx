@@ -380,6 +380,8 @@ export function YouBeTheAI() {
     const el = root.current
     const holdPage = (e: TouchEvent) => void (fingers.holds(e, !!el?.hasAttribute('data-zoomed')) && e.cancelable && e.preventDefault())
     el?.addEventListener('touchmove', holdPage, { passive: false })
+    const beside = (e: PointerEvent) => void (e.pointerType === 'touch' && !el?.contains(e.target as Node) && fingers.besides(e.timeStamp))
+    window.addEventListener('pointerdown', beside)
     // zoomed in, a finger has to be able to push the page sideways too
     const view = window.visualViewport
     const zoom = () => el?.toggleAttribute('data-zoomed', !!view && view.scale > 1.01)
@@ -390,6 +392,7 @@ export function YouBeTheAI() {
     view?.addEventListener('scroll', push)
     return () => {
       el?.removeEventListener('touchmove', holdPage)
+      window.removeEventListener('pointerdown', beside)
       view?.removeEventListener('resize', zoom)
       view?.removeEventListener('scroll', push)
     }
