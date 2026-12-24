@@ -100,6 +100,7 @@ function Item({
     <DropdownMenu.Item
       ref={ref}
       onSelect={onSelect}
+      onKeyDown={(e) => e.repeat && e.key === ' ' && e.preventDefault()} // still held from opening the menu
       className="flex h-11 cursor-pointer select-none items-center gap-3 rounded-lg px-3 text-body text-ink-1 outline-none data-[highlighted]:bg-raised"
     >
       <Icon className="size-[18px] text-ink-3" strokeWidth={1.5} />
