@@ -6,6 +6,7 @@ import { ClueOutline } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
 import { PinComma } from '@/components/site/pin-comma'
 import { useRunInSight } from '@/lib/in-sight'
+import { opening } from '@/lib/place'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 
@@ -35,10 +36,11 @@ export function Hero() {
   const cardRef = React.useRef<HTMLDivElement>(null)
   const bandRef = React.useRef<HTMLDivElement>(null)
   const markRef = React.useRef<HTMLDivElement>(null)
+  const [first] = React.useState(opening) // on the way back the night would rise out of a white page once more
   useSky(heroRef, cardRef, bandRef, markRef)
   useRunInSight(bandRef)
   return (
-    <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
+    <section ref={heroRef} aria-labelledby="hero-title" data-seen={first ? undefined : ''} className="relative isolate">
       {/* the nav keeps its dark glass while the sky is behind it, until the edge passes it halfway across */}
       <div ref={markRef} aria-hidden data-nav-dark className="pointer-events-none absolute inset-x-0" />
       <div ref={bandRef} aria-hidden className="grain intro-band pointer-events-none absolute inset-x-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
@@ -53,7 +55,7 @@ export function Hero() {
             Post the{' '}
             <span className="whitespace-nowrap">
               photo
-              <PinComma />
+              <PinComma still={!first} />
             </span>{' '}
             hide the address
           </h1>

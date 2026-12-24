@@ -53,6 +53,32 @@ test('Back finds a page where it was left, in every frame, with the level that w
   assert.equal(await page.js(level), 'Strong') // the newer one
 })
 
+test('on the way back the start is all there in its first frame, and the bar in the colours of what is under it', async (t) => {
+  const page = await start(t)
+  const look = `${shows('Post')} && [Math.round(scrollY), getComputedStyle(document.querySelector('[data-nav-bar]')).backgroundColor, getComputedStyle(document.querySelector('.intro-band')).opacity].join(' ')`
+  await page.until(`${look}.endsWith(' 1')`)
+  const top = await page.js(look)
+  for (const y of [2400, 3839]) { // a pale place, and the night street
+    await from(page, y)
+    await wait(600)
+    const there = await page.js(look)
+    const seen = await page.frames(look, async () => {
+      await click(page, 'header a[href="#/check"]')
+      await page.until(shows('Fix a photo'))
+      await wait(800) // "Close" has come where the link was: sooner it would be the same press
+      await click(page, 'Close')
+      await page.until(shows('Post'))
+      for (const heading of ['Fix a photo', 'Post']) {
+        await wait(300)
+        await back(page)
+        await page.until(shows(heading))
+      }
+      await wait(300)
+    })
+    assert.deepEqual([...new Set(seen)].filter(Boolean).sort(), [there, top].sort())
+  }
+})
+
 test('Back finds the place on a phone with less motion too, though the night street gets its height late', async (t) => {
   const page = await start(t, '#/', { phone: true, still: true })
   await from(page, 5000)

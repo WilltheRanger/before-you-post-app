@@ -33,8 +33,8 @@ const LANDS = 980 // ms after it appears: the drop's delay and length (.pin-drop
 const SWING = 620
 const SMALL = '(max-width: 47.99rem)' // the headline's own step, Tailwind's md
 
-export function PinComma() {
-  const reduced = useReducedMotion()
+export function PinComma({ still }: { still: boolean }) {
+  const reduced = useReducedMotion() || still
   const path = React.useRef<SVGPathElement>(null)
   React.useEffect(() => {
     const el = path.current

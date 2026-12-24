@@ -571,6 +571,13 @@
 .intro-band {
   transition: opacity 1200ms var(--ease) 120ms;
 }
+/* only when the site is opened, and not on the way back to its start */
+[data-seen] :is(.intro, .intro-photo, .pin-drop) {
+  animation: none;
+}
+[data-seen] .intro-band {
+  transition: none;
+}
 
 /* 2 · scroll reveal, staggered: a block's children arrive one after another, 70 ms apart */
 [data-reveal][data-stagger] {

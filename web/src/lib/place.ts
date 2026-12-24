@@ -15,6 +15,9 @@ const startsOver = () => /^#\/(check|login|signup)$/.test(page()) // it comes ba
 let shown: string | undefined // the address changes a moment before the page does
 const place = () => (page() === shown && !startsOver() ? scrollY : 0)
 
+/** No page has been shown yet: the site is just being opened. */
+export const opening = () => shown === undefined
+
 /* To the place kept for the page that has just come, or to its top. A section's link can also be opened in another tab. */
 export function toPlace() {
   shown = page()
