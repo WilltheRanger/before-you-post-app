@@ -139,11 +139,12 @@ export default function Check() {
   }, [view])
   // it starts again when a phone is turned or the page is zoomed, unless somebody has read on
   React.useEffect(() => {
-    let width = window.innerWidth
+    const page = document.documentElement // an iPhone's innerWidth shrinks under two fingers, this doesn't
+    let width = page.clientWidth
     const resized = () => {
-      // only a phone's own bars, which come and go. On an iPhone the width shrinks under two fingers
-      if (zoomed() || window.innerWidth === width) return
-      width = window.innerWidth
+      if (page.clientWidth === width) return // only a phone's own bars, which come and go
+      width = page.clientWidth
+      if (zoomed()) return
       requestAnimationFrame(() => {
         if (window.scrollY < readOn.current) readOn.current = toStart()
       })
