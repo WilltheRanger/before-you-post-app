@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Before You Post finds what in a photo shows where you live, swaps it for a stand-in, then checks the photo again." />
     <meta name="theme-color" content="#F6F9FC" />
+    <!-- dark, where it was picked, from the first paint on: lib/theme.ts comes with the app's code. The build lets in
+         this one script and no other (content-policy.ts) -->
+    <script>
+      try {
+        if (localStorage.getItem('byp-theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark'
+          document.querySelector('meta[name="theme-color"]').content = '#0A2540'
+        }
+      } catch {}
+    </script>
     <!-- the card a link unfurls into (messages, Slack, X); the picture is the landing's hero -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="%VITE_SITE_URL%" />

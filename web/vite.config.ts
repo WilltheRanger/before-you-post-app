@@ -8,16 +8,19 @@ import { contentPolicy } from './content-policy.ts'
 const lockPage = (api = ''): Plugin => ({
   name: 'lock-page',
   apply: 'build',
-  transformIndexHtml: () =>
-    api
-      ? [
-          {
-            tag: 'meta',
-            attrs: { 'http-equiv': 'Content-Security-Policy', content: contentPolicy(api) },
-            injectTo: 'head-prepend',
-          },
-        ]
-      : [],
+  transformIndexHtml: {
+    order: 'pre', // the page as it was written: a script that the build puts in stays locked out
+    handler: (html) =>
+      api
+        ? [
+            {
+              tag: 'meta',
+              attrs: { 'http-equiv': 'Content-Security-Policy', content: contentPolicy(api, html) },
+              injectTo: 'head-prepend',
+            },
+          ]
+        : [],
+  },
 })
 
 export default defineConfig(({ mode }) => {
