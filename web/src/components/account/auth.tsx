@@ -186,9 +186,10 @@ export function useAuthFlow({
     toField()
   }
 
+  // the box itself lies over its words: they would lose a click during which the hand slips
   const adultBox = (
-    <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg bg-raised px-4 py-3">
-      <Checkbox checked={adult} onCheckedChange={(v) => setAdult(v === true)} />
+    <label className="relative flex min-h-12 items-center gap-3 rounded-lg bg-raised px-4 py-3">
+      <Checkbox className="cursor-pointer after:absolute after:inset-0" checked={adult} onCheckedChange={(v) => setAdult(v === true)} />
       <span className="text-body text-ink-1">I’m 18 or older</span>
     </label>
   )
