@@ -667,6 +667,12 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           pinned={false} // every line above the button is there to be read first
           actions={
             <>
+              {/* why the last try came to nothing: somebody who presses again would run into the same limit */}
+              {own?.why ? (
+                <p role="alert" className={cn('mb-3 text-small text-danger-ink', compact && 'text-center')}>
+                  {own.why}
+                </p>
+              ) : null}
               {/* on a phone it sits in the bar, so it shows however short the window is */}
               {compact ? <div className="mb-2">{level}</div> : null}
               {/* a second tap on "Take photo", or on the photo in the picker, may come down here before this can be read */}

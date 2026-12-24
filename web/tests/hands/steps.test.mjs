@@ -68,6 +68,18 @@ for (const phone of [false, true])
     assert.deepEqual(await where(), before)
   })
 
+test('why a photo was turned away stands by the button until the next try', async (t) => {
+  const page = await open(t, '#/check', { phone: true, height: 664, server: { fails: { '/v1/fix': 429 }, wait: 500 } })
+  await agree(page, true)
+  await page.until(`document.querySelector('.vt-panel [role=alert]')?.innerText.includes('limit')`)
+  await page.until(RESTS)
+  const { y, h } = await page.at('Agree and fix')
+  assert.ok(y + h <= 664, `the button ends at ${y + h}`)
+  await page.js('server.fails = {}')
+  await press(page, 'Agree and fix', true)
+  await page.until(`${ANSWER} && !document.querySelector('[role=alert]')`)
+})
+
 test('in a low window an answer shows its labels, its headline, the reason and its whole buttons', async (t) => {
   const page = await open(t, '#/check', { width: 640, height: 340, server: { answer: 'failed', pace: 60 } })
   await agree(page)

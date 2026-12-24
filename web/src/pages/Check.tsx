@@ -305,8 +305,7 @@ export default function Check() {
         setSample(last.sample)
         setWhy(last.why)
         toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { duration: 8000 })
-      } else if (next === 'consent') toast(reason)
-      else setWhy(reason)
+      } else setWhy(reason)
     })
     // leaving the step (Close, another photo) drops the answer
     return () => {
@@ -349,6 +348,7 @@ export default function Check() {
       setCapturing(false)
       setAgreed(false)
       setCopy(null)
+      setWhy('')
       setSample(s)
       setStep('consent')
     })
