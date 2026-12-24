@@ -472,6 +472,10 @@ def create_app(
             raise ImageRejected("nothing on this picture")
         return salted_fingerprint(img, settings.fingerprint_salt)
 
+    # What a photo with a few signs takes: a look for clues (which the "before" result shares), then a round of plan,
+    # edits, proofread and check. Later rounds and retries come out of the same daily limits, call by call.
+    a_fix = {"checks": 2, "extra_calls": 2 + TYPICAL_EDITS, "extra_usd": TYPICAL_EDITS * EST_COST_PER_EDIT_USD}
+
     def price(checks: int, *, deep: bool = False, extra_calls: int = 0, extra_usd: float = 0.0) -> tuple[float, int]:
         """What to set aside for a request, in dollars and in paid calls."""
         check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
@@ -526,7 +530,7 @@ def create_app(
     def out_of_checks() -> bool:
         """Whether a photo with a few signs would be turned away now: by the day's limits, or because our account
         can't pay."""
-        return not budget.has(*price(2, extra_calls=2 + TYPICAL_EDITS, extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD))
+        return not budget.has(*price(**a_fix))
 
     def say_if_out(pending: Reservation, v: Verdict) -> None:
         """The day's limits or our money can end while a photo is being fixed. What came of it may stand if nothing is
@@ -710,19 +714,8 @@ def create_app(
         if visit and not VISIT.fullmatch(visit):
             raise HTTPException(400, "visit must be 32 hex digits")
         if isinstance(fixer, EditLoop):
-            # A look for clues (which the "before" result shares), then a round of plan, edits, proofread and
-            # check. Later rounds and retries come out of the same daily limits, call by call.
             deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
-            pending, fp = await gate(
-                request,
-                data,
-                turnstile_token,
-                checks=2,
-                scored=scored,
-                extra_calls=2 + TYPICAL_EDITS,
-                extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
-                deep=deep,
-            )
+            pending, fp = await gate(request, data, turnstile_token, scored=scored, deep=deep, **a_fix)
         else:
             # The photo as it came too, to compare.
             checks = (2 if compare else 1) + settings.fix_extra_rounds
