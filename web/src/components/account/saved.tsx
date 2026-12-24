@@ -240,7 +240,8 @@ export function ViewerBody({
 
   const r = ratio(item)
   const answer = item.after && url !== null ? (
-    <VerdictChip state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0" />
+    // a label for each photo, there with it at once: its colours and letters move where one photo's answer changes
+    <VerdictChip key={item.id} state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0 [&_.roll-char]:animate-none!" />
   ) : null
   const picture = (
     <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
