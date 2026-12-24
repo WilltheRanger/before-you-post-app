@@ -92,8 +92,10 @@ test('a section picked in the small menu takes the keyboard along, and Back retu
   assert.equal(await page.js('document.activeElement.id'), 'limits')
   await page.keys.press('Tab')
   assert.ok(await page.js(`document.getElementById('limits').compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING`))
+  await tap(page, 'Open menu') // Back closes it as well
+  await page.until(`!!document.querySelector('[role=dialog]')`)
   await back(page)
-  await page.until(at(2400))
+  await page.until(`!document.querySelector('[role=dialog]') && ${at(2400)}`)
 })
 
 test('the name in the bar leads to the top, and Back retraces each step, however often its link was pressed', async (t) => {

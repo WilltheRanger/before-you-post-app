@@ -50,8 +50,9 @@ function toTop(e: React.MouseEvent) {
   edge slants (data-nav-dark="slant", 10.5vw across the page), so there it switches where
   the edge crosses the middle of the bar, halfway down the slant.
 */
+let wasOnDark = false // after Back the bar is dark from the start if it was dark when the page was left
 function useOverDark() {
-  const [onDark, setOnDark] = React.useState(false)
+  const [onDark, setOnDark] = React.useState(() => !!history.state?.y && wasOnDark)
   React.useEffect(() => {
     let raf = 0
     const check = () => {
@@ -60,13 +61,12 @@ function useOverDark() {
       if (!bar) return
       const r = bar.getBoundingClientRect()
       const mid = r.top + r.height / 2
-      setOnDark(
-        Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
-          const b = el.getBoundingClientRect()
-          const inset = el.dataset.navDark === 'slant' ? window.innerWidth * 0.0525 : 0
-          return b.top + inset <= mid && b.bottom - inset >= mid
-        }),
-      )
+      wasOnDark = Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
+        const b = el.getBoundingClientRect()
+        const inset = el.dataset.navDark === 'slant' ? window.innerWidth * 0.0525 : 0
+        return b.top + inset <= mid && b.bottom - inset >= mid
+      })
+      setOnDark(wasOnDark)
     }
     const soon = () => {
       if (!raf) raf = requestAnimationFrame(check)
@@ -88,6 +88,12 @@ export function SiteNav() {
   const picked = React.useRef('') // a section, in the small menu
   useCloseOnBack(open, () => setOpen(false))
   React.useEffect(hearBack, [])
+  React.useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false) // a browser's Back moves the page behind it
+    window.addEventListener('popstate', close)
+    return () => window.removeEventListener('popstate', close)
+  }, [open])
   const wide = useMedia('(min-width: 64rem)')
   React.useEffect(() => {
     if (wide) setOpen(false) // the bar has it all
@@ -140,6 +146,8 @@ export function SiteNav() {
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
             <Dialog.Content
               className="fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]"
+              // from the last row Tab goes to the first, without scrolling there
+              onFocus={(e) => e.target.matches(':focus-visible') && e.target.scrollIntoView({ block: 'nearest' })}
               onCloseAutoFocus={(e) => {
                 // the keyboard goes along, instead of back to the button
                 if (picked.current) toSection(e, picked.current)
