@@ -220,7 +220,9 @@ before every call. A request sets a typical amount aside, each call pays its rea
 tokens Google counted, at the prices in `byp/providers/prices.py`), and what is left goes back however the
 request ends. A fix also starts no further round once its photo has cost 40 cents (`BYP_FIX_MAX_USD`;
 60 at Strong, 80 at Max) or taken five minutes (`BYP_FIX_MAX_S`). When the day's dollars or calls run
-out, people are told to try again tomorrow, and a check caught halfway is `unknown`, never a pass. With
+out, or Google answers that our account can't pay (HTTP 402 or 403), people hear that we're out of checks for now,
+also halfway through a fix, and `out_of_checks` in `/healthz` keeps the app from sending the next photo. After a 402
+no call is made for ten minutes. A check caught halfway is never a pass. With
 `SUPABASE_URL` and `SUPABASE_SECRET_KEY` set, the weekly photo limit lives in
 Supabase (`supabase/migrations/`, `byp/store.py`) and holds across containers;
 if Supabase can't answer, no result is shown: `/v1/fix` hands the fixed photo back without one, and

@@ -23,4 +23,6 @@ test('a server that wants the bot check gets no photo from a site without its ke
   // without the check nobody needs a key
   assert.equal(closed({ ...on, turnstile: false }, ''), undefined)
   assert.match(closed({ ...on, fixes: false }, 'a key'), /switched off/)
+  // nor does one go to a server that couldn't check it anyway
+  assert.match(closed({ ...on, over: true }, 'a key'), /out of checks for now/)
 })

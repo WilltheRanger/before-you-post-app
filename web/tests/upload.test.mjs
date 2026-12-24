@@ -308,6 +308,11 @@ test('a stream that breaks part way is not reported as the daily limit', async (
   )
   assert.deepEqual(seen, ['found'])
   await assert.rejects(readFix(stream({ type: 'checking' })), (e) => e.status === 0)
+  // unless it says so itself: the account that pays for the AI ran dry, and trying again would end the same way
+  await assert.rejects(
+    readFix(stream({ type: 'found', clues: [] }, { type: 'error', status: 503, detail: 'today' })),
+    (e) => e.status === 503 && e.over && /out of checks for now\. Try again tomorrow/.test(e.message),
+  )
 })
 
 test('the same lines are read as events, in any pieces, or as plain lines from an older server', async () => {

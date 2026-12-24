@@ -25,6 +25,9 @@ from .reader import EST_COST_PER_READ_USD
 from .spotter import Spotted
 
 T = TypeVar("T")
+# The prepaid credits are used up, or the key is blocked. Either way every call is turned down until a person has
+# seen to it: https://ai.google.dev/gemini-api/docs/billing, https://ai.google.dev/gemini-api/docs/troubleshooting
+CANT_PAY = {"http_402", "http_403"}
 
 
 async def paid(
@@ -33,12 +36,18 @@ async def paid(
     """Make one paid call if today's limits allow it. None: they don't, and nothing was sent."""
     tab = paying.get()
     if budget.left() < calls or (tab is not None and not tab.draw(usd)):
+        if tab is not None:
+            tab.unpaid += 1
         return None
     budget.take(calls)
     # A call that is cut off keeps its estimate: it may still be billed.
     out = await call()
     if tab is not None:
         tab.correct(cost(out) - usd)
+    if getattr(out, "detail", "") in CANT_PAY:
+        budget.turned_down()
+        if tab is not None:
+            tab.unpaid += 1
     return out
 
 

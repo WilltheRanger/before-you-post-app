@@ -32,6 +32,9 @@ takes a photo without a location), `nano`, `geo`, `deep`, `turnstile`, `accounts
 works beside Google's). Only offer available features; a missing flag means no. Fake mode never earns a live verdict.
 With the [bot check](photo-fixer.md#bot-check) on, every photo needs its own proof. API replies use `Cache-Control: private, no-store`.
 
+`out_of_checks` is `true` while no photo gets a check: the day's limits are reached, or Google has answered that our
+account can't pay. The app then says so and sends no photo.
+
 ## `POST /v1/fix`: one photo end to end
 
 The owner's design (Dec 20, sped up Dec 21): the server fixes the photo. A fast model boxes the
@@ -158,7 +161,8 @@ the attack on the fixed photo. If something still shows and can change, `{"type"
 with its own `fixed` and `checking` lines. Several lines can come together, so the app gives each its moment on the
 screen (`web/src/lib/pace.ts`). Skip a type you don't know.
 
-An error after streaming started ends with `{"type": "error", "detail": "..."}`. The image model can
+An error after streaming started ends with `{"type": "error", "detail": "..."}`. With `"status": 503` in it, we are
+out of checks (see [Errors](#errors)), so don't offer to try again. The image model can
 be quiet for a minute, so the server sends an empty line every 10 seconds to keep the connection
 open: skip those. If the phone disconnects, the fix stops and what it didn't spend is given back.
 
@@ -312,7 +316,7 @@ server doesn't send either.
 | 429 | Hourly limit reached. From `/v1/check` also: this photo has had its two results this week. With a `Retry-After` header: four requests from this address are still arriving, so try again in a minute |
 | 500 | Something broke that we didn't expect. Our log has the kind of error and where in our code, never its own words |
 | 502 | Our fault, and worth another try: the bot check, or the count of a photo's weekly results, gave no answer |
-| 503 | Budget exhausted, provider unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
+| 503 | Out of checks: the day's limits are reached, or our Google account can't pay. Once it couldn't, no photo is let through for ten minutes. Also: provider unavailable, or output could not be verified. Keep the local copy without awarding a pass. |
 
 ## Running the app against the server
 
