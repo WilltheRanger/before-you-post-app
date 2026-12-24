@@ -771,6 +771,10 @@ html.theme-swap::view-transition-new(root) {
 .night-sky {
   transition: opacity 800ms var(--ease);
 }
+/* or the street stands still for 0.2 s when one has faded in, under the hand that moves the light */
+.night-sky + .night-sky {
+  will-change: opacity;
+}
 .night-sky[data-sky='cold'] {
   background: linear-gradient(180deg, #040a16 0, #0a2040 calc(var(--hz) * 0.4), #1f3478 calc(var(--hz) * 0.76), #3d50aa var(--hz));
 }
