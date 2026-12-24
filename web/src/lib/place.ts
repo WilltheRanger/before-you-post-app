@@ -33,10 +33,10 @@ function hold(top: number, go: () => void) {
   let until: number | undefined
   const again = (now: number) => {
     until ??= now + 100
-    if (now < until && (history.state?.y ?? 0) === top) {
-      go()
-      held = requestAnimationFrame(again)
-    } else style.overflow = ''
+    const here = (history.state?.y ?? 0) === top // or a link has been pressed
+    if (here) go()
+    if (here && now < until) held = requestAnimationFrame(again)
+    else style.overflow = ''
   }
   cancelAnimationFrame(held)
   held = requestAnimationFrame(again)
