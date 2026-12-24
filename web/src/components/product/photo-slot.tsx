@@ -200,7 +200,7 @@ export function ClueOutline({
         <span
           data-whole
           className={cn(
-            'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
+            'absolute inline-flex h-6 select-none items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
             labelBelow && 'top-full mt-1.5',
             tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
           )}
