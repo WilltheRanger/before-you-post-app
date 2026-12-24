@@ -74,7 +74,13 @@ test('the level’s knob is let go wherever the mouse is, and a pull may leave t
   await page.mouse.glide([at(0) + 4, cy + 50, 80], [at(2), cy + 60, 250])
   assert.equal(await page.js(`getComputedStyle(${PILL}).cursor`), 'grabbing')
   await page.mouse.release()
-  await page.until(`${PILL}.querySelector('[aria-checked=true]').innerText === 'Max'`, 3000)
+  const picked = (level) => page.until(`${PILL}.querySelector('[aria-checked=true]').innerText === '${level}'`, 3000)
+  await picked('Max')
+
+  // with the whole page marked the browser would pull its words
+  await page.js('getSelection().selectAllChildren(document.body)')
+  await page.mouse.drag([at(2), cy], [at(0), cy])
+  await picked('Normal')
 })
 
 test('a scroll that starts on “Hold to see original” shows nothing, and a hold moves nothing', async (t) => {

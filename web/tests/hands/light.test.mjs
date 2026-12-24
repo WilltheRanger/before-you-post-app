@@ -173,6 +173,18 @@ test('the light stays with the mouse while the page scrolls under it', async (t)
   assert.ok(Math.max(...off) < 2, `up to ${Math.max(...off)} px away in ${off.length} frames`)
 })
 
+test('with the whole page marked a mouse pulls the light, and not the words', async (t) => {
+  const page = await open(t)
+  await page.show('#game')
+  await page.js('getSelection().selectAllChildren(document.body)')
+  await page.mouse.glide([900, 250])
+  await page.mouse.press()
+  await page.mouse.glide([1100, 400])
+  const light = await page.js(LIGHT)
+  await page.mouse.release()
+  assert.ok(light.as === 'held' && near(light, { x: 1100, y: 400 }) < 2, JSON.stringify(light))
+})
+
 test('on the mouse’s way out past the header the light goes home and stays there', async (t) => {
   const page = await open(t)
   await page.show('#game')

@@ -524,6 +524,7 @@ export function YouBeTheAI() {
       onPointerUp={follow}
       onPointerLeave={leave}
       onPointerCancel={follow}
+      onDragStart={(e) => e.preventDefault()} // words that are marked would come along in place of the light
       className="night group/night scheme-night relative isolate flex touch-pan-y touch-pinch-zoom select-none flex-col justify-end overflow-hidden bg-[#04080f] data-zoomed:touch-manipulation data-[light=held]:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >

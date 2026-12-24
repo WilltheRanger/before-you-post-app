@@ -274,6 +274,7 @@ export function PrivacyLevel({
       onPointerMove={onPointerMove}
       onPointerUp={(e) => finish(e, false)}
       onPointerCancel={(e) => finish(e, true)}
+      onDragStart={(e) => e.preventDefault()} // words that are marked would come along in place of the knob
       // a mouse that takes the knob off the pill before its drag has begun is still heard: the drag, or the release
       onPointerLeave={(e) => {
         if (drag.current?.onKnob && drag.current.id === e.pointerId) e.currentTarget.setPointerCapture(e.pointerId)
