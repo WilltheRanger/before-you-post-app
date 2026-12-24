@@ -5,23 +5,29 @@ export { toast } from 'sonner'
 // One Toaster at the root (Sonner), styled through tokens.
 export function Toaster() {
   return (
-    <Sonner
-      // on the photo, or beside the start's column: never over the words and buttons it is about
-      position="bottom-left"
-      // above the label in the photo's corner, and above a phone's button bar (lib/toast.ts)
-      offset={{ bottom: 'var(--above-label, var(--toast-bottom, 52px))' }}
-      mobileOffset={{ bottom: 'var(--toast-bottom, 16px)' }}
-      toastOptions={{
-        className: 'text-balance min-[601px]:!w-max min-[601px]:!max-w-[280px]',
-        style: {
-          background: 'var(--ink-1)',
-          color: 'var(--page)',
-          border: 'none',
-          borderRadius: '12px',
-          fontFamily: 'var(--font-sans)',
-          fontSize: '16px',
-        },
-      }}
-    />
+    // a finger that goes on to scroll the page is taken from the message, and Sonner would wait for it to lift
+    <div onPointerCancel={(e) => e.target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))}>
+      <Sonner
+        // on the photo, or beside the start's column: never over the words and buttons it is about
+        position="bottom-left"
+        // above the label in the photo's corner, and above a phone's button bar (lib/toast.ts)
+        offset={{ bottom: 'var(--above-label, var(--toast-bottom, 52px))' }}
+        mobileOffset={{ bottom: 'var(--toast-bottom, 16px)' }}
+        style={{ zIndex: 55 }} // over an open saved photo (50), under a sheet or a question (60)
+        swipeDirections={['left', 'right']} // up and down, the finger scrolls the page
+        toastOptions={{
+          className:
+            '!touch-pan-y text-balance focus-visible:![outline:2px_solid_var(--focus)] focus-visible:!outline-offset-2 min-[601px]:!w-max min-[601px]:!max-w-[280px]',
+          style: {
+            background: 'var(--ink-1)',
+            color: 'var(--page)',
+            border: 'none',
+            borderRadius: '12px',
+            fontFamily: 'var(--font-sans)',
+            fontSize: '16px',
+          },
+        }}
+      />
+    </div>
   )
 }
