@@ -317,7 +317,7 @@ export function Phone3D({
       ) : null}
       {/* the filter changes no colour: with one, the browser draws the phone as a single picture, with smooth edges */}
       <div className="pointer-events-none absolute inset-0" style={{ ...camera, filter: 'brightness(1)' }}>
-        <div role="group" aria-label={label} className="pointer-events-auto absolute" style={{ ...body, transformStyle: 'preserve-3d' }}>
+        <div role="group" aria-label={label} className="pointer-events-auto absolute select-none" style={{ ...body, transformStyle: 'preserve-3d' }}>
           {/* the band: every facet stands T deep, centred on the body's middle plane */}
           {look.facets.map((f) => (
             <div
