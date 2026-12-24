@@ -8,6 +8,7 @@ import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
 import streetDay from '@/assets/photos/night/street-day.webp'
+import streetRound from '@/assets/photos/night/street-round.webp'
 import skyDay from '@/assets/photos/night/sky-day.webp'
 import streetLight from '@/assets/photos/night/street-light.webp'
 
@@ -65,8 +66,10 @@ const GRIP = 12
 /** How far clear of the words, in CSS pixels, a light that went out there has to be to come back, or it would flicker along their edge. */
 const CLEAR = 12
 
-/** The street by night goes on beside the photo and above it. */
-const STREET = { left: -1500, top: -220, width: 3068, height: 1372 }
+/** The street goes on beside the photo and above it, by night, and by day inside the lens, which never sees its foot. */
+const STREET = { left: -1500, top: -220, width: 3068 }
+const NIGHT = { src: streetNight, height: 1372 }
+const DAY = { src: streetRound, height: 1148 }
 
 /**
  * Where everything goes, from the section's own size. s: CSS pixels per photo pixel; x, y: the photo's
@@ -517,7 +520,7 @@ export function YouBeTheAI() {
           <Answer g={g} level={level} />
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <Scene g={g}>
-              <Street src={streetNight} on={beyond(g, size.w)} onLoad={() => setStreet(true)} onError={() => setStreet(true)} />
+              <Street {...NIGHT} on={beyond(g, size.w)} onLoad={() => setStreet(true)} onError={() => setStreet(true)} />
             </Scene>
             {/* the porch light, on for as long as the guess is the door */}
             <div className="night-ahead absolute inset-0">
@@ -548,6 +551,7 @@ export function YouBeTheAI() {
           {/* the light: a soft pool of it, then the lens */}
           <Light innerRef={poolIn} ref={pool} r={g.r * POOL} size={size} className="[mask-image:radial-gradient(closest-side,rgb(0_0_0/0.42)_24%,transparent)]">
             <Scene g={g}>
+              <Street {...DAY} on={beyond(g, size.w)} />
               <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
@@ -572,7 +576,7 @@ export function YouBeTheAI() {
             {/* the word stands before the sky and behind the trees, as it does outside */}
             <Answer g={g} level={level} />
             <Scene g={g}>
-              <Street src={streetNight} on={beyond(g, size.w)} />
+              <Street {...DAY} on={beyond(g, size.w)} />
               <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
@@ -629,12 +633,12 @@ function Scene({ g, children }: { g: Layout; children: React.ReactNode }) {
 }
 
 /* The street round the photo. In a very wide window it goes `on`, mirrored, past both of its ends. */
-function Street({ on, ...img }: { on: boolean } & React.ComponentProps<'img'>) {
+function Street({ on, height, ...img }: { on: boolean; height: number } & Omit<React.ComponentProps<'img'>, 'height'>) {
   const { left, width } = STREET
   return (
     <>
-      {on ? [-1, 1].map((side) => <img key={side} {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none -scale-x-100" style={{ ...STREET, left: left + side * (width - 2) }} />) : null}
-      <img {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={STREET} />
+      {on ? [-1, 1].map((side) => <img key={side} {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none -scale-x-100" style={{ ...STREET, height, left: left + side * (width - 2) }} />) : null}
+      <img {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={{ ...STREET, height }} />
     </>
   )
 }
