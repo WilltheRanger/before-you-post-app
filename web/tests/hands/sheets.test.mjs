@@ -196,3 +196,8 @@ test('the question before a deletion fits a low window, and says that it is dele
   await page.until(`!${SHEET}`)
   assert.equal(await page.js(`server.asked.filter((path) => path === '/v1/account/delete').length`), 1)
 })
+  // on the code too it takes down what the page was saying
+  await page.js('history.back()')
+  await page.until(`${MESSAGE} === true`)
+  await press(page, 'Save to your account')
+  await page.until(`${STILL} && ${MESSAGE} === null`, 1500)

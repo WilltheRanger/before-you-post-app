@@ -41,6 +41,7 @@ export function ResponsiveSheet({
     if (!open) return
     opener.current = document.activeElement as HTMLElement | null
     showing.current = true
+    toast.dismiss() // what the page was saying is about what lies behind it
     return () => void (showing.current = typing.current = false)
   }, [open])
   const sheet = React.useRef<HTMLDivElement>(null)
@@ -54,7 +55,6 @@ export function ResponsiveSheet({
       if (!desktop && e.target === sheet.current) toTitle()
     },
     onOpenAutoFocus: (e: Event) => {
-      toast.dismiss() // what the page was saying is about what lies behind it
       // in a field it brings up a phone's keyboard, so in the drawer only if somebody was typing when the phone was turned
       const field = (desktop || typing.current) && sheet.current?.querySelector<HTMLInputElement>(FIELD)
       if (field) {
