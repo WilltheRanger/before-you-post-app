@@ -202,7 +202,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [beat, setBeat] = React.useState(0)
   const [inView, setInView] = React.useState(false)
-  const [here, setHere] = React.useState(false) // the photo: on a slow line nothing is found in an empty card
+  const [here, setHere] = React.useState(false) // the photo, or word that it won't come: on a slow line nothing is found in an empty card
 
   React.useEffect(() => {
     const el = boxRef.current
@@ -248,6 +248,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
             draggable={false}
             fetchPriority="high"
             onLoad={() => setHere(true)}
+            onError={() => setHere(true)}
             className="absolute inset-0 size-full select-none object-cover"
           />
           {marked.slice(0, shown).map((c) => (
