@@ -74,9 +74,10 @@ export function ResponsiveSheet({
     if (desktop || !view) return
     const fit = () => {
       if (!sheet.current || view.scale > 1.01) return // zoomed in on by hand
-      const covered = innerHeight - view.offsetTop - view.height
-      sheet.current.style.bottom = `${covered > 60 ? covered : 0}px`
-      sheet.current.style.maxHeight = `${view.height - 24}px`
+      const keyboard = innerHeight - view.height
+      const up = keyboard > 60 // less is the browser's own bars
+      sheet.current.style.bottom = up ? `${keyboard - view.offsetTop}px` : ''
+      sheet.current.style.maxHeight = up ? `${view.height - 24}px` : ''
     }
     view.addEventListener('resize', fit)
     view.addEventListener('scroll', fit)
