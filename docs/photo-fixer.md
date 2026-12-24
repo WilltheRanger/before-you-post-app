@@ -16,8 +16,6 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 | 6. Attack again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more and not once five minutes are over. Hills, trees and other parts of the scene are only painted again where that can still help. |
 | 7. Show | phone | The app goes over the answer once more, checks the JPEG it was given and shows both copies. That JPEG is what gets shared or saved. "What left this device", a small line under the answer, opens a receipt: what was sent, what stayed on the device and what our server keeps. |
 
-Now and then an edit leaves some of the old letters standing. Our own code covers those with the wall beside them.
-
 The receipt also says what the AI services keep. The fields, the progress lines and how stand-ins are made are in [api.md](api.md).
 
 ## How it can end

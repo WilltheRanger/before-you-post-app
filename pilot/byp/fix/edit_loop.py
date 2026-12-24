@@ -12,7 +12,7 @@ model (Nano Banana) is the hands.
 3. The image model edits those regions, all at once, each on its own small crop.
    Only the regions themselves are blended in, scenery first and signs on top
    (``layers.py``); an edit is dropped if the model moved or cropped the photo.
-   Old letters that outlast their edit are covered by our own code (``traces.py``).
+   Old letters that outlast their edit can be covered by our own code (``traces.py``, off).
 4. Check the edited photo. Stop when it passes as far off; otherwise go round
    again, at most ``fix_extra_rounds`` more times (the privacy level can change
    the grid, cut-off, edit size and rounds; see LEVELS).
