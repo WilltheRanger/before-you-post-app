@@ -76,12 +76,13 @@ const ratio = (aspect: string) => {
 
 /*
   Fits a photo under a height cap at its own ratio: full width when it fits, narrower and centered
-  when it is tall, so a 9:19.5 screenshot never pushes the words and actions off the screen.
+  when it is tall, so a 9:19.5 screenshot never pushes the words and actions off the screen. A desktop
+  has no cap. It has the box all the same, so a tablet that is turned keeps its divider where it was.
 */
-function Fit({ aspect, maxH, count = 1, children }: { aspect: string; maxH: string; count?: number; children: React.ReactNode }) {
+function Fit({ aspect, maxH, count = 1, children }: { aspect: string; maxH?: string; count?: number; children: React.ReactNode }) {
   const gaps = (count - 1) * 12
   return (
-    <div className="relative mx-auto w-full" style={{ maxWidth: `calc(${maxH} * ${ratio(aspect) * count} + ${gaps}px)` }}>
+    <div className="relative mx-auto w-full" style={maxH ? { maxWidth: `calc(${maxH} * ${ratio(aspect) * count} + ${gaps}px)` } : undefined}>
       {children}
     </div>
   )
@@ -226,7 +227,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
       className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken', className)}
       style={{ width: `min(62vw, calc((100dvh - 64px) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
     >
-      {photo}
+      <Fit aspect={sample.aspect}>{photo}</Fit>
     </div>
   )
 }
