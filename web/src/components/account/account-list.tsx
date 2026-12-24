@@ -5,7 +5,7 @@ import { Circle } from '@/components/account/account-menu'
 import { navigate } from '@/lib/hash-location'
 import { logOut } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
-import { hasty } from '@/lib/haste'
+import { HASTE_MS } from '@/lib/haste'
 import { toast } from '@/lib/toast'
 
 /*
@@ -69,8 +69,7 @@ export function AccountList({ email, className, byKey }: { email: string; classN
 /* The press beside the menu that closes it does nothing else, nor does the second one of a double press: the photo that
    lies there stays closed. */
 function onlyCloses({ detail }: CustomEvent<{ originalEvent: PointerEvent }>) {
-  const again = hasty(() => [])
-  again(detail.originalEvent)
+  const { timeStamp, clientX, clientY } = detail.originalEvent
   const hush = (e: MouseEvent) => {
     if (!e.detail) return // a key's click, which is a new one
     e.stopPropagation()
@@ -78,7 +77,7 @@ function onlyCloses({ detail }: CustomEvent<{ originalEvent: PointerEvent }>) {
   }
   // a press that became a scroll has no click to wait for
   const next = (e: PointerEvent) => {
-    if (again(e)) return
+    if (e.timeStamp - timeStamp < HASTE_MS && Math.hypot(e.clientX - clientX, e.clientY - clientY) < 24) return
     removeEventListener('click', hush, true)
     removeEventListener('pointerdown', next, true)
   }
