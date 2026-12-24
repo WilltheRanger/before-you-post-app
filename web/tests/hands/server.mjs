@@ -11,6 +11,7 @@ export const standIn = (options) => `(() => {
     fails: {}, // path: the status it refuses with
     answer: 'passed', // what becomes of a photo: passed, failed, unscored
     pace: 250, // ms between two lines about a photo
+    still: undefined, // which of the saved photos still gave the place away
     asked: [],
   }, ${JSON.stringify(options)}))
   if (server.dark) localStorage.setItem('byp-theme', 'dark')
@@ -139,7 +140,7 @@ export const savePhotos = (n, email) => `(async () => {
       t.oncomplete = done
       t.onerror = () => no(t.error)
     })
-    list.push({ id: 'p' + i, savedAt: Date.now() - i * 3600e3, kind: 'photo', aspect: width + ' / ' + height, after: ['far', 'town', 'block', undefined][i % 4] })
+    list.push({ id: 'p' + i, savedAt: Date.now() - i * 3600e3, kind: 'photo', aspect: width + ' / ' + height, after: ['far', 'town', 'block', undefined][i % 4], still: i === window.server?.still || undefined })
   }
   db.close()
   localStorage.setItem('byp-saved', JSON.stringify({ [${JSON.stringify(email)}]: list }))

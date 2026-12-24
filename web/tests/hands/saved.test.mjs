@@ -24,27 +24,29 @@ async function opened(t, options) {
 /** Some people tap everything twice. */
 const tapTwice = (page, x, y) => Promise.all([page.finger.tap(x, y), wait(200).then(() => page.finger.tap(x, y))])
 
-test('from saved photo to saved photo the row and the buttons stay, and the next one is there at once', async (t) => {
-  const page = await opened(t, { saved: 6 }) // one of every shape
-  // everything the page shows on the way, also what is gone before it is painted
-  await page.js(`(() => {
-    const dialog = document.querySelector('[role=dialog]')
-    const place = (e) => { const b = e?.getBoundingClientRect(); return b ? [b.x, b.y].map(Math.round) : 'gone' }
-    const button = (words) => [...dialog.querySelectorAll('a, button:enabled')].find((e) => e.innerText.startsWith(words))
-    const look = () => seen.add(JSON.stringify({ photo: !!dialog.querySelector('[role=img] img'), download: place(button('Download')), delete: place(button('Delete')), row: place(dialog.querySelector('ul')) }))
-    window.seen = new Set()
-    look()
-    new MutationObserver(look).observe(dialog, { subtree: true, childList: true, attributes: true })
-  })()`)
-  for (let n = 2; n <= 6; n++) {
-    const { cx, cy } = await page.at(small(n))
-    await page.mouse.click(cx, cy)
-    await page.until(`${HASH}.endsWith('p${n - 1}')`)
-  }
-  const [first, ...others] = await page.js('[...seen]')
-  assert.match(first, /"photo":true,"download":\[/)
-  assert.deepEqual(others, [], `at first it was ${first}`)
-})
+for (const phone of [false, true])
+  test(`from saved photo to saved photo the row and the buttons stay, and the next one is there at once${phone ? ', on a small phone too' : ''}`, async (t) => {
+    // one of every shape, and one that needs a second line
+    const page = await opened(t, { saved: 6, server: { still: 2 }, ...(phone && { phone, width: 375, height: 553 }) })
+    // everything the page shows on the way, also what is gone before it is painted
+    await page.js(`(() => {
+      const dialog = document.querySelector('[role=dialog]')
+      const place = (e) => { const b = e?.getBoundingClientRect(); return b ? [b.x, b.y].map(Math.round) : 'gone' }
+      const button = (words) => [...dialog.querySelectorAll('a, button:enabled')].find((e) => e.innerText.startsWith(words))
+      const look = () => seen.add(JSON.stringify({ photo: !!dialog.querySelector('[role=img] img'), download: place(button('Download')), delete: place(button('Delete')), row: place(dialog.querySelector('ul')) }))
+      window.seen = new Set()
+      look()
+      new MutationObserver(look).observe(dialog, { subtree: true, childList: true, attributes: true })
+    })()`)
+    for (let n = 2; n <= 6; n++) {
+      const { cx, cy } = await page.at(small(n))
+      await (phone ? page.finger.tap : page.mouse.click)(cx, cy)
+      await page.until(`${HASH}.endsWith('p${n - 1}')`)
+    }
+    const [first, ...others] = await page.js('[...seen]')
+    assert.match(first, /"photo":true,"download":\[/)
+    assert.deepEqual(others, [], `at first it was ${first}`)
+  })
 
 test('a saved photo has one address wherever it is shown, and none once it is deleted or the page left', async (t) => {
   const page = await opened(t, { saved: 4 })

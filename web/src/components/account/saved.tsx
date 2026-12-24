@@ -265,7 +265,7 @@ export function ViewerBody({
   const tall = `calc(100cqw / ${r}${drawn(item) ? ' + 2.5rem' : ''})`
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
   const photo = compact ? (
-    <div className={cn('flex grow-[999] basis-0 justify-center bg-sunken', drawn(item) && 'py-5')} style={{ minHeight: `min(200px, 50cqw, ${tall})`, maxHeight: tall }}>
+    <div className={cn('flex grow-[999] basis-0 justify-center bg-sunken', drawn(item) && 'py-5')} style={{ minHeight: `min(200px, 44cqw, ${tall})`, maxHeight: tall }}>
       <div className={cn('relative h-full max-w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ aspectRatio: r }}>
         {picture}
         {answer}
@@ -288,7 +288,8 @@ export function ViewerBody({
 
   const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
   const saved = (
-    <p className="mt-1 text-body text-ink-2">
+    // with a second line for every photo as soon as one of them needs it
+    <p className={cn('mt-1 text-body text-ink-2', !compact && items.some((i) => i.still) && 'min-h-[2lh]')}>
       Saved {when.format(item.savedAt)}
       {item.still ? '. It still gives the place away.' : null}
     </p>
