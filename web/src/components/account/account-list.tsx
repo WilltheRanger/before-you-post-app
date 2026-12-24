@@ -15,16 +15,26 @@ export function AccountList({ email, className, byKey }: { email: string; classN
   const first = React.useRef<HTMLDivElement>(null)
   const start = React.useRef(byKey)
   const [open, setOpen] = React.useState(true)
+  const mouse = React.useRef(false)
   useCloseOnBack(open, () => setOpen(false))
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <DropdownMenu.Trigger asChild>
+      {/* a mouse opens it on the way down; a finger may be about to scroll, so for it the click does */}
+      <DropdownMenu.Trigger
+        asChild
+        onPointerDown={(e) => {
+          mouse.current = e.pointerType === 'mouse'
+          if (!mouse.current) e.preventDefault()
+        }}
+        onClick={() => mouse.current || setOpen(true)}
+      >
         <Circle email={email} className={className} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
           sideOffset={6}
+          onPointerDownOutside={onlyCloses}
           onFocus={() => {
             if (!start.current) return
             start.current = false
@@ -53,6 +63,18 @@ export function AccountList({ email, className, byKey }: { email: string; classN
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
+}
+
+/* The press beside the menu that closes it does nothing else: the photo that lies there stays closed. */
+function onlyCloses() {
+  const hush = (e: MouseEvent) => {
+    if (!e.detail) return // a key's click, which is a new one
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  addEventListener('click', hush, true)
+  // a press that became a scroll has no click to wait for
+  addEventListener('pointerdown', () => removeEventListener('click', hush, true), { capture: true, once: true })
 }
 
 function Item({
