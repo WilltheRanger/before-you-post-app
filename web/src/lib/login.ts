@@ -56,7 +56,13 @@ function proof(answer: Record<string, unknown>): Proof {
   return { session: answer.session, ends: answer.ends }
 }
 
+export const ASKED = 'byp-asked' // where the form keeps the email and the time, for a page that is loaded again
 let last = { email: '', at: 0 }
+try {
+  last = { ...last, ...JSON.parse(sessionStorage.getItem(ASKED) ?? '{}') }
+} catch {
+  // blocked: it only knows what this page has asked for
+}
 
 export async function askForCode(email: string) {
   const answer = await ask('/v1/login/code', { email }).catch((e: LoginError) => {

@@ -7,14 +7,13 @@ import { Input } from '@/components/ui/input'
 import { PageTitle } from '@/components/account/page-title'
 import { ACCOUNT_PREVIEW, createAccount, normaliseEmail, sendCode, validEmail, verifyCode } from '@/lib/account'
 import { toHeading } from '@/lib/heading'
-import { LoginError } from '@/lib/login'
+import { ASKED, LoginError } from '@/lib/login'
 import { cn } from '@/lib/utils'
 
 export type AuthMode = 'login' | 'signup'
 export type AuthStep = 'email' | 'code' | 'finish'
 
 // A phone may drop the page while the mail is read. Loaded again within ten minutes, it opens at the code.
-const ASKED = 'byp-asked'
 function asked(): string {
   try {
     const { email, at } = JSON.parse(sessionStorage.getItem(ASKED) ?? '{}')

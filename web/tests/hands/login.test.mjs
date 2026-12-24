@@ -108,6 +108,11 @@ test('a page that is loaded again while the mail is read opens at the code', asy
   await again()
   await page.until(`document.querySelector('main').innerText.includes('ana@example.com')`)
   await page.until(`document.activeElement.matches('${CODE}')`)
+  // and it still knows that a new code is only a minute away
+  await page.js(`server.fails['/v1/login/code'] = 429`)
+  await page.at('Send a new code').then(({ cx, cy }) => page.finger.tap(cx, cy))
+  await page.until(says('Wait a minute'))
+  await page.js(`delete server.fails['/v1/login/code']`)
   // another email instead: that is remembered too
   await page.at('Use another email').then(({ cx, cy }) => page.finger.tap(cx, cy))
   await page.until(`!!document.querySelector('${EMAIL}')`)
