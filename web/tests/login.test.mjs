@@ -54,6 +54,7 @@ test('a code that takes the place of a wrong one is sent, as the first one is', 
   }
   assert.equal(paste('12', '123456'), true) // and does so with anything else
   assert.equal(paste('654321', '123456', { readOnly: true }), false) // being checked: neither a paste nor a key changes it
+  assert.deepEqual([now, sent], ['123456', []])
   field('123456', { readOnly: true }).onChange('12345')
   assert.deepEqual([now, sent], ['123456', []])
   paste('654321', '12')

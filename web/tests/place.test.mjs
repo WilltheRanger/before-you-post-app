@@ -109,6 +109,7 @@ test('loading the site again stays where it was, but not on a page that had only
   assert.equal(load('reload'), 4600)
   assert.equal(load('back_forward'), 4600) // from another site
   open('#/') // the address typed anew
+  scrollY = 4600
   assert.equal(load('navigate'), 0)
   scrollY = 4600
   navigate('/check') // its code is still on the way
