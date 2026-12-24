@@ -1,9 +1,11 @@
 import * as React from 'react'
 import { Slider } from 'radix-ui'
 import { ChevronsLeftRight } from 'lucide-react'
+import { isIPhone } from '@/lib/tap'
 import { cn } from '@/lib/utils'
 
 const SLIP = 8 // px, as far as a finger rolls in a tap, or to the side before it scrolls
+const EDGE = 24 // px, where Safari on an iPhone takes a finger for its swipe back
 
 /*
   What the divider of compare-slider.tsx is dragged by: a Radix Slider over the whole photo, so arrows, Home/End and
@@ -14,8 +16,23 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
   const finger = React.useRef<{ x: number; y: number; slip: number; to?: number } | null>(null)
   const tap = React.useRef<typeof finger.current>(null)
   const [held, setHeld] = React.useState(false)
+  // pulled all the way to the edge of an iPhone's screen, the divider can be pulled back from there
+  const root = React.useRef<HTMLSpanElement>(null)
+  const now = React.useRef(pos)
+  now.current = pos
+  React.useEffect(() => {
+    const el = root.current
+    if (!el || !isIPhone()) return
+    const keep = (e: TouchEvent) => {
+      const { clientX: x } = e.touches[0]
+      if (x < EDGE ? now.current < 6 : x > window.innerWidth - EDGE && now.current > 94) e.preventDefault()
+    }
+    el.addEventListener('touchstart', keep, { passive: false })
+    return () => el.removeEventListener('touchstart', keep)
+  }, [])
   return (
     <Slider.Root
+      ref={root}
       value={[pos]}
       onValueChange={([v]) => {
         if (finger.current) return void (finger.current.to = v)
