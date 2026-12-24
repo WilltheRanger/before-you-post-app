@@ -4,6 +4,12 @@ import { ChevronsLeftRight } from 'lucide-react'
 import { isIPhone } from '@/lib/tap'
 import { cn } from '@/lib/utils'
 
+// The other presses are the browser's: a second finger zooms, the right button (on a Mac also the left one with
+// Ctrl) opens its menu, and the wheel pressed down scrolls
+const ours = (e: React.PointerEvent) => e.isPrimary && !e.button && !e.ctrlKey
+// Radix passes over an event marked like this, while the browser and the rest of the page still have it
+const leave = (e: React.PointerEvent) => void (e.defaultPrevented = true)
+
 const SLIP = 8 // px, as far as a finger rolls in a tap, or to the side before it scrolls
 const EDGE = 24 // px, where Safari on an iPhone takes a finger for its swipe back
 
@@ -15,6 +21,14 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
   const finger = React.useRef<{ x: number; y: number; slip: number; to?: number } | null>(null)
   const tap = React.useRef<typeof finger.current>(null)
+  React.useEffect(() => {
+    const second = (e: PointerEvent) => {
+      if (e.isPrimary) return
+      if (finger.current) finger.current.slip = Infinity // the first one is there to zoom as well
+    }
+    window.addEventListener('pointerdown', second, true)
+    return () => window.removeEventListener('pointerdown', second, true)
+  }, [])
   const [held, setHeld] = React.useState(false)
   // pulled all the way to the edge of an iPhone's screen, the divider can be pulled back from there
   const root = React.useRef<HTMLSpanElement>(null)
@@ -45,26 +59,32 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       */
       style={{ touchAction: 'pan-y pinch-zoom' }}
       onPointerDownCapture={(e) => {
-        if (e.button) e.stopPropagation() // the browser's own: its menu, and its scrolling with the wheel pressed
-        else setHeld(true) // before Radix hears the press, so that it lands under the hand too
+        if (ours(e)) setHeld(true) // before Radix hears the press, so that it lands under the hand too
       }}
-      onLostPointerCapture={() => setHeld(false)}
+      onLostPointerCapture={(e) => {
+        if (!e.isPrimary) return leave(e)
+        setHeld(false)
+      }}
       onPointerDown={(e) => {
-        // the handle goes along at once; elsewhere the divider would leap to the finger, so that has to mean it.
-        // A second finger is there to zoom
-        const slip = !e.isPrimary ? Infinity : (e.target as Element).closest('[role=slider]') ? 0 : SLIP
+        if (!ours(e)) return leave(e)
+        // the handle goes along at once; elsewhere the divider would leap to the finger, so that has to mean it
+        const slip = (e.target as Element).closest('[role=slider]') ? 0 : SLIP
         finger.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, slip }
         if (!finger.current) take()
       }}
       onPointerMove={(e) => {
+        if (!e.isPrimary) return leave(e)
         const f = finger.current
         if (f && Math.abs(e.clientX - f.x) > Math.max(f.slip, Math.abs(e.clientY - f.y))) finger.current = null
       }}
-      onPointerUp={() => {
+      onPointerUp={(e) => {
+        if (!e.isPrimary) return leave(e)
         tap.current = finger.current
         finger.current = null
       }}
-      onPointerCancel={() => (finger.current = null)}
+      onPointerCancel={(e) => {
+        if (e.isPrimary) finger.current = null
+      }}
       // a browser holds back the click of a finger that only stopped the gliding page
       onClick={() => {
         if (tap.current) take(tap.current.to)
