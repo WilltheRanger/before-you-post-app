@@ -339,6 +339,10 @@
   p {
     text-wrap: pretty;
   }
+  /* the hand, as on a link */
+  button:not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
