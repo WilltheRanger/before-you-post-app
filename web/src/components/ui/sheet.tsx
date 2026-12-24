@@ -124,7 +124,7 @@ export function ResponsiveSheet({
           >
             <Dialog.Title className="pr-8 text-lead font-semibold text-ink-1">{title}</Dialog.Title>
             {description ? (
-              <Dialog.Description className="mt-2 text-body text-ink-2">{description}</Dialog.Description>
+              <Dialog.Description className="mt-2 break-words text-body text-ink-2">{description}</Dialog.Description>
             ) : null}
             <div className="mt-6">{children}</div>
             <Dialog.Close
@@ -156,7 +156,7 @@ export function ResponsiveSheet({
               <Drawer.Title ref={heading} tabIndex={-1} className="text-lead font-semibold text-ink-1 outline-none">
                 {title}
               </Drawer.Title>
-              {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
+              {description ? <Drawer.Description className="mt-2 break-words text-body text-ink-2">{description}</Drawer.Description> : null}
               <div className="mt-6">{children}</div>
             </Still>
           </div>
