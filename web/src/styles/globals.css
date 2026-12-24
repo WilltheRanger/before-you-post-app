@@ -345,6 +345,11 @@
   p {
     text-wrap: pretty;
   }
+  @supports not (text-wrap: pretty) {
+    p {
+      text-wrap: balance; /* Firefox, and Safari before 26 */
+    }
+  }
   /* the hand, as on a link */
   button:not(:disabled, [aria-disabled="true"]) {
     cursor: pointer;
