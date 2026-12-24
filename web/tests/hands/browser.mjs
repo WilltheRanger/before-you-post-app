@@ -24,10 +24,10 @@ const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageUp: 33,
 
 /**
  * A page of the site on a computer or a phone, in a Chrome of its own until the test is over.
- * still: reduced motion · server: what the stand-in for our server does (server.mjs) · email: logged in with it ·
+ * still: reduced motion · contrast: high contrast · server: what the stand-in for our server does (server.mjs) · email: logged in with it ·
  * saved: with this many saved photos.
  */
-export async function open(t, address = '#/', { phone = false, width = phone ? 390 : 1440, height = phone ? 844 : 812, dark = false, still = false, server, saved = 0, email = saved ? 'ana@example.com' : '' } = {}) {
+export async function open(t, address = '#/', { phone = false, width = phone ? 390 : 1440, height = phone ? 844 : 812, dark = false, still = false, contrast = false, server, saved = 0, email = saved ? 'ana@example.com' : '' } = {}) {
   const site = process.env.SITE
   if (!site) throw new Error('No site to try. `npm run hands` starts one, and SITE=http://localhost:5173/ is one that is running')
   const chrome = CHROME.find((path) => path && existsSync(path))
@@ -80,7 +80,7 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
   const turn = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: phone ? 2 : 1, mobile: phone })
   await turn(width, height)
   if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true })
-  if (still) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  if (still || contrast) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: still ? 'reduce' : '' }, { name: 'forced-colors', value: contrast ? 'active' : '' }] })
   await send('Page.addScriptToEvaluateOnNewDocument', { source: standIn({ ...server, dark, email }) })
   const there = new Promise((done) => (loaded = done))
   await send('Page.navigate', { url: new URL(address, site).href })
@@ -143,6 +143,14 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
     until,
     /** Gives the window another size, as when a phone or tablet is turned. */
     turn,
+    /** Opens another tab in front of the page, and `front` takes the page back there. */
+    behind: async () => {
+      await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })
+      await until('document.hidden')
+    },
+    front: () => send('Page.bringToFront'),
+    /** Shows the page as it goes to the printer. */
+    paper: () => send('Emulation.setEmulatedMedia', { media: 'print' }),
     /** Stops the animations of a selector's elements, also of those that are still to come. Without one they go on. */
     hold: (selector) => js(`(() => { document.getElementById('hold')?.remove(); ${selector ? `document.head.append(Object.assign(document.createElement('style'), { id: 'hold', textContent: '${selector} { animation-play-state: paused !important }' }))` : ''} })()`),
     /** Puts an element `top` px below the top of the window. */
