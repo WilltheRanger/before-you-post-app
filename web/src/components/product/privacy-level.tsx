@@ -111,7 +111,7 @@ export function PrivacyLevel({
       // Each label darkens as the knob reaches it, frame by frame (so no colour transition meanwhile).
       const w = clamp(1 - Math.abs(m.p - i), 0, 1)
       b.style.transition = 'none'
-      b.style.color = `color-mix(in oklab, var(--color-ink-1) ${(w * 100).toFixed(1)}%, var(--color-ink-2))`
+      b.style.color = `color-mix(in oklab, var(--ink-1) ${(w * 100).toFixed(1)}%, var(--ink-2))`
     })
   }, [])
 

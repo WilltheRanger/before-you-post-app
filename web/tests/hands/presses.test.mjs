@@ -145,6 +145,28 @@ test('every button shows the hand, and the level that can be pulled its own', as
   for (const [name, cursor] of buttons) assert.equal(cursor, name === 'Normal' ? 'grab' : 'pointer', name)
 })
 
+test('the words of the level stay readable while its knob travels, on the night at the end of the page too', async (t) => {
+  const page = await open(t, '#/')
+  for (const ms of [600, 600]) { // the page above it still grows after the first time
+    await page.js(`document.querySelector('[role=radiogroup]').scrollIntoView({ block: 'center', behavior: 'instant' })`)
+    await wait(ms)
+  }
+  await page.js(`(window.pale = (color) => {
+    const c = new OffscreenCanvas(1, 1).getContext('2d')
+    c.fillStyle = color
+    c.fillRect(0, 0, 1, 1)
+    return c.getImageData(0, 0, 1, 1).data[1]
+  }, 1)`)
+  const { cx, cy } = await page.at('Max')
+  const words = `Math.min(...[...document.querySelectorAll('[role=radiogroup] [role=radio]')].map((b) => pale(getComputedStyle(b).color)))`
+  const least = Math.min(...(await page.frames(words, async () => {
+    await page.mouse.click(cx, cy)
+    await wait(600)
+  })))
+  assert.equal(await page.js(`document.querySelector('[role=radiogroup] [aria-checked=true]').innerText`), 'Max')
+  assert.ok(least > 150, `a word was as dark as ${least} on the dark band`)
+})
+
 test('the keyboard is never under a bar that stays put, on the way down and back', async (t) => {
   const page = await open(t, '#/photos', { width: 640, height: 400, saved: 5 })
   await page.js(`document.querySelector('main ul button').focus()`)
