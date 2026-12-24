@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { besideClues, ratio } from '@/lib/badges'
 import { rest, type Span } from '@/lib/rest'
 import type { Rect, Sample } from '@/lib/samples'
 import type { CompareHandle } from './compare-handle'
@@ -170,7 +171,7 @@ export function CompareSlider({
       {/* original, full; its clues were shown on the find step, so here it stays clean */}
       <PhotoSlot aspect={sample.aspect} slot={`Original. ${sample.slot}`} photo={sample.photo} screen={sample.screen} view={view} radius={radius} eager={eager}>
         {originalMarks
-          ? sample.clues.map((c) => (c.rect && !wide(c.rect) ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
+          ? besideClues(sample.clues, ratio(sample.aspect)).map((c) => (c.rect && !wide(c.rect) ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null))
           : null}
         {/* where only one label fits, this one shows once the divider leaves it room */}
         {clear ? <span className={cn('transition-opacity', place && pos < place.hides && 'opacity-0')}>{before}</span> : before}

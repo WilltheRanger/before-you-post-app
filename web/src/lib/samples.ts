@@ -7,9 +7,9 @@ import porchAnswerPhoto from '@/assets/recordings/porch.webp'
 import type { Recording } from './recording'
 
 // percent of the photo; r turns the box (degrees) around its centre, for text on a tilted page
-// r: turn in degrees; b: where the number badge sits (default top left), to keep badges off the text and apart
-// b: where the number badge sits. 'out' is just past the right edge, clear of the text a thin box holds.
-export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' | 'out' | 'out-top' }
+// r: turn in degrees; b: where the number badge sits, to keep badges off the text and apart. 'out' is just past the right
+// edge, clear of the text a thin box holds, and 'before', 'above' and 'below' are past the others. Without it lib/badges.ts picks.
+export type Rect = { x: number; y: number; w: number; h: number; r?: number; b?: 'tl' | 'tr' | 'bl' | 'br' | 'l' | 'r' | 'out' | 'out-top' | 'before' | 'above' | 'below' }
 
 export type Clue = {
   n: number
