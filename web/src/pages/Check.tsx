@@ -379,6 +379,9 @@ export default function Check() {
   const remind = (which: string) => toast(`${which} The original looks the same.`, { id: 'saved', duration: 8000 })
   const downloadFixed = () => {
     if (!copy || !download(sample.photo!.fixed, copy.name)) return
+    // inside another app on Android a download may come to nothing, without a word
+    if (/; wv\)/.test(navigator.userAgent))
+      return toast('This app may not save photos. If it didn’t, open this page in your browser.', { id: 'saved', duration: 8000 })
     setKept(copy)
     remind(`Look for ${copy.name}, your newest download.`)
   }
