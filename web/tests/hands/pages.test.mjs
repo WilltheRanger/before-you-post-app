@@ -1,0 +1,94 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { open } from './browser.mjs'
+
+// the heading of the page that can be seen. While another one is on its way, the one before may be there but hidden
+const HEADING = `([...document.querySelectorAll('main h1')].find((e) => e.getClientRects().length)?.innerText ?? 'nothing')`
+const shows = (words) => `${HEADING}.startsWith('${words}')`
+const at = (y) => `Math.abs(scrollY - ${y}) < 2`
+const arrived = (id) => `(() => { const e = document.getElementById('${id}'); return Math.abs(e.getBoundingClientRect().top - parseFloat(getComputedStyle(e).scrollMarginTop)) < 2 })()`
+
+const from = async (page, y) => {
+  await page.js(`scrollTo({ top: ${y}, behavior: 'instant' })`)
+  await page.until(at(y))
+}
+const click = async (page, what) => {
+  const { cx, cy } = await page.at(what)
+  await page.mouse.click(cx, cy)
+}
+const tap = async (page, what) => {
+  const { cx, cy } = await page.at(what)
+  await page.finger.tap(cx, cy)
+}
+const back = (page) => page.js('history.back()')
+
+test('Back finds a page where it was left, in every frame, with the level that was picked there', async (t) => {
+  const page = await open(t)
+  const level = `document.querySelector('footer [role=radio][aria-checked=true]').innerText`
+  await page.show('footer h2', 300)
+  await click(page, 'footer [role=radio]:last-child')
+  await page.until(`${level} === 'Max'`)
+  await page.js(`void addEventListener('click', () => (window.left = Math.round(scrollY)), true)`)
+  await click(page, 'footer a[href*="/check"]')
+  await page.until(shows('Fix a photo'))
+  assert.equal(await page.js('scrollY'), 0)
+  const seen = await page.frames(`${shows('Post')} && Math.round(scrollY)`, async () => {
+    await back(page)
+    await page.until('__seen.at(-1) !== false') // painted
+  })
+  assert.deepEqual([...new Set(seen)], [false, await page.js('left')])
+  assert.equal(await page.js(level), 'Max')
+})
+
+test('between two pages there is always one to see', async (t) => {
+  const page = await open(t)
+  const seen = await page.frames(HEADING, async () => {
+    for (const [link, heading] of [['main a[href="#/check"]', 'Fix a photo'], ['header a[href^="#/login"]', 'Log in']]) {
+      await click(page, link)
+      await page.until(shows(heading), 20000)
+      await back(page)
+      await page.until(shows('Post'))
+    }
+  })
+  assert.ok(!seen.includes('nothing'), `${seen.filter((h) => h === 'nothing').length} of ${seen.length} frames were empty`)
+})
+
+test('in a low window the small menu can be reached whole', async (t) => {
+  const page = await open(t, '#/', { phone: true, width: 568, height: 320 })
+  await tap(page, 'Open menu')
+  await page.until(`!!document.querySelector('[role=dialog]')`)
+  await page.finger.pull([280, 270], [0, -220])
+  const { y, h } = await page.at('[role=dialog] a[href="#/check"]')
+  assert.ok(y + h <= 320, `“Fix a photo” ends at ${y + h} of 320 px`)
+  await tap(page, '[role=dialog] a[href="#/check"]')
+  await page.until(shows('Fix a photo'))
+})
+
+test('a section picked in the small menu takes the keyboard along, and Back returns to where the menu was', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  await from(page, 2400)
+  await tap(page, 'Open menu')
+  await page.until(`!!document.querySelector('[role=dialog]')`)
+  await tap(page, '[role=dialog] a[href="#limits"]')
+  await page.until(arrived('limits'))
+  assert.equal(await page.js('document.activeElement.id'), 'limits')
+  await page.keys.press('Tab')
+  assert.ok(await page.js(`document.getElementById('limits').compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING`))
+  await back(page)
+  await page.until(at(2400))
+})
+
+test('the name in the bar leads to the top, and Back retraces each step, however often its link was pressed', async (t) => {
+  const page = await open(t)
+  await from(page, 5000)
+  await click(page, 'header a[href="#privacy"]')
+  await click(page, 'header a[href="#privacy"]')
+  await page.until(arrived('privacy'))
+  const there = await page.js('scrollY')
+  await click(page, 'header a[href="#/"]')
+  await page.until('scrollY === 0')
+  await back(page)
+  await page.until(at(there))
+  await back(page)
+  await page.until(at(5000))
+})
