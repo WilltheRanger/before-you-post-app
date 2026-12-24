@@ -273,12 +273,12 @@ export function ViewerBody({
     </div>
   ) : (
     <div
-      className="sticky top-16 flex h-[calc(100dvh-64px)] items-center justify-center self-start bg-sunken"
-      style={{ width: `min(100%, calc((100dvh - 64px) * ${drawn(item) ? 0.8 : r}))` }}
+      className="sticky top-16 flex h-[calc(100dvh-4rem)] items-center justify-center self-start bg-sunken"
+      style={{ width: `min(100%, calc((100dvh - 4rem) * ${drawn(item) ? 0.8 : r}))` }}
     >
       <div
         className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')}
-        style={drawn(item) ? { maxWidth: `calc((100dvh - 64px) * 0.88 * ${r})` } : undefined}
+        style={drawn(item) ? { maxWidth: `calc((100dvh - 4rem) * 0.88 * ${r})` } : undefined}
       >
         {picture}
         {answer}
@@ -335,7 +335,7 @@ export function ViewerBody({
           {others ? <div className="mt-auto pb-1.5 pt-3">{others}</div> : null}
           <div className={cn('flex', !actions && 'mb-22')}>{remove}</div>
           {actions ? (
-            <div ref={barRef} className={cn('sticky bottom-0 -mx-4 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12', !others && 'mt-auto')}>{actions}</div>
+            <div ref={barRef} className={cn('sticky bottom-0 [@media(max-height:320px)_and_(max-width:520px)]:static -mx-4 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12', !others && 'mt-auto')}>{actions}</div>
           ) : null}
         </div>
       </div>

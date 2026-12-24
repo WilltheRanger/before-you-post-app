@@ -84,7 +84,7 @@ export function HowItWorks() {
             <li
               key={step.name}
               className={cn(
-                'grid grid-cols-[7rem_1fr] grid-rows-[auto_auto_1fr] gap-x-4 p-4 md:grid-cols-[12rem_1fr] md:gap-x-6 md:p-6',
+                'grid grid-cols-[7rem_1fr] max-[319px]:grid-cols-[5rem_minmax(0,1fr)] grid-rows-[auto_auto_1fr] gap-x-4 p-4 md:grid-cols-[12rem_1fr] md:gap-x-6 md:p-6',
                 'lg:row-span-4 lg:grid-cols-1 lg:grid-rows-subgrid lg:gap-0 lg:p-0',
                 i > 0 && 'border-t border-hairline lg:border-0',
               )}

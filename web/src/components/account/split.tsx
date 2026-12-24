@@ -24,7 +24,7 @@ export function AccountSplit({ children }: { children: React.ReactNode }) {
         className={
           compact
             ? 'relative min-h-0 flex-1'
-            : 'sticky top-16 order-first h-[calc(100dvh-64px)] w-[min(50vw,calc((100dvh-64px)*0.806))] self-start bg-slot'
+            : 'sticky top-16 order-first h-[calc(100dvh-4rem)] w-[min(50vw,calc((100dvh-4rem)*0.806))] self-start bg-slot'
         }
       >
         {/* on a phone as tall as the room there is, and nothing where that is under 140 px */}

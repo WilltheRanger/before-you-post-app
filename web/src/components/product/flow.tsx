@@ -227,8 +227,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   return (
     <div
       // in a low window the words get more of the width, or they push the consent step's button out of it
-      className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken [@media(max-height:720px)]:max-w-[56vw]', className)}
-      style={{ width: `min(62vw, calc((100dvh - 64px) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
+      className={cn('sticky top-16 flex h-[calc(100dvh-4rem)] items-center self-start bg-sunken [@media(max-height:720px)]:max-w-[56vw]', className)}
+      style={{ width: `min(62vw, calc((100dvh - 4rem) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
     >
       <Fit aspect={sample.aspect}>{photo}</Fit>
     </div>
@@ -994,7 +994,7 @@ export function PanelShell({
           key={title} // a new one, so that the focus moves to it and it is read out
           className={cn(
             // scrolled to, it stops clear of the header, or with a line of its reason over a phone's buttons
-            'scroll-mb-30 scroll-mt-20 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
+            'scroll-mb-30 scroll-mt-20 max-[319px]:scroll-mb-40 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
             // on one line, where its buttons have to fit into a low window with everything above them
             !compact && !pinned && '[@media(max-height:640px)]:text-[24px] [@media(max-height:640px)]:leading-[30px] [@media(max-height:640px)]:tracking-[-0.01em]',
