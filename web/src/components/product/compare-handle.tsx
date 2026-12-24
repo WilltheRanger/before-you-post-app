@@ -21,13 +21,21 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
   const finger = React.useRef<{ x: number; y: number; slip: number; to?: number } | null>(null)
   const tap = React.useRef<typeof finger.current>(null)
+  const [zoomed, setZoomed] = React.useState(false)
   React.useEffect(() => {
+    const view = window.visualViewport // what a finger moves on a zoomed page
+    const zoom = () => setZoomed(!!view && view.scale > 1.01)
     const second = (e: PointerEvent) => {
       if (e.isPrimary) return
       if (finger.current) finger.current.slip = Infinity // the first one is there to zoom as well
     }
+    zoom()
+    view?.addEventListener('resize', zoom)
     window.addEventListener('pointerdown', second, true)
-    return () => window.removeEventListener('pointerdown', second, true)
+    return () => {
+      view?.removeEventListener('resize', zoom)
+      window.removeEventListener('pointerdown', second, true)
+    }
   }, [])
   const [held, setHeld] = React.useState(false)
   // pulled all the way to the edge of an iPhone's screen, the divider can be pulled back from there
@@ -55,9 +63,9 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       /*
         On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page, and two
         zoom it (Radix keeps every drag for itself unless told otherwise). The divider goes to a finger once that
-        moves sideways, or has tapped.
+        moves sideways, or has tapped. On a zoomed page a finger looks around, and only the handle can be pulled.
       */
-      style={{ touchAction: 'pan-y pinch-zoom' }}
+      style={{ touchAction: zoomed ? 'auto' : 'pan-y pinch-zoom' }}
       onPointerDownCapture={(e) => {
         if (ours(e)) setHeld(true) // before Radix hears the press, so that it lands under the hand too
       }}
@@ -68,7 +76,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       onPointerDown={(e) => {
         if (!ours(e)) return leave(e)
         // the handle goes along at once; elsewhere the divider would leap to the finger, so that has to mean it
-        const slip = (e.target as Element).closest('[role=slider]') ? 0 : SLIP
+        const slip = (e.target as Element).closest('[role=slider]') ? 0 : zoomed ? Infinity : SLIP
         finger.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, slip }
         if (!finger.current) take()
       }}
@@ -104,7 +112,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         aria-label="Divider between original and fixed"
         aria-valuenow={Math.round(pos)}
         className={cn(
-          'grid size-10 place-items-center rounded-full bg-white text-[#0a2540] outline-none',
+          'grid size-10 touch-pan-y touch-pinch-zoom place-items-center rounded-full bg-white text-[#0a2540] outline-none',
           wait && 'pointer-events-none opacity-0 focus-visible:opacity-100',
           'shadow-[0_0_0_1px_rgb(10_37_64/0.08),0_2px_4px_rgb(10_37_64/0.12),0_8px_20px_-4px_rgb(10_37_64/0.28)] transition-[box-shadow,opacity] duration-[var(--dur-press)] ease-[var(--ease)]',
           'focus-visible:shadow-[0_0_0_3px_var(--brand),0_8px_20px_-4px_rgb(10_37_64/0.28)]',
