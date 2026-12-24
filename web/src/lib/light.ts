@@ -20,7 +20,7 @@ export function closing({ x, y }: Spot, ms: number, held: boolean): Spot {
 const FLICK = 90
 const PAST = 0.4
 /** A finger that is put down rolls a little. Moved less than this, in CSS pixels, it has only tapped. */
-export const SLIP = 8
+const SLIP = 8
 
 /**
  * Whether a finger that moved wants the light or the page. Sideways it is the light, wherever it came

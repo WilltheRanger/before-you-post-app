@@ -379,11 +379,12 @@ export function YouBeTheAI() {
   React.useEffect(() => {
     const el = root.current
     const holdPage = (e: TouchEvent) => void (fingers.holds(e, !!el?.hasAttribute('data-zoomed')) && e.cancelable && e.preventDefault())
-    const push = () => (fingers.drop(), letGo()) // zoomed in, the page is pushed about under the mouse
     el?.addEventListener('touchmove', holdPage, { passive: false })
     // zoomed in, a finger has to be able to push the page sideways too
     const view = window.visualViewport
     const zoom = () => el?.toggleAttribute('data-zoomed', !!view && view.scale > 1.01)
+    // and the page moves under the mouse. Firefox also says it of one that isn't zoomed, whenever it rounds where that has scrolled to
+    const push = () => view!.scale > 1.01 && (fingers.drop(), letGo())
     zoom()
     view?.addEventListener('resize', zoom)
     view?.addEventListener('scroll', push)
