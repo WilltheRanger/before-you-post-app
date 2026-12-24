@@ -181,8 +181,8 @@ export function CompareSlider({
         {/* where only one label fits, this one shows once the divider leaves it room */}
         {clear ? <span className={cn('transition-opacity', place && pos < place.hides && 'opacity-0')}>{before}</span> : before}
       </PhotoSlot>
-      {/* fixed, revealed from the handle to the right edge */}
-      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${pos}%)` }}>
+      {/* fixed, revealed from the handle to the right edge; past the foot, where half a pixel would show the original's label */}
+      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 -1px ${pos}%)` }}>
         <PhotoSlot aspect={sample.aspect} slot={`Fixed. ${sample.slot}`} photo={sample.photo} screen={sample.screen} view={view} tone="fixed" radius={radius} eager={eager}>
           {showChanges
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
