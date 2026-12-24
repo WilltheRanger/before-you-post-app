@@ -23,6 +23,7 @@ export function CameraCapture({
   const video = React.useRef<HTMLVideoElement>(null)
   const [failure, setFailure] = React.useState(false)
   const [ready, setReady] = React.useState(false)
+  const [taken, setTaken] = React.useState(false)
   const active = React.useRef(false)
   useCloseOnBack(true, onCancel)
   React.useEffect(() => {
@@ -63,8 +64,9 @@ export function CameraCapture({
       setFailure(true)
       return
     }
-    setReady(false)
+    setTaken(true)
     ctx.drawImage(feed, 0, 0)
+    feed.pause() // it stands still until the next step is there: a running feed turns black when the camera goes off
     frame.toBlob(
       (blob) => {
         if (!active.current) return
@@ -112,7 +114,7 @@ export function CameraCapture({
             Choose from your photos
           </Button>
         ) : (
-          <Button size="tall" className="grow-[99]" onClick={capture} disabled={!ready}>
+          <Button size="tall" className="grow-[99]" onClick={capture} disabled={!ready || taken}>
             <Camera strokeWidth={1.75} /> Take photo
           </Button>
         )}
