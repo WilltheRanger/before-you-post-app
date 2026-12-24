@@ -50,6 +50,9 @@ type Upload = {
 const photoTop = () => document.querySelector('.vt-stage')?.getBoundingClientRect().top ?? NaN
 let latest: ViewTransition
 
+// Two fingers have zoomed in, so somebody is looking closely at the photo. It stays put, and so does their view
+const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01
+
 /*
   Every step starts at its top, or, in a window too low for its photo and its words (a page at 200%), at the words.
   Gives back how far down the page its headline is gone.
@@ -58,7 +61,7 @@ function toStart() {
   window.scrollTo({ top: 0 })
   const headline = document.querySelector('.vt-stage + .vt-panel h1')
   const gone = (headline?.getBoundingClientRect().top ?? 0) - 64
-  headline?.scrollIntoView({ block: 'nearest' })
+  if (!zoomed()) headline?.scrollIntoView({ block: 'nearest' })
   return gone
 }
 
@@ -138,7 +141,8 @@ export default function Check() {
   React.useEffect(() => {
     let width = window.innerWidth
     const resized = () => {
-      if (window.innerWidth === width) return // only a phone's own bars, which come and go
+      // only a phone's own bars, which come and go. On an iPhone the width shrinks under two fingers
+      if (zoomed() || window.innerWidth === width) return
       width = window.innerWidth
       requestAnimationFrame(() => {
         if (window.scrollY < readOn.current) readOn.current = toStart()

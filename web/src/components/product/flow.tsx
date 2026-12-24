@@ -592,14 +592,15 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // The buttons at a step's end: the main one, and at most one beside it. On a phone they share a row, the
   // main one on the right, so the bar stays short and the words above it stay in view (a narrow screen or
   // big text puts the main one on top instead). A desktop stacks them, unless the window is short. There the
-  // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text).
+  // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text). Their keys keep
+  // the focus on the one that has it when they change sides.
   const main = (label: React.ReactNode, onClick: () => void, className?: string) => (
-    <Button size="tall" className={cn(compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]', className)} onClick={onClick}>
+    <Button key="main" size="tall" className={cn(compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]', className)} onClick={onClick}>
       {label}
     </Button>
   )
   const other = (label: React.ReactNode, onClick: () => void, variant: 'ghost' | 'secondary' = 'ghost') => (
-    <Button size="tall" variant={variant} className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-3'} onClick={onClick}>
+    <Button key="other" size="tall" variant={variant} className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-3'} onClick={onClick}>
       {label}
     </Button>
   )

@@ -98,6 +98,35 @@ test('a clue is only marked while the mouse is on its row', async (t) => {
   const row = await page.at('[aria-label=Clues] li')
   await page.mouse.glide([row.cx, row.cy])
   await page.until(MARKED)
+test('whoever looks closely at the photo, zoomed in with two fingers, still sees it when the answer comes', async (t) => {
+  const page = await open(t, '#/check', { phone: true, height: 664, server: { pace: 700 } })
+  await agree(page, true)
+  await page.until(`${LISTED} && ${RESTS}`)
+  await page.finger.spread(150, 200)
+  const view = () => page.js('[visualViewport.scale, visualViewport.pageLeft, visualViewport.pageTop].map(Math.round)')
+  const closely = await view()
+  assert.ok(closely[0] > 1, 'they haven’t zoomed')
+  await page.until(ANSWER)
+  await wait(600)
+  assert.deepEqual(await view(), closely)
+  // an iPhone says how much is seen, and that it changes as Safari's bars come and go
+  await page.js(`(Object.defineProperty(window, 'innerWidth', { value: Math.round(innerWidth / visualViewport.scale) }), dispatchEvent(new Event('resize')))`)
+  await wait(300)
+  assert.deepEqual(await view(), closely)
+})
+
+test('the keyboard stays on "Not now" when the window gets narrower and the two buttons change sides', async (t) => {
+  const page = await open(t, '#/check', { width: 1024, height: 640 })
+  await page.pick()
+  await page.until(`!!__at('Not now') && ${RESTS}`)
+  await page.js(`[...document.querySelectorAll('button')].find((b) => b.innerText === 'Not now').focus()`)
+  for (const [width, height] of [[853, 533], [1280, 800], [853, 533]]) {
+    await page.turn(width, height)
+    await wait(300)
+    assert.equal(await page.js('document.activeElement.innerText'), 'Not now', `${width} px wide`)
+  }
+})
+
   await page.until(`${ANSWER} && ${RESTS}`) // it took the list away from under the mouse
   await press(page, 'Try Strong')
   await page.mouse.glide([1400, 200])
