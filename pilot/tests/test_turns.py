@@ -61,6 +61,17 @@ async def test_a_photo_that_takes_too_long_has_no_answer_and_no_more_turns(monke
     assert len(reader.turns) <= had + 1 < 1000  # one may have been under way
 
 
+async def test_a_turn_finishing_at_the_photo_deadline_cannot_hide_the_timeout(monkeypatch):
+    loop = asyncio.get_running_loop()
+    turn = loop.create_future()
+    # Both callbacks run before the reader resumes. No sleeps or worker timing involved.
+    loop.call_soon(turn.set_result, None)
+    monkeypatch.setattr(loop, "run_in_executor", lambda *_: turn)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0):
+            await own_reader.in_turn(lambda: None)
+
+
 async def test_what_was_seen_stays_with_its_own_photo():
     reader = Turned()
     one, other = (Reading([reader], FakePlanner()) for _ in range(2))

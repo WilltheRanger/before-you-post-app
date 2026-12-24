@@ -97,7 +97,9 @@ def own_finders(names: str) -> tuple[Finder, ...]:
 async def in_turn(work: Callable[[], T]) -> T:
     """What some work gives that keeps the core busy for seconds, once the work before it is done."""
     running = asyncio.get_running_loop().run_in_executor(_ONE_AT_A_TIME, work)
-    return await asyncio.wait_for(running, LONGEST_WAIT_S)
+    # On Python 3.11 wait_for can swallow the photo's cancellation if the turn just finished.
+    async with asyncio.timeout(LONGEST_WAIT_S):
+        return await running
 
 
 async def in_turns(work: Turns[T]) -> T:
