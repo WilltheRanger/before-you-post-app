@@ -102,8 +102,8 @@ test('a pull down at the top does not load the page again, and every other movem
 
 test('whatever leads to another page asks the page that is open', (t) => {
   const location = new URL('https://site.example/#/check')
-  const history = { pushState: (_state, _title, url) => (location.href = url) }
-  Object.assign(globalThis, { location, history, HashChangeEvent: Event, dispatchEvent() {} })
+  const history = { pushState: (_state, _title, url) => (location.href = url), replaceState() {} }
+  Object.assign(globalThis, { location, history, HashChangeEvent: Event, dispatchEvent() {}, scrollY: 0 })
   let may = false
   beforeLeaving(() => may)
   navigate('/')

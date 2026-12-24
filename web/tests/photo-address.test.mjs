@@ -9,9 +9,9 @@ const tab = (...hashes) => {
   at = entries.length - 1
   going = 0
 }
-const entry = (state, _title, url) => ({ hash: new URL(url).hash, state })
+const entry = (state, _title, url = location.href) => ({ hash: new URL(url).hash, state })
 Object.assign(globalThis, {
-  location: { get href() { return `https://site.example/${entries[at].hash}` } },
+  location: { get href() { return `https://site.example/${entries[at].hash}` }, get hash() { return entries[at].hash } },
   history: {
     get state() { return entries[at].state },
     pushState: (...to) => void entries.splice(++at, Infinity, entry(...to)),
@@ -21,6 +21,7 @@ Object.assign(globalThis, {
   },
   HashChangeEvent: Event,
   dispatchEvent() {},
+  scrollY: 0,
 })
 const settled = () => {
   at = Math.max(0, at - going)

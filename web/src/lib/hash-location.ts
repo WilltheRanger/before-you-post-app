@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { keepPlace } from './place.ts'
 
 /*
   Hash routing with the query kept inside the hash: #/check?sample=porch.
@@ -22,9 +23,12 @@ let mayLeave = () => true
 export const beforeLeaving = (ask = () => true) => void (mayLeave = ask)
 
 export const navigate = (to: string, { replace = false, state = null }: { replace?: boolean; state?: unknown } = {}) => {
+  const next = to.replace(/^#?\/?/, '')
+  if (next === rawHash() && !replace) return // it is open already: Back would have a step that does nothing
   if (!mayLeave()) return
   const url = new URL(location.href)
-  url.hash = '/' + to.replace(/^#?\/?/, '')
+  url.hash = '/' + next
+  if (!replace) keepPlace()
   history[replace ? 'replaceState' : 'pushState'](state, '', url.href)
   dispatchEvent(new HashChangeEvent('hashchange'))
 }

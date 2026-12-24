@@ -6,12 +6,13 @@ import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/site/reveal'
-import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
+import { isLevel, PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
 import { logOut, useSession } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
+import { goTo, hearBack, keepPlace, takeKeyboard } from '@/lib/place'
 import { readPrefs } from '@/lib/preferences'
 import { useMedia } from '@/lib/use-media'
 
@@ -22,11 +23,19 @@ const LINKS = [
   ['Limits', '#limits'],
 ] as const
 
-function scrollToId(e: React.MouseEvent, hash: string) {
-  // hash routing owns the URL, so in-page links scroll by id
+// hash routing owns the URL, so in-page links go by id
+function toSection(e: { preventDefault: () => void }, hash: string) {
   e.preventDefault()
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+  const section = document.getElementById(hash.slice(1))
+  if (!section) return
+  goTo(section)
+  takeKeyboard(section)
+}
+
+// home is the page that is open: its top
+function toTop(e: React.MouseEvent) {
+  e.preventDefault()
+  goTo(document.body)
 }
 
 /*
@@ -76,7 +85,9 @@ function useOverDark() {
 
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
+  const picked = React.useRef('') // a section, in the small menu
   useCloseOnBack(open, () => setOpen(false))
+  React.useEffect(hearBack, [])
   const wide = useMedia('(min-width: 64rem)')
   React.useEffect(() => {
     if (wide) setOpen(false) // the bar has it all
@@ -94,7 +105,7 @@ export function SiteNav() {
           onDark && 'scheme-night',
         )}
       >
-        <Link href="/" aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
+        <Link href="/" onClick={toTop} aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
@@ -102,7 +113,7 @@ export function SiteNav() {
             <a
               key={href}
               href={href}
-              onClick={(e) => scrollToId(e, href)}
+              onClick={(e) => toSection(e, href)}
               className="nav-link text-body text-ink-1 hover:text-brand-ink"
             >
               {label}
@@ -126,9 +137,26 @@ export function SiteNav() {
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
-            <Dialog.Content className="fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
+            <Dialog.Content
+              className="fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]"
+              onCloseAutoFocus={(e) => {
+                // the keyboard goes along, instead of back to the button
+                if (picked.current) toSection(e, picked.current)
+                picked.current = ''
+              }}
+            >
               <div className="flex h-12 items-center justify-between">
-                <Wordmark />
+                <Link
+                  href="/"
+                  onClick={(e) => {
+                    setOpen(false)
+                    toTop(e)
+                  }}
+                  aria-label="Before You Post, home"
+                  className="-my-2.5 rounded-md py-2.5"
+                >
+                  <Wordmark />
+                </Link>
                 <Dialog.Close className="-mr-1 grid size-11 place-items-center rounded-md text-ink-1 md:-mr-2" aria-label="Close menu">
                   <X className="size-6" strokeWidth={1.5} />
                 </Dialog.Close>
@@ -141,8 +169,9 @@ export function SiteNav() {
                     <a
                       href={href}
                       onClick={(e) => {
+                        e.preventDefault()
+                        picked.current = href
                         setOpen(false)
-                        scrollToId(e, href)
                       }}
                       className="flex h-12 items-center border-b border-hairline text-lead text-ink-1"
                     >
@@ -239,8 +268,13 @@ const FOOTER_LINKS: [string, string][] = [
 ]
 
 export function SiteFooter() {
-  // starts on the level picked in Settings; the link names a level only when it differs from that one
-  const [level, setLevel] = React.useState<Level>(() => readPrefs().level)
+  // starts on the level picked in Settings, or after Back on the one picked here; the link names a level only when it
+  // differs from the one in Settings
+  const [level, setLevel] = React.useState<Level>(() => (isLevel(history.state?.level) ? history.state.level : readPrefs().level))
+  const pick = (next: Level) => {
+    setLevel(next)
+    history.replaceState({ ...history.state, level: next }, '')
+  }
   return (
     <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
       <div
@@ -254,7 +288,7 @@ export function SiteFooter() {
             Fix your next photo before it goes out
           </h2>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-            <PrivacyLevel value={level} onChange={setLevel} className="w-full sm:w-[264px]" />
+            <PrivacyLevel value={level} onChange={pick} className="w-full sm:w-[264px]" />
             <Button asChild size="lg">
               <Link href={level === readPrefs().level ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
             </Button>
@@ -268,7 +302,7 @@ export function SiteFooter() {
               <li key={l}>
                 <a
                   href={h}
-                  onClick={h.startsWith('#/') ? undefined : (e) => scrollToId(e, h)}
+                  onClick={h.startsWith('#/') ? keepPlace : (e) => toSection(e, h)}
                   className="inline-flex h-11 items-center text-body text-night-ink-2 transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
                 >
                   {l}
