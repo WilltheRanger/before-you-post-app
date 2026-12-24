@@ -13,31 +13,36 @@ const MOUSE = `(() => {
   return { lenses: lenses.filter((l) => l.clear), arrow: getComputedStyle(document.elementFromPoint(x, y)).cursor !== 'none' }
 })()`
 
-/** The page with the mouse on one of the six pictures, and where that picture is. */
+/** The page with a still mouse, one of the six pictures that came in under it, every frame of that, and where the picture is. */
 async function magnify(t, name) {
   const page = await open(t)
   await page.js(`addEventListener('pointermove', (e) => (window.mouse = { x: e.clientX, y: e.clientY }), true)`)
-  await page.show(picture(name), 240)
-  await page.until(`getComputedStyle(document.querySelector('${picture(name)}').closest('[data-reveal]')).transform === 'none'`)
-  const at = await page.at(picture(name))
-  await page.mouse.glide([at.cx, at.cy])
-  await page.until(`${MOUSE}.lenses.some((l) => l.clear === 1)`)
-  return { page, at }
+  const { cx, h } = await page.at(picture(name))
+  await page.mouse.glide([cx, 240 + h / 2])
+  const there = `+getComputedStyle(document.querySelector('${picture(name)}').closest('[data-reveal]')).opacity`
+  const coming = await page.frames(`({ ...${MOUSE}, there: ${there} })`, async () => {
+    await page.show(picture(name), 240)
+    await page.until(`${MOUSE}.lenses.some((l) => l.clear === 1)`)
+  })
+  return { page, at: await page.at(picture(name)), coming }
 }
 
-test('in every frame the magnifier is at the mouse, or the arrow is, also while the page scrolls', async (t) => {
-  const { page, at } = await magnify(t, 'House number, original')
-  const frames = await page.frames(MOUSE, async () => {
+test('in every frame the magnifier is at the mouse, or the arrow is, also while the pictures come in or the page scrolls', async (t) => {
+  const { page, at, coming } = await magnify(t, 'House number, original')
+  const going = await page.frames(MOUSE, async () => {
     await page.mouse.glide([at.x - 50, at.cy], [at.cx, at.cy], [at.cx + 120, at.cy + 40])
     await page.mouse.wheel(60)
     await page.mouse.wheel(-60)
     await page.mouse.wheel(600) // the pictures go past
     await page.until(`!${MOUSE}.lenses.length`)
   })
+  const frames = [...coming, ...going]
   const off = Math.max(...frames.flatMap(({ lenses }) => lenses.map((l) => l.off)))
-  assert.ok(frames.length > 60 && off < 2, `up to ${off} px off in ${frames.length} frames`)
+  assert.ok(going.length > 60 && off < 2, `up to ${off} px off in ${frames.length} frames`)
   const neither = frames.filter(({ lenses, arrow }) => !arrow && !lenses.some((l) => l.clear > 0.4))
   assert.equal(neither.length, 0, `${neither.length} of ${frames.length} frames with neither`)
+  const early = coming.filter(({ lenses, there }) => lenses.length && there < 1)
+  assert.equal(early.length, 0, `${early.length} of ${coming.length} frames with a magnifier before the pictures`)
 })
 
 test('from one picture to the next, and along the gap between them, there is one clear magnifier', async (t) => {

@@ -19,11 +19,14 @@ export function MagnifierLens({ zoom = 2.5, size = 128, children }: { zoom?: num
 
   const place = React.useCallback(() => {
     const at = hand.current
-    const crop = at && under(root.current!.querySelectorAll('[data-crop]'), at.x, at.y)
+    let crop = at && under(root.current!.querySelectorAll('[data-crop]'), at.x, at.y)
+    // pictures that are still coming in get theirs once they are there
+    const panel = crop?.closest('[data-reveal]')
+    if (panel && +getComputedStyle(panel).opacity < 1) crop = null
     setOn(!!crop)
     // off the pictures too, so that it goes out at the hand
     if (at) lens.current!.style.translate = `${at.x - size / 2}px ${at.y - size / 2}px`
-    if (!crop) return
+    if (!at || !crop) return
     const photo = crop.querySelector('img')!
     const b = photo.getBoundingClientRect()
     Object.assign(lens.current!.style, {
@@ -55,7 +58,7 @@ export function MagnifierLens({ zoom = 2.5, size = 128, children }: { zoom?: num
 
   return (
     // the arrow goes a moment later than the lens comes, so there is always one of them to see
-    <div ref={root} onPointerEnter={follow} onPointerMove={follow} onPointerLeave={leave} className={cn(on && 'cursor-none [transition:cursor_0s_50ms_allow-discrete]')}>
+    <div ref={root} onPointerEnter={follow} onPointerMove={follow} onPointerLeave={leave} onTransitionEnd={place} className={cn(on && 'cursor-none [transition:cursor_0s_50ms_allow-discrete]')}>
       {children}
       <div
         ref={lens}
