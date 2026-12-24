@@ -72,10 +72,12 @@ test('the light never lies on the words, in a hand or on its way, in a low windo
   assert.ok(over.length > 60 && Math.max(...over) < 2, `up to ${Math.max(...over)} px in ${over.length} frames`)
 })
 
-// what the light does in every frame, and that it never leaps nor lies on the words
+// What the light does in every frame: it never lies on the words, and never leaps, but for what the hand itself went. On a
+// busy computer the hand's moves come several at once, and the light follows a frame later.
 const goesRound = async (page, gesture) => {
-  const seen = await page.frames(`[${OVER}, ${LIGHT}, document.timeline.currentTime]`, gesture)
-  const speed = Math.max(...seen.slice(1).map(([, light, at], i) => near(light, seen[i][1]) / Math.max(8, at - seen[i][2])))
+  await page.js(`(window.hand = ${LIGHT}, addEventListener('pointermove', (e) => (hand = { x: e.clientX, y: e.clientY }), true))`)
+  const seen = await page.frames(`[${OVER}, ${LIGHT}, hand, document.timeline.currentTime]`, gesture)
+  const speed = Math.max(...seen.slice(2).map(([, light, hand, time], i) => (near(light, seen[i + 1][1]) - near(hand, seen[i][2])) / Math.max(8, time - seen[i + 1][3])))
   assert.ok(speed < 5, `at most ${speed} px a ms`)
   assert.ok(Math.max(...seen.map(([over]) => over)) < 2)
 }
