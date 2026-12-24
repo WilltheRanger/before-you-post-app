@@ -41,23 +41,28 @@ export function barRef(part: HTMLElement | null) {
     removeEventListener('scroll', scrolled)
     window.visualViewport?.removeEventListener('resize', clearFoot)
     document.documentElement.style.removeProperty('--toast-bottom')
+    document.documentElement.style.removeProperty('--above-label')
   }
 }
 
 /* An ending's quiet buttons (`data-keep`) scroll with the page, and a phone's keyboard moves that too. So a message looks
-   where they are when it's drawn, and again whenever the page has come to rest, and stands above them if it would lie on
-   them. */
+   where they are when it's drawn, and again whenever the page has come to rest. If it would lie on them it goes on the
+   photo, above the labels in its corners, so that the headline between the two can be read as well. */
 export function clearFoot() {
   if (!foot.size) return
-  let up = [...foot].reduce((sum, { offsetHeight }) => sum + offsetHeight, 16)
-  const end = innerHeight - up
+  const { style } = document.documentElement
+  // the small print may still be below the window
+  const end = Math.min(innerHeight, ...[...foot].map((part) => part.getBoundingClientRect().top)) - 16
+  style.setProperty('--toast-bottom', `${innerHeight - end}px`)
   const tall = document.querySelector<HTMLElement>('[data-sonner-toast][data-front=true]')?.offsetHeight
   const keep = document.querySelector('[data-keep]')?.getBoundingClientRect()
   const wide = innerWidth > 600 // there a message ends 304 px from the left (ui/toaster.tsx)
   const lies = tall && keep && keep.top < end && keep.bottom > end - tall && (!wide || keep.left < 304)
-  // a low window may have no room above them: it stays in that, and off "Close"
-  if (lies && keep.top - 16 - tall > (wide ? 8 : 64)) up = innerHeight - keep.top + 16
-  document.documentElement.style.setProperty('--toast-bottom', `${up}px`)
+  const label = document.querySelector('.vt-stage [data-corner]')?.getBoundingClientRect().top ?? 0
+  // a flat photo has no room for it, and a low window none at all: it stays in that, and off "Close"
+  const at = lies && [label - 12, keep.top - 16].find((bottom) => bottom - tall > (wide ? 8 : 64))
+  if (at) style.setProperty('--above-label', `${innerHeight - at}px`)
+  else style.removeProperty('--above-label')
 }
 
 let rest: ReturnType<typeof setTimeout> | undefined
@@ -69,6 +74,7 @@ function scrolled() {
 /* On a computer a message lies on the photo, above the label in its corner. How far up that is depends on the photo's
    shape. */
 function clearLabel() {
+  if (foot.size) return // a phone's page, which looks for itself
   const { style } = document.documentElement
   const label = matchMedia('(min-width: 1024px)').matches && document.querySelector('.vt-stage [data-corner]')
   if (label) style.setProperty('--above-label', `${innerHeight - label.getBoundingClientRect().top + 12}px`)

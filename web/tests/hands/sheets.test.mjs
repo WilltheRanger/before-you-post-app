@@ -91,11 +91,21 @@ test('in a low window the arrows scroll an open sheet, which takes the message d
   await page.until(`!${SHEET}`)
 })
 
-test('a finger on a message scrolls the page, and a wipe to the right removes it', async (t) => {
+test('a message on a phone lies on no answer and no button, a tap doesn’t hold it, a finger on it scrolls the page, and a wipe to the right removes it', async (t) => {
   const page = await answer(t, { phone: true, height: 664 }, `Object.assign(navigator, { canShare: () => true, share: async () => {} })`)
   await press(page, 'Share fixed photo')
   await page.until(`${MESSAGE} === true`)
+  await wait(400) // it eases to its place
+  const covered = await page.js(`(() => {
+    const at = (e) => e.getBoundingClientRect()
+    const message = at(document.querySelector('[data-sonner-toast]'))
+    const under = (b) => b.top < message.bottom && b.bottom > message.top && b.left < message.right && b.right > message.left
+    return [...document.querySelectorAll('main h1, main [data-corner], main button')].filter((e) => under(at(e))).map((e) => e.innerText || e.ariaLabel)
+  })()`)
+  assert.deepEqual(covered, [])
   const at = await page.at('[data-sonner-toast]')
+  await page.finger.tap(at.cx, at.cy)
+  assert.equal(await page.js(`document.querySelector('[data-sonner-toast]').dataset.expanded`), 'false')
   const scrolled = await page.finger.pull([at.cx, at.cy], [0, -200], { ms: 260 })
   assert.ok(scrolled > 150, `scrolled ${scrolled} px`)
   assert.equal(await page.js(MESSAGE), true)
@@ -106,16 +116,6 @@ test('a finger on a message scrolls the page, and a wipe to the right removes it
   await page.until(`${MESSAGE} === null`, 1500)
 })
 
-test('the save sheet stands on a phone’s keyboard, as tall as its step, and goes down with it', async (t) => {
-  // a keyboard, played: while a field has the focus it covers 336 px, and the view is shifted by 100, as on an iPhone
-  const page = await answer(t, { phone: true, server: { known: false } }, `(() => {
-    const view = new EventTarget()
-    let keyboard = 0
-    Object.defineProperties(view, { width: { get: () => innerWidth }, height: { get: () => innerHeight - keyboard }, offsetTop: { get: () => keyboard && 100 }, scale: { value: 1 } })
-    Object.defineProperty(window, 'visualViewport', { value: view })
-    const move = () => setTimeout(() => {
-      keyboard = document.activeElement.matches('input:not([type=checkbox])') ? 336 : 0
-      view.dispatchEvent(new Event('resize'))
 test('that a photo couldn’t be saved is said once, and no longer when it is', async (t) => {
   const page = await answer(t, { email: 'ana@example.com' }, `(window.open = indexedDB.open.bind(indexedDB), indexedDB.open = () => { throw new Error('full') })`)
   const said = `[...document.querySelectorAll('[data-sonner-toast][data-removed=false]')].filter((e) => e.innerText.startsWith('We couldn’t save')).length`
@@ -130,6 +130,16 @@ test('that a photo couldn’t be saved is said once, and no longer when it is', 
   await page.until(`!!__at('View') && ${said} === 0`)
 })
 
+test('the save sheet stands on a phone’s keyboard, as tall as its step, and goes down with it', async (t) => {
+  // a keyboard, played: while a field has the focus it covers 336 px, and the view is shifted by 100, as on an iPhone
+  const page = await answer(t, { phone: true, server: { known: false } }, `(() => {
+    const view = new EventTarget()
+    let keyboard = 0
+    Object.defineProperties(view, { width: { get: () => innerWidth }, height: { get: () => innerHeight - keyboard }, offsetTop: { get: () => keyboard && 100 }, scale: { value: 1 } })
+    Object.defineProperty(window, 'visualViewport', { value: view })
+    const move = () => setTimeout(() => {
+      keyboard = document.activeElement.matches('input:not([type=checkbox])') ? 336 : 0
+      view.dispatchEvent(new Event('resize'))
     }, 100)
     addEventListener('focusin', move)
     addEventListener('focusout', move)
@@ -191,6 +201,11 @@ test('in a window that gets narrower or wider, and in a sheet that is opened aga
   await page.keys.press('Escape')
   await page.until(`!${SHEET}`)
   assert.equal(await page.js('document.activeElement.innerText.trim()'), 'Save to your account')
+  // on the code too it takes down what the page was saying
+  await page.js('history.back()')
+  await page.until(`${MESSAGE} === true`)
+  await press(page, 'Save to your account')
+  await page.until(`${STILL} && ${MESSAGE} === null`, 1500)
 })
 
 test('the question before a deletion fits a low window, and says that it is deleting', async (t) => {
@@ -210,8 +225,3 @@ test('the question before a deletion fits a low window, and says that it is dele
   await page.until(`!${SHEET}`)
   assert.equal(await page.js(`server.asked.filter((path) => path === '/v1/account/delete').length`), 1)
 })
-  // on the code too it takes down what the page was saying
-  await page.js('history.back()')
-  await page.until(`${MESSAGE} === true`)
-  await press(page, 'Save to your account')
-  await page.until(`${STILL} && ${MESSAGE} === null`, 1500)
