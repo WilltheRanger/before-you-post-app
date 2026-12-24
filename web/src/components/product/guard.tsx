@@ -51,17 +51,17 @@ const CORNER = {
   none: 'rounded-br-[10px]',
 }
 
-/* A thumb drifts while it holds, and the browser would take that for a scroll and let go. After half a second it is no
-   scroll any more. (The page's own listeners, because React's can't stop a scroll.) */
-function keepHold(label: HTMLButtonElement) {
+/* A thumb drifts while it holds, and the browser would take that for a scroll and let go. After a fifth of a second it
+   is no scroll any more. (The page's own listeners, because React's can't stop a scroll.) */
+function keepHold(button: HTMLButtonElement) {
   let since = 0
   const down = (e: TouchEvent) => void (since = e.timeStamp)
-  const drift = (e: TouchEvent) => void (e.timeStamp - since > 500 && e.cancelable && e.preventDefault())
-  label.addEventListener('touchstart', down, { passive: true })
-  label.addEventListener('touchmove', drift, { passive: false })
+  const drift = (e: TouchEvent) => void (e.timeStamp - since > 200 && e.cancelable && e.preventDefault())
+  button.addEventListener('touchstart', down, { passive: true })
+  button.addEventListener('touchmove', drift, { passive: false })
   return () => {
-    label.removeEventListener('touchstart', down)
-    label.removeEventListener('touchmove', drift)
+    button.removeEventListener('touchstart', down)
+    button.removeEventListener('touchmove', drift)
   }
 }
 
@@ -89,6 +89,7 @@ export function HoldToSee({
   const g = useGuard()
   const wait = React.useRef<number | undefined>(undefined)
   const { setShown } = g
+  const holder = React.useRef(0)
   // taken away while held (the answer came), the button never hears the release: leaving is one, before the next paint
   React.useLayoutEffect(
     () => () => {
@@ -109,18 +110,22 @@ export function HoldToSee({
     window.clearTimeout(wait.current)
     g.setShown(false)
   }
+  // a second finger that comes and goes doesn't end the first one's hold
+  const letGo = (e: React.PointerEvent) => void (e.pointerId === holder.current && release())
   const hold = {
+    ref: keepHold,
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-      if (e.button !== 0) return
+      if (e.button !== 0 || g.shown) return
+      holder.current = e.pointerId
       e.currentTarget.setPointerCapture(e.pointerId)
       window.clearTimeout(wait.current)
       // a finger may be starting a scroll, which cancels the pointer: wait a beat
       if (e.pointerType !== 'mouse') wait.current = window.setTimeout(() => g.setShown(true), 120)
       else g.setShown(true)
     },
-    onPointerUp: release,
-    onPointerCancel: release,
-    onLostPointerCapture: release,
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    onLostPointerCapture: letGo,
     onKeyDown: (e: React.KeyboardEvent) => {
       if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
         e.preventDefault()
@@ -162,7 +167,6 @@ export function HoldToSee({
     )
   return (
     <button
-      ref={keepHold}
       type="button"
       aria-pressed={g.shown}
       {...hold}

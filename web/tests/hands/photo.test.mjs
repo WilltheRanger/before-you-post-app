@@ -79,8 +79,8 @@ test('a scroll that starts on “Hold to see original” shows nothing, and a ho
 
   await page.js('scrollTo(0, 0); window.setTimeout = soon')
   await page.until(`__at('Hold to see original').cy === ${cy}`)
-  // a thumb drifts while it holds
-  const held = await page.frames(NOW, async () => (scrolled = await page.finger.pull([cx, cy], [0, 40], { rest: 800, ms: 800 })))
+  // a thumb slides while it holds, the way the page could scroll
+  const held = await page.frames(NOW, async () => (scrolled = await page.finger.pull([cx, cy], [0, -80], { rest: 250, ms: 800 })))
   const shown = held.flatMap(([on], i) => (on === 'true' ? [i] : []))
   assert.ok(shown.length > 10 && shown.at(-1) - shown[0] === shown.length - 1, 'the original comes once and stays while it is held')
   assert.equal(scrolled, 0)
