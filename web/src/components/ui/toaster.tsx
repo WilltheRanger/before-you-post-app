@@ -5,8 +5,15 @@ export { toast } from 'sonner'
 // One Toaster at the root (Sonner), styled through tokens.
 export function Toaster() {
   return (
-    // a finger that goes on to scroll the page is taken from the message, and Sonner would wait for it to lift
-    <div onPointerCancel={(e) => e.target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))}>
+    <div
+      // a finger that goes on to scroll the page is taken from the message, and Sonner would wait for it to lift. How far
+      // it had slipped to the side by then is no wipe
+      onPointerCancel={(e) => {
+        const message = (e.target as Element).closest<HTMLElement>('[data-sonner-toast]')
+        message?.style.setProperty('--swipe-amount-x', '0px')
+        e.target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+      }}
+    >
       <Sonner
         // on the photo, or beside the start's column: never over the words and buttons it is about
         position="bottom-left"
