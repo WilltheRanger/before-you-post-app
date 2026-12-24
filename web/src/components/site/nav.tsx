@@ -50,9 +50,10 @@ function toTop(e: React.MouseEvent) {
   edge slants (data-nav-dark="slant", 10.5vw across the page), so there it switches where
   the edge crosses the middle of the bar, halfway down the slant.
 */
-let wasOnDark = false // after Back the bar is dark from the start if it was dark when the page was left
+let wasOnDark = false
 function useOverDark() {
-  const [onDark, setOnDark] = React.useState(() => !!history.state?.y && wasOnDark)
+  // the page's top is dark, and after Back the bar starts as it was when the page was left
+  const [onDark, setOnDark] = React.useState(() => !history.state?.y || wasOnDark)
   React.useEffect(() => {
     let raf = 0
     const check = () => {
@@ -71,7 +72,7 @@ function useOverDark() {
     const soon = () => {
       if (!raf) raf = requestAnimationFrame(check)
     }
-    check()
+    soon() // the page isn't at its place yet
     window.addEventListener('scroll', soon, { passive: true })
     window.addEventListener('resize', soon)
     return () => {
