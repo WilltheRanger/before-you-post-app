@@ -13,6 +13,7 @@ import { AccountMenu } from '@/components/account/account-menu'
 import { logOut, useSession } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
 import { readPrefs } from '@/lib/preferences'
+import { useMedia } from '@/lib/use-media'
 
 const LINKS = [
   ['How it works', '#how'],
@@ -76,6 +77,10 @@ function useOverDark() {
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
   useCloseOnBack(open, () => setOpen(false))
+  const wide = useMedia('(min-width: 64rem)')
+  React.useEffect(() => {
+    if (wide) setOpen(false) // the bar has it all
+  }, [wide])
   const onDark = useOverDark()
   const session = useSession()
   return (
@@ -121,7 +126,7 @@ export function SiteNav() {
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
-            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
+            <Dialog.Content className="fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
               <div className="flex h-12 items-center justify-between">
                 <Wordmark />
                 <Dialog.Close className="-mr-1 grid size-11 place-items-center rounded-md text-ink-1 md:-mr-2" aria-label="Close menu">
