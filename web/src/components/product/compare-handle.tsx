@@ -3,13 +3,15 @@ import { Slider } from 'radix-ui'
 import { ChevronsLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
+const SLIP = 8 // px, as far as a finger rolls in a tap, or to the side before it scrolls
+
 /*
   What the divider of compare-slider.tsx is dragged by: a Radix Slider over the whole photo, so arrows, Home/End and
   screen readers work. `take` hears that somebody has hold of it, and where the divider should go.
 */
 export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean; take: (to?: number) => void }) {
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
-  const finger = React.useRef<{ x: number; y: number; to?: number } | null>(null)
+  const finger = React.useRef<{ x: number; y: number; slip: number; to?: number } | null>(null)
   const [held, setHeld] = React.useState(false)
   return (
     <Slider.Root
@@ -19,23 +21,26 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         take(v)
       }}
       /*
-        On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page
-        (Radix keeps every drag for itself unless told otherwise). The divider goes to a finger once that
+        On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page, and two
+        zoom it (Radix keeps every drag for itself unless told otherwise). The divider goes to a finger once that
         moves sideways, or lifts without having moved.
       */
-      style={{ touchAction: 'pan-y' }}
+      style={{ touchAction: 'pan-y pinch-zoom' }}
       onPointerDownCapture={(e) => {
         if (e.button) e.stopPropagation() // the browser's own: its menu, and its scrolling with the wheel pressed
         else setHeld(true) // before Radix hears the press, so that it lands under the hand too
       }}
       onLostPointerCapture={() => setHeld(false)}
       onPointerDown={(e) => {
-        finger.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null
+        // the handle goes along at once; elsewhere the divider would leap to the finger, so that has to mean it.
+        // A second finger is there to zoom
+        const slip = !e.isPrimary ? Infinity : (e.target as Element).closest('[role=slider]') ? 0 : SLIP
+        finger.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, slip }
         if (!finger.current) take()
       }}
       onPointerMove={(e) => {
         const f = finger.current
-        if (f && Math.abs(e.clientX - f.x) > Math.abs(e.clientY - f.y)) finger.current = null
+        if (f && Math.abs(e.clientX - f.x) > Math.max(f.slip, Math.abs(e.clientY - f.y))) finger.current = null
       }}
       onPointerUp={() => {
         if (finger.current?.to !== undefined) take(finger.current.to)
