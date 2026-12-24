@@ -136,7 +136,7 @@ function useSky(
       )
       band.style.top = `${-top}px`
       band.style.height = `${yb}px`
-      band.style.clipPath = `polygon(0 0, ${w}px 0, ${w}px ${(yb - w * K).toFixed(1)}px, 0 ${yb.toFixed(1)}px)`
+      band.style.clipPath = `polygon(0 0, 100% 0, 100% ${(yb - w * K).toFixed(1)}px, 0 ${yb.toFixed(1)}px)` // w is rounded
       mark.style.top = `${-top}px`
       mark.style.height = `${(yb - (w * K) / 2).toFixed(1)}px`
       // how far along the sky's gradient a point of the band is
