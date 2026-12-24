@@ -183,6 +183,11 @@ export default function Check() {
     toast.dismiss('saved')
   }
 
+  // a sample's fixed photo comes while its first steps play, or the close-ups and the answer would begin empty
+  React.useEffect(() => {
+    if (!upload && step !== 'start' && sample.photo) new Image().src = sample.photo.fixed
+  }, [upload, step, sample])
+
   // the steps of a sample with prepared answers advance one at a time, then the flow moves on
   React.useEffect(() => {
     if (upload || sample.recording || (step !== 'scan' && step !== 'fixing')) return
