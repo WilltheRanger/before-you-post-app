@@ -316,6 +316,12 @@
     text-rendering: optimizeLegibility;
     dynamic-range-limit: standard; /* or a phone's own photo glows beside its fixed copy, which holds no such light */
   }
+  /* beside a photo some steps are longer than the window: their scrollbar lies over the empty edge, and the page stays still */
+  @media (width >= 64rem) {
+    :has(> main > .vt-stage) > :is(header, main) {
+      width: 100vw;
+    }
+  }
   body {
     background: var(--page);
     color: var(--ink-1);
