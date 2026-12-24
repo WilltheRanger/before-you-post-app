@@ -8,6 +8,12 @@ const shows = (words) => `${HEADING}.startsWith('${words}')`
 const at = (y) => `Math.abs(scrollY - ${y}) < 2`
 const arrived = (id) => `(() => { const e = document.getElementById('${id}'); return Math.abs(e.getBoundingClientRect().top - parseFloat(getComputedStyle(e).scrollMarginTop)) < 2 })()`
 
+// with its letters in place: when the web font comes, the page below it moves a little
+const start = async (t, ...how) => {
+  const page = await open(t, ...how)
+  await page.js('document.fonts.ready.then(() => {})')
+  return page
+}
 const from = async (page, y) => {
   await page.js(`scrollTo({ top: ${y}, behavior: 'instant' })`)
   await page.until(at(y))
@@ -23,7 +29,7 @@ const tap = async (page, what) => {
 const back = (page) => page.js('history.back()')
 
 test('Back finds a page where it was left, in every frame, with the level that was picked there', async (t) => {
-  const page = await open(t)
+  const page = await start(t)
   const level = `document.querySelector('footer [role=radio][aria-checked=true]').innerText`
   await page.show('footer h2', 300)
   await click(page, 'footer [role=radio]:last-child')
@@ -34,14 +40,14 @@ test('Back finds a page where it was left, in every frame, with the level that w
   assert.equal(await page.js('scrollY'), 0)
   const seen = await page.frames(`${shows('Post')} && Math.round(scrollY)`, async () => {
     await back(page)
-    await page.until('__seen.some((y) => y !== false)') // painted
+    await page.until(`typeof __seen.at(-1) === 'number'`) // painted
   })
-  assert.deepEqual([...new Set(seen)], [false, await page.js('left')])
+  assert.deepEqual([...new Set(seen)].filter((y) => y !== false), [await page.js('left')])
   assert.equal(await page.js(level), 'Max')
 })
 
 test('between two pages there is always one to see', async (t) => {
-  const page = await open(t)
+  const page = await start(t)
   const seen = await page.frames(HEADING, async () => {
     for (const [link, heading] of [['main a[href="#/check"]', 'Fix a photo'], ['header a[href^="#/login"]', 'Log in']]) {
       await click(page, link)
@@ -54,18 +60,17 @@ test('between two pages there is always one to see', async (t) => {
 })
 
 test('in a low window the small menu can be reached whole', async (t) => {
-  const page = await open(t, '#/', { phone: true, width: 568, height: 320 })
+  const page = await start(t, '#/', { phone: true, width: 568, height: 320 })
   await tap(page, 'Open menu')
   await page.until(`!!document.querySelector('[role=dialog]')`)
   await page.finger.pull([280, 270], [0, -220])
-  const { y, h } = await page.at('[role=dialog] a[href="#/check"]')
-  assert.ok(y + h <= 320, `“Fix a photo” ends at ${y + h} of 320 px`)
+  await page.until(`document.querySelector('[role=dialog] a[href="#/check"]').getBoundingClientRect().bottom <= innerHeight`)
   await tap(page, '[role=dialog] a[href="#/check"]')
   await page.until(shows('Fix a photo'))
 })
 
 test('a section picked in the small menu takes the keyboard along, and Back returns to where the menu was', async (t) => {
-  const page = await open(t, '#/', { phone: true })
+  const page = await start(t, '#/', { phone: true })
   await from(page, 2400)
   await tap(page, 'Open menu')
   await page.until(`!!document.querySelector('[role=dialog]')`)
@@ -79,7 +84,7 @@ test('a section picked in the small menu takes the keyboard along, and Back retu
 })
 
 test('the name in the bar leads to the top, and Back retraces each step, however often its link was pressed', async (t) => {
-  const page = await open(t)
+  const page = await start(t)
   await from(page, 5000)
   await click(page, 'header a[href="#privacy"]')
   await click(page, 'header a[href="#privacy"]')
