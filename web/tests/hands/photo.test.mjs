@@ -27,6 +27,11 @@ test('a click on the words of the drop card opens the file window, also when the
   for (const click of clicks) await page.mouse.click(...click)
   assert.equal(await page.js('opened'), clicks.length)
   assert.equal(await page.js('String(getSelection())'), '')
+  await page.keys.press('Enter')
+  assert.equal(await page.js('opened'), clicks.length + 1, 'the field has the focus, as after any click on it')
+  // Firefox lets a click go by 3 px from where the press was, unless the press is prevented
+  const press = `new MouseEvent('mousedown', { bubbles: true, cancelable: true })`
+  assert.equal(await page.js(`document.querySelector('label p').dispatchEvent(${press})`), false)
 })
 
 test('the level’s knob is let go wherever the mouse is, and a pull may leave the pill on its way', async (t) => {
