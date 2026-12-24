@@ -12,6 +12,7 @@ const SLIP = 8 // px, as far as a finger rolls in a tap, or to the side before i
 export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean; take: (to?: number) => void }) {
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
   const finger = React.useRef<{ x: number; y: number; slip: number; to?: number } | null>(null)
+  const tap = React.useRef<typeof finger.current>(null)
   const [held, setHeld] = React.useState(false)
   return (
     <Slider.Root
@@ -23,7 +24,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       /*
         On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page, and two
         zoom it (Radix keeps every drag for itself unless told otherwise). The divider goes to a finger once that
-        moves sideways, or lifts without having moved.
+        moves sideways, or has tapped.
       */
       style={{ touchAction: 'pan-y pinch-zoom' }}
       onPointerDownCapture={(e) => {
@@ -43,10 +44,15 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         if (f && Math.abs(e.clientX - f.x) > Math.max(f.slip, Math.abs(e.clientY - f.y))) finger.current = null
       }}
       onPointerUp={() => {
-        if (finger.current?.to !== undefined) take(finger.current.to)
+        tap.current = finger.current
         finger.current = null
       }}
       onPointerCancel={() => (finger.current = null)}
+      // a browser holds back the click of a finger that only stopped the gliding page
+      onClick={() => {
+        if (tap.current) take(tap.current.to)
+        tap.current = null
+      }}
       min={0}
       max={100}
       step={held ? 0.1 : 1} // the keys go by whole percents
