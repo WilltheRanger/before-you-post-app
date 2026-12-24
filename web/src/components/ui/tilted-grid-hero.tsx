@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
  * From 21st.dev (the owner's pick, Dec 20), copied as given except: no
  * "use client" (this is a Vite app, not React Server Components), the
  * reduced-motion fix below, that stop, tiles that wait out of sight
- * instead of being hidden (see `wait`), a fresh start whenever the frame's
+ * instead of being hidden (see `wait`), smooth edges in Firefox, a fresh start whenever the frame's
  * width changes how many tiles the loop needs (see the band's key), and
  * the mark on each photo, which is drawn in every strip like the photo and
  * so bends with it.
@@ -232,7 +232,9 @@ export function TiltedGridHero({
     // page's global reduced-motion reset (1 ms, once) can't finish the loop
     // and stack every tile at the centre (fixes to the component as given).
     `@media(prefers-reduced-motion:reduce){.${tile}{animation-play-state:paused!important;` +
-    `animation-duration:${columns * speed}s!important;animation-iteration-count:infinite!important}}`;
+    `animation-duration:${columns * speed}s!important;animation-iteration-count:infinite!important}}` +
+    // Firefox draws a tilted edge as stairs, unless something clear lies along it.
+    `@supports(-moz-appearance:none){@media(forced-colors:none){.${tile}>div{outline:1px solid transparent}}}`;
 
   const share = aspectRatio / SLICES;
   const duration = columns * speed;

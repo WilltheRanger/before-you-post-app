@@ -315,9 +315,10 @@ export function Phone3D({
           <div className="absolute rounded-[60px] bg-black" style={body} />
         </div>
       ) : null}
-      {/* the filter changes no colour: with one, the browser draws the phone as a single picture, with smooth edges */}
+      {/* the filter changes no colour: with one, the browser draws the phone as a single picture, with smooth edges. Firefox
+          draws its planes with rough ones, and all of them anew while the page scrolls: there it is flat, and as tilted */}
       <div className="pointer-events-none absolute inset-0" style={{ ...camera, filter: 'brightness(1)' }}>
-        <div role="group" aria-label={label} className="pointer-events-auto absolute select-none" style={{ ...body, transformStyle: 'preserve-3d' }}>
+        <div role="group" aria-label={label} className="pointer-events-auto absolute select-none transform-3d supports-[-moz-appearance:none]:transform-flat" style={body}>
           {/* the band: every facet stands T deep, centred on the body's middle plane */}
           {look.facets.map((f) => (
             <div
