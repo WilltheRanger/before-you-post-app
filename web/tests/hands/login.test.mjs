@@ -91,8 +91,7 @@ test('Back leaves the page from every step, also after a look at the other form'
   await page.until(`!${says('I’m 18 or older')}`)
   await toCode(page)
   await page.js('history.back()')
-  await page.until(`location.hash !== '#/login'`)
-  assert.equal(await page.js(`!!document.querySelector('#game')`), true)
+  await page.until(`!!document.querySelector('#game')`)
 })
 
 test('a click on the words of the 18+ box ticks it, also when the hand slips', async (t) => {

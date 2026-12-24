@@ -34,7 +34,7 @@ test('Back finds a page where it was left, in every frame, with the level that w
   assert.equal(await page.js('scrollY'), 0)
   const seen = await page.frames(`${shows('Post')} && Math.round(scrollY)`, async () => {
     await back(page)
-    await page.until('__seen.at(-1) !== false') // painted
+    await page.until('__seen.some((y) => y !== false)') // painted
   })
   assert.deepEqual([...new Set(seen)], [false, await page.js('left')])
   assert.equal(await page.js(level), 'Max')
