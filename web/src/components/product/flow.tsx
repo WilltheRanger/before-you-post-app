@@ -669,7 +669,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <>
               {/* why the last try came to nothing: somebody who presses again would run into the same limit */}
               {own?.why ? (
-                <p role="alert" className={cn('mb-3 text-small text-danger-ink', compact && 'text-center')}>
+                <p role="alert" className={cn('text-small text-danger-ink', compact ? 'mb-3 text-balance text-center' : '-mt-4 mb-2')}>
                   {own.why}
                 </p>
               ) : null}
