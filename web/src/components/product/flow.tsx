@@ -742,9 +742,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <Fact icon={Locate}>
               {own?.scored === false
                 ? 'We only score a photo taken where you are now. This one has no location saved in it, so we fix it without a score.'
-                : 'We check your current location and send a rounded one, to test whether the clues point near you.'}
+                : 'We send your current location, rounded. The AI gets the streets and towns around it, to test whether the clues point near you.'}
             </Fact>
-            <Fact icon={Trash2}>We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
+            <Fact icon={Trash2}>
+              {own?.scored === false
+                ? 'We discard the copy after the check and keep only counts.'
+                : 'We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.'}
+            </Fact>
           </ul>
           {compact ? null : level}
         </PanelShell>

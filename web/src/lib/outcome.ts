@@ -128,6 +128,12 @@ export function receipt({ size, located, saved }: Sent): [string, string[]][] {
     ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],
     // without a location there is no score, and only scores are limited by photo
     ['Kept by us', [located ? 'Counts, and a photo fingerprint for seven days' : 'Counts only']],
-    ['AI services', [`May keep a copy for up to ${AI_DAYS} days, to look for abuse`]],
+    [
+      'AI services',
+      [
+        ...(located ? ['Also got the names of streets and towns around you'] : []),
+        `May keep ${located ? 'both' : 'a copy'} for up to ${AI_DAYS} days, to look for abuse`,
+      ],
+    ],
   ]
 }
