@@ -88,6 +88,8 @@ function layout(w: number, vh: number) {
 }
 
 type Layout = ReturnType<typeof layout>
+/** Whether the window is wider than the picture of the street. */
+const beyond = ({ x, s }: Layout, w: number) => x + STREET.left * s > 0 || x + (STREET.left + STREET.width) * s < w
 const NONE: Spot = { x: 0, y: 0 }
 
 export function YouBeTheAI() {
@@ -137,6 +139,7 @@ export function YouBeTheAI() {
     hand: null as Spot | null, // where the hand that has it last held it, in the window
     seen: null as Spot | null, // where a mouse was that doesn't have it yet
     showing: false, // on its way because "Show me" was pressed
+    slid: -Infinity, // when the page last moved
     laid: null as Layout | null, // the layout its place was worked out for
     raf: 0,
     dwell: 0,
@@ -152,12 +155,12 @@ export function YouBeTheAI() {
     const boxes = [...words.current!.querySelectorAll('h2, p > span, dl, a, button')].flatMap((el) => [...el.getClientRects()])
     return lowest(x + b.left, live.current.g.r + clear, boxes) - b.top
   }
-  /** Whether it would touch the words at a place. A clue there that is still to be found comes first. */
-  const onWords = ({ x, y }: Spot, clear: number) => {
-    if (y <= low(x, clear)) return false
+  /** Whether it has to go out at a place, or stay out, for the words. A clue there comes first: it stays on for one, and comes back for one still to be found. */
+  const onWords = ({ x, y }: Spot, out = false) => {
+    if (y <= low(x, out ? CLEAR : 0)) return false
     const { g, state } = live.current
     const { clue, away } = nearest({ x: (x - g.x) / g.s, y: (y - g.y) / g.s }, CLUES)
-    return away > REACH || state.found.includes(clue.id)
+    return away > REACH || (out && state.found.includes(clue.id))
   }
 
   const draw = React.useCallback(() => {
@@ -272,7 +275,7 @@ export function YouBeTheAI() {
       const b = root.current!.getBoundingClientRect()
       const at = { x: mouse.x - b.left, y: mouse.y - b.top }
       const out = root.current!.dataset.light === 'aside'
-      if (onWords(at, out ? CLEAR : 0)) {
+      if (onWords(at, out)) {
         L.hand = mouse
         return show('aside')
       }
@@ -388,7 +391,7 @@ export function YouBeTheAI() {
       if (!L.hand) {
         // on the words, after "Show me" and when the mouse was only nudged, the light goes on by itself
         const from = (L.seen ??= at)
-        if (L.showing || (e.type === 'pointermove' && Math.hypot(at.x - from.x, at.y - from.y) < NUDGE) || onWords({ x, y }, 0)) return
+        if (L.showing || (e.type === 'pointermove' && Math.hypot(at.x - from.x, at.y - from.y) < NUDGE) || onWords({ x, y })) return
       }
       take()
       return hold(at)
@@ -397,7 +400,9 @@ export function YouBeTheAI() {
     if (e.type === 'pointerdown') {
       letGo()
       const on = el.dataset.light !== 'aside' && Math.hypot(x - L.to.x - L.gap.x, y - L.to.y - L.gap.y) < L.g.r + GRIP
-      if (on || !words.current!.contains(e.target as Node)) finger.current = { ...at, at: e.timeStamp, on, has: false, far: false }
+      // one that comes down on a page that is still gliding only stops it, which is no tap
+      const far = e.timeStamp - L.slid < 100
+      if (on || !words.current!.contains(e.target as Node)) finger.current = { ...at, at: e.timeStamp, on, has: false, far }
       return
     }
     const f = finger.current
@@ -420,7 +425,8 @@ export function YouBeTheAI() {
       const { hand } = live.current
       if (hand && !finger.current) hold(hand)
     }
-    const scrolled = () => {
+    const scrolled = (e: Event) => {
+      live.current.slid = e.timeStamp
       window.clearTimeout(t)
       t = window.setTimeout(rested, 90)
     }
@@ -511,7 +517,7 @@ export function YouBeTheAI() {
           <Answer g={g} level={level} />
           <div aria-hidden className="pointer-events-none absolute inset-0">
             <Scene g={g}>
-              <img src={streetNight} alt="" loading="lazy" draggable={false} onLoad={() => setStreet(true)} className="absolute max-w-none" style={STREET} />
+              <Street src={streetNight} on={beyond(g, size.w)} onLoad={() => setStreet(true)} onError={() => setStreet(true)} />
             </Scene>
             {/* the porch light, on for as long as the guess is the door */}
             <div className="night-ahead absolute inset-0">
@@ -566,7 +572,7 @@ export function YouBeTheAI() {
             {/* the word stands before the sky and behind the trees, as it does outside */}
             <Answer g={g} level={level} />
             <Scene g={g}>
-              <img src={streetNight} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={STREET} />
+              <Street src={streetNight} on={beyond(g, size.w)} />
               <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
             </Scene>
             <LitSigns g={g} />
@@ -619,6 +625,17 @@ function Scene({ g, children }: { g: Layout; children: React.ReactNode }) {
     <div className="absolute left-0 top-0 origin-top-left" style={{ width: PORCH.w, height: PORCH.h, transform: `translate(${g.x}px, ${g.y}px) scale(${g.s})` }}>
       {children}
     </div>
+  )
+}
+
+/* The street round the photo. In a very wide window it goes `on`, mirrored, past both of its ends. */
+function Street({ on, ...img }: { on: boolean } & React.ComponentProps<'img'>) {
+  const { left, width } = STREET
+  return (
+    <>
+      {on ? [-1, 1].map((side) => <img key={side} {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none -scale-x-100" style={{ ...STREET, left: left + side * (width - 2) }} />) : null}
+      <img {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={STREET} />
+    </>
   )
 }
 

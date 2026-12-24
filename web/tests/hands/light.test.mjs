@@ -21,6 +21,12 @@ const OVER = `(() => {
   return +getComputedStyle(lens).opacity < 0.02 ? 0 : Math.max(0, ...lines.map((t) => r - from(t)))
 })()`
 const LEFT = `document.querySelectorAll('#game dd .sr-only').length`
+// where a place in the photo is in the window: the picture of the street begins 1500 px to its left and 220 above it
+const inPhoto = (x, y) => `(() => {
+  const b = document.querySelector('#game img[src*=street-night]').getBoundingClientRect()
+  const s = b.width / 3068
+  return [b.x + ${1500 + x} * s, b.y + ${220 + y} * s]
+})()`
 
 test('the light is where the mouse is, in every frame', async (t) => {
   const page = await open(t)
@@ -66,6 +72,29 @@ test('the light never lies on the words, in a hand or on its way, in a low windo
   assert.ok(over.length > 60 && Math.max(...over) < 2, `up to ${Math.max(...over)} px in ${over.length} frames`)
 })
 
+test('the light stays on a sign it has found, also right above the words', async (t) => {
+  const page = await open(t, '#/', { width: 783, height: 730 }) // 768 beside the scrollbar
+  await page.show('#game')
+  const [x, y] = await page.js(inPhoto(181, 372))
+  await page.mouse.glide([x + 200, y - 120], [x, y])
+  await page.until(`document.querySelector('#game dl').textContent.includes('Oak St')`)
+  await page.mouse.glide([x - 8, y + 6], [x + 8, y + 2])
+  await wait(300)
+  const { as, opacity } = await page.js(LIGHT)
+  assert.deepEqual([as, opacity], ['held', 1])
+})
+
+test('the street goes on to both ends of a very wide window', async (t) => {
+  const page = await open(t, '#/', { width: 3440, height: 1300 })
+  await page.show('#game')
+  const ends = await page.js(`(() => {
+    // the larger ones are what the lens shows
+    const b = [...document.querySelectorAll('#game img[src*=street-night]')].map((img) => img.getBoundingClientRect()).filter((b, i, all) => b.width < all[0].width + 1)
+    return [Math.min(...b.map((b) => b.left)), Math.max(...b.map((b) => b.right)) - innerWidth]
+  })()`)
+  assert.ok(ends[0] <= 0 && ends[1] >= 0, `it ends ${ends} px from the window's`)
+})
+
 test('after a turn of the wheel the light comes back to the mouse', async (t) => {
   const page = await open(t)
   await page.show('#game')
@@ -84,6 +113,15 @@ test('a tap brings the light to the finger, also one that rolls', async (t) => {
     await wait(500)
     assert.ok(near(await page.js(LIGHT), { x, y }) < 3, `tapped at ${x}, ${y}`)
   }
+})
+
+test('a finger that only stops the gliding page leaves the light on its walk', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  await page.show('#game', 1000)
+  await page.finger.pull([200, 700], [0, -300], { ms: 110 })
+  assert.ok((await page.finger.tap(200, 200)) > 0, 'it came down on a page that was gliding')
+  await page.show('#game', 60)
+  await page.until(`${LEFT} === 1`, 14000)
 })
 
 test('a finger pulls the light any way, by any part of it, and the page stays', async (t) => {
