@@ -57,7 +57,7 @@ With screen security on (Settings), every step above keeps the original off scre
 | Screen | L1 | L2 | L3 / L4 |
 |---|---|---|---|
 | Log in | "Log in" + "Email me a code" | The email field, under the heading and its line, beside a fixed copy that fills the left of the window (on a phone, under the form) | "New here? Create an account"; Close back home |
-| Check your email | "Check your email" + "Log in" (disabled until six digits; the sixth submits) | Six digit boxes in two groups of three | "Use another email", "Send a new code"; a wrong code says so under the boxes |
+| Check your email | "Check your email" + "Log in" (disabled until six digits; the sixth submits) | Six digit boxes in two groups of three | "Use another email", "Send a new code"; under the boxes stands a code that is wrong, or that a new one is on its way |
 | Create your account / Create an account | The title + "Create account" / "Email me a code" (disabled until 18+) | The 18+ box | What an account keeps, in one plain paragraph; "Have an account? Log in" |
 | Save to your account (from every ending with a fixed copy) | The ending stays L1 | A quiet "Save to your account" at the end of the clue list's heads, on a phone beside "Download" on the line above them; logged out it opens the log in flow in a sheet titled "Log in to save this photo" | "Saved to your account" + View once saved |
 | Saved photos | The wall of fixed copies, with no words on them | "Saved photos" and its line; "Fix a photo" in the header | "Saved photos stay in this browser". With nothing to show, the log in layout: "Saved photos" + "Log in" and "Create an account" when logged out, "No saved photos yet" + "Fix a photo" when logged in |

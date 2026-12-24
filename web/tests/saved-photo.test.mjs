@@ -39,3 +39,18 @@ test('a saved photo that still gave the place away says so, with or without a sc
     assert.doesNotMatch(opened(scored), /still|fixed/i)
   }
 })
+
+test('a new code is said in the form, under the boxes, where a phone’s keyboard leaves it in sight', async (t) => {
+  process.env.VITE_API_BASE_URL = 'https://check.example' // without a server the app is a preview, and sends no code
+  t.after(() => delete process.env.VITE_API_BASE_URL)
+  const { load, html } = await components(t)
+  const { useSaveAuth } = await load('components/account/save-to-account.tsx')
+  const asked = (again) => {
+    const Sheet = () => useSaveAuth(() => {}, { step: 'code', email: 'you@example.com', again }, true).body
+    return html(Sheet)
+  }
+  assert.match(asked(true), /<p role="status"[^>]*>New code sent<\/p>/)
+  assert.match(asked(false), /<p role="status" class="sr-only"><\/p>/) // there from the start, so that it is heard
+  const words = heard(asked(true))
+  assert.ok(words.indexOf('Code') < words.indexOf('New code sent') && words.indexOf('New code sent') < words.indexOf('Log in'))
+})
