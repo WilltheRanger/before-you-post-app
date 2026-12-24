@@ -12,7 +12,7 @@
 */
 
 :root {
-  color-scheme: light;
+  color-scheme: only light; /* a browser that darkens pages by itself leaves this one alone */
 
   /* neutrals: cool paper, navy ink */
   --page: #f6f9fc;
@@ -314,6 +314,7 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    dynamic-range-limit: standard; /* or a phone's own photo glows beside its fixed copy, which holds no such light */
   }
   body {
     background: var(--page);
