@@ -333,14 +333,13 @@ function Keeps() {
 }
 
 /*
-  The form of a step. Enter held down counts once, wherever the keyboard goes meanwhile. A press on a
-  button that is off, or at work, falls through to the form, and leaves the keyboard where it is.
+  The form of a step. A press on a button that is off, or at work, falls through to the form, and leaves the keyboard
+  where it is.
 */
 function Form(props: React.FormHTMLAttributes<HTMLFormElement>) {
   return (
     <form
       className="flex flex-col gap-5"
-      onKeyDown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}
       onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
       {...props}
     />
