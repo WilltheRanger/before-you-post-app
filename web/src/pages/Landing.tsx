@@ -41,7 +41,7 @@ export default function Landing() {
         <MagnifierLens zoom={1.8} size={152}>
           <Split
             title="Each clue gets a stand-in"
-            body="A house number becomes another number. A street sign gets a name that no street near you has. The rest of the photo stays as it was."
+            body="A house number becomes another number. A street sign gets another name. The rest of the photo stays as it was."
             panel="surface"
             full
           >

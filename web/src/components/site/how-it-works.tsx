@@ -59,7 +59,7 @@ const STEPS: { name: string; shows: string; requests: number; ai: string; code: 
     shows: 'The fixed photo with its answer',
     requests: 0,
     ai: 'Has no say.',
-    code: 'If any original sign can still be read, the photo fails.',
+    code: 'If a real address can still be read, the photo fails.',
   },
 ]
 
