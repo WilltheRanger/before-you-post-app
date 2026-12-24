@@ -68,6 +68,15 @@ test('pressed beside, the save sheet slides out and keeps the code, and after a 
   await press(page, 'Save to your account')
   await page.until(STILL)
   assert.deepEqual(await page.js(`[${TITLE}, ${FIELD}.value]`), ['Log in to save this photo', ''])
+
+  // left open until the end, it saves the photo, and a screen reader hears that while the sheet slides out
+  await beside()
+  await page.js('server.wait = 0')
+  await askForCode(page)
+  await page.keys.type('123456')
+  const SAVED = `[...document.querySelectorAll('[role=status]')].find((line) => line.innerText.startsWith('Saved'))`
+  await page.until(`!!${SAVED}`)
+  assert.ok(await page.js(`!${SAVED}.closest('[aria-hidden=true]')`), 'the sheet hides it from screen readers')
 })
 
 test('in a low window the arrows scroll an open sheet, no message lies over it, and Back closes it', async (t) => {

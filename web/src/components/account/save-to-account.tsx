@@ -52,8 +52,9 @@ export function SaveToAccount({
 
   return (
     <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className, saved && 'mr-0')}>
-      {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
-      <p role="status" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
+      {/* mounted from the start, empty, so screen readers hear the line when it fills in. An open sheet hides all from
+          them but what says aria-live, and it is still on its way out by then */}
+      <p role="status" aria-live="polite" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
         {saved ? (
           <>
             <BookmarkCheck aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
