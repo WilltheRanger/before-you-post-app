@@ -17,10 +17,6 @@ const NEXT = ['/photos', '/settings', '/check']
 
 /* #/login and #/signup: the same flow, opened on logging in or on making an account. */
 export default function Login({ mode }: { mode: AuthMode }) {
-  // a new page opens at its top, wherever the last one was scrolled to
-  React.useLayoutEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [])
   const asked = new URLSearchParams(useSearch()).get('next') ?? ''
   const next = NEXT.includes(asked) ? asked : '/photos'
   const query = next === '/photos' ? '' : `?next=${next}`

@@ -13,10 +13,6 @@ import { useMedia } from '@/lib/use-media'
 
 /* #/photos: the fixed copies saved to the account. */
 export default function Photos() {
-  // a new page opens at its top, wherever the last one was scrolled to
-  React.useLayoutEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [])
   const session = useSession()
   const off = useAccountsOff(!session)
   const items = useSaved()

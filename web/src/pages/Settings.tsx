@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Link } from 'wouter'
 import { AccountMenu } from '@/components/account/account-menu'
 import { AppHeader } from '@/components/account/app-header'
@@ -12,10 +11,6 @@ import { useMedia } from '@/lib/use-media'
 
 /* #/settings: the account, screen security, the level new photos start on, and the theme. */
 export default function Settings() {
-  // a new page opens at its top, wherever the last one was scrolled to
-  React.useLayoutEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [])
   const session = useSession()
   const saved = useSaved()
   const prefs = usePrefs()
