@@ -25,9 +25,9 @@ export function AccountList({ email, className, byKey }: { email: string; classN
         asChild
         onPointerDown={(e) => {
           mouse.current = e.pointerType === 'mouse'
-          if (!mouse.current) e.preventDefault()
+          if (!mouse.current) e.defaultPrevented = true // only Radix passes over the press: the browser still gives the circle the focus
         }}
-        onClick={() => mouse.current || setOpen(true)}
+        onClick={(e) => (e.detail && mouse.current) || setOpen(true)}
       >
         <Circle email={email} className={className} />
       </DropdownMenu.Trigger>
