@@ -252,9 +252,11 @@ function Card({ children }: { children: React.ReactNode }) {
   )
 }
 
-/* One row of a card: the name on the left, its value or control on the right. */
+/* One row of a card: the name on the left, its value or control on the right. The card cuts off what is outside it,
+   so the ring of a focused row is inside the row. */
 function Row({ children, asChild = false }: { children: React.ReactNode; asChild?: boolean }) {
-  const cls = 'flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors duration-[var(--dur-press)]'
+  const cls =
+    'flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors duration-[var(--dur-press)] focus-visible:rounded-xl focus-visible:-outline-offset-4!'
   if (asChild && React.isValidElement<{ className?: string }>(children))
     return React.cloneElement(children, { className: cn(cls, children.props.className) })
   return <div className={cls}>{children}</div>
