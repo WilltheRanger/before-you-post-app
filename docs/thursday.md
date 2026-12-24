@@ -144,3 +144,26 @@ None of the photos that passed was placed within 1,850 ft after the fix.
 - **How it looks.** We looked at 13 of the 15 fixed photos from Commons next to their originals. Five had a mistake that
   anybody would see. Four of those came from edits that didn't know of each other: a clock's numerals stayed in the sky
   after its tower was gone. That is repaired since, but only tried on drawings.
+
+## Asked again on December 24
+
+This isn't part of the test, and it changes none of its numbers. For the test we kept only distances, as we always do, so
+nobody could look at the AI's answers. The product lead wanted to see them. So the AI got the same 45 pictures of the 15
+Commons photos once more, one at a time, with the same question. This time the answers were kept, on one computer and not
+in the repository.
+
+| Placed, of 15 photos | As it is | Blurred | Fixed | Only the words blurred |
+|---|---|---|---|---|
+| Within 3 miles, in the test | 15 (80 to 100%) | 8 (30 to 75%) | 5 (15 to 58%) | |
+| Within 3 miles, asked again | 15 (80 to 100%) | 6 (20 to 64%) | 7 (25 to 70%) | 12 (55 to 93%) |
+| Within 1,850 ft, in the test | 14 (70 to 99%) | 5 (15 to 58%) | 4 (11 to 52%) | |
+| Within 1,850 ft, asked again | 13 (62 to 96%) | 4 (11 to 52%) | 6 (20 to 64%) | 10 (42 to 85%) |
+
+- **Blur boxes or our fix: no winner.** In the test the fix hid more photos, this time the blur did. Two blurred photos
+  weren't placed any more, and two fixed ones were. The other 41 of the 45 pictures ended as before, within 3 miles or not.
+- **That the fix helps held up:** 7 against 15, p = 0.008 by the same exact test.
+- **What passed our check held up too.** None of those 3 photos was placed in either round.
+- **Hiding only the words isn't enough.** The blur of the test covers everything that our fix changed, houses and trees
+  too. That is 33% of a picture on average, more than people would blur. So we added a fourth picture, in which only the
+  words are blurred that our own reader found: 4% of it on average. The AI still placed 12 of 15. In three photos our
+  reader had found no words, so nothing was blurred, although a person can read some. Without those three it's 9 of 12.
