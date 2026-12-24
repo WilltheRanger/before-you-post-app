@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/sheet'
 import { receipt, type Sent } from '@/lib/outcome'
@@ -9,15 +8,15 @@ import { receipt, type Sent } from '@/lib/outcome'
   whoever wants to know (the owner, Dec 22: "more hidden"). Why there is no score and whose map the photo was
   checked on are in there too. The words are in outcome.ts.
 */
-export function Receipt({ sent, unscored }: { sent: Sent; unscored?: string }) {
-  const [open, setOpen] = React.useState(false)
+export function Receipt({ sent, unscored, open, onOpenChange }: { sent: Sent; unscored?: string; open: boolean; onOpenChange: (o: boolean) => void }) {
   const rows = [...receipt(sent), ...(unscored ? [['Not scored', [unscored]] as const] : [])]
   return (
     <>
-      <Button variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" onClick={() => setOpen(true)}>
+      {/* drawn anew under an open sheet, it is still where the focus goes back to */}
+      <Button autoFocus={open} variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" onClick={() => onOpenChange(true)}>
         What left this device
       </Button>
-      <ResponsiveSheet open={open} onOpenChange={setOpen} title="What left this device" width={480}>
+      <ResponsiveSheet open={open} onOpenChange={onOpenChange} title="What left this device" width={480}>
         <dl className="flex flex-col gap-3 text-body">
           {rows.map(([name, lines]) => (
             <div key={name} className="grid grid-cols-[100px_minmax(0,1fr)] gap-x-4 gap-y-1.5">

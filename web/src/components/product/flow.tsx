@@ -577,6 +577,8 @@ const PREPARED = Array(4).fill(0.3)
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
   const session = useSession()
+  // up here, since the receipt has another place in each layout: whoever zooms in to read it keeps it open
+  const [reading, setReading] = React.useState(false)
   const sample = numbered(ctx)
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
@@ -822,7 +824,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                   other(compact ? 'Another sample' : 'Try another sample', () => ctx.pick(next.id)),
                 )
           }
-          foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} /> : null}
+          foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} open={reading} onOpenChange={setReading} /> : null}
           steady={!quiet} // the pictures and the buttons alone sit in the middle, beside the photo
         >
           {sample.clues.length ? (
@@ -858,7 +860,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                 ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
                 : main('Choose another photo', () => ctx.go('start'))
           }
-          foot={own?.sent ? <Receipt sent={own.sent} /> : null}
+          foot={own?.sent ? <Receipt sent={own.sent} open={reading} onOpenChange={setReading} /> : null}
           steady
         >
           {sample.clues.length ? (
