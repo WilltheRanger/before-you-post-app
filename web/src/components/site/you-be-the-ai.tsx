@@ -615,7 +615,8 @@ export function YouBeTheAI() {
             <h2 id="ai-title" className="w-fit text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
               You be the AI
             </h2>
-            <p className="min-h-[2lh] text-lead text-dusk-ink">
+            {/* in a narrow window its end lies on the sky, which turns orange */}
+            <p className="min-h-[2lh] text-lead text-dusk-ink [text-shadow:0_0_2px_#04080f,0_0_8px_#04080f,0_0_14px_#04080f] max-[360px]:min-h-[3lh]">
               {/* a sentence to a line where there is room for it */}
               <span className="md:block md:w-fit">{line} </span>
               <span className="md:block md:w-fit">{then}</span>
