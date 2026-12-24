@@ -117,6 +117,33 @@ test('whoever looks closely at the photo, zoomed in with two fingers, still sees
   assert.deepEqual(await view(), closely)
 })
 
+test('where only the height of the window changes, the page stays where it is', async (t) => {
+  // on a computer the scrollbar that came with the answer has made it narrower meanwhile
+  const computer = await open(t, '#/check', { width: 760, height: 700, server: { pace: 60 } })
+  await agree(computer)
+  await computer.until(`${ANSWER} && ${RESTS}`)
+  await computer.js(`scrollTo({ top: 150, behavior: 'instant' })`)
+  await computer.turn(760, 660)
+  await wait(400)
+  assert.equal(await computer.js('scrollY'), 150)
+  // and a phone was turned while somebody looked closely
+  const phone = await open(t, '#/check', { phone: true, height: 664, server: { pace: 60 } })
+  await agree(phone, true)
+  await phone.until(`${ANSWER} && ${RESTS}`)
+  await phone.finger.spread(150, 200)
+  await phone.turn(700, 390)
+  assert.ok((await phone.js('visualViewport.scale')) > 1.3, 'they haven’t zoomed')
+  for (let i = 0; i < 3 && (await phone.js('visualViewport.scale')) > 1; i++) await phone.finger.spread(300, 150, { back: true })
+  assert.equal(await phone.js('visualViewport.scale'), 1)
+  await phone.js(`scrollTo({ top: 60, behavior: 'instant' })`)
+  await phone.turn(700, 340)
+  await wait(400)
+  assert.equal(await phone.js('scrollY'), 60)
+  await phone.turn(390, 664)
+  await wait(400)
+  assert.notEqual(await phone.js('scrollY'), 0, 'turned back, it is at the top')
+})
+
 test('the keyboard stays on "Not now" when the window gets narrower and the two buttons change sides', async (t) => {
   const page = await open(t, '#/check', { width: 1024, height: 640 })
   await page.pick()

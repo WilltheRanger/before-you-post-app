@@ -219,11 +219,12 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
         }),
       /** Several of them, step by step: [ms from the start, 'touchStart' | 'touchMove' | 'touchEnd', ...points], a point as [x, y, which finger]. An end lifts the ones it names, or all of them. */
       play: (...steps) => scrolled(() => touch(steps)),
-      /** With a second one, going apart. */
-      spread: (x, y) =>
+      /** With a second one, going apart or together again. */
+      spread: (x, y, { back = false } = {}) =>
         scrolled(async () => {
-          const moves = Array.from({ length: 20 }, (_, i) => [40 + i * 12, 'touchMove', [x - i * 3, y - i * 2], [x + 60 + i * 3, y + 60 + i * 2]])
-          await touch([[0, 'touchStart', [x, y]], [20, 'touchStart', [x, y], [x + 60, y + 60]], ...moves, [290, 'touchEnd']])
+          const both = (i) => [[x - i * 3, y - i * 2], [x + 60 + i * 3, y + 60 + i * 2]]
+          const way = Array.from({ length: 20 }, (_, i) => both(back ? 19 - i : i))
+          await touch([[0, 'touchStart', way[0][0]], [20, 'touchStart', ...way[0]], ...way.map((two, i) => [40 + i * 12, 'touchMove', ...two]), [290, 'touchEnd']])
         }),
     },
     keys: {
