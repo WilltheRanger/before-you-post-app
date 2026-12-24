@@ -596,7 +596,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     </Button>
   )
   const other = (label: string, onClick: () => void) => (
-    <Button size="tall" variant="ghost" className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-4'} onClick={onClick}>
+    <Button size="tall" variant="ghost" className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-3'} onClick={onClick}>
       {label}
     </Button>
   )
@@ -995,8 +995,8 @@ export function PanelShell({
           {actions}
         </div>
       ) : null}
-      {/* clear of the actions, whose own ground reaches 24 px further down, with its focus ring */}
-      {foot && !compact ? <div className="flex justify-center pt-7">{foot}</div> : null}
+      {/* clear of the actions, and over their own ground, which reaches 24 px further down, or it would cut the focus ring */}
+      {foot && !compact ? <div className="relative z-10 flex justify-center pt-6">{foot}</div> : null}
     </div>
   )
 }
