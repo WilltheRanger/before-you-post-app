@@ -79,7 +79,8 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
     <label
       data-over={over || undefined}
       className={cn(
-        'group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
+        // a hand that slips during the click would mark the words, and a click that marks words opens nothing
+        'group flex w-full cursor-pointer select-none flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
         // at night the card and the band behind it are two dark blues, so it takes a lighter one
         '[--drop:var(--card-surface)] [[data-theme=dark]_&]:[--drop:var(--slot)]',
         'shadow-[inset_0_0_0_1px_var(--edge),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',
