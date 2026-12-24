@@ -585,12 +585,12 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // big text puts the main one on top instead). A desktop stacks them, unless the window is short. There the
   // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text).
   const main = (label: string, onClick: () => void, disabled = false) => (
-    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow'} disabled={disabled} onClick={onClick}>
+    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]'} disabled={disabled} onClick={onClick}>
       {label}
     </Button>
   )
   const other = (label: string, onClick: () => void) => (
-    <Button size="tall" variant="ghost" className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:px-4'} onClick={onClick}>
+    <Button size="tall" variant="ghost" className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-4'} onClick={onClick}>
       {label}
     </Button>
   )
@@ -601,7 +601,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         {first}
       </div>
     ) : (
-      <div className="flex flex-col gap-2 [@media(max-height:720px)]:flex-row-reverse">
+      <div className="flex flex-col gap-2 [@media(max-height:720px)]:flex-row-reverse [@media(max-height:720px)]:flex-wrap">
         {first}
         {second}
       </div>
