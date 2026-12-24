@@ -963,7 +963,7 @@ export function PanelShell({
         {lead ? <p className={onBand ? 'text-lead text-ink-1' : 'text-body text-ink-2'}>{lead}</p> : null}
       </div>
       {children || (compact && foot) ? (
-        <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
+        <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3', compact && foot && 'pb-1')}>
           {children}
           {compact ? foot : null}
         </div>
@@ -988,8 +988,8 @@ export function PanelShell({
           {actions}
         </div>
       ) : null}
-      {/* clear of the actions, whose own ground reaches 24 px further down */}
-      {foot && !compact ? <div className="flex justify-center pt-6">{foot}</div> : null}
+      {/* clear of the actions, whose own ground reaches 24 px further down, with its focus ring */}
+      {foot && !compact ? <div className="flex justify-center pt-7">{foot}</div> : null}
     </div>
   )
 }
