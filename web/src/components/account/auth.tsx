@@ -203,8 +203,7 @@ export function useAuthFlow({
       title: 'Check your email',
       lead: `We sent a six-digit code to ${address}`,
       form: (
-        <form
-          className="flex flex-col gap-5"
+        <Form
           onSubmit={(e) => {
             e.preventDefault()
             void submitCode()
@@ -241,7 +240,7 @@ export function useAuthFlow({
               Send a new code
             </TextButton>
           </div>
-        </form>
+        </Form>
       ),
     }
 
@@ -252,7 +251,7 @@ export function useAuthFlow({
       title: 'Create your account',
       lead: `There’s no account for ${address} yet`,
       form: (
-        <form className="flex flex-col gap-5" onSubmit={submitAdult}>
+        <Form onSubmit={submitAdult}>
           {adultBox}
           <div className="flex flex-col gap-2">
             <Keeps />
@@ -264,7 +263,7 @@ export function useAuthFlow({
           <TextButton className="-my-2 self-start" aria-disabled={busy} onClick={restart}>
             Use another email
           </TextButton>
-        </form>
+        </Form>
       ),
     }
 
@@ -276,7 +275,7 @@ export function useAuthFlow({
       copy?.lead ??
       (mode === 'signup' ? 'Save fixed photos and post them when you’re ready' : 'We’ll email you a code, so there’s no password to remember'),
     form: (
-      <form className="flex flex-col gap-5" onSubmit={submitEmail} noValidate>
+      <Form onSubmit={submitEmail} noValidate>
         <div className="flex flex-col gap-2">
           <label htmlFor={`${ids}-email`} className="text-small font-medium text-ink-1">
             Email
@@ -307,7 +306,7 @@ export function useAuthFlow({
         <Submit busy={busy} disabled={mode === 'signup' && !adult}>
           {busy ? 'Sending…' : 'Email me a code'}
         </Submit>
-      </form>
+      </Form>
     ),
   }
 }
@@ -323,6 +322,21 @@ function Keeps() {
       {ACCOUNT_PREVIEW ? null : 'We keep your email until you delete your account. '}The fixed photos you save stay in this
       browser. We never keep your originals, where they were taken or the AI’s guess.
     </p>
+  )
+}
+
+/*
+  The form of a step. Enter held down counts once, wherever the keyboard goes meanwhile. A press on a
+  button that is off, or at work, falls through to the form, and leaves the keyboard where it is.
+*/
+function Form(props: React.FormHTMLAttributes<HTMLFormElement>) {
+  return (
+    <form
+      className="flex flex-col gap-5"
+      onKeyDown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}
+      onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+      {...props}
+    />
   )
 }
 

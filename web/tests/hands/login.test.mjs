@@ -60,8 +60,11 @@ test('the keyboard stays on a button at work, and goes on in the field it was fo
     await page.until(`document.querySelector('form [role=status]')?.innerText === 'New code sent'`)
   })
   assert.deepEqual([...new Set(on)], ['Send a new code', 'the boxes'])
+  assert.equal(await page.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }))`), false) // held down it counts once
   assert.equal(await page.js(`!!document.querySelector('[data-sonner-toast]')`), false) // it would lie on the boxes
-  await page.keys.type('12')
+  await page.keys.type('1')
+  await press(page, SEND) // it's off
+  await page.keys.type('2')
   assert.equal(await page.js(value(CODE)), '12')
   await press(page, 'Use another email')
   await page.keys.type('bea@example.com')
