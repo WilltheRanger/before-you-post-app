@@ -91,10 +91,14 @@ export function SettingsScreen(s: SettingsState) {
                 <p className="text-body text-ink-2">Log in to save fixed photos and come back to them later.</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button asChild size="tall">
-                    <Link href="/login?next=/settings">Log in</Link>
+                    <Link href="/login?next=/settings" replace>
+                      Log in
+                    </Link>
                   </Button>
                   <Button asChild size="tall" variant="secondary">
-                    <Link href="/signup?next=/settings">Create an account</Link>
+                    <Link href="/signup?next=/settings" replace>
+                      Create an account
+                    </Link>
                   </Button>
                 </div>
               </div>

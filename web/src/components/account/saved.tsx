@@ -56,12 +56,17 @@ export function SavedNone({ loggedIn }: { loggedIn: boolean }) {
   ) : (
     <>
       <PageTitle title="Saved photos" lead="Log in to see the fixed copies you saved. We never keep the originals." />
+      {/* in place of this page, or Back would come to it twice once somebody has logged in */}
       <div className="mt-8 flex flex-col gap-2">
         <Button asChild size="tall">
-          <Link href="/login">Log in</Link>
+          <Link href="/login" replace>
+            Log in
+          </Link>
         </Button>
         <Button asChild size="tall" variant="secondary">
-          <Link href="/signup">Create an account</Link>
+          <Link href="/signup" replace>
+            Create an account
+          </Link>
         </Button>
       </div>
     </>
