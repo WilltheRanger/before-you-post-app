@@ -3,6 +3,7 @@ import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
+import { away, grip } from '@/lib/light'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
@@ -24,12 +25,13 @@ const porch = getSample('porch')
   so what shows through every gap in the leaves is this section's.
 
   Until someone takes the light it walks from clue to clue by itself, so the story also reaches people
-  who only look. A mouse moves it; a finger drags it sideways or taps, so the page still scrolls. Its
-  ring turns highlighter yellow near a clue. "Show me" sends it to the next one, which is also how it
+  who only look. A mouse moves it, and lets go of it on the words and off the street; then it goes back
+  to where it waits. A finger drags it sideways or taps, so the page still scrolls. Its ring turns
+  highlighter yellow near a clue. "Show me" sends it to the next one, which is also how it
   is played with a keyboard.
 */
 type Clue = { id: PorchClue; box: [number, number, number, number]; aim: [number, number]; from: string; to: string; slot: string; said: string }
-const CLUES: Clue[] = [
+export const CLUES: Clue[] = [
   { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'River St', slot: 'Street', said: 'Found the street sign' },
   { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Grant Ln', slot: 'Corner', said: 'Found the cross street' },
   { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '5746', slot: 'Number', said: 'Found the house number' },
@@ -43,6 +45,7 @@ const WALK = 3400
 const STAND = 2400
 const FIX = 1400
 
+type Spot = { x: number; y: number }
 type State = { found: PorchClue[]; fix: 'no' | 'crossing' | 'done'; round: number }
 type Action = { type: 'find'; id: PorchClue } | { type: 'fix'; to: 'crossing' | 'done' } | { type: 'again' }
 function reduce(s: State, a: Action): State {
@@ -51,6 +54,8 @@ function reduce(s: State, a: Action): State {
   return { found: [], fix: 'no', round: s.round + 1 }
 }
 
+/** On a clue, or close enough, in photo pixels. */
+const NEAR = 4
 /** How much larger the lens shows the photo. */
 const ZOOM = 1.55
 
@@ -58,7 +63,7 @@ const ZOOM = 1.55
  * Where everything goes, from the section's own size. s: CSS pixels per photo pixel; x, y: the photo's
  * corner; rest: where the light waits, in photo pixels, away from the clues and the words.
  */
-function layout(w: number, vh: number) {
+export function layout(w: number, vh: number) {
   if (w < 768) {
     const s = Math.min(0.66, w / 780)
     return { phone: true, s, x: -8, y: 172 * s, h: undefined, r: 58, font: (w - 48) / 5.9, top: 84, rest: [520, 424] }
@@ -67,10 +72,15 @@ function layout(w: number, vh: number) {
   const s = h * 0.00088
   const side = Math.max(24, (w - 1500) / 2)
   const x = Math.max(w * 0.3, w - PORCH.w * s - side)
-  // any further right and the house number leaves the screen of an upright tablet; there the light waits above the words
-  const edge = w - 790 * s
-  return { phone: false, s, x: Math.min(x, edge), y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest: x > edge ? [520, 424] : [436, 650] }
+  // any further right and the house number leaves the screen of an upright tablet
+  const left = Math.min(x, w - 790 * s)
+  // the light waits beside the words, which end at 480, or above them where its ring would lie on them
+  const rest = left + 436 * s < 480 + 84 ? [520, 424] : [436, 650]
+  return { phone: false, s, x: left, y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest }
 }
+
+/** How far a place in the section is from a clue, in photo pixels. */
+const far = (c: Clue, { x, y }: Spot, g: ReturnType<typeof layout>) => away((x - g.x) / g.s, (y - g.y) / g.s, c.box)
 
 export function YouBeTheAI() {
   const root = React.useRef<HTMLElement>(null)
@@ -99,8 +109,8 @@ export function YouBeTheAI() {
     return () => ro.disconnect()
   }, [])
 
-  // The light, moved outside React: `at` eases toward `to`, both in the section's pixels.
-  const live = React.useRef({ at: { x: 0, y: 0 }, to: { x: 0, y: 0 }, speed: 0.22, raf: 0, dwell: 0, g, state })
+  // The light, moved outside React: `at` eases toward `to`, both in the section's pixels. `home`: it goes back to where it waits.
+  const live = React.useRef({ at: { x: 0, y: 0 }, to: { x: 0, y: 0 }, home: true, speed: 0.22, raf: 0, dwell: 0, g, state })
   live.current.g = g
   live.current.state = state
 
@@ -123,15 +133,12 @@ export function YouBeTheAI() {
   const sense = React.useCallback((dt: number) => {
     const L = live.current
     const { at, g, state } = L
-    const px = (at.x - g.x) / g.s
-    const py = (at.y - g.y) / g.s
     let any = Infinity // to the nearest clue
-    let hit: Clue | undefined // the one still to find that the light is on
+    let hit: Clue | undefined // the one still to find that the light is on, unless it only passes on its way home
     for (const c of CLUES) {
-      const [x0, y0, x1, y1] = c.box
-      const d = Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(y0 - py, 0, py - y1))
+      const d = far(c, at, g)
       any = Math.min(any, d)
-      if (d <= 4 && !state.found.includes(c.id)) hit = c
+      if (d <= NEAR && !L.home && !state.found.includes(c.id)) hit = c
     }
     // the ring is the highlighter near a clue, and plain white once the clues are gone
     const near = state.fix === 'no' ? Math.max(0, Math.min(1, 1.35 - any / 170)) : 0
@@ -177,15 +184,22 @@ export function YouBeTheAI() {
     draw()
   }, [size, g, draw])
 
-  const goTo = React.useCallback(
-    ([x, y]: number[]) => {
+  const send = React.useCallback(
+    (to: Spot, speed: number, home = false) => {
       const L = live.current
-      L.speed = 0.055
-      L.to = { x: L.g.x + x * L.g.s, y: L.g.y + y * L.g.s }
-      if (reduced) L.at = { ...L.to }
+      Object.assign(L, { to, speed, home })
+      if (reduced) L.at = { ...to }
       run()
     },
     [reduced, run],
+  )
+  // to a place in the photo
+  const goTo = React.useCallback(
+    (spot: number[]) => {
+      const { g } = live.current
+      send({ x: g.x + spot[0] * g.s, y: g.y + spot[1] * g.s }, 0.055, spot === g.rest)
+    },
+    [send],
   )
 
   React.useEffect(() => {
@@ -222,24 +236,29 @@ export function YouBeTheAI() {
     return () => window.clearTimeout(t)
   }, [all, onScreen, fixed, state.fix, reduced])
 
-  // a finger that has just come down may be about to scroll the page: it takes the light once it moves sideways or lifts
-  const finger = React.useRef<{ x: number; y: number } | null>(null)
+  const [light] = React.useState(grip)
   const follow = (e: React.PointerEvent) => {
     const el = root.current
-    if (!el || (e.target as HTMLElement).closest('[data-still]')) return
-    const mouse = e.pointerType === 'mouse'
-    if (!mouse) {
-      if (e.type === 'pointerdown') return void (finger.current = { x: e.clientX, y: e.clientY })
-      const f = finger.current
-      if (e.type === 'pointerup' ? !f : !e.buttons || (f && Math.abs(e.clientX - f.x) <= Math.abs(e.clientY - f.y))) return
-      finger.current = null
-    }
+    if (!el) return
     const b = el.getBoundingClientRect()
-    const L = live.current
+    const mouse = e.pointerType === 'mouse'
+    const at = { x: e.clientX - b.left, y: e.clientY - b.top }
+    const does = light(e, () => {
+      if (mouse || e.type === 'pointerdown') return !!(e.target as Element).closest('[data-still]')
+      // A finger leaves the light behind, so there its whole ring keeps off the words, unless it stands on a clue. A
+      // finger that is taken away doesn't say where it was.
+      const { x, y } = e.type === 'pointerup' ? at : live.current.to
+      if (CLUES.some((c) => far(c, { x, y }, g) <= NEAR)) return false
+      const ring = [...el.querySelectorAll('[data-still] :is(h2, p, dl, a, button)')].some((words) => {
+        const w = words.getBoundingClientRect()
+        return away(x + b.left, y + b.top, [w.left, w.top, w.right, w.bottom]) < g.r
+      })
+      return ring || away(x, y, [0, 0, b.width, b.height]) > 0
+    })
+    if (does === 'rest') return goTo(g.rest)
+    if (!does) return
     taken.current = true
-    L.speed = mouse ? 0.26 : 0.2
-    L.to = { x: e.clientX - b.left, y: e.clientY - b.top }
-    run()
+    send(at, mouse ? 0.26 : 0.2)
   }
 
   // The buttons change as the game goes on. If the one in use goes away, the keyboard's focus is
@@ -295,7 +314,8 @@ export function YouBeTheAI() {
       onPointerMove={follow}
       onPointerDown={follow}
       onPointerUp={follow}
-      onPointerCancel={() => (finger.current = null)}
+      onPointerCancel={follow}
+      onPointerLeave={follow}
       className="night scheme-night relative isolate flex touch-pan-y select-none flex-col justify-end overflow-hidden bg-[#04080f] md:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >
@@ -369,7 +389,7 @@ export function YouBeTheAI() {
       <div className="pointer-events-none relative z-10 w-full max-w-[1344px] self-center px-6 pb-8 md:px-12 md:pb-12" style={g.phone ? { paddingTop: g.y + 670 * g.s } : undefined}>
         <div data-still className="pointer-events-auto flex max-w-[27rem] cursor-auto flex-col items-start gap-4 md:gap-5">
           <div className="flex flex-col gap-2">
-            <h2 id="ai-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
+            <h2 id="ai-title" className="w-fit text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
               You be the AI
             </h2>
             <p className="min-h-[2lh] text-lead text-dusk-ink">
