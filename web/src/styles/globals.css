@@ -617,6 +617,10 @@
   html {
     print-color-adjust: exact;
   }
+  /* it would lie over the page where the window was scrolled to */
+  header.sticky {
+    position: relative;
+  }
   [data-reveal],
   [data-reveal][data-stagger] > * {
     transition: none !important;
