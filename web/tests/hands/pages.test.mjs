@@ -173,6 +173,31 @@ test('the name in the bar leads to the top, and Back retraces each step, however
   await page.until(at(5000))
 })
 
+test('so it does in a tab that was opened at a section', async (t) => {
+  const page = await start(t, '#privacy')
+  await page.until(arrived('privacy'))
+  await click(page, 'header a[href="#/"]')
+  await page.until('scrollY === 0')
+  await click(page, 'header a[href="#how"]')
+  await page.until(arrived('how'))
+  await back(page)
+  await page.until(at(0))
+  await back(page)
+  await page.until(arrived('privacy'))
+})
+
+test('after Back the keyboard goes on from what is in the window, also where its middle lies between two columns', async (t) => {
+  const page = await start(t, '#/screens', { width: 1024, height: 700 })
+  await from(page, 1500)
+  await wait(400) // its place is kept once it has come to rest
+  await page.js(`location.hash = '#/settings'`)
+  await page.until(shows('Settings'))
+  await back(page)
+  await page.until(at(1500))
+  const { top, bottom } = await page.js('(({ top, bottom }) => ({ top, bottom }))(document.activeElement.getBoundingClientRect())')
+  assert.ok(top < 700 && bottom > 0, `it is from ${Math.round(top)} to ${Math.round(bottom)}`)
+})
+
 test('a flick that is still going takes no other page along, and one that starts over is at its top', async (t) => {
   const page = await start(t, '#/', { phone: true, height: 664, saved: 14 })
   const menu = async (link) => {

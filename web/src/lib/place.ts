@@ -85,18 +85,17 @@ export function takeKeyboard(part: HTMLElement) {
 
 /* After Back it goes on from what is in the window: from the page's heading the next Tab would throw the page up. */
 export function toView() {
-  const at = (height: number) =>
-    document.elementFromPoint(innerWidth / 2, innerHeight * height)?.closest<HTMLElement>('li, section, footer')
-  const part = history.state?.y ? (at(0.5) ?? at(0.6)) : null // the middle can lie between two of them
+  const at = (x: number, y: number) =>
+    document.elementFromPoint(innerWidth * x, innerHeight * y)?.closest<HTMLElement>('li, section, footer')
+  const part = history.state?.y ? (at(0.5, 0.5) ?? at(0.5, 0.6) ?? at(0.25, 0.5)) : null // the middle can lie between two of them
   if (part && document.activeElement === document.body) takeKeyboard(part)
   else toHeading()
 }
 
 /* Back from one part of a page to another: the address stays the same, so nothing else hears of it. */
 export function hearBack() {
-  const here = page()
   const back = () => {
-    if (page() !== here || history.state?.y === undefined) return
+    if (page() !== shown || history.state?.y === undefined) return
     toPlace()
     ;(document.activeElement as HTMLElement | null)?.blur() // on the part that was left
     toView()
