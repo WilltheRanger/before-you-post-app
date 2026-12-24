@@ -236,6 +236,7 @@ export default function Check() {
     if (step !== 'scan' || upload || !recording) return
     const ctrl = new AbortController()
     async function show(answer: NonNullable<Sample['recording']>) {
+      await new Promise(requestAnimationFrame) // opened in a tab behind, it waits until somebody looks
       if (!(await play(answer, follow, ctrl.signal))) return
       await lastTick()
       if (ctrl.signal.aborted) return
