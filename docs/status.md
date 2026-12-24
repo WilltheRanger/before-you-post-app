@@ -1,6 +1,6 @@
 # Status
 
-Where things are. Update it when a workstream starts, finishes or gets blocked. Last updated Dec 23.
+Where things are. Update it when a workstream starts, finishes or gets blocked. Last updated Dec 24.
 
 The app goes live by itself when `web/` changes on `main`. The server only changes when its owner deploys it, so what
 is in `main` can be newer than what is live.
@@ -11,7 +11,7 @@ is in `main` can be newer than what is live.
 | [Town detail detector](../training/README.md) | trained, not in the app | on-device ML / eval | Found 87 of 98 and 162 of 175 eligible targets across two Open Images reviews. Flagged 0 of 48 and 15 of 480 comparison photos. Separate human labels show more false sign and meter alerts. It could check the clue finder's work on the server. |
 | GeoCLIP and business probes | built, off by default | eval / attack and rules | Real model and Overture sample tested. Places, Maps and Nano Banana tested using simulated replies. |
 | Test photos | used on Dec 23 | eval owner | 40 from DoxBench and 40 from Wikimedia Commons, by lot. [The rules](thursday.md) were written first. SHA-256 of the 40 DoxBench names, published on Dec 23 before the first guess: `cc70bc9403b1be4c13c49e2bf36a029dd49f80d30e28272bcd952784fe760dc3`. Of 4,733 photos drawn from Commons, 81 fit the rule. We left out 38 of them before the first guess: 28 aren't a scene outdoors, nine are about people and one is about a home. The first 40 of [the other 43](../pilot/eval/commons_photos.csv) are the test |
-| The main test | done on Dec 23 | eval owner | Within 3 miles, as taken, blurred and fixed: 15, 8 and 5 of 15 new photos, and 12, 7 and 7 of 12 from DoxBench. [All results](thursday.md#the-results). Left to do: an adult tells the AI's maker what it did with our photos ([why](decisions.md)) |
+| The main test | done on Dec 23 | eval owner | Within 3 miles, as taken, blurred and fixed: 15, 8 and 5 of 15 new photos, and 12, 7 and 7 of 12 from DoxBench. Asked again on Dec 24 about the 15: 15, 6 and 7. [All results](thursday.md#the-results). Left to do: an adult tells the AI's maker what it did with our photos ([why](decisions.md)) |
 | Spot-the-edit test | The page is built: 12 pairs with our fix and two with a blur, on the owner's laptop. It has the answers in it, so [one command](../pilot/README.md#can-people-see-the-edit) has to make it again first. Then it waits for the owner's look at the pairs, and for a deploy | product lead | Only photos from Commons, with credits. Made before the repairs of Dec 23, so some edits are easy to spot. |
 | Accounts, saved photos, screen security | built, off until it is set up | product lead / on-device ML; server: attack and rules owner | `#/login`, `#/photos`, `#/settings`, `pilot/byp/accounts.py`. Email-code log in through Supabase Auth, with limits per device, address and day. [What to set up](api.md#accounts). Saved copies stay in the browser. Screen security keeps originals off screen until held; browsers can't block screenshots |
 | Tests on every PR | on | all | `.github/workflows/tests.yml` runs the web, server and detector suites and the build. On a branch without a PR: `gh workflow run tests.yml --ref <branch>` |
