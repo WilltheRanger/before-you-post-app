@@ -37,7 +37,14 @@ import { levelAt } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
 // in-app camera, or with a location saved in the file to compare with theirs.
-type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean; saved: string[] }
+type Upload = {
+  file: File
+  photo: Blob // the file, or what this browser made of it to show it
+  sample: Sample
+  camera: boolean
+  scored: boolean
+  saved: string[]
+}
 
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
@@ -214,7 +221,7 @@ export default function Check() {
     if (step !== 'scan' || !upload || !agreed) return
     const ctrl = new AbortController()
     const { signal } = ctrl
-    async function fix({ file, sample, camera, scored, saved }: Upload) {
+    async function fix({ file, photo, sample, camera, scored, saved }: Upload) {
       // asked when they picked the photo; a server that was still waking up gets a second chance
       const can = await (server.current ?? capabilities()).catch(capabilities)
       server.current = null
@@ -227,7 +234,7 @@ export default function Check() {
       const where = scored ? await eligibleUpload(file, camera) : null
       if (signal.aborted) return
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
-      const copied = await copyToSend(sample.photo!.original)
+      const copied = await copyToSend(photo)
       if (!copied) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
       const steps = paced(follow, signal)
       const response = await fixPhoto(copied.photo, where, signal, proof, level, steps.add)
@@ -274,25 +281,25 @@ export default function Check() {
     if (no) return void toast(no)
     const id = ++sequence.current
     const opening = `opening-${id}`
-    const [photo, position, saved] = await Promise.all([
+    const [opened, position, saved] = await Promise.all([
       openPicked(file, () => toast.loading('Opening your photo', { id: opening })),
       savedPosition(file),
       savedDetails(file),
     ])
     toast.dismiss(opening)
     if (sequence.current !== id) {
-      if (photo) URL.revokeObjectURL(photo.url) // they left, or picked another one meanwhile
+      if (opened) URL.revokeObjectURL(opened.url) // they left, or picked another one meanwhile
       return
     }
-    if (!photo) return void toast('This browser can’t open that photo. Try a JPEG or PNG.')
+    if (!opened) return void toast('This browser can’t open that photo. Try a JPEG or PNG.')
     // Asking what the server can do says nothing about the photo, and it wakes a sleeping server
     // while the person reads what will be sent.
     server.current = capabilities()
     server.current.catch(() => {})
-    const s = uploadSample(photo.url, photo.size, !!position)
+    const s = uploadSample(opened.url, opened.size, !!position)
     // in one step, or the start shows for a moment behind the camera
     softly(() => {
-      setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
+      setUpload({ file, photo: opened.photo, sample: s, camera, scored: camera || !!position, saved })
       setCapturing(false)
       setAgreed(false)
       setCopy(null)
