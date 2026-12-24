@@ -55,7 +55,7 @@ export function PhotoSlot({
           src={src}
           alt=""
           draggable={false}
-          decoding="async"
+          decoding={eager ? 'sync' : 'async'} // the photo of a step comes with its frame, not a moment after it
           loading={eager ? 'eager' : 'lazy'}
           onContextMenu={locked ? (e) => e.preventDefault() : undefined}
           className={cn(
