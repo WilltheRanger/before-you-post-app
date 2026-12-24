@@ -46,7 +46,8 @@ export function PhotoSlot({
   return (
     <div
       data-slot={slot}
-      className={cn('relative w-full overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
+      // a mouse that pulls at a photo marks no words, on it or beside it
+      className={cn('relative w-full select-none overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
       style={{ aspectRatio: aspect }}
     >
       {slot ? <span role="img" aria-label={slot} className="absolute inset-0" /> : null}
@@ -175,7 +176,7 @@ export function ClueOutline({
   return (
     <div
       aria-hidden
-      className="absolute"
+      className="absolute select-none"
       style={{
         left: `${rect.x}%`,
         top: `${rect.y}%`,
