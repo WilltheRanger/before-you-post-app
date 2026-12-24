@@ -108,7 +108,15 @@ export function SettingsScreen(s: SettingsState) {
               {/* the close-up stands beside the words, and under them in a narrow card */}
               <div className="flex gap-4 px-5 py-5 @max-xl:flex-wrap">
                 <Caught fixed={s.screenSecurity} className="aspect-[7/4] w-[168px] @max-xl:order-last @max-xl:aspect-[3/1] @max-xl:w-full" />
-                <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer select-none flex-col gap-1">
+                <label
+                  htmlFor={`${ids}-guard`}
+                  // Firefox lets a click go by when the hand slips 3 px, so pass it on here
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.currentTarget.control?.click()
+                  }}
+                  className="flex min-w-0 flex-1 cursor-pointer select-none flex-col gap-1"
+                >
                   <span id={`${ids}-guard-name`} className="text-body text-ink-1">
                     Keep originals off screen
                   </span>
