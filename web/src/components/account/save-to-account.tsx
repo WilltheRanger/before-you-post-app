@@ -4,11 +4,13 @@ import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/sheet'
-import { savePhoto, useSession } from '@/lib/account'
+import { currentSession, savePhoto, useSession } from '@/lib/account'
 import { cn } from '@/lib/utils'
 import { useAuthFlow, type AuthMode, type AuthStep } from './auth'
 
 type SaveInput = Parameters<typeof savePhoto>[0]
+
+let failed = 0 // each message has its own name: one on its way out takes the next of its name with it
 
 /*
   "Save to your account" on a fixed photo. A quiet row, not a third button in the action bar: the
@@ -43,9 +45,11 @@ export function SaveToAccount({
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
       setSaved(true)
       onSaved?.()
-      toast.dismiss('unsaved')
+      toast.dismiss(`unsaved-${failed}`)
     } catch {
-      toast('We couldn’t save this photo. Try again.', { id: 'unsaved', duration: 4000 + Math.random() }) // another length starts its clock anew
+      toast.dismiss(`unsaved-${failed}`)
+      // private windows and full disks: another try would end the same
+      toast('We couldn’t save this photo. Download it instead.', { id: `unsaved-${++failed}`, duration: 4000 })
     } finally {
       setBusy(false)
     }
@@ -76,7 +80,7 @@ export function SaveToAccount({
           className="-ml-2 px-2 text-small"
           disabled={busy}
           onClick={() => {
-            if (session) return void save()
+            if (currentSession()) return void save() // it may have run out since the page was drawn
             setSheet(logins.current)
             setAsking(true)
           }}

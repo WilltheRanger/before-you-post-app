@@ -142,6 +142,13 @@ test('that a photo couldn’t be saved is said once, and no longer when it is', 
 test('the save sheet stands on a phone’s keyboard, as tall as its step, and goes down with it', async (t) => {
   // a keyboard, played: while a field has the focus it covers 336 px, and the view is shifted by 100, as on an iPhone
   const page = await answer(t, { phone: true, server: { known: false } }, `(() => {
+test('a login that ran out in an open tab is asked for again by the first press', async (t) => {
+  const page = await answer(t, { email: 'ana@example.com' })
+  await page.js('Date.now = ((now) => () => now() + 2 * 3600e3)(Date.now)')
+  await press(page, 'Save to your account')
+  await page.until(`${TITLE} === 'Log in to save this photo'`)
+})
+
     const view = new EventTarget()
     let keyboard = 0
     Object.defineProperties(view, { width: { get: () => innerWidth }, height: { get: () => innerHeight - keyboard }, offsetTop: { get: () => keyboard && 100 }, scale: { value: 1 } })
