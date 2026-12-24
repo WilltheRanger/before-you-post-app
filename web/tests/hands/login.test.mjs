@@ -57,7 +57,7 @@ test('the keyboard stays on a button at work, and goes on in the field it was fo
   await page.keys.press('Tab')
   const on = await page.frames(`document.activeElement.matches('${CODE}') ? 'the boxes' : document.activeElement.innerText`, async () => {
     await page.keys.press('Enter')
-    await page.until(`document.querySelector('form [role=status]')?.innerText === 'New code sent'`)
+    await page.until(`document.querySelector('form [role=status]')?.innerText === 'New code sent' && __seen.at(-1) === 'the boxes'`)
   })
   assert.deepEqual([...new Set(on)], ['Send a new code', 'the boxes'])
   assert.equal(await page.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }))`), false) // held down it counts once
