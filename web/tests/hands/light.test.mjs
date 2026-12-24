@@ -257,6 +257,20 @@ test('whoever goes on pressing where "Show me" was doesn’t leave the page with
   assert.deepEqual(page.errors, [])
 })
 
+test('a press that comes with the last buttons isn’t for them, with less motion either', async (t) => {
+  const page = await open(t, '#/', { still: true })
+  await page.show('#game')
+  const { cx, cy } = await page.at('Show me')
+  for (const left of [2, 1, 0]) {
+    await page.mouse.click(cx, cy)
+    await page.until(`${LEFT} === ${left}`)
+  }
+  await page.until(`!!document.querySelector('#game a')`, 9000)
+  await page.mouse.click(cx, cy)
+  await wait(100)
+  assert.equal(await page.js('location.hash'), '#/')
+})
+
 test('"Show me" brings the clue into a low window, and quick presses find one each', async (t) => {
   const page = await open(t, '#/', { width: 844, height: 390 })
   for (const left of [2, 1, 0]) {
@@ -284,7 +298,11 @@ test('with the keyboard, the focus is always on something that can be seen, and 
   const focus = `(({ textContent, tagName }) => tagName === 'BODY' ? '' : textContent)(document.activeElement)`
   assert.deepEqual([await page.js(focus), await page.js('scrollY')], ['Show me', at])
   await page.until(`${focus} === 'Fix a photo'`, 9000)
-  assert.equal(await page.js('scrollY'), at)
+  await page.keys.press('Enter') // somebody who goes on
+  assert.deepEqual([await page.js('location.hash'), await page.js('scrollY')], ['#/', at])
+  await wait(1000)
+  await page.keys.press('Enter')
+  await page.until(`location.hash === '#/check'`)
 })
 
 test('the keyboard keeps its place when a mouse finds the clues', async (t) => {

@@ -624,10 +624,13 @@ export function YouBeTheAI() {
           <div ref={actions} className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-3">
             {fixed ? (
               <>
-                <Button asChild className="animate-[hear-late_700ms_step-end]">
-                  <Link href="/check">Fix a photo</Link>
+                <Button asChild className="animate-[hear-late_1ms_700ms_backwards]">
+                  {/* it has the keyboard's focus at once, and hears a key no sooner than a press */}
+                  <Link href="/check" onClick={(e) => getComputedStyle(e.currentTarget).pointerEvents === 'none' && e.preventDefault()}>
+                    Fix a photo
+                  </Link>
                 </Button>
-                <button type="button" onClick={again} className="animate-[hear-late_700ms_step-end] rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
+                <button type="button" onClick={again} className="animate-[hear-late_1ms_700ms_backwards] rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
                   Play again
                 </button>
               </>

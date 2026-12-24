@@ -724,7 +724,8 @@ html.theme-swap::view-transition-new(root) {
   }
 }
 
-/* what comes in the place of "Show me" hears a press only after a moment: somebody may still be pressing there */
+/* for what comes where somebody may still be pressing: it hears nothing during the animation's delay, which stays when
+   motion is reduced */
 @keyframes hear-late {
   from {
     pointer-events: none;
