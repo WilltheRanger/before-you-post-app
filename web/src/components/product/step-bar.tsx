@@ -29,6 +29,8 @@ export function StepBar({
   const at = Math.min(active, steps.length - 1)
   const over = active >= steps.length
   const fill = 'absolute inset-0 rounded-full bg-ink-1'
+  // a name this long shares its line with the count only from 375 px on, every other one from 330
+  const long = steps.some((step) => step.length > 32)
   return (
     <div
       role="progressbar"
@@ -59,7 +61,7 @@ export function StepBar({
           {steps[at]}
         </span>
         {/* a narrow phone keeps the line for the name: on two, it would push the clues down */}
-        <span className={cn('tabular shrink-0 text-small text-ink-3 max-[374px]:hidden', over && 'invisible')}>
+        <span className={cn('tabular shrink-0 text-small text-ink-3', long ? 'max-[374px]:hidden' : 'max-[329px]:hidden', over && 'invisible')}>
           {at + 1} of {steps.length}
         </span>
       </p>
