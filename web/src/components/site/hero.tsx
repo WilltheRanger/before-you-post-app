@@ -46,7 +46,7 @@ export function Hero() {
       <div ref={bandRef} aria-hidden className="grain intro-band pointer-events-none absolute inset-x-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
         <div className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate_var(--run,running)] motion-reduce:animate-none" />
       </div>
-      <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-10 md:px-12 md:pb-16 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
+      <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-10 max-[375px]:pb-24 md:px-12 md:pb-16 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
         <div data-copy className="scheme-night flex flex-col items-start gap-6">
           <h1
             id="hero-title"
