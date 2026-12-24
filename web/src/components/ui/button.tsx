@@ -53,7 +53,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot.Root : 'button'
     // draggable: when the hand slips, a link is dragged and the press is lost
-    return <Comp ref={ref} draggable={asChild ? false : undefined} className={cn(buttonVariants({ variant, size }), className)} {...props} />
+    // tabIndex: without one, Safari gives a pressed button no focus, and a closed sheet has nothing to give it back to
+    const native = asChild ? { draggable: false } : { tabIndex: 0 }
+    return <Comp ref={ref} {...native} className={cn(buttonVariants({ variant, size }), className)} {...props} />
   },
 )
 Button.displayName = 'Button'
