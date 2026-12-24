@@ -25,6 +25,7 @@ import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/ph
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
+import { stayAwake } from '@/lib/awake'
 import { capabilities, closed, type Capabilities } from '@/lib/server'
 import { download, share } from '@/lib/share'
 import { spoken } from '@/lib/spoken'
@@ -214,6 +215,7 @@ export default function Check() {
     if (step !== 'scan' || !upload || !agreed) return
     const ctrl = new AbortController()
     const { signal } = ctrl
+    const sleep = stayAwake()
     async function fix({ file, sample, camera, scored, saved }: Upload) {
       // asked when they picked the photo; a server that was still waking up gets a second chance
       const can = await (server.current ?? capabilities()).catch(capabilities)
@@ -264,7 +266,10 @@ export default function Check() {
       else setWhy(reason)
     })
     // leaving the step (Close, another photo) drops the answer
-    return () => ctrl.abort()
+    return () => {
+      ctrl.abort()
+      sleep()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, upload, agreed])
 
