@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { open } from './browser.mjs'
+import { open, wait } from './browser.mjs'
 
 const ANSWER = '#/check?sample=porch&step=result'
 const PHOTO = '[aria-label="Compare original and fixed photo"]' // what the divider is dragged by
@@ -16,13 +16,23 @@ const DRAWN = `${STROKES}.filter((l) => l.style.strokeDashoffset === '0').length
 
 test('the divider is under the hand in every frame, and the keys take it by whole percents', async (t) => {
   const page = await open(t, ANSWER, { still: true })
-  await page.js(`addEventListener('pointermove', (e) => (window.hand = e.clientX), true)`)
   const { cx, cy } = await page.at('[role=slider]')
   await page.mouse.glide([cx, cy])
+  // how far the line is from the hand in what each frame is about to paint
+  await page.js(`(() => {
+    window.off = []
+    addEventListener('pointermove', (e) => (window.hand = e.clientX), true)
+    const look = () => {
+      if (window.hand) queueMicrotask(() => off.push(Math.abs(${X} - hand)))
+      requestAnimationFrame(look)
+    }
+    look()
+  })()`)
   await page.mouse.press()
-  const off = await page.frames(`Math.abs(${X} - hand)`, () => page.mouse.glide([cx - 60, cy, 1200]))
+  await page.mouse.glide([cx - 60, cy, 1200], [cx - 300, cy, 300])
   await page.mouse.release()
-  assert.ok(Math.max(...off) < 1, `up to ${Math.max(...off)} px away`)
+  const off = await page.js('Math.max(...off)')
+  assert.ok(off < 1, `up to ${off} px away`)
   await page.mouse.click(cx + 100, cy + 150)
   assert.ok(Math.abs((await page.js(X)) - cx - 100) < 1, 'a press elsewhere brings it there')
   const next = Math.ceil(await page.js(AT)) - 1
@@ -34,13 +44,17 @@ test('the divider is under the hand in every frame, and the keys take it by whol
   assert.deepEqual(keyed, [next, next - 1, next + 9])
 })
 
-test('two fingers zoom the photo, and the divider stays', async (t) => {
+test('two fingers zoom the photo, one then looks around in it, and the divider stays', async (t) => {
   const page = await open(t, ANSWER, { phone: true, still: true })
   const was = await page.js(AT)
   const { cx, cy } = await page.at(PHOTO)
   await page.finger.spread(cx - 30, cy - 90)
   assert.equal(await page.js(AT), was)
   await page.until('visualViewport.scale > 1.5')
+  const [scale, left] = await page.js('[visualViewport.scale, visualViewport.offsetLeft]')
+  await page.finger.pull([275 / scale, 420 / scale], [-160 / scale, 0]) // Chrome counts these in the page's pixels
+  assert.ok((await page.js('visualViewport.offsetLeft')) > left + 80 / scale, 'the view moved')
+  assert.equal(await page.js(AT), was)
 })
 
 test('a finger that scrolls past, or stops the gliding page, leaves the divider, and a tap brings it', async (t) => {
@@ -70,7 +84,8 @@ test('a finger that scrolls past, or stops the gliding page, leaves the divider,
   assert.equal(await page.js(AT), was, 'it stopped the page')
 
   await page.show(PASS, 100)
-  await page.finger.tap(200, 480)
+  await page.finger.pull([350, 480], [-310, 0], { ms: 100 })
+  await page.finger.tap(200, 480) // Chrome makes no click for it so soon after
   assert.ok(Math.abs((await page.js(X)) - 200) < 2, 'it tapped')
 })
 
@@ -99,24 +114,26 @@ test('the first key ends the marking and shows the line it moves', async (t) => 
   await page.until(`getComputedStyle(${LINE}).opacity === '1'`)
 })
 
-test('when the phone is turned, a divider nobody has moved keeps its place in the picture', async (t) => {
-  const page = await open(t, '#/', { phone: true, still: true })
-  await page.show(PASS, 100)
-  await page.until(THERE)
-  const crop = `document.querySelector('[aria-labelledby="again-title"] svg:has(mask)').getAttribute('viewBox')`
-  const place = `(([x, , w]) => x + (w * ${AT}) / 100)(${crop}.split(' ').map(Number))` // in the photo's own pixels
-  const turn = async (shape) => {
-    const was = await page.js(crop)
-    await page.js(`(document.querySelector('${PASS}').style.aspectRatio = '${shape}', 0)`)
-    await page.until(`${crop} !== '${was}'`)
-  }
-  const was = await page.js(place)
-  for (const shape of ['844 / 366', '4 / 5']) {
-    await turn(shape)
-    assert.ok(Math.abs((await page.js(place)) - was) < 10, `${shape}: ${await page.js(place)}, and it was ${was}`)
-  }
-  await page.finger.tap(300, 400)
-  const moved = await page.js(AT)
-  await turn('844 / 366')
-  assert.equal(await page.js(AT), moved, 'one that was moved stays')
-})
+for (const still of [false, true])
+  test(`when the phone is turned, a divider nobody has moved keeps its place in the picture${still ? ', with less motion too' : ''}`, async (t) => {
+    const page = await open(t, '#/', { phone: true, still })
+    await page.show(PASS, 100)
+    await page.until(`${THERE} && ${AT} === 42`, 12000)
+    await wait(200) // the last of the glide
+    const crop = `document.querySelector('[aria-labelledby="again-title"] svg:has(mask)').getAttribute('viewBox')`
+    const place = `(([x, , w]) => x + (w * ${AT}) / 100)(${crop}.split(' ').map(Number))` // in the photo's own pixels
+    const turn = async (shape) => {
+      const was = await page.js(crop)
+      await page.js(`(document.querySelector('${PASS}').style.aspectRatio = '${shape}', 0)`)
+      await page.until(`${crop} !== '${was}'`)
+    }
+    const was = await page.js(place)
+    for (const shape of ['844 / 366', '4 / 5']) {
+      await turn(shape)
+      assert.ok(Math.abs((await page.js(place)) - was) < 10, `${shape}: ${await page.js(place)}, and it was ${was}`)
+    }
+    await page.finger.tap(300, 400)
+    const moved = await page.js(AT)
+    await turn('844 / 366')
+    assert.equal(await page.js(AT), moved, 'one that was moved stays')
+  })
