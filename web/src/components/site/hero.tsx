@@ -70,7 +70,7 @@ export function Hero() {
             <Link
               href="/check?sample=porch"
               draggable={false} // or the browser starts to drag it when the hand slips
-              className="group -my-2.5 inline-flex items-center gap-2 rounded-sm py-2.5 text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink"
+              className="group -my-2.5 inline-flex select-none items-center gap-2 rounded-sm py-2.5 text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink"
             >
               Try this photo
               <HoverArrow />
