@@ -202,6 +202,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [beat, setBeat] = React.useState(0)
   const [inView, setInView] = React.useState(false)
+  const [here, setHere] = React.useState(false) // the photo: on a slow line nothing is found in an empty card
 
   React.useEffect(() => {
     const el = boxRef.current
@@ -212,16 +213,16 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   }, [])
 
   React.useEffect(() => {
-    if (reduced || !inView) return
+    if (reduced || !inView || !here) return
     const t = window.setTimeout(() => setBeat((b) => (b + 1) % BEATS.length), BEATS[beat][1])
     return () => window.clearTimeout(t)
-  }, [beat, inView, reduced])
+  }, [beat, inView, here, reduced])
 
   const phase: Phase = reduced ? 'far' : BEATS[beat][0]
   const wiped = phase === 'fixing' || phase === 'far'
   // The fixed photo stays uncovered through the reset, so it fades away instead of cutting out.
   const fixedOpen = wiped || phase === 'reset'
-  const shown = SHOWN[phase]
+  const shown = here ? SHOWN[phase] : 0
   // The labels never ride the wipe, or one half-cut against the other reads "Swumber" (the
   // reviewer, Dec 20): the clue names fade out as the fix starts, before the edge reaches them,
   // and "Swapped" fades in once the edge has passed every box.
@@ -246,6 +247,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
             alt=""
             draggable={false}
             fetchPriority="high"
+            onLoad={() => setHere(true)}
             className="absolute inset-0 size-full select-none object-cover"
           />
           {marked.slice(0, shown).map((c) => (
