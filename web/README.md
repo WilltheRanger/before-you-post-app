@@ -7,9 +7,12 @@ cd web
 npm ci
 npm run dev
 npm test
+npm run hands
 npm run typecheck
 npm run build
 ```
+
+`npm run hands` plays with the page as a person does, with a real mouse and finger, in the Chrome of your computer: it opens without a window and needs no package. It takes about 20 seconds. `SITE=http://localhost:5173/ npm run hands` tries a site that is already running.
 
 Open [the app](http://localhost:5173/#/check). Without a server it only plays its samples, and says so when somebody picks a photo.
 
