@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
 import { logOut, useSession } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
+import { useOpening } from '@/lib/hash-location'
 import { goTo, hearBack, keepPlace, takeKeyboard } from '@/lib/place'
 import { readPrefs } from '@/lib/preferences'
 import { useMedia } from '@/lib/use-media'
@@ -102,6 +103,7 @@ export function SiteNav() {
   }, [wide])
   const onDark = useOverDark()
   const session = useSession()
+  const leaving = useOpening() // then the name calls the other page off, as any link to this one does
   return (
     // nothing of it may hear presses at the window's upper edge: what does is what Chrome keeps in place when a phone is turned
     <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
@@ -114,7 +116,7 @@ export function SiteNav() {
           onDark && 'scheme-night',
         )}
       >
-        <Link href="/" onClick={toTop} aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
+        <Link href="/" onClick={leaving ? undefined : toTop} aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
@@ -161,7 +163,7 @@ export function SiteNav() {
                   href="/"
                   onClick={(e) => {
                     setOpen(false)
-                    toTop(e)
+                    if (!leaving) toTop(e)
                   }}
                   aria-label="Before You Post, home"
                   className="-my-2.5 rounded-md py-2.5"
