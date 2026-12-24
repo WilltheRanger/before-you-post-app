@@ -5,6 +5,7 @@ import type { CompareHandle } from '@/components/product/compare-handle'
 import { CompareSlider } from '@/components/product/compare-slider'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { getSample } from '@/lib/samples'
+import { useRunInSight } from '@/lib/in-sight'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 
@@ -59,6 +60,7 @@ const MARKS: { type: string; points: Pt[]; axis: [Pt, Pt]; width: number }[] = [
 export function CheckedAgain() {
   const reduced = useReducedMotion()
   const frame = React.useRef<HTMLDivElement>(null)
+  useRunInSight(frame) // the dots of its label
   // the photo comes in once its frame has been measured, before anything is painted
   const [aspect, setAspect] = React.useState<number | null>(null)
   const [inView, setInView] = React.useState(false)

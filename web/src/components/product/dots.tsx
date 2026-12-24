@@ -8,7 +8,7 @@ export function Dots({ className }: { className?: string }) {
         <span
           key={i}
           className="size-[5px] rounded-full bg-current"
-          style={{ animation: `dot-step 1.2s var(--ease) ${i * 160}ms infinite` }}
+          style={{ animation: `dot-step 1.2s var(--ease) ${i * 160}ms infinite var(--run, running)` }}
         />
       ))}
     </span>
