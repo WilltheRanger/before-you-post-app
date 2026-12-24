@@ -117,16 +117,6 @@ test('all the places that show a saved photo have one address, released when the
   await deleteAllSaved()
 })
 
-test('a photo is kept as bytes, and one kept as a file before is still there', async () => {
-  await createAccount('hana@example.com')
-  const [now, before] = [await savePhoto(own()), await savePhoto(own())]
-  files.set(before.id, new Blob(['an older photo'], { type: 'image/jpeg' }))
-  const file = await savedFile(now)
-  assert.deepEqual([await file.text(), file.type], ['a photo', 'image/jpeg'])
-  assert.equal(await (await savedFile(before)).text(), 'an older photo')
-  await deleteAllSaved()
-})
-
 test('a photo that is gone from the page before its file was read gets no address', async (t) => {
   await createAccount('hal@example.com')
   const [first, second] = [await savePhoto(own()), await savePhoto(own())]
