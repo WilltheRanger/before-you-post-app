@@ -105,7 +105,7 @@ function fromServer(ctx: FlowCtx) {
   takes that place as soon as there is one, so it never moves or changes size from the first look to the
   answer. On a desktop it is the whole left side of the window, as tall as the window under the header,
   with no frame and no radius; it stays put if the words run longer than the window. On a phone it runs
-  edge to edge across the screen. A very tall window caps it at 62% of the width and centres it. A
+  edge to edge across the screen. A tall window caps it at 62% of the width (a low one at 56%) and centres it. A
   screenshot can't fill a photo's shape, so it sits in the middle of the same space on a quiet ground. So
   does a photo too tall for a phone's window, so the headline under it always shows without scrolling.
 */
@@ -224,7 +224,8 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     )
   return (
     <div
-      className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken', className)}
+      // in a low window the words get more of the width, or they push the consent step's button out of it
+      className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken [@media(max-height:720px)]:max-w-[56vw]', className)}
       style={{ width: `min(62vw, calc((100dvh - 64px) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
     >
       <Fit aspect={sample.aspect}>{photo}</Fit>
@@ -676,8 +677,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          {/* a little closer together on a phone with its browser bars showing, so all four lines fit above the bar */}
-          <ul className={cn('flex flex-col gap-4', compact && '[@media(max-height:700px)]:gap-3')}>
+          {/* a little closer together in a low window, so all four lines fit above the buttons */}
+          <ul className="flex flex-col gap-4 [@media(max-height:700px)]:gap-3">
             <Fact icon={Server}>
               {sample.clues.some((c) => c.group === 'Hidden data')
                 ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
@@ -954,6 +955,8 @@ export function PanelShell({
             // scrolled to, it stops clear of the header, or with a line of its reason over a phone's buttons
             'scroll-mb-30 scroll-mt-20 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
+            // on one line, where its buttons have to fit into a low window with everything above them
+            !compact && !pinned && '[@media(max-height:640px)]:text-[24px] [@media(max-height:640px)]:leading-[30px] [@media(max-height:640px)]:tracking-[-0.01em]',
             // on the band the heading has room to be the screen's headline, like the desktop start's
             onBand && 'text-[34px] leading-[40px] tracking-[-0.02em]',
           )}
