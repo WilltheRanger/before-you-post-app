@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
-import { closing, nearest, wantsLight, type Spot } from '@/lib/light'
+import { closing, nearest, SLIP, wantsLight, type Spot } from '@/lib/light'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
@@ -255,11 +255,15 @@ export function YouBeTheAI() {
   }, [all, onScreen, fixed, state.fix, reduced])
 
   // A finger that has just come down may be about to scroll the page: it has the light once it shows that it wants it.
-  const finger = React.useRef<{ x: number; y: number; at: number; on: boolean; has: boolean } | null>(null)
+  // Until it has gone further than a tap that rolls, the light stays where it is.
+  const finger = React.useRef<{ x: number; y: number; at: number; on: boolean; has: boolean; far: boolean } | null>(null)
   const wants = (at: { clientX: number; clientY: number }, now: number) => {
     const f = finger.current
-    if (f) f.has ||= wantsLight(at.clientX - f.x, at.clientY - f.y, now - f.at, f.on)
-    return !!f?.has
+    if (!f) return false
+    const [dx, dy] = [at.clientX - f.x, at.clientY - f.y]
+    f.has ||= wantsLight(dx, dy, now - f.at, f.on)
+    f.far ||= Math.hypot(dx, dy) > SLIP
+    return f.has
   }
   // pulling the light up or down must not scroll the page as well; Chrome only heeds this on the section itself
   React.useEffect(() => {
@@ -296,13 +300,13 @@ export function YouBeTheAI() {
       const f = finger.current
       if (e.type === 'pointerdown') {
         const on = Math.hypot(x - L.to.x - L.gap.x, y - L.to.y - L.gap.y) < L.g.r + GRIP
-        finger.current = aside && !on ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp, on, has: false }
+        finger.current = aside && !on ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp, on, has: false, far: false }
         return
       }
       if (e.type === 'pointerup') {
         letGo()
-        if (!f || f.has) return
-      } else if (wants(e, e.timeStamp)) y -= L.g.r + 10 // above the finger, which would cover what it shows
+        if (!f || f.far) return
+      } else if (wants(e, e.timeStamp) && f?.far) y -= L.g.r + 10 // above the finger, which would cover what it shows
       else return
       x = Math.max(0, Math.min(b.width, x))
       // not up under the page's header, and on a phone not down over the words

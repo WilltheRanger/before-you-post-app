@@ -23,12 +23,17 @@ test('a finger on the light pulls it any way, and one that flicks past scrolls t
   assert.equal(wantsLight(0, -12, 150, true), true)
   assert.equal(wantsLight(6, 12, 150, true), true)
   assert.equal(wantsLight(0, -12, 40, true), false)
+  // on a busy phone the first move heard can come late, and is a long one
+  assert.equal(wantsLight(0, -78, 117, true), false)
 })
 
 test('beside the light a finger scrolls up and down, and has the light come when it moves sideways', () => {
   assert.equal(wantsLight(0, -12, 400, false), false)
   assert.equal(wantsLight(5, 12, 400, false), false)
   assert.equal(wantsLight(12, 5, 20, false), true)
+  // a thumb rolls a little to the side before it goes up, and in a tap
+  assert.equal(wantsLight(1, -0.3, 8, false), false)
+  assert.equal(wantsLight(6, 0, 60, false), false)
 })
 
 test('between two clues the light is on the nearer one', () => {

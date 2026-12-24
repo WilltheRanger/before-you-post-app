@@ -16,15 +16,18 @@ export function closing({ x, y }: Spot, ms: number, held: boolean): Spot {
   return { x: x * k, y: y * k }
 }
 
-/** Up or down sooner than this after it came down, in ms, a finger is on its way past. */
+/** Up or down sooner than this after it came down, in ms, a finger is on its way past; or faster than this, in px a ms. */
 const FLICK = 90
+const PAST = 0.4
+/** A finger that is put down rolls a little. Moved less than this, in CSS pixels, it has only tapped. */
+export const SLIP = 8
 
 /**
  * Whether a finger that moved wants the light or the page. Sideways it is the light, wherever it came
  * down. Up and down it is the page, unless the finger took hold of the light itself.
  */
 export function wantsLight(dx: number, dy: number, ms: number, onLight: boolean) {
-  return Math.abs(dx) > Math.abs(dy) || (onLight && ms > FLICK)
+  return Math.abs(dx) > Math.max(SLIP, Math.abs(dy)) || (onLight && ms > FLICK && Math.hypot(dx, dy) < PAST * ms)
 }
 
 /** The clue nearest to a place in the photo, and how far away its box is. */
