@@ -5,6 +5,7 @@ import { HoverArrow } from '@/components/ui/hover-arrow'
 import { ClueOutline } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
 import { PinComma } from '@/components/site/pin-comma'
+import { useRunInSight } from '@/lib/in-sight'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 
@@ -30,12 +31,13 @@ export function Hero() {
   const bandRef = React.useRef<HTMLDivElement>(null)
   const markRef = React.useRef<HTMLDivElement>(null)
   useSky(heroRef, cardRef, bandRef, markRef)
+  useRunInSight(bandRef)
   return (
     <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
       {/* the nav keeps its dark glass while the sky is behind it, until the edge passes it halfway across */}
       <div ref={markRef} aria-hidden data-nav-dark className="pointer-events-none absolute inset-x-0" />
       <div ref={bandRef} aria-hidden className="grain intro-band pointer-events-none absolute inset-x-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
-        <div className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none" />
+        <div className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate_var(--run,running)] motion-reduce:animate-none" />
       </div>
       <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-10 md:px-12 md:pb-16 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
         <div data-copy className="scheme-night flex flex-col items-start gap-6">

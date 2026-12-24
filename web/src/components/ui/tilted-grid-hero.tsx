@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ClueOutline } from "@/components/product/photo-slot";
+import { useRunInSight } from "@/lib/in-sight";
 import type { Rect } from "@/lib/samples";
 import { cn } from "@/lib/utils";
 
@@ -19,15 +20,17 @@ import { cn } from "@/lib/utils";
  * the arc it sits. The band is transform-only on the compositor; the fade
  * is a static mask over it.
  *
- * The only JS is a ResizeObserver that sizes the loop, and a handler that
- * hands a tile its next image each time it wraps, out of sight.
+ * The only JS is a ResizeObserver that sizes the loop, an observer that
+ * stops it while nobody can see it, and a handler that hands a tile its
+ * next image each time it wraps, out of sight.
  *
  * From 21st.dev (the owner's pick, Dec 20), copied as given except: no
  * "use client" (this is a Vite app, not React Server Components), the
- * reduced-motion fix below, a fresh start whenever the frame's width
- * changes how many tiles the loop needs (see the band's key), and the mark
- * on each photo, which is drawn in every strip like the photo and so bends
- * with it.
+ * reduced-motion fix below, that stop, tiles that wait out of sight
+ * instead of being hidden (see `wait`), a fresh start whenever the frame's
+ * width changes how many tiles the loop needs (see the band's key), and
+ * the mark on each photo, which is drawn in every strip like the photo and
+ * so bends with it.
  * ─────────────────────────────────────────────────────────────── */
 
 // Strips per tile. Each is a few degrees of arc, too little to read as a
@@ -149,6 +152,7 @@ export function TiltedGridHero({
   ...props
 }: React.ComponentProps<"div"> & TiltedGridHeroProps) {
   const ref = React.useRef<HTMLDivElement>(null);
+  useRunInSight(ref);
   const id = React.useId().replace(/[^a-zA-Z0-9]/g, "");
   const orbit = `tgh-o-${id}`;
   const tile = `tgh-t-${id}`;
@@ -211,15 +215,15 @@ export function TiltedGridHero({
   const turn = (deg: number) =>
     `translateZ(${radius}) rotateY(${+deg.toFixed(4)}deg) translateZ(-${radius})`;
 
-  // Beyond `limit` a tile is wholly off-screen, so it is hidden there. The
-  // loop's ends, where it wraps, fall inside that stretch, and so do tiles
-  // swinging round behind the camera.
-  const hide = +(((sweep - limit) / (2 * sweep || 1)) * 100).toFixed(4);
+  // Beyond `limit` a tile is wholly off-screen, so it waits there, short of
+  // swinging round behind the camera, and the loop's ends, where it wraps,
+  // fall inside that stretch. (As given, it went on there, hidden, but a
+  // change of `visibility` keeps the whole animation off the compositor.)
+  const wait = +(((sweep - limit) / (2 * sweep || 1)) * 100).toFixed(4);
   const css =
     `@keyframes ${orbit}{` +
-    `from{transform:${turn(-sweep)}}to{transform:${turn(sweep)}}` +
-    `0%,${hide}%,${100 - hide}%,100%{visibility:hidden}` +
-    `${hide + 0.001}%,${100 - hide - 0.001}%{visibility:visible}}` +
+    `0%,${wait}%{transform:${turn(-limit)}}` +
+    `${100 - wait}%,100%{transform:${turn(limit)}}}` +
     // Pausing rather than removing the motion keeps the band whole: every
     // tile is already placed by its negative delay, so it freezes as a
     // finished still.
@@ -285,7 +289,7 @@ export function TiltedGridHero({
                 height: u(1),
                 transformStyle: "preserve-3d",
                 // Tile t starts t tiles along the loop.
-                animation: `${orbit} ${duration}s linear ${-t * speed}s infinite`,
+                animation: `${orbit} ${duration}s linear ${-t * speed}s infinite var(--run, running)`,
               }}
               onAnimationIteration={(e) => {
                 // elapsedTime counts whole loops, missed events included.
