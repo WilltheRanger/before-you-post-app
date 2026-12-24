@@ -95,11 +95,20 @@ test('in high contrast the code has six boxes with each digit once, what lies ov
   await page.keys.press('Escape')
   await page.js(`location.hash = '#/check?sample=porch'`)
   await page.until(LISTED)
-  const [track, fill] = await page.js(`(() => {
+  const how = await page.js(`(() => {
     const part = document.querySelector('[role=progressbar] > div > span')
-    return [part, part.lastElementChild].map((e) => getComputedStyle(e).backgroundColor)
+    return [getComputedStyle(part).outlineStyle, getComputedStyle(part.lastElementChild).backgroundColor === getComputedStyle(document.body).color]
   })()`)
-  assert.notEqual(fill, track)
+  assert.deepEqual(how, ['solid', true], 'nobody sees how far the work is')
+})
+
+test('in high contrast the marks that are nothing but a colour are still seen on the landing page', async (t) => {
+  const page = await open(t, '#/', { contrast: true })
+  const lost = await page.js(`['#how [role=img] > span', 'li > .bg-highlight'].filter((marks) => {
+    const found = [...document.querySelectorAll(marks)]
+    return !found.length || found.some((e) => getComputedStyle(e).backgroundColor === getComputedStyle(document.body).backgroundColor)
+  })`)
+  assert.deepEqual(lost, [])
 })
 
 test('a sample that a link opens in a tab behind waits until somebody looks', async (t) => {

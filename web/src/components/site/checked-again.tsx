@@ -144,7 +144,7 @@ export function CheckedAgain() {
               >
                 {/* data in the file has nothing to highlight, so it shows a file mark */}
                 {c.rect ? (
-                  <span aria-hidden className="h-2.5 w-4 shrink-0 rounded-[3px] bg-highlight" />
+                  <span aria-hidden className="h-2.5 w-4 shrink-0 rounded-[3px] bg-highlight forced-color-adjust-none" />
                 ) : (
                   <File aria-hidden className="h-3.5 w-4 shrink-0 text-ink-2" strokeWidth={2} />
                 )}

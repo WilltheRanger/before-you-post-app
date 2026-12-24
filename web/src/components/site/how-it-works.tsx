@@ -99,7 +99,7 @@ export function HowItWorks() {
                   AI
                   <span role="img" aria-label={step.requests ? `${step.requests} requests` : 'No requests'} className="flex gap-1">
                     {Array.from({ length: step.requests }, (_, n) => (
-                      <span key={n} className="size-2 rounded-full bg-ink-1" />
+                      <span key={n} className="size-2 rounded-full bg-ink-1 forced-colors:bg-[CanvasText]" />
                     ))}
                   </span>
                 </p>
