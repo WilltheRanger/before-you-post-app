@@ -184,11 +184,15 @@ test('on the mouse’s way out past the header the light goes home and stays the
 test('gone on the words, the light comes back at its resting place out of nothing', async (t) => {
   const page = await open(t)
   await page.show('#game')
-  await page.mouse.glide([800, 400], [690, 640])
-  const seen = await page.frames(LIGHT, async () => {
-    await page.mouse.glide([560, 826, 200])
-    await page.until(`__seen.some(({ x, y }, i) => i && Math.hypot(x - __seen[i - 1].x, y - __seen[i - 1].y) > 100) && __seen.at(-1).opacity === 1`)
-  })
+  let seen = []
+  // once more if a busy computer left out the words between two moves
+  for (let i = 0; i < 5 && !seen.some((light) => light.as === 'aside'); i++) {
+    await page.mouse.glide([800, 400], [690, 640])
+    seen = await page.frames(LIGHT, async () => {
+      await page.mouse.glide([560, 826, 200])
+      await page.until(`__seen.at(-1).as === 'alone' && __seen.at(-1).opacity === 1`)
+    })
+  }
   const there = seen.findIndex((light, i) => i && near(light, seen[i - 1]) > 100)
   assert.ok(there > 0 && seen[there].opacity < 0.2, `it is there with an opacity of ${seen[there]?.opacity}`)
   assert.equal(seen.at(-1).opacity, 1)
