@@ -602,10 +602,16 @@
     color var(--dur-press) var(--ease),
     background-size 320ms var(--ease);
 }
-.nav-link:hover,
 .nav-link:focus-visible {
   background-position-x: left;
   background-size: 100% 1.5px;
+}
+/* a touch screen would keep it under the link that was tapped */
+@media (hover: hover) {
+  .nav-link:hover {
+    background-position-x: left;
+    background-size: 100% 1.5px;
+  }
 }
 
 /* 5 · app steps: the words and actions cross-fade with a short rise; the photo stays put and only
