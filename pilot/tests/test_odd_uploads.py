@@ -5,8 +5,8 @@ details that can be read but not written (a maker saved as a number, say) broke 
 upright was checked. And text from the phone nested thousands of lists deep, or with a number thousands of
 digits long. And a PNG with a text field called "photoshop" or "transparency".
 
-Also animated pictures, which used to get an answer about the first of them alone, and ones so narrow that nothing is
-left of them at the size we look at.
+Also animated pictures, which used to get an answer about the first of them alone, ones so narrow that nothing is
+left of them at the size we look at, and empty ones, which passed.
 """
 
 import io
@@ -94,6 +94,21 @@ def test_a_photo_that_would_shrink_to_a_line_is_refused_before_it_costs_anything
     r = fix(client(), saved(picture(*size)), stream="true")
     assert (r.status_code, r.text) == (400, '{"detail":"image dimensions out of range"}')
     assert decode_safely(saved(picture(1000, 60)), long_edge=1024, **LIMITS).size == (1000, 60)
+
+
+@pytest.mark.parametrize("fmt", ["JPEG", "WEBP", "PNG"])
+@pytest.mark.parametrize("colour", ["white", "black"])
+@pytest.mark.parametrize("send", [post, fix])
+def test_a_copy_that_came_out_empty_is_refused(send, colour, fmt):
+    # Safari can send one instead of the photo. It has no clue on it, so somebody's street would have "passed".
+    r = send(client(), saved(Image.new("RGB", (2048, 1536), colour), fmt), stream="true")
+    assert (r.status_code, r.text) == (400, '{"detail":"nothing on this picture"}')
+
+
+@pytest.mark.parametrize(("darkest", "brightest"), [(0, 20), (225, 255)], ids=["at night", "in the snow"])
+def test_a_very_dark_or_very_bright_photo_is_not_an_empty_one(darkest, brightest):
+    photo = picture(640, 480).point(lambda v: darkest + v * (brightest - darkest) // 255)
+    assert post(client(), saved(photo)).status_code == 200
 
 
 @pytest.mark.parametrize("texts", ["[" * 5000, "[" * 5000 + "]" * 5000, "[" + "9" * 5000 + "]"])

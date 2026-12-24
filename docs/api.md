@@ -303,7 +303,7 @@ server doesn't send either.
 
 | Status | Meaning |
 |---|---|
-| 400 | bad file, missing consent, bad location, or a request that is too large: more than a 15 MB photo and a little room for its fields, or 64 KB where no photo belongs |
+| 400 | bad file, a picture that is all white or all black (Safari can fail to draw the photo it sends), missing consent, bad location, or a request that is too large: more than a 15 MB photo and a little room for its fields, or 64 KB where no photo belongs |
 | 403 | under 18, or the bot check failed |
 | 404 | Requested edit or server fixer is disabled |
 | 408 | The request took longer than 90 seconds to arrive |

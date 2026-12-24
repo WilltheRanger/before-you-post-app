@@ -45,7 +45,7 @@ from .fix.finders import make_finders
 from .fix.own_reader import own_finders
 from .fix.flow import FixPipeline
 from .geo import valid_lat_lon
-from .images import ImageRejected, decode_safely, encode_jpeg, salted_fingerprint
+from .images import ImageRejected, decode_safely, encode_jpeg, is_empty, salted_fingerprint
 from .limits import CallBudget, DailyBudget, Reservation, SpendGuard, client_limiter, paid_from, photo_limiter
 from .metadata import scan_hidden_data
 from .store import MemoryPhotoSlots, NoCounts, SupabaseStore
@@ -465,6 +465,8 @@ def create_app(
         img = decode_safely(
             image_bytes, max_bytes=settings.max_upload_bytes, max_pixels=settings.max_pixels, long_edge=1024
         )
+        if is_empty(img):  # no clue to find on it, so it would pass
+            raise ImageRejected("nothing on this picture")
         return salted_fingerprint(img, settings.fingerprint_salt)
 
     async def gate(
