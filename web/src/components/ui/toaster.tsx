@@ -23,8 +23,9 @@ export function Toaster() {
         style={{ zIndex: 55 }} // over an open saved photo (50), under a sheet or a question (60)
         swipeDirections={['left', 'right']} // up and down, the finger scrolls the page
         toastOptions={{
+          // in a wide window each is as wide as its words, so the one behind would stick out as an empty slab
           className:
-            '!touch-pan-y text-balance focus-visible:![outline:2px_solid_var(--focus)] focus-visible:!outline-offset-2 min-[601px]:!w-max min-[601px]:!max-w-[280px]',
+            '!touch-pan-y text-balance focus-visible:![outline:2px_solid_var(--focus)] focus-visible:!outline-offset-2 min-[601px]:!w-max min-[601px]:!max-w-[280px] min-[601px]:data-[front=false]:data-[expanded=false]:!opacity-0',
           style: {
             background: 'var(--ink-1)',
             color: 'var(--page)',
