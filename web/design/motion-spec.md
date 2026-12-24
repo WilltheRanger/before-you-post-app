@@ -69,14 +69,15 @@ Round 9, the app's wait and its result. The photo and the headline stay where th
 | Step bar | a step runs | the running part | transform | fills with the clues swapped so far (300ms), or on its own to 88%, quick at first and then slower | up to 26s; 900ms in a sample |
 | Slider glide | 500ms after the answer, once | the divider, and the fixed side with it | x; clip | from the original whole (a sample: the fixed copy whole) to the middle, or beside it where it would cut a label or a number | 1100ms, ease-out. Taking hold of the slider stops it, a finger that scrolls past doesn't; under reduced motion it rests there at once |
 
-Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game plays once, by itself or in someone's hand, only while it fills half the window; nothing in it loops.
+Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game plays once, by itself or in someone's hand, only while it fills half the window; nothing in it loops. How the light moves is in `lib/light.ts` (Dec 23).
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
 | Pin to comma | on load, once | the headline's comma | transform, opacity; then the path | drops from 1.2em above at 2.6×, lands, then its tail swings past the comma and settles | drop 400ms after 580ms, ease-in; bend 620ms, a damped spring. On phones the hole closes as it bends |
-| The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, until someone takes it | the round light, its soft pool | transform | eases toward the pointer (0.26 of the way a frame), or to the next clue (0.055) | runs only while it moves |
+| The light | pointer; "Show me"; by itself 900ms after the section comes into view, then 3.4s after each find, while nobody has it | the round light, its soft pool | translate, transform | in a hand it moves with it at once, and only the way from where it was picked up closes (to a third every 55ms); by itself it eases to the next clue (to a third every 295ms) | runs only while it moves |
+| The light on the words | the mouse comes onto the words or leaves them by 24px | the same | opacity, scale | 1 ↔ 0, 1 ↔ 0.75, the arrow in its place | 140ms, `--ease` |
 | The ring | distance to the nearest clue | the light's edge | colour | white → highlighter yellow, from 230 to 60 of the photo's pixels away | follows the light |
-| The guess | a clue is found (the light on it for 150ms) | the giant word's letters | transform, opacity | the old letters sink, then the new ones come up from behind the rooftops, 42ms apart; "Your" stays while only the end changes | 220ms out; 620ms in, from 140ms |
+| The guess | a clue is found (the middle of the light within 18 of the photo's pixels of it for 150ms) | the giant word's letters | transform, opacity | the old letters sink, then the new ones come up from behind the rooftops, 42ms apart; "Your" stays while only the end changes | 220ms out; 620ms in, from 140ms |
 | The sky | the same | two warmer skies over the cold one | opacity | 0 ↔ 1 | 800ms, `--ease` |
 | Porch light | the last clue is found | the lit porch | opacity | 0 → 1 | 700ms, `--ease` |
 | The fix | by itself, 2.4s after the last clue | one white line; the ember sky and the porch light go, the stand-ins come, in the street and inside the light | one length, `--fix-x`, that places the line and every clip-path, so they can't drift apart | left to right | 1400ms, `--ease-sweep` |

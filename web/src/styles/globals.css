@@ -724,7 +724,11 @@ html.theme-swap::view-transition-new(root) {
 .night-sky[data-sky='hot'] {
   background: linear-gradient(180deg, #1a0e2a 0, #4d1637 calc(var(--hz) * 0.3), #8e1d2c calc(var(--hz) * 0.54), #b3261e calc(var(--hz) * 0.7), #e2583a calc(var(--hz) * 0.88), #f7a35c var(--hz));
 }
-/* the photo's edge melts into the night inside the light */
+/* the sky inside the light: the porch photo's own, over the whole street */
+.night-day {
+  background: linear-gradient(180deg, #5c99dd, #6094c9 var(--hz));
+}
+/* the photo's edge melts into the street inside the light */
 .porch-edge {
   mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent), linear-gradient(180deg, transparent, black 5%, black);
   mask-composite: intersect;
@@ -751,9 +755,6 @@ html.theme-swap::view-transition-new(root) {
 }
 .night-behind {
   clip-path: inset(0 calc(100% - var(--fix-x)) 0 0);
-}
-.night-behind-lens {
-  clip-path: inset(0 calc(100% - (var(--fix-x) + var(--lens-shift, 0px)) / var(--lens-k)) 0 0);
 }
 .night-line {
   left: var(--fix-x);
