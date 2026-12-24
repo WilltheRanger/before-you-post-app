@@ -15,6 +15,8 @@ export class LoginError extends Error {
   }
 }
 
+const CANT_LOG_IN = 'Logging in isn’t working right now. Try again later.'
+const CANT_DELETE = 'We couldn’t delete your account. Try again later.'
 const SAY: Record<number, string> = {
   400: 'Enter an email like name@example.com',
   401: 'That took too long. Log in again.',
@@ -24,7 +26,7 @@ const SAY: Record<number, string> = {
   429: 'Too many tries. Wait an hour, then try again.',
 }
 
-async function ask(path: string, body: object, session?: string): Promise<Record<string, unknown>> {
+async function ask(path: string, body: object, session?: string, otherwise = CANT_LOG_IN): Promise<Record<string, unknown>> {
   let res: Response
   try {
     res = await fetch(endpoint() + path, {
@@ -40,9 +42,9 @@ async function ask(path: string, body: object, session?: string): Promise<Record
   } catch {
     throw new LoginError('We couldn’t reach the server. Check your connection and try again.')
   }
-  if (!res.ok) throw new LoginError(SAY[res.status] ?? 'Logging in isn’t working right now. Try again later.', res.status)
+  if (!res.ok) throw new LoginError(SAY[res.status] ?? otherwise, res.status)
   const answer = await res.json().catch(() => null)
-  if (typeof answer !== 'object' || answer === null) throw new LoginError('Logging in isn’t working right now. Try again later.')
+  if (typeof answer !== 'object' || answer === null) throw new LoginError(otherwise)
   return answer
 }
 
@@ -50,7 +52,7 @@ export const isProof = (v: Record<string, unknown>): v is Proof =>
   typeof v.session === 'string' && v.session !== '' && typeof v.ends === 'number' && v.ends * 1000 > Date.now()
 
 function proof(answer: Record<string, unknown>): Proof {
-  if (!isProof(answer)) throw new LoginError('Logging in isn’t working right now. Try again later.')
+  if (!isProof(answer)) throw new LoginError(CANT_LOG_IN)
   return { session: answer.session, ends: answer.ends }
 }
 
@@ -63,7 +65,7 @@ export async function askForCode(email: string) {
 export async function tryCode(email: string, code: string): Promise<{ status: 'wrong' } | ({ status: 'ok' | 'new' } & Proof)> {
   const answer = await ask('/v1/login', { email, code })
   if (answer.status === 'wrong') return { status: 'wrong' }
-  if (answer.status !== 'ok' && answer.status !== 'new') throw new LoginError('Logging in isn’t working right now. Try again later.')
+  if (answer.status !== 'ok' && answer.status !== 'new') throw new LoginError(CANT_LOG_IN)
   return { status: answer.status, ...proof(answer) }
 }
 
@@ -71,6 +73,6 @@ export async function tryCode(email: string, code: string): Promise<{ status: 'w
 export const finishAccount = async (session: string) => proof(await ask('/v1/account', { age_18_plus: true }, session))
 
 export async function removeAccount(session: string) {
-  const answer = await ask('/v1/account/delete', {}, session)
-  if (answer.deleted !== true) throw new LoginError('We couldn’t delete your account. Try again later.')
+  const answer = await ask('/v1/account/delete', {}, session, CANT_DELETE)
+  if (answer.deleted !== true) throw new LoginError(CANT_DELETE)
 }
