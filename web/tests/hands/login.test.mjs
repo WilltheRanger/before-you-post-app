@@ -87,6 +87,29 @@ test('what is said under the field leaves the button under the hand', async (t) 
   }
 })
 
+test('a page that is loaded again while the mail is read opens at the code', async (t) => {
+  const page = await open(t, '#/login', { phone: true })
+  const again = async () => {
+    await page.js('void setTimeout(() => location.reload())')
+    await page.until(`performance.getEntriesByType('navigation')[0].type === 'reload' && performance.now() > 600 && !!document.querySelector('form')`)
+  }
+  await toCode(page)
+  await again()
+  await page.until(`document.querySelector('main').innerText.includes('ana@example.com')`)
+  await page.until(`document.activeElement.matches('${CODE}')`)
+  // another email instead: that is remembered too
+  await page.at('Use another email').then(({ cx, cy }) => page.finger.tap(cx, cy))
+  await page.until(`!!document.querySelector('${EMAIL}')`)
+  await again()
+  await page.until(`!!document.querySelector('${EMAIL}')`)
+  await toCode(page)
+  await again()
+  await page.until(`document.activeElement.matches('${CODE}')`)
+  await page.keys.type('123456')
+  await page.until(`location.hash === '#/photos'`)
+  assert.equal(await page.js(`sessionStorage.getItem('byp-asked')`), null)
+})
+
 test('Back leaves the page from every step, also after a look at the other form', async (t) => {
   const page = await open(t)
   await press(page, 'Log in')

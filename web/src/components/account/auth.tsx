@@ -13,6 +13,27 @@ import { cn } from '@/lib/utils'
 export type AuthMode = 'login' | 'signup'
 export type AuthStep = 'email' | 'code' | 'finish'
 
+// A phone may drop the page while the mail is read. Loaded again within ten minutes, it opens at the code.
+const ASKED = 'byp-asked'
+function asked(): string {
+  try {
+    const { email, at } = JSON.parse(sessionStorage.getItem(ASKED) ?? '{}')
+    if (Date.now() - at < 600_000) return email
+    keepAsked()
+  } catch {
+    // blocked: it opens at the email
+  }
+  return ''
+}
+function keepAsked(email?: string) {
+  try {
+    if (email) sessionStorage.setItem(ASKED, JSON.stringify({ email, at: Date.now() }))
+    else sessionStorage.removeItem(ASKED)
+  } catch {
+    // blocked: it opens at the email
+  }
+}
+
 /*
   Log in and create an account share one flow, with no passwords: an email, then a six-digit code
   sent to it. Creating an account asks for the 18+ confirmation first. Logging in with an address
@@ -44,8 +65,9 @@ export function useAuthFlow({
   /** on that board no code is emailed and nobody is logged in */
   board?: boolean
 }): AuthFlow {
-  const [step, setStep] = React.useState<AuthStep>(initial?.step ?? 'email')
-  const [email, setEmail] = React.useState(initial?.email ?? '')
+  const [waiting] = React.useState(() => (initial || board ? '' : asked()))
+  const [step, setStep] = React.useState<AuthStep>(initial?.step ?? (waiting ? 'code' : 'email'))
+  const [email, setEmail] = React.useState(initial?.email ?? waiting)
   const [code, setCode] = React.useState(initial?.code ?? '')
   const [adult, setAdult] = React.useState(initial?.adult ?? false)
   const [error, setError] = React.useState<'email' | 'code' | null>(initial?.error ? (initial.step === 'code' ? 'code' : 'email') : null)
@@ -62,6 +84,7 @@ export function useAuthFlow({
     return () => void (here.current = false)
   }, [])
   const done = (created: boolean) => {
+    keepAsked()
     if (here.current) onDone(address, created)
     here.current = false // the button goes on working until the next page is there
   }
@@ -84,7 +107,10 @@ export function useAuthFlow({
     setProblem('')
     setBusy(true)
     try {
-      if (!board) await sendCode(address)
+      if (!board) {
+        await sendCode(address)
+        keepAsked(address)
+      }
       setCode('')
       setStep('code')
     } catch (e) {
@@ -147,6 +173,7 @@ export function useAuthFlow({
     setBusy(true)
     try {
       await sendCode(address)
+      keepAsked(address)
       setCode('')
       setAgain('sent')
       toField()
@@ -178,6 +205,7 @@ export function useAuthFlow({
 
   const restart = () => {
     if (busy) return
+    keepAsked()
     // at once: an iPhone brings up its keyboard only for a field that gets the focus while the press lasts
     flushSync(() => {
       setProblem('')
