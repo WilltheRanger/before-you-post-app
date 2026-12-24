@@ -291,8 +291,9 @@ export function useAuthFlow({
             spellCheck={false}
             placeholder="you@example.com"
             value={email}
-            readOnly={busy} // the code goes to what stood here when it was asked for
+            aria-readonly={busy || undefined} // the field itself isn't: a phone would put its keyboard away
             onChange={(e) => {
+              if (busy) return // the code goes to what stood here when it was asked for
               setEmail(e.target.value)
               if (error) setError(null)
               if (problem) setProblem('')
@@ -349,6 +350,8 @@ function Submit({ busy, ...props }: { busy: boolean; disabled: boolean; children
       size="tall"
       className="w-full aria-disabled:pointer-events-none aria-disabled:bg-sunken aria-disabled:text-ink-3 aria-disabled:shadow-none"
       aria-disabled={busy}
+      // on a phone the field keeps the focus, and with it the keyboard. Elsewhere Firefox wouldn't show the press
+      onMouseDown={(e) => matchMedia('(pointer: coarse)').matches && e.preventDefault()}
       {...props}
     />
   )
