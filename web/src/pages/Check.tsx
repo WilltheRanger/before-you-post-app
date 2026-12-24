@@ -109,6 +109,7 @@ export default function Check() {
   React.useLayoutEffect(() => {
     if (last.current !== view) {
       toHeading()
+      setHovered(null) // the list it was in is gone, and never says that the mouse has left
       // every step starts at its top, or, in a window too low for its photo and its words (a page at 200%), at the words
       window.scrollTo({ top: 0 })
       document.querySelector('.vt-stage + .vt-panel h1')?.scrollIntoView({ block: 'nearest' })
