@@ -89,7 +89,8 @@ export function takeKeyboard(part: HTMLElement) {
 export function toView() {
   const at = (x: number, y: number) =>
     document.elementFromPoint(innerWidth * x, innerHeight * y)?.closest<HTMLElement>('li, section, footer')
-  const part = history.state?.y ? (at(0.5, 0.5) ?? at(0.5, 0.6) ?? at(0.25, 0.5)) : null // the middle can lie between two of them
+  // the middle can lie between two of them, or between two columns
+  const part = history.state?.y ? (at(0.5, 0.5) ?? at(0.5, 0.6) ?? at(0.25, 0.5) ?? at(0.25, 0.6)) : null
   if (part && document.activeElement === document.body) takeKeyboard(part)
   else toHeading()
 }
