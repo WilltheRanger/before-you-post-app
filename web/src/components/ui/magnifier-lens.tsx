@@ -21,11 +21,12 @@ export function MagnifierLens({ zoom = 2.5, size = 128, children }: { zoom?: num
     const at = hand.current
     const crop = at && under(root.current!.querySelectorAll('[data-crop]'), at.x, at.y)
     setOn(!!crop)
+    // off the pictures too, so that it goes out at the hand
+    if (at) lens.current!.style.translate = `${at.x - size / 2}px ${at.y - size / 2}px`
     if (!crop) return
     const photo = crop.querySelector('img')!
     const b = photo.getBoundingClientRect()
     Object.assign(lens.current!.style, {
-      translate: `${at.x - size / 2}px ${at.y - size / 2}px`,
       backgroundImage: `url("${photo.src}")`,
       backgroundSize: `${b.width * zoom}px ${b.height * zoom}px`,
       backgroundPosition: `${start(at.x - b.left, b.width, zoom, size)}px ${start(at.y - b.top, b.height, zoom, size)}px`,
