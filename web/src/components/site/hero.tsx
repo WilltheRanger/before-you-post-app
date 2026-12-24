@@ -13,6 +13,11 @@ const porch = getSample('porch')
 const ORDER = ['Street sign', 'Cross street', 'House number', 'Skyline']
 const marked = porch.clues.filter((c) => c.rect).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
 const BELOW = ['Cross street', 'Skyline'] // their names hang under their boxes
+// set apart, or these two run into each other on a small phone; from 360 px on, the first one's step is enough
+const APART: Record<string, React.CSSProperties> = {
+  'Cross street': { marginLeft: -24 },
+  'House number': { marginRight: 'min(0px, 62.5vw - 225px)' },
+}
 
 /*
   Hero (option A "Dusk horizon", the owner's pick, Dec 20): a dusk sky fills the whole top of the
@@ -248,8 +253,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               labelBelow={BELOW.includes(c.type)}
               tone="clue"
               animate={phase.startsWith('scan')}
-              // set to the left, or it runs into "House number" on a small phone
-              labelStyle={c.type === 'Cross street' ? { ...nameStyle, marginLeft: -24 } : nameStyle}
+              labelStyle={{ ...nameStyle, ...APART[c.type] }}
             />
           ))}
           {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}
