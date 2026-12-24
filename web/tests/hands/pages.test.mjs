@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { open } from './browser.mjs'
+import { open, wait } from './browser.mjs'
 
 // the heading of the page that can be seen. While another one is on its way, the one before may be there but hidden
 const HEADING = `([...document.querySelectorAll('main h1')].find((e) => e.getClientRects().length)?.innerText ?? 'nothing')`
@@ -44,6 +44,19 @@ test('Back finds a page where it was left, in every frame, with the level that w
   })
   assert.deepEqual([...new Set(seen)].filter((y) => y !== false), [await page.js('left')])
   assert.equal(await page.js(level), 'Max')
+})
+
+test('Back finds the place on a phone with less motion too, though the night street gets its height late', async (t) => {
+  const page = await start(t, '#/', { phone: true, still: true })
+  await from(page, 5000)
+  await tap(page, 'Open menu')
+  await page.until(`!!document.querySelector('[role=dialog]')`)
+  await tap(page, '[role=dialog] a[href="#/check"]')
+  await page.until(shows('Fix a photo'))
+  await back(page)
+  await page.until(shows('Post'))
+  await wait(500)
+  assert.ok(await page.js(at(5000)), `${await page.js('scrollY')}`)
 })
 
 test('between two pages there is always one to see', async (t) => {
