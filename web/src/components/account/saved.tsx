@@ -377,6 +377,8 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
             type="button"
             aria-label={`${savedName(i)}, saved ${when.format(i.savedAt)}`}
             aria-current={i.id === item.id || undefined}
+            // a browser doesn't move the row for one that is partly in sight
+            onFocus={(e) => e.currentTarget.matches(':focus-visible') && e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' })}
             onClick={(e) => {
               const { time, x, again } = pressed.current
               const { left, width } = e.currentTarget.getBoundingClientRect()
@@ -389,7 +391,7 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
               onOpen?.(i)
             }}
             className={cn(
-              'relative block h-16 w-[52px] overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
+              'relative block h-16 w-[52px] scroll-mx-1.5 overflow-hidden rounded-md bg-slot outline-none transition-shadow duration-[var(--dur-press)]',
               i.id === item.id
                 ? 'shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--open)] [--open:var(--ink-1)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--open),0_0_0_6px_var(--focus)] [[data-theme=dark]_&]:[--open:var(--brand)]'
                 : 'hover:shadow-[0_0_0_2px_var(--page),0_0_0_3px_var(--ink-3)] focus-visible:shadow-[0_0_0_2px_var(--page),0_0_0_4px_var(--focus)]',
