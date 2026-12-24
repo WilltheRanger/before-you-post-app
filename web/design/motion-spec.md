@@ -39,7 +39,7 @@ Round 4 (the round 3 mesh and the hover arrows on buttons are gone):
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Hero sky drift | always, on the landing | the dusk sky inside the hero; its clip-path edge stays put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
+| Hero sky drift | on the landing, while it is on screen | the dusk sky inside the hero; its clip-path edge stays put | transform | translate (-6%, 2%) → (6%, -2%) | 22s, `--ease-sweep`, alternate |
 | Hero loop | in view (30%) | the porch photo, its marks and chip | see beats | | found 2600 · fixing 1500 · far off 3400 · reset 700 · checking 700 · three clues 550, 550, 650: about 11s, paused off screen |
 | Beat: found | loop start | clue boxes with name tags; chip | opacity | 0 → 1 | 240ms; chip rolls to "Your town", under "How close an AI gets" |
 | Beat: fixing | after found | the fixed photo; a white divider | clip-path; x | wipes in left to right | 1400ms, `--ease-sweep`; "Swapped" tags on the changed boxes |
@@ -50,7 +50,7 @@ Round 4, the owner's picks (Dec 20):
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Curved row | always, on the landing | ten photo tiles round a cylinder, each cut into 16 strips | transform (one rotateY per tile) | right → left round the arc | one tile per 4s, linear, infinite; a tile takes its next photo while off screen. Under reduced motion every tile pauses where it stands, so the band is a finished still |
+| Curved row | on the landing, while it is on screen | ten photo tiles round a cylinder, each cut into 16 strips | transform (one rotateY per tile) | right → left round the arc | one tile per 4s, linear, infinite; a tile takes its next photo while off screen. Under reduced motion every tile pauses where it stands, so the band is a finished still |
 | Level pill | a level is picked, or the knob is dragged | the white knob; the label colours | translate, scale; colour | to the level's slot | springs, not a timed slide (round 5). Held: a stiff critically damped spring (ω 55) chasing the finger through detents, so the knob moves at 0.45× the finger's speed at a level and 1.55× between. Let go: ω 23, ζ 0.62, a slight overshoot, aimed 0.12s ahead of the release speed. Past an end: at most 2px of give and up to 10% narrower. Pressed: 0.96. Labels crossfade with the knob's position. Under reduced motion the knob jumps |
 
 Round 6, the owner's picks (Dec 20). The second check's wipe, sweep and letter roll are gone with the panel they played in: the section is now a before-and-after slider of the pass between its two answers.
@@ -89,6 +89,7 @@ Interaction feedback, not decoration, so it stays:
 | Press | pointer down | buttons | scale | 1 → 0.98 | 140ms |
 | Hover | pointer over | buttons, links, tiles | colour, background, shadow ring | | 140ms |
 | Menu, sheet | open | overlay; dialog | opacity; opacity, y | 0 → 1; 0, 16px → 1, 0 | 200ms overlay, 300ms sheet (Vaul animates the phone drawer) |
+| A page that isn't there yet | 400ms after the press on its link | the sign "Opening…", where the messages stand | opacity | 0 → 1 | 200ms |
 
 The hero's entrance fade was removed in round 2 and stays out: the hero is in the first view, and reveals never hide what is already on screen.
 

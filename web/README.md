@@ -48,6 +48,6 @@ The sample photos and names are fictional. See [asset notes](design/assets.md) a
 
 Keep `public/_headers` and `public/assets/404.html` on static hosts: browsers keep the built files for a year, and a missing one has to answer 404 for that to be right. Camera and geolocation need HTTPS or localhost.
 
-A build that is connected to a server carries a policy in its page ([content-policy.ts](content-policy.ts)): the browser lets the app talk to that server and to Cloudflare's robot check, and to nobody else. So fonts, pictures and scripts have to be part of the build, and a new outside address has to be added there first. `npm run dev` runs without the policy: after a change like that, try a build too (`npm run build && npm run preview`).
+A build that is connected to a server carries a policy in its page ([content-policy.ts](content-policy.ts)): the browser lets the app talk to that server and to Cloudflare's robot check, and to nobody else. So fonts, pictures and scripts have to be part of the build, and a new outside address has to be added there first. The one script written into `index.html` runs because the build adds its hash to the policy. `npm run dev` runs without the policy: after a change like that, try a build too (`npm run build && npm run preview`).
 
 If you ran the app before Dec 21, delete `public/models/`: 100 MB of models nothing uses any more, which the build would still copy into `dist/`.
