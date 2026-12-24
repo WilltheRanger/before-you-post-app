@@ -41,18 +41,22 @@ const db = {
     if (trouble.closed) throw new DOMException('The database connection is closing.', 'InvalidStateError')
     const tx = {}
     const work = []
+    let refused = false
     const ask = (run) => {
       const request = {}
       work.push(() => (request.result = run()))
       return request
     }
     tx.objectStore = () => ({
-      put: (blob, id) => ask(() => files.set(id, blob)),
+      put: (value, id) => {
+        refused ||= value instanceof Blob // as Safari does in a private window
+        return ask(() => files.set(id, value))
+      },
       get: (id) => ask(() => files.get(id)),
       delete: (id) => ask(() => files.delete(id)),
     })
     setTimeout(() => {
-      if (trouble.stuck) return tx.onabort()
+      if (trouble.stuck || refused) return tx.onabort()
       work.forEach((run) => run())
       tx.oncomplete()
     })

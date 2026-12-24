@@ -251,6 +251,10 @@ export async function savedFile(p: SavedPhoto): Promise<Blob | undefined> {
 
 /* ---------- the files, in IndexedDB ---------- */
 
+/* A photo is kept as its bytes: in a private window Safari can't keep a file (WebKit bug 156347). The ones saved
+   before are files. */
+type Kept = { bytes: ArrayBuffer; type: string; name?: string }
+
 const files = (() => {
   let opening: Promise<IDBDatabase> | null = null
   const db = () =>
@@ -276,8 +280,16 @@ const files = (() => {
     })
   }
   return {
-    put: (id: string, blob: Blob) => run('readwrite', (s) => s.put(blob, id)),
-    get: (id: string) => run<Blob>('readonly', (s) => s.get(id) as IDBRequest<Blob>),
+    put: async (id: string, file: Blob) => {
+      const kept: Kept = { bytes: await file.arrayBuffer(), type: file.type, ...(file instanceof File ? { name: file.name } : {}) }
+      return run('readwrite', (s) => s.put(kept, id))
+    },
+    get: async (id: string) => {
+      const kept = await run<Kept | Blob>('readonly', (s) => s.get(id) as IDBRequest<Kept | Blob>)
+      if (!kept || kept instanceof Blob) return kept
+      const { bytes, type, name } = kept
+      return name ? new File([bytes], name, { type }) : new Blob([bytes], { type })
+    },
     remove: (ids: string[]) =>
       run('readwrite', (s) => {
         ids.forEach((id) => s.delete(id))
