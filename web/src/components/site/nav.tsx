@@ -51,10 +51,9 @@ function toTop(e: React.MouseEvent) {
   edge slants (data-nav-dark="slant", 10.5vw across the page), so there it switches where
   the edge crosses the middle of the bar, halfway down the slant.
 */
-let wasOnDark = false
+const darkAt = new Map([[0, true]]) // by place, so that after Back it is right from its first frame. The page's top is dark
 function useOverDark() {
-  // the page's top is dark, and after Back the bar starts as it was when the page was left
-  const [onDark, setOnDark] = React.useState(() => !history.state?.y || wasOnDark)
+  const [onDark, setOnDark] = React.useState(() => !!darkAt.get(history.state?.y ?? 0))
   React.useEffect(() => {
     let raf = 0
     const check = () => {
@@ -63,12 +62,13 @@ function useOverDark() {
       if (!bar) return
       const r = bar.getBoundingClientRect()
       const mid = r.top + r.height / 2
-      wasOnDark = Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
+      const dark = Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
         const b = el.getBoundingClientRect()
         const inset = el.dataset.navDark === 'slant' ? window.innerWidth * 0.0525 : 0
         return b.top + inset <= mid && b.bottom - inset >= mid
       })
-      setOnDark(wasOnDark)
+      darkAt.set(scrollY, dark)
+      setOnDark(dark)
     }
     const soon = () => {
       if (!raf) raf = requestAnimationFrame(check)
