@@ -26,6 +26,7 @@ const ALL = CLUES.length + 1
 const [W, H] = [928, 1152]
 // What stays in the frame whatever its shape, in the photo's own pixels: the pass and some of the table.
 const KEEP = { x: 30, y: 366, w: 620, h: 660 }
+const NAME = 478 // just above it
 // Where the divider comes to rest: just left of the name and the route, so the new ones can be read, with half
 // the barcode still the original's.
 const REST = 288
@@ -37,7 +38,8 @@ function cropFor(aspect: number) {
     w = h * aspect
   }
   const inside = (v: number, max: number) => Math.max(0, Math.min(max, v))
-  return { x: inside(KEEP.x + (KEEP.w - w) / 2, W - w), y: inside(KEEP.y + (KEEP.h - h) / 2, H - h), w, h, W, H }
+  // in a very wide window the pass doesn't fit whole: it begins with the name
+  return { x: inside(KEEP.x + (KEEP.w - w) / 2, W - w), y: inside(Math.min(KEEP.y + (KEEP.h - h) / 2, NAME), H - h), w, h, W, H }
 }
 
 /*
