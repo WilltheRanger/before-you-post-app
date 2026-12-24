@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { open, wait } from './browser.mjs'
+import { drawPhoto } from './server.mjs'
 
 test('a clue pointed at in the list stands out on the photo and can still be read', async (t) => {
   const page = await open(t, '#/check?sample=screenshot&step=found')
@@ -32,6 +33,17 @@ test('a click on the words of the drop card opens the file window, also when the
   // Firefox lets a click go by 3 px from where the press was, unless the press is prevented
   const press = `new MouseEvent('mousedown', { bubbles: true, cancelable: true })`
   assert.equal(await page.js(`document.querySelector('label p').dispatchEvent(${press})`), false)
+})
+
+test('of several files dropped at once the photo is taken', async (t) => {
+  const page = await open(t, '#/check')
+  await page.js(`(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['words'], 'note.txt', { type: 'text/plain' }))
+    data.items.add(new File([Uint8Array.from(atob(${JSON.stringify(await page.js(drawPhoto(900, 1200)))}), (c) => c.charCodeAt())], 'photo.jpg', { type: 'image/jpeg' }))
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+  })()`)
+  await page.until(`!!__at('Agree and fix')`)
 })
 
 test('a browser that hands out made-up pixels sends no photo and says why', async (t) => {

@@ -27,7 +27,8 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
   const hintId = React.useId()
 
   const take = (files: FileList | null | undefined) => {
-    const f = files?.[0]
+    const all = Array.from(files ?? [])
+    const f = all.find(isPhoto) ?? all[0]
     if (!f) return
     if (!isPhoto(f)) return setProblem('type')
     if (f.size > MAX_MB * 1024 * 1024) return setProblem('size')
