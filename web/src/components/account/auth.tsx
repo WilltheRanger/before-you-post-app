@@ -55,7 +55,7 @@ export function useAuthFlow({
   const field = React.useRef<HTMLInputElement>(null) // the email, or the code
   const ids = React.useId()
   const address = normaliseEmail(email)
-  // closed or left while the server was still answering: its answer doesn't take them anywhere any more
+  // left while the server was still answering: its answer doesn't take them anywhere any more
   const here = React.useRef(true)
   React.useEffect(() => {
     here.current = true
