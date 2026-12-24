@@ -1,10 +1,13 @@
-"""One photo's stand-ins: made up once, then the same everywhere in it.
+"""One photo's stand-ins: made up once, then the same everywhere in it, and in the other photos of the same visit.
 
 - The same real street, number or plate always becomes the same made-up one, and two real streets
   never become the same one. Each sign on a corner post is told its neighbour's name, so two edits
   of one post agree. Clues that disagree tell an attacker which of them were changed.
 - Street names are picked evenly from a long list of real ones that hardly any area has, minus every
   street on the map within 25 miles: one map question for the whole list instead of one per try.
+- The app sends a random number that it makes when it opens. Everything made up here is drawn from that number and what
+  the sign really says, so a door that becomes 7350 in one photo does so in the next, and we don't have to remember
+  it. Nobody keeps the number, and without it a made-up name can't be traced back to the real one.
 - When the map can't be asked, or has them all, the sign gets words that name no street at all
   (PRIVATE ROAD) instead of a blank. Other signs get everyday words then: what the image model makes up
   has to be looked up before it may stay.
@@ -17,6 +20,7 @@ logged, returned or sent to the image model.
 
 from __future__ import annotations
 
+import hmac
 import random
 import re
 from collections.abc import Callable, Iterable
@@ -57,8 +61,8 @@ NUMBER_TRIES = 500  # a wall of letterboxes can use up every number of two digit
 
 
 class Cast:
-    def __init__(self, osm, lat: float | None, lon: float | None, rng: random.Random) -> None:
-        self._osm, self._lat, self._lon, self._rng = osm, lat, lon, rng
+    def __init__(self, osm, lat: float | None, lon: float | None, rng: random.Random, visit: str = "") -> None:
+        self._osm, self._lat, self._lon, self._rng, self._visit = osm, lat, lon, rng, visit.encode()
         self.decoy: Decoy | None = None  # signs, plates and their language
         self.scene: Decoy | None = None  # trees, hills and houses
         self._signs: list[tuple[str, Box, str | None]] = []  # kind, box, what it really says
@@ -153,6 +157,18 @@ class Cast:
             agree = len({(d.signs, d.plate, d.plates_look, d.language) for d in both}) == 1
             self.scene = scene if agree else self.decoy
 
+    def _drawn(self, *real: str) -> bytes:
+        """The same for the same words, all through a visit. Nobody without the visit's number can work it out."""
+        return hmac.digest(self._visit, "|".join(real).encode(), "sha256")
+
+    def _chance(self, kind: str, real: Any) -> random.Random:
+        """Where a stand-in is drawn from. By pure chance if there is no visit, or nothing could be read."""
+        return random.Random(self._drawn(kind, real)) if self._visit and real and isinstance(real, str) else self._rng
+
+    def _everyday(self, kind: str, box: Box, again: bool = False, *real: str) -> str:
+        rng = self._chance(f"{kind} {again}", self._real(box))  # the second try gets other words
+        return everyday_words(kind, self._language, rng, *real)
+
     async def write(self, kind: str, box: Box, again: bool = False) -> tuple[str, str] | None:
         """What to letter on this sign: the text, and a second one for a cross street in the same box.
 
@@ -164,11 +180,11 @@ class Cast:
             # A fixed phrase only. Never copy the schedule, permit zone or other text from the photo.
             return NO_PARKING, ""
         if self.notice(box):
-            return everyday_words(NOTICE, self._language, self._rng), ""
+            return self._everyday(NOTICE, box, again), ""
         named = self._address(box) if kind in ("house_number", "map_or_address_text") else None
         if kind == "house_number" or named:
             if self._lat is None and any(name in EVERY_TOWN for _, name in self._streets):
-                return everyday_words(kind, self._language, self._rng), ""  # found after a sign got its name
+                return self._everyday(kind, box), ""  # found after a sign got its name
             if self._lat is None or not named:
                 return self._number(box), ""
             short = again and not self._shown_elsewhere(box, named)
@@ -181,7 +197,7 @@ class Cast:
         # Made up in the script of the sign, the wording would still tell the country.
         # (A single odd letter may be a misreading.)
         foreign = any(foreign_letters(text) > 1 for text in self.readings(box))
-        return (everyday_words(kind, self._language, self._rng, self._real(box)), "") if again or unasked or foreign else None
+        return (self._everyday(kind, box, again, self._real(box)), "") if again or unasked or foreign else None
 
     @property
     def _language(self) -> str:
@@ -196,19 +212,21 @@ class Cast:
         said = self._real(box)
         real = next((w for w in said.split() if any(c.isdigit() for c in w)), "")
         key = "".join(c for c in real if c.isdigit()) or box
+        rng = self._chance("number", key)
         for _ in range(NUMBER_TRIES):
             if key in self._numbers:
                 break
-            made = fake_house_number(real, self._rng)
+            made = fake_house_number(real, rng)
             if made not in self._numbers.values() and not lettering_leaks("house_number", made, said.split("\n")):
                 self._numbers[key] = made
-        return self._numbers.get(key) or everyday_words("house_number", self._language, self._rng)
+        return self._numbers.get(key) or self._everyday("house_number", box)
 
     def _plate(self, box: Box) -> str:
         real = ["".join(words(text)).upper() for text in self.readings(box)]
         key = next(filter(None, real), box)
         if key not in self._plates:
-            self._plates[key] = plate_for(self.decoy.plate if self.decoy else "us", real, self._rng)
+            pattern = self.decoy.plate if self.decoy else "us"
+            self._plates[key] = plate_for(pattern, real, self._chance("plate", key))
         return self._plates[key]
 
     @property
@@ -279,16 +297,16 @@ class Cast:
     async def _street(self, real: Any, shorten: bool = False) -> str:
         known = next((i for i, (r, _) in enumerate(self._streets) if _same(r, real)), None)
         if known is None:
-            name = await self._new_name(short=shorten)
+            name = await self._new_name(real, short=shorten)
             self._streets.append((real, name))
             return name
         name = self._streets[known][1]
         if shorten and len(name) > SHORT_NAME:
-            name = await self._new_name(short=True)
+            name = await self._new_name(real, short=True)
             self._streets[known] = (self._streets[known][0], name)
         return name
 
-    async def _new_name(self, short: bool) -> str:
+    async def _new_name(self, of: Any, short: bool) -> str:
         if self._names is None:
             if self._lat is None:
                 self._names = list(EVERY_TOWN)
@@ -298,7 +316,12 @@ class Cast:
             self._rng.shuffle(self._names)
         real = [s.core for _, _, text in self._signs for s in streets_in(text or "")]
         used = [street(name).core for _, name in self._streets]
-        order = sorted(self._names, key=lambda n: len(n) > SHORT_NAME) if short else list(self._names)
+        order = list(self._names)
+        if self._visit and hasattr(of, "core"):
+            # Each name has a place of its own in the draw. One that isn't free around the next photo moves no other.
+            order.sort(key=lambda n: self._drawn("street", of.core, of.kind or "", n))
+        if short:
+            order.sort(key=lambda n: len(n) > SHORT_NAME)
         if self._lat is None and self._numbered:
             order = []
         for name in order:

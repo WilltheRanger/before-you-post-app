@@ -122,6 +122,7 @@ export function receipt({ size, located, saved }: Sent): [string, string[]][] {
       [
         `A copy of the picture, ${pixels} pixels, for our server and the AI services it uses`,
         located ? 'Your location, rounded to about 100 m' : 'No location',
+        'A random number for this visit, so your photos get the same new names',
       ],
     ],
     ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],

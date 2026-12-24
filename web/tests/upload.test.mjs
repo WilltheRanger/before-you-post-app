@@ -90,7 +90,11 @@ test('a photo from somewhere else is sent without any location, and never half o
     assert.equal(form.level, 'strong')
     assert.equal(form.turnstile_token, 'proof')
     assert.equal(form.image.name, 'photo')
+    assert.match(form.visit, /^[0-9a-f]{32}$/)
   }
+  assert.equal(here.visit, elsewhere.visit) // the same made-up names in every photo, until the page opens again
+  const { fixForm: opened } = await import('../src/lib/api.ts?again')
+  assert.notEqual(opened(photo, null, null, 'normal').get('visit'), here.visit)
 })
 
 test('the server path only displays a pass for a complete, consistent live result', async () => {
@@ -458,6 +462,7 @@ test('the receipt says what left the device, what stayed and what is kept', asyn
   assert.deepEqual(here.Sent, [
     'A copy of the picture, 1,536 × 2,048 pixels, for our server and the AI services it uses',
     'Your location, rounded to about 100 m',
+    'A random number for this visit, so your photos get the same new names',
   ])
   assert.deepEqual(here['Stayed here'], ['The original, with the location, time and camera saved in it'])
   assert.deepEqual(here['Kept by us'], ['Counts, and a photo fingerprint for seven days'])
