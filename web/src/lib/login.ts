@@ -56,9 +56,16 @@ function proof(answer: Record<string, unknown>): Proof {
   return { session: answer.session, ends: answer.ends }
 }
 
+let last = { email: '', at: 0 }
+
 export async function askForCode(email: string) {
-  const answer = await ask('/v1/login/code', { email })
+  const answer = await ask('/v1/login/code', { email }).catch((e: LoginError) => {
+    // the accounts service emails one address a code a minute
+    const soon = e.status === 429 && email === last.email && Date.now() - last.at < 60_000
+    throw soon ? new LoginError('Wait a minute, then ask for a new code.', 429) : e
+  })
   if (answer.sent !== true) throw new LoginError('We couldn’t send the code. Try again later.')
+  last = { email, at: Date.now() }
 }
 
 /* 'new': the code was right, and the person still has to say they're 18 or older. */

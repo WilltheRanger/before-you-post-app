@@ -87,6 +87,17 @@ test('what is said under the field leaves the button under the hand', async (t) 
   }
 })
 
+test('a new code that is asked for too soon is a minute away, and after that minute an hour', async (t) => {
+  const page = await open(t, '#/login')
+  await toCode(page)
+  await page.js(`server.fails['/v1/login/code'] = 429`)
+  await press(page, 'Send a new code')
+  await page.until(says('Wait a minute'))
+  await page.js('Date.now = ((now) => () => now() + 60_000)(Date.now)')
+  await press(page, 'Send a new code')
+  await page.until(says('Wait an hour'))
+})
+
 test('a page that is loaded again while the mail is read opens at the code', async (t) => {
   const page = await open(t, '#/login', { phone: true })
   const again = async () => {
