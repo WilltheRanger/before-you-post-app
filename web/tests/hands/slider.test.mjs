@@ -52,8 +52,9 @@ test('two fingers zoom the photo, one then looks around in it, and the divider s
   assert.equal(await page.js(AT), was)
   await page.until('visualViewport.scale > 1.5')
   const [scale, left] = await page.js('[visualViewport.scale, visualViewport.offsetLeft]')
-  await page.finger.pull([275 / scale, 420 / scale], [-160 / scale, 0]) // Chrome counts these in the page's pixels
-  assert.ok((await page.js('visualViewport.offsetLeft')) > left + 80 / scale, 'the view moved')
+  const [from, by] = left > 195 - 195 / scale ? [115, 160] : [275, -160] // towards the side with more of the photo left
+  await page.finger.pull([from / scale, 420 / scale], [by / scale, 0]) // Chrome counts these in the page's pixels
+  assert.ok(Math.abs((await page.js('visualViewport.offsetLeft')) - left) > 80 / scale, 'the view moved')
   assert.equal(await page.js(AT), was)
 })
 
