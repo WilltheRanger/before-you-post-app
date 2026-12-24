@@ -116,7 +116,8 @@ export function CameraCapture({
           </Button>
         ) : (
           <Button size="tall" className="grow-[99]" onClick={capture} disabled={!ready || taken}>
-            <Camera strokeWidth={1.75} /> Take photo
+            <Camera strokeWidth={1.75} />
+            <span>Take photo</span>
           </Button>
         )}
       </div>

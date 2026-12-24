@@ -59,6 +59,24 @@ test('translated by the browser, the count beside the running step goes on', asy
   assert.deepEqual(page.errors, [])
 })
 
+test('translated by the browser, the line under the form changes with the form', async (t) => {
+  const page = await open(t, '#/login')
+  await page.js(TRANSLATE)
+  await press(page, 'CREATE AN ACCOUNT')
+  await page.until(`location.hash === '#/signup'`)
+  await page.until(`/HAVE AN ACCOUNT\\?\\s+LOG IN/.test(document.querySelector('main').innerText)`)
+  assert.equal(await page.js(`document.querySelector('main').innerText.includes('NEW HERE')`), false)
+})
+
+test('translated by the browser, the page stays whole when the camera is refused', async (t) => {
+  const page = await open(t, '#/check', { phone: true })
+  await page.js(TRANSLATE)
+  await page.js(`navigator.mediaDevices.getUserMedia = () => new Promise((_, no) => setTimeout(() => no(new DOMException('', 'NotAllowedError')), 900))`)
+  await press(page, 'TAKE A PHOTO', true)
+  await page.until(`document.querySelector('main').innerText.includes('CHOOSE FROM YOUR PHOTOS')`)
+  assert.deepEqual(page.errors, [])
+})
+
 test('translated by the browser, each saved photo has its own date, and the one that still tells the place can be left', async (t) => {
   const page = await open(t, '#/photos', { saved: 3, server: { still: 0 } })
   await page.js(TRANSLATE)

@@ -62,11 +62,13 @@ export default function Login({ mode }: { mode: AuthMode }) {
                   switcher={
                     flow.step !== 'email' ? null : mode === 'login' ? (
                       <>
-                        New here? <Other href={`/signup${query}`}>Create an account</Other>
+                        <span>New here? </span>
+                        <Other href={`/signup${query}`}>Create an account</Other>
                       </>
                     ) : (
                       <>
-                        Have an account? <Other href={`/login${query}`}>Log in</Other>
+                        <span>Have an account? </span>
+                        <Other href={`/login${query}`}>Log in</Other>
                       </>
                     )
                   }
