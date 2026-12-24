@@ -140,13 +140,13 @@ export function useAuthFlow({
 
   async function sendAgain() {
     if (busy || board) return
+    setError(null)
     setProblem('')
     setAgain('sending')
     setBusy(true)
     try {
       await sendCode(address)
       setCode('')
-      setError(null)
       setAgain('sent')
       toField()
     } catch (e) {
@@ -157,9 +157,9 @@ export function useAuthFlow({
   }
 
   const wrong = problem || (error ? WRONG[error] : '')
-  // its room is there before it is, so the button stays under the hand: two lines, or one above a phone's keyboard
+  // its room, one row, is there before it is, so the button stays under the hand. The longest sentence hangs over instead of taking a second
   const line = (
-    <div id={`${ids}-line`} className="-mb-4 min-h-6 text-small md:min-h-10">
+    <div id={`${ids}-line`} className="-mb-4 min-h-6 text-small md:-mr-4">
       {wrong ? (
         <p role="alert" className="text-danger-ink">
           {wrong}
@@ -167,9 +167,9 @@ export function useAuthFlow({
       ) : null}
       {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
       <p role="status" className="text-ink-2">
-        {again === 'sent' && !wrong ? SENT : null}
+        {wrong || !again ? null : again === 'sent' ? SENT : 'Sending…'}
       </p>
-      {ACCOUNT_PREVIEW && step === 'code' && again !== 'sent' ? (
+      {ACCOUNT_PREVIEW && step === 'code' && !again ? (
         <p className="text-ink-3">This preview sends no email. Any six digits work.</p>
       ) : null}
     </div>
