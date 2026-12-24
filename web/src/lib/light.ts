@@ -50,6 +50,9 @@ export function round(was: Spot, now: Spot, most: number, step: number): Spot {
   return most < was.y - step ? { x: was.x, y: Math.min(now.y, was.y - step) } : { x: now.x, y: most }
 }
 
+/** How much of the `way` to its next place the light goes at once in a hand that has moved: as far as the hand went that way. */
+export const along = (way: number, hand: number) => (way * hand > 0 ? Math.sign(way) * Math.min(Math.abs(way), Math.abs(hand)) : 0)
+
 /** The clue nearest to a place in the photo, and how far away its box is. */
 export function nearest<C extends { box: readonly number[] }>({ x, y }: Spot, clues: readonly C[]) {
   let clue = clues[0]

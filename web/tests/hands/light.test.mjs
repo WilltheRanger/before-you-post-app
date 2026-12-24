@@ -72,17 +72,31 @@ test('the light never lies on the words, in a hand or on its way, in a low windo
   assert.ok(over.length > 60 && Math.max(...over) < 2, `up to ${Math.max(...over)} px in ${over.length} frames`)
 })
 
+// what the light does in every frame, and that it never leaps nor lies on the words
+const goesRound = async (page, gesture) => {
+  const seen = await page.frames(`[${OVER}, ${LIGHT}, document.timeline.currentTime]`, gesture)
+  const speed = Math.max(...seen.slice(1).map(([, light, at], i) => near(light, seen[i][1]) / Math.max(8, at - seen[i][2])))
+  assert.ok(speed < 5, `at most ${speed} px a ms`)
+  assert.ok(Math.max(...seen.map(([over]) => over)) < 2)
+}
 test('from beside the words the light goes round them, without a leap', async (t) => {
   const page = await open(t, '#/', { width: 1920, height: 1080 })
   await page.show('#game', 40)
   await page.mouse.glide([200, 780, 200], [200, 900])
-  const seen = await page.frames(`[${OVER}, ${LIGHT}, document.timeline.currentTime]`, async () => {
+  await goesRound(page, async () => {
     await page.mouse.glide([200, 1075, 240])
     await wait(1500)
   })
-  const speed = Math.max(...seen.slice(1).map(([, light, at], i) => near(light, seen[i][1]) / Math.max(8, at - seen[i][2])))
-  assert.ok(speed < 5, `at most ${speed} px a ms`)
-  assert.ok(Math.max(...seen.map(([over]) => over)) < 2)
+})
+
+test('so it does under a finger that pulls it round their corner and back', async (t) => {
+  const page = await open(t, '#/', { phone: true, width: 820, height: 1180 })
+  await page.show('#game')
+  await page.finger.tap(660, 980)
+  await goesRound(page, () => page.finger.pull([660, 980], [-240, 0], { ms: 700, rest: 130 }))
+  const { x, y } = await page.js(LIGHT)
+  assert.ok(x < 430 && y < 860, `it is over the words, at ${x}, ${y}`)
+  await goesRound(page, () => page.finger.pull([x, y], [260, 180], { ms: 700, rest: 130 }))
 })
 
 test('the mouse has its arrow on the words, also when a finger has scrolled them there', async (t) => {
@@ -106,6 +120,8 @@ test('a light that was left in the street stays off the words when a tablet is t
   await wait(500)
   const over = await page.js(OVER)
   assert.ok(over < 2, `${over} px`)
+  const top = await page.js(`document.getElementById('game').getBoundingClientRect().top`)
+  assert.ok(Math.abs(top) < 3, `the page went ${top} px away from it`)
   // and turned back, it is where it was
   await page.turn(1180, 820)
   await page.until(`innerWidth === 1180`)
@@ -137,13 +153,38 @@ test('the street goes on to both ends of a very wide window', async (t) => {
   assert.ok(ends[0] <= 0 && ends[1] >= 0, `it ends ${ends} px from the window's`)
 })
 
-test('after a turn of the wheel the light comes back to the mouse', async (t) => {
+test('the light stays with the mouse while the page scrolls under it', async (t) => {
   const page = await open(t)
   await page.show('#game')
   await page.mouse.glide([900, 300], [950, 420])
-  assert.ok((await page.mouse.wheel(120)) > 60)
-  await wait(500)
-  assert.ok(near(await page.js(LIGHT), { x: 950, y: 420 }) < 2)
+  await wait(300)
+  let scrolled
+  const off = await page.frames(`(({ x, y }) => Math.hypot(x - 950, y - 420))(${LIGHT})`, async () => (scrolled = await page.mouse.wheel(240)))
+  assert.ok(scrolled > 120)
+  assert.ok(Math.max(...off) < 2, `up to ${Math.max(...off)} px away in ${off.length} frames`)
+})
+
+test('on the mouse’s way out past the header the light goes home and stays there', async (t) => {
+  const page = await open(t)
+  await page.show('#game')
+  await page.mouse.glide([900, 300], [960, 240], [960, 6, 900], [968, 8, 300])
+  await wait(600)
+  const { as, x, y } = await page.js(LIGHT)
+  assert.equal(as, 'alone')
+  assert.ok(near({ x, y }, { x: 960, y: 6 }) > 200)
+})
+
+test('gone on the words, the light comes back at its resting place out of nothing', async (t) => {
+  const page = await open(t)
+  await page.show('#game')
+  await page.mouse.glide([800, 400], [690, 640])
+  const seen = await page.frames(LIGHT, async () => {
+    await page.mouse.glide([560, 826, 200])
+    await wait(300)
+  })
+  const there = seen.findIndex((light, i) => i && near(light, seen[i - 1]) > 100)
+  assert.ok(there > 0 && seen[there].opacity < 0.2, `it is there with an opacity of ${seen[there]?.opacity}`)
+  assert.equal(seen.at(-1).opacity, 1)
 })
 
 test('a tap brings the light to the finger, also one that rolls', async (t) => {
@@ -189,6 +230,31 @@ test('a finger pulls the light down to the words and no further', async (t) => {
   const over = await page.frames(OVER, () => page.finger.pull([x, y], [-60, 330], { rest: 130 }))
   assert.ok(Math.max(...over) < 2, `up to ${Math.max(...over)} px`)
   assert.ok((await page.js(LIGHT)).y > y + 60)
+})
+
+test('pulled up, the light stays below the header, also when the street has scrolled', async (t) => {
+  const page = await open(t, '#/', { phone: true, width: 844, height: 390 })
+  await page.show('#game', -165)
+  await page.finger.tap(464, 215)
+  await page.finger.pull([464, 215], [0, -120], { rest: 130 })
+  const { y } = await page.js(LIGHT)
+  assert.ok(y > 80, `its middle is at ${y}`)
+})
+
+test('whoever goes on pressing where "Show me" was doesn’t leave the page with it', async (t) => {
+  const page = await open(t)
+  await page.show('#game')
+  const { cx, cy } = await page.at('Show me')
+  const press = () => page.mouse.click(cx, cy)
+  while (!(await page.js(`!!document.querySelector('#game a')`))) await press()
+  await press()
+  await press()
+  assert.equal(await page.js('location.hash'), '#/')
+  await wait(1300)
+  await press()
+  await page.until(`location.hash === '#/check'`)
+  await wait(300)
+  assert.deepEqual(page.errors, [])
 })
 
 test('"Show me" brings the clue into a low window, and quick presses find one each', async (t) => {

@@ -95,6 +95,7 @@ export function SiteNav() {
   const onDark = useOverDark()
   const session = useSession()
   return (
+    // nothing of it may hear presses at the window's upper edge: what does is what Chrome keeps in place when a phone is turned
     <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
       <div
         data-nav-bar

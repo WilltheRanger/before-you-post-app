@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { closing, lowest, nearest, round, wantsLight } from '../src/lib/light.ts'
+import { along, closing, lowest, nearest, round, wantsLight } from '../src/lib/light.ts'
 
 const after = (gap, ms, held) => {
   for (let t = 0; t < ms; t += 16) gap = closing(gap, 16, held)
@@ -17,6 +17,14 @@ test('the gap closes the same way at any frame rate, and never grows', () => {
   const fast = closing(closing({ x: 100, y: 0 }, 16, true), 16, true)
   assert.ok(Math.abs(slow.x - fast.x) < 1e-9)
   assert.deepEqual(closing({ x: 100, y: 40 }, -3, true), { x: 100, y: 40 }) // a frame can begin before the event that asked for it
+})
+
+test('in a hand the light goes along as far as the hand went, and no further', () => {
+  assert.equal(along(12, 12), 12)
+  assert.equal(along(-97, -2), -2) // the words begin there, so its place is suddenly far higher up
+  assert.equal(along(3, 40), 3) // it is held back at an edge
+  assert.equal(along(-3, 5), 0)
+  assert.equal(along(0, 5), 0)
 })
 
 test('a finger on the light pulls it any way, and one that flicks past scrolls the page', () => {

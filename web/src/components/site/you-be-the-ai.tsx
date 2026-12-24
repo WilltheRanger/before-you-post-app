@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
-import { closing, lowest, nearest, round, SLIP, wantsLight, type Spot } from '@/lib/light'
+import { along, closing, lowest, nearest, round, SLIP, wantsLight, type Spot } from '@/lib/light'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
@@ -61,6 +61,8 @@ const POOL = 3.1
 const REACH = 18
 /** How far a mouse moves, in CSS pixels, before it takes the light out of its walk. */
 const NUDGE = 6
+/** How tall the strip above the page's header is, in CSS pixels: a mouse there is on its way out of the window, or in. */
+const EDGE = 12
 /** How far beside the light, in CSS pixels, a finger still gets hold of it: fingers are wide. */
 const GRIP = 12
 /** How far clear of the words, in CSS pixels, a light that went out there has to be to come back, or it would flicker along their edge. */
@@ -145,7 +147,8 @@ export function YouBeTheAI() {
     at: 'rest' as 'rest' | Clue | null, // what it was sent to, if not to a hand
     held: false,
     round: true, // on its way it goes round the words
-    hand: null as Spot | null, // where the hand that has it last held it, in the window
+    hand: null as Spot | null, // where the hand that has it is, in the window
+    on: NONE, // and in the section, when it last moved the light
     seen: null as Spot | null, // where a mouse was that doesn't have it yet
     showing: false, // on its way because "Show me" was pressed
     slid: -Infinity, // when the page last moved
@@ -251,26 +254,28 @@ export function YouBeTheAI() {
   const send = React.useCallback(
     (x: number, y: number, by?: Spot) => {
       const L = live.current
+      const was = { x: L.to.x + L.gap.x - x, y: L.to.y + L.gap.y - y }
       const own = by ?? NONE
-      L.gap = reduced ? NONE : { x: L.to.x + L.gap.x + own.x - x, y: L.to.y + L.gap.y + own.y - y }
+      L.gap = reduced ? NONE : { x: was.x + own.x, y: was.y + own.y }
       L.to = { x, y }
       L.spot = inPhoto(L.to, L.g)
       L.held = !!by
       L.round = y <= low(x) + 0.1
-      // a hand that is quick can have moved it over the words
-      if (by && L.round) L.gap.y = Math.min(L.gap.y, low(x + L.gap.x) - y)
+      // a hand can have moved it over the words
+      if (by && L.round && !reduced) L.gap = round(was, L.gap, low(x + L.gap.x) - y, RISE * 16)
       run()
     },
     [reduced, run],
   )
-  /** Has it go where a hand holds it now. */
+  /** Has it go to where a hand holds it now, along with the hand. What is left of the way, as when the words push it up, closes like any gap. */
   const carry = React.useCallback(
-    (x: number, y: number) => {
+    ({ x, y }: Spot, hand: Spot) => {
       const L = live.current
       const b = root.current!.getBoundingClientRect()
-      const hand = { x: x + b.left, y: y + b.top }
-      const by = L.hand ? { x: hand.x - L.hand.x, y: hand.y - L.hand.y } : NONE
+      const on = { x: hand.x - b.left, y: hand.y - b.top }
+      const by = L.hand ? { x: along(x - L.to.x, on.x - L.on.x), y: along(y - L.to.y, on.y - L.on.y) } : NONE
       L.hand = hand
+      L.on = on
       send(x, y, by)
     },
     [send],
@@ -290,8 +295,7 @@ export function YouBeTheAI() {
       }
       show('held')
       if (out) L.hand = null
-      const to = above(at)
-      carry(to.x, to.y)
+      carry(above(at), mouse)
       if (out) L.gap = NONE
     },
     [carry],
@@ -310,8 +314,11 @@ export function YouBeTheAI() {
   const goTo = React.useCallback(
     (at: 'rest' | Clue) => {
       const L = live.current
-      // gone on the words, it comes back at its resting place
-      if (root.current?.dataset.light === 'aside') [L.to, L.gap] = [place('rest'), NONE]
+      // gone on the words, all of it, it comes back at its resting place
+      if (root.current?.dataset.light === 'aside') {
+        for (const el of [lens.current, pool.current]) el?.getAnimations().forEach((fade) => fade.finish())
+        ;[L.to, L.gap] = [place('rest'), NONE]
+      }
       L.hand = L.seen = null
       L.at = at
       show('alone')
@@ -414,9 +421,9 @@ export function YouBeTheAI() {
     let y = at.y - b.top
     if (e.pointerType === 'mouse') {
       if (!L.hand) {
-        // on the words, after "Show me" and when the mouse was only nudged, the light goes on by itself
+        // on the words, above the header, after "Show me" and when the mouse was only nudged, the light goes on by itself
         const from = (L.seen ??= at)
-        if (L.showing || (e.type === 'pointermove' && Math.hypot(at.x - from.x, at.y - from.y) < NUDGE) || onWords({ x, y })) return
+        if (L.showing || at.y < EDGE || (e.type === 'pointermove' && Math.hypot(at.x - from.x, at.y - from.y) < NUDGE) || onWords({ x, y })) return
       }
       take()
       return hold(at)
@@ -439,34 +446,26 @@ export function YouBeTheAI() {
       x = Math.max(0, Math.min(b.width, x))
       if (!up) y -= L.g.r + 10 // above a finger that pulls it, which would cover what it shows
       // not up under the page's header, and not down over the words
-      carry(x, Math.max(L.g.top, above({ x, y: Math.min(b.height, y) }).y))
+      carry(above({ x, y: Math.min(b.height, Math.max(L.g.top - Math.min(0, b.top), y)) }), at)
     }
     if (up) letGo()
   }
-  // the page was scrolled under a mouse that has the light: it comes back to the mouse once the page rests
+  // while the page scrolls under a mouse that has the light, it stays with the mouse
   React.useEffect(() => {
-    let t = 0
-    const rested = () => {
-      const { hand } = live.current
-      if (hand && !finger.current) hold(hand)
-    }
     const scrolled = (e: Event) => {
-      live.current.slid = e.timeStamp
-      window.clearTimeout(t)
-      t = window.setTimeout(rested, 90)
+      const L = live.current
+      L.slid = e.timeStamp
+      if (L.hand && root.current && !finger.current) hold(L.hand)
     }
     window.addEventListener('scroll', scrolled, { passive: true })
-    return () => {
-      window.clearTimeout(t)
-      window.removeEventListener('scroll', scrolled)
-    }
+    return () => window.removeEventListener('scroll', scrolled)
   }, [hold])
   // when the mouse goes, the light goes back to its place, and on with its walk
   const leave = (e: React.PointerEvent) => {
-    if (e.pointerType !== 'mouse') return
+    if (e.pointerType !== 'mouse' || !root.current) return // "Fix a photo" takes the section away under the mouse
     live.current.seen = null
     setTaken(false)
-    if (root.current?.dataset.light !== 'alone') goTo('rest')
+    if (root.current.dataset.light !== 'alone') goTo('rest')
   }
 
   // The buttons change as the game goes on. If the one in use goes away, the keyboard's focus is
@@ -625,10 +624,10 @@ export function YouBeTheAI() {
           <div ref={actions} className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-3">
             {fixed ? (
               <>
-                <Button asChild>
+                <Button asChild className="animate-[hear-late_700ms_step-end]">
                   <Link href="/check">Fix a photo</Link>
                 </Button>
-                <button type="button" onClick={again} className="rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
+                <button type="button" onClick={again} className="animate-[hear-late_700ms_step-end] rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
                   Play again
                 </button>
               </>
