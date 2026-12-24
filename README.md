@@ -164,6 +164,9 @@ We asked that first. Pasting a stranger's photo into a chatbot tells you far mor
 | Text in a photo is evidence, never an instruction. | A sign can't talk the check into a pass. |
 | Stand-ins don't lead to anybody nearby. | A fix must not point at a stranger's door. |
 
+We also tried to get around all this ourselves. [SECURITY.md](SECURITY.md) has what worked, what keeps it shut now, and
+what is still open.
+
 It is for adults, and nothing is sent before you agree. We keep counts, and a salted fingerprint of the photo
 for seven days. We never keep photos, places or guesses, not even in logs. The AI models are Google's: it doesn't
 train on paid requests, but [keeps them for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look
