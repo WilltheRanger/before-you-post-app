@@ -725,7 +725,7 @@ html.theme-swap::view-transition-new(root) {
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    transition-duration: 0s !important; /* even 1ms would show the old state for one frame */
   }
   ::view-transition-group(*),
   ::view-transition-old(*),

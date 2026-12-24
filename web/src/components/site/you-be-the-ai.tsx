@@ -608,7 +608,7 @@ export function YouBeTheAI() {
         </>
       ) : null}
 
-      <div className="pointer-events-none relative z-10 w-full max-w-[1344px] self-center px-6 pb-8 md:px-12 md:pb-12" style={g.phone ? { paddingTop: g.y + 670 * g.s, transitionProperty: 'none' } : undefined}>
+      <div className="pointer-events-none relative z-10 w-full max-w-[1344px] self-center px-6 pb-8 md:px-12 md:pb-12" style={g.phone ? { paddingTop: g.y + 670 * g.s } : undefined}>
         <div ref={words} className="pointer-events-auto flex max-w-[27rem] flex-col items-start gap-4 md:gap-5">
           <div className="flex flex-col gap-2">
             <h2 id="ai-title" className="w-fit text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
