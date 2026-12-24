@@ -158,12 +158,13 @@ export function SettingsScreen(s: SettingsState) {
           <Group id={`${ids}-delete`} title="Delete" Sub={Sub}>
             <Card>
               <Row asChild>
-                <button type="button" className="w-full text-left hover:bg-raised disabled:pointer-events-none" disabled={!count} onClick={() => setAsking('photos')}>
+                {/* tabIndex: Safari gives a button the focus only then, and the question gives it back */}
+                <button type="button" tabIndex={0} className="w-full text-left hover:bg-raised disabled:pointer-events-none" disabled={!count} onClick={() => setAsking('photos')}>
                   <span className={cn('text-body', count ? 'text-danger-ink' : 'text-ink-3')}>Delete all saved photos</span>
                 </button>
               </Row>
               <Row asChild>
-                <button type="button" className="w-full text-left hover:bg-raised" onClick={() => setAsking('account')}>
+                <button type="button" tabIndex={0} className="w-full text-left hover:bg-raised" onClick={() => setAsking('account')}>
                   <span className="text-body text-danger-ink">Delete account</span>
                 </button>
               </Row>
