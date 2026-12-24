@@ -57,7 +57,7 @@ Round 6, the owner's picks (Dec 20). The second check's wipe, sweep and letter r
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Both checks on the boarding pass (Dec 22) | half in view, once | highlighter strokes and the clues' names; the label; then the divider, and the fixed side with it | stroke-dashoffset of a mask, opacity; x and clip | one clue every 420ms × 6, each stroke drawn left to right in 420ms (the route's second line 180ms after its first), "Your town" stands for 1.4s, then the divider glides from the right edge to just left of the new name | about 5.3s in all; the glide 1100ms, ease-out. A drag ends it at once; under reduced motion it opens on the last frame |
+| Both checks on the boarding pass (Dec 22) | half in view, once | highlighter strokes and the clues' names; the label; then the divider, and the fixed side with it | stroke-dashoffset of a mask, opacity; x and clip | one clue every 420ms × 6, each stroke drawn left to right in 420ms (the route's second line 180ms after its first), "Your town" stands for 1.4s, then the divider glides from the right edge to just left of the new name | about 5.3s in all; the glide 1100ms, ease-out. Taking hold of the slider ends it at once, a finger that scrolls past doesn't; under reduced motion it opens on the last frame |
 
 Round 9, the app's wait and its result. The photo and the headline stay where they are from step to step; only what changes moves.
 
