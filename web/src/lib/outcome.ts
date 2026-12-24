@@ -21,10 +21,14 @@ export const asksFirst = (step: StepId, level: Level, over?: string) => step !==
 export const kept = (c: Clue) => c.fix.startsWith('Kept')
 /* Whether anything was swapped, or removed from the file. Where nothing was, nobody calls the copy fixed. */
 export const fixed = (clues: Clue[]) => clues.some((c) => !kept(c))
-/* What the file with their copy is called. Each stronger level's has its own name: the browser would rename a second
-   "fixed-photo.jpg", and a message about it would lead to the first, which may still give the place away. The name
-   doesn't say that, since it can go along with a post. */
-export const fileName = (clues: Clue[], level: Level) => `${fixed(clues) ? 'fixed-photo' : 'photo-copy'}${level === 'normal' ? '' : `-${level}`}.jpg`
+/* Their copy as a file, after every ending but a check that didn't finish. Each stronger level's has its own name: the
+   browser would rename a second "fixed-photo.jpg", and a message about it would lead to the first, which may still give
+   the place away. The name doesn't say that, since it can go along with a post. */
+export function copyOf(step: StepId, jpeg: Blob, clues: Clue[], level: Level) {
+  if (step === 'unknown') return null
+  const name = `${fixed(clues) ? 'fixed-photo' : 'photo-copy'}${level === 'normal' ? '' : `-${level}`}.jpg`
+  return new File([jpeg], name, { type: 'image/jpeg' })
+}
 /* What an account keeps of their photo: the copy, never the original, and whether it still gave the place away. */
 export const toSave = (step: StepId, { aspect, after }: Sample, file: File) => ({ kind: 'photo', aspect, after, still: step === 'miss', file }) as const
 /* What leaving would lose with a copy they haven't saved. A photo they picked is still where they picked it if nothing

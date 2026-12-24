@@ -20,7 +20,7 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { LEVEL_NAME, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
-import { afterError, asksFirst, fileName, toSave, unsaved, type Sent } from '@/lib/outcome'
+import { afterError, asksFirst, copyOf, toSave, unsaved, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
@@ -246,8 +246,7 @@ export default function Check() {
       if (signal.aborted) return
       if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
-      // a check that didn't finish leaves nothing to save
-      setCopy(result.outcome === 'unknown' ? null : new File([fixed], fileName(result.sample.clues, level), { type: 'image/jpeg' }))
+      setCopy(copyOf(result.outcome, fixed, result.sample.clues, level))
       setWhy(result.why ?? '')
       setOver(undefined)
       setDemo(can.fake)

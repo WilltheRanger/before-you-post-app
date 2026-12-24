@@ -12,7 +12,8 @@ test('an empty file is called empty, and only a big one too big', () => {
 // a browser with just enough in it to open a photo and draw it; `paints` is whether drawing leaves anything
 function browser(t, paints) {
   const opened = []
-  const ctx = { drawImage: () => {}, fillRect: () => {}, getImageData: () => ({ data: [0, 0, 0, paints ? 255 : 0] }) }
+  let alpha = 0 // of the canvas: the white ground counts as well, if it comes before the look
+  const ctx = { drawImage: () => paints && (alpha = 255), fillRect: () => (alpha = 255), getImageData: () => ({ data: [0, 0, 0, alpha] }) }
   const canvas = { getContext: () => ctx, toBlob: (done, type) => done(new Blob(['copy'], { type })) }
   globalThis.document = { createElement: () => canvas }
   globalThis.Image = class {

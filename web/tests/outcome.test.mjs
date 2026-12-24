@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 const { PART_OF_VIEW, resultSample, uploadSample } = await import('../src/lib/api.ts')
 const { listed } = await import('../src/lib/listed.ts')
-const { asksFirst, fileName, missLead, toSave, unsaved } = await import('../src/lib/outcome.ts')
+const { asksFirst, copyOf, missLead, toSave, unsaved } = await import('../src/lib/outcome.ts')
 
 const after = {
   band: 'town',
@@ -80,9 +80,18 @@ test('a clue’s name keeps its capitals within a sentence, save the first', () 
   assert.match(lead('QR code'), /^The QR code still shows\. /)
 })
 
+test('there is a copy to take after every answer, also when the photo still shows', async () => {
+  for (const step of ['result', 'unscored', 'miss']) {
+    const copy = copyOf(step, new Blob(['copy']), [sign], 'normal')
+    assert.deepEqual([copy.type, await copy.text()], ['image/jpeg', 'copy'], step)
+  }
+  assert.equal(copyOf('unknown', new Blob(['copy']), [sign], 'normal'), null) // no answer
+})
+
 test('each level’s copy is a file of its own, so that a message leads to the right one', () => {
-  assert.deepEqual(['normal', 'strong', 'max'].map((level) => fileName([sign], level)), ['fixed-photo.jpg', 'fixed-photo-strong.jpg', 'fixed-photo-max.jpg'])
-  assert.equal(fileName([hills], 'normal'), 'photo-copy.jpg') // nothing was changed
+  const name = (clues, level) => copyOf('miss', new Blob(), clues, level).name
+  assert.deepEqual(['normal', 'strong', 'max'].map((level) => name([sign], level)), ['fixed-photo.jpg', 'fixed-photo-strong.jpg', 'fixed-photo-max.jpg'])
+  assert.equal(name([hills], 'normal'), 'photo-copy.jpg') // nothing was changed
 })
 
 test('an account keeps the copy, and whether it still gave the place away', () => {
