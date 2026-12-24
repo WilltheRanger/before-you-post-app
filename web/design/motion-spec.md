@@ -86,7 +86,7 @@ Interaction feedback, not decoration, so it stays:
 
 | Moment | Trigger | Element | Property | From → to | Duration, easing |
 |---|---|---|---|---|---|
-| Press | pointer down | buttons | scale | 1 → 0.98 | 140ms |
+| Press | pointer down | buttons | scale | 1 → 0.97 | 140ms |
 | Hover | pointer over | buttons, links, tiles | colour, background, shadow ring | | 140ms |
 | Menu, sheet | open | overlay; dialog | opacity; opacity, y | 0 → 1; 0, 16px → 1, 0 | 200ms overlay, 300ms sheet (Vaul animates the phone drawer) |
 | A page that isn't there yet | 400ms after the press on its link | the sign "Opening…", where the messages stand | opacity | 0 → 1 | 200ms |

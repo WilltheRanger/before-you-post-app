@@ -48,7 +48,7 @@ A stronger level that meets the day's limit, or a server that is switched off, l
 
 An open saved photo has an address of its own, `#/photos?photo=…`, so going back closes it on any device (`lib/photo-address.ts`). On an Android phone, Back also closes a sheet, a question, a menu or the camera before it leaves the page (`lib/close-on-back.ts`). On a computer or an iPhone, Back closes an open sheet too, so that the page's message about an unsaved photo can be read (`ui/sheet.tsx`). Between pages, and after a link to a part of the landing page, Back returns to where the link was pressed (`lib/place.ts`).
 
-Micro-interactions only on Check: press scale 0.98, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
+Micro-interactions only on Check: press scale 0.97, focus rings, the verdict label's letter roll when its band changes, the typing dots while a step runs.
 
 With screen security on (Settings), every step above keeps the original off screen until "Hold to see original" is pressed: Checking, Found and Couldn't check show the empty frame with no outlines and the hold control in its middle, the result shows the fixed copy alone (no slider) and one close-up per clue, and the share prompt's original side stays empty, with the same control.
 

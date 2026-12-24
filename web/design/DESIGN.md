@@ -100,7 +100,7 @@ Buttons (`primary`, `onBlock`, `secondary`, `ghost`, `link`; sizes `sm`, `md`, `
 - Scroll reveals: a 16px rise and fade, 700ms, once, only for what starts below the fold, so nothing in the first view blinks. A printed page waits for no scrolling: everything shows, the dark bands keep their colour, and the results' dots have gone out.
 - The curved row streams right to left, one tile every 4 seconds, transform only, and stands still while it is off screen. Under reduced motion it pauses as a finished still. The level pill's knob moves on springs, stiff while held and a little bouncy when let go, and jumps under reduced motion.
 - The logo and the hero's text link take taps over at least 44px of height, though their words are smaller. Icons in buttons have a 1.75 line, to match the medium type beside them.
-- Hover: colour on links and buttons, a 0.98 press. One chevron on the page, on the hero's text link.
+- Hover: colour on links and buttons, a 0.97 press. One chevron on the page, on the hero's text link.
 - One curve, `cubic-bezier(0.22, 1, 0.36, 1)`, plus an in-out curve for the sweep, the wipe and the drift. Animate transform, opacity, colour and clip-path only. Under reduced motion the hero holds its far-off frame, the gradient holds still, nothing is hidden for a reveal and the sweep isn't drawn. Details in `motion-spec.md`.
 
 ## Photos and slots
