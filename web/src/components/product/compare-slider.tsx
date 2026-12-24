@@ -46,6 +46,7 @@ export function CompareSlider({
   clear = false,
   from,
   wait = false,
+  onTake,
   alike = false,
   changed = true,
   handle: Handle,
@@ -68,6 +69,8 @@ export function CompareSlider({
   from: number
   /** the glide holds back while this is true, and the divider stays out of sight */
   wait?: boolean
+  /** somebody has taken hold of the divider */
+  onTake?: () => void
   /** the two copies look the same: only the fixed one is there, with its answer and nothing to drag */
   alike?: boolean
   /** false: nothing was swapped or removed, so the copy isn't called fixed */
@@ -200,6 +203,7 @@ export function CompareSlider({
           wait={wait}
           take={(to) => {
             touched.current = true
+            onTake?.()
             if (to !== undefined) flushSync(() => setPos(to)) // in time for the next frame, so that the line is under the hand
           }}
         />

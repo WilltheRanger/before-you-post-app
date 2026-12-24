@@ -156,7 +156,6 @@ export function CheckedAgain() {
       >
         <div
           ref={frame}
-          onPointerDownCapture={() => setCount(ALL)}
           className="relative aspect-[4/5] w-full max-h-[calc(100svh-24px)] overflow-hidden bg-slot sm:aspect-[5/4] lg:aspect-auto lg:h-[clamp(500px,calc(100svh-150px),720px)] lg:rounded-r-2xl"
         >
           {view ? (
@@ -166,6 +165,7 @@ export function CheckedAgain() {
               initial={Math.round(((REST - view.x) / view.w) * 100)}
               from={100}
               wait={read < ALL}
+              onTake={() => setCount(ALL)}
               handle={Handle}
               originalMarks={false}
               radius="rounded-none"

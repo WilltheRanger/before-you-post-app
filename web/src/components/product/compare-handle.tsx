@@ -68,7 +68,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         aria-valuenow={Math.round(pos)}
         className={cn(
           'grid size-10 place-items-center rounded-full bg-white text-[#0a2540] outline-none',
-          wait && 'opacity-0 focus-visible:opacity-100',
+          wait && 'pointer-events-none opacity-0 focus-visible:opacity-100',
           'shadow-[0_0_0_1px_rgb(10_37_64/0.08),0_2px_4px_rgb(10_37_64/0.12),0_8px_20px_-4px_rgb(10_37_64/0.28)] transition-[box-shadow,opacity] duration-[var(--dur-press)] ease-[var(--ease)]',
           'focus-visible:shadow-[0_0_0_3px_var(--brand),0_8px_20px_-4px_rgb(10_37_64/0.28)]',
         )}
