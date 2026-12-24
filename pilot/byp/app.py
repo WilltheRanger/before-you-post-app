@@ -77,7 +77,7 @@ log = logging.getLogger("byp")
 
 MODES = {"photo", "screenshot"}
 PhotoUpload = Annotated[UploadFile, File()]
-TRY_LATER = "We've used up today's checks. Please try again tomorrow."
+TRY_LATER = "We're out of checks for now. Please try again tomorrow."  # the day's limits, or the account's money
 TOKEN_MAX = 2048  # Cloudflare's longest
 # What Cloudflare says about a visitor's token. Its other error codes are about our secret or its own servers.
 BAD_TOKEN = {"missing-input-response", "invalid-input-response", "timeout-or-duplicate"}
@@ -88,6 +88,7 @@ CHECK_USD = 0.01
 # sets one such round aside; a busier photo or a further round draws more as it goes (limits.Reservation),
 # so the daily cap holds for every call without each fix locking up its worst case.
 TYPICAL_EDITS = 4
+UNPAID_REST_S = 600.0  # once our account couldn't pay for a call, no photo is let through for this long
 KEEP_ALIVE_S = 10.0  # the longest silence on a streamed fix
 STOP_S = 5.0  # how long a server that stops waits until its last statistics and the day's totals are written down
 EVENTS = "text/event-stream"
@@ -336,7 +337,7 @@ def create_app(
     accounts: SupabaseAccounts | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
-    calls = CallBudget(settings.gemini_daily_max)
+    calls = CallBudget(settings.gemini_daily_max, rest_s=UNPAID_REST_S)
     spend = SpendGuard(settings.daily_spend_limit_usd)
     if trap is None and settings.geoclip_trap:
         from .fix.trap import GeoClipTrap
@@ -471,6 +472,19 @@ def create_app(
             raise ImageRejected("nothing on this picture")
         return salted_fingerprint(img, settings.fingerprint_salt)
 
+    # What a photo with a few signs takes: a look for clues (which the "before" result shares), then a round of plan,
+    # edits, proofread and check. Later rounds and retries come out of the same daily limits, call by call.
+    a_fix = {"checks": 2, "extra_calls": 2 + TYPICAL_EDITS, "extra_usd": TYPICAL_EDITS * EST_COST_PER_EDIT_USD}
+
+    def price(checks: int, *, deep: bool = False, extra_calls: int = 0, extra_usd: float = 0.0) -> tuple[float, int]:
+        """What to set aside for a request, in dollars and in paid calls."""
+        check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
+        # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
+        return (
+            check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd,
+            (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0),
+        )
+
     async def gate(
         request: Request,
         image_bytes: bytes,
@@ -485,10 +499,7 @@ def create_app(
         """Limits for ``checks`` model checks, of which ``scored`` results are surely shown: those come off
         the photo's weekly allowance now. Also returns the photo's fingerprint, to ask for more later."""
         await admit(request, turnstile_token)
-        check_usd = CHECK_USD + (looks - 1) * EST_COST_PER_CALL_USD
-        estimate = check_usd * checks + (settings.search_max_cost_usd if deep else 0) + extra_usd
-        # A check looks for clues and asks Decisions once; a deep check can add two calls per step.
-        paid_calls = (looks + 1) * checks + extra_calls + (2 * settings.search_max_steps if deep else 0)
+        estimate, paid_calls = price(checks, deep=deep, extra_calls=extra_calls, extra_usd=extra_usd)
         if not budget.has(estimate, paid_calls):
             raise HTTPException(503, TRY_LATER)
         fp = await asyncio.to_thread(fingerprint, image_bytes)
@@ -516,6 +527,18 @@ def create_app(
     async def _bad_image(_: Request, exc: ImageRejected):
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
+    def out_of_checks() -> bool:
+        """Whether a photo with a few signs would be turned away now: by the day's limits, or because our account
+        can't pay."""
+        return not budget.has(*price(**a_fix))
+
+    def say_if_out(pending: Reservation, v: Verdict) -> None:
+        """The day's limits or our money can end while a photo is being fixed. What came of it may stand if nothing is
+        wrong with it. Otherwise "couldn't check" or "try a stronger level" would ask people to come back at once, and
+        no photo gets a check for now."""
+        if pending.unpaid and not (v.passed or not (v.scored or v.problems)):
+            raise HTTPException(503, TRY_LATER)
+
     accounts_on = add_accounts(app, settings, client_key, accounts)
 
     @app.get("/healthz")
@@ -533,6 +556,7 @@ def create_app(
             "deep": pipeline.searcher is not None,
             "own_reader": bool(pipeline.finders),
             "accounts": accounts_on,
+            "out_of_checks": out_of_checks(),
         }
 
     @app.post("/v1/enhance")
@@ -644,6 +668,7 @@ def create_app(
             outcome.timings_ms.get("total"),
             pending.spent,
         )
+        say_if_out(pending, v)
         count(v, after_fix=False)
         return {"request_id": rid, **check_body(outcome)}
 
@@ -689,19 +714,8 @@ def create_app(
         if visit and not VISIT.fullmatch(visit):
             raise HTTPException(400, "visit must be 32 hex digits")
         if isinstance(fixer, EditLoop):
-            # A look for clues (which the "before" result shares), then a round of plan, edits, proofread and
-            # check. Later rounds and retries come out of the same daily limits, call by call.
             deep = LEVELS[level].deep and pipeline.searcher is not None and not pipeline.searchable
-            pending, fp = await gate(
-                request,
-                data,
-                turnstile_token,
-                checks=2,
-                scored=scored,
-                extra_calls=2 + TYPICAL_EDITS,
-                extra_usd=TYPICAL_EDITS * EST_COST_PER_EDIT_USD,
-                deep=deep,
-            )
+            pending, fp = await gate(request, data, turnstile_token, scored=scored, deep=deep, **a_fix)
         else:
             # The photo as it came too, to compare.
             checks = (2 if compare else 1) + settings.fix_extra_rounds
@@ -739,6 +753,8 @@ def create_app(
             async def work() -> None:
                 try:
                     await queue.put({"type": "result", **(await finish(data, on_event))})
+                except HTTPException as exc:
+                    await queue.put({"type": "error", "status": exc.status_code, "detail": exc.detail})
                 except Exception as exc:  # noqa: BLE001 - the stream must still end
                     log.warning("fix rid=%s error=%s", rid, place(exc))
                     await queue.put({"type": "error", "detail": OUR_FAULT})
@@ -807,6 +823,7 @@ def create_app(
             out.timings_ms.get("total"),
             pending.spent,
         )
+        say_if_out(pending, v)
         if out.before is not None:
             count(out.before.verdict, after_fix=False)
         if v.scored or NO_ANSWER in v.reasons:  # the others weren't checks: "unknown" would look like a failure

@@ -73,7 +73,7 @@ test('every ending with a copy of their photo lets them take it, and keep it in 
     ['unscored', 'Download fixed photo', 'Share fixed photo'],
     ['miss', 'Download this copy anyway', 'Share anyway'],
   ]) {
-    for (const level of [{}, { over: 'We’ve used up today’s checks. Try again tomorrow.' }])
+    for (const level of [{}, { over: 'We’re out of checks for now. Try again tomorrow.' }])
       for (const accounts of [true, false]) {
         const account = accounts ? ['Save to your account'] : []
         assert.deepEqual(taking(step, { ...level, accounts, shares: false }, false), [...account, computer])

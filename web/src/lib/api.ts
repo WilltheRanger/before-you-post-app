@@ -1,7 +1,7 @@
 import type { Band } from '@/components/brand/band'
 import type { Clue, Rect, Sample } from '@/lib/samples'
 import { exportFrame } from './jpeg.ts'
-import { configured, endpoint } from './server.ts'
+import { configured, endpoint, OUT_OF_CHECKS } from './server.ts'
 import { KIND, validBox, verdict, type Box } from './verdict.ts'
 
 /*
@@ -46,7 +46,7 @@ const SAY: Record<number, string> = {
   404: 'Fixing isn’t switched on for this server.',
   408: 'The photo took too long to arrive. Check your connection and try again.',
   429: 'That’s the limit for now. Try again in an hour.',
-  503: 'We’ve used up today’s checks. Try again tomorrow.', // the day's limits are for everybody together
+  503: OUT_OF_CHECKS,
 }
 
 /* What a refusal means for the person. The hourly limit comes without this header. */
@@ -146,13 +146,15 @@ export async function readFix(res: Response, onProgress?: (p: FixProgress) => vo
       const line = buf.slice(0, nl).replace(/^data:/, '').trim()
       buf = buf.slice(nl + 1)
       if (!line.startsWith('{')) continue // an empty line, sent to keep the connection open
-      const ev = JSON.parse(line) as FixProgress | ({ type: 'result' } & FixResponse) | { type: 'error' }
+      const ev = JSON.parse(line) as FixProgress | ({ type: 'result' } & FixResponse) | { type: 'error'; status?: number }
       if (ev.type === 'result') {
         await verifyServerPhoto(ev.photo)
         return ev
       }
-      // The daily limit answers before a stream starts, so an error in one is a check that broke.
-      if (ev.type === 'error') throw new ApiError('The check didn’t finish. Try again in a few minutes.', 500)
+      if (ev.type === 'error')
+        throw ev.status === 503 // the money ran out during this check; the day's limits answer before a stream starts
+          ? new ApiError(OUT_OF_CHECKS, 503, true)
+          : new ApiError('The check didn’t finish. Try again in a few minutes.', 500)
       onProgress?.(ev)
     }
   }

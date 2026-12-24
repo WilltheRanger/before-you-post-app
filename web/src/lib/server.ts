@@ -22,15 +22,21 @@ export type Capabilities = {
   fixes: boolean
   anywhere: boolean // also fixes a photo sent without a location, and gives it no score
   accounts: boolean // can email a code, so there is something to log in to
+  over: boolean // the day's limits or the money for the AI are used up
 }
+
+/* The limits are for everybody together, and so is the money. */
+export const OUT_OF_CHECKS = 'We’re out of checks for now. Try again tomorrow.'
 
 /* Why no photo can go from this site to that server, if none can. */
 export const closed = (can: Capabilities, key = siteKey) =>
   !can.fixes
     ? 'Our photo fixer is switched off right now.'
-    : can.turnstile && !key
-      ? 'Our bot check isn’t set up on this site, so we can’t take photos right now.'
-      : undefined
+    : can.over
+      ? OUT_OF_CHECKS
+      : can.turnstile && !key
+        ? 'Our bot check isn’t set up on this site, so we can’t take photos right now.'
+        : undefined
 
 export async function capabilities(): Promise<Capabilities> {
   const response = await fetch(endpoint() + '/healthz', {
@@ -49,5 +55,6 @@ export async function capabilities(): Promise<Capabilities> {
     fixes: data.server_fix === true,
     anywhere: data.anywhere === true,
     accounts: data.accounts === true,
+    over: data.out_of_checks === true,
   }
 }

@@ -67,3 +67,10 @@ test('there are accounts only where the server says so', async (t) => {
     assert.equal((await capabilities()).accounts, there)
   }
 })
+
+test('the server says when nobody gets a check for now, and one that says nothing has some', async (t) => {
+  for (const [out_of_checks, over] of [[true, true], [false, false], [undefined, false]]) {
+    answers(t, [200, { ok: true, providers: 'live', server_fix: true, anywhere: true, turnstile: false, out_of_checks }])
+    assert.equal((await capabilities()).over, over)
+  }
+})

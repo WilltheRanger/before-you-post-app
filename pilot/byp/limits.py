@@ -79,19 +79,34 @@ def client_limiter(per_hour: int, clock: Callable[[], float] = time.time) -> Sli
 
 @dataclass
 class CallBudget:
-    """How many paid model calls are left today. The day starts at midnight UTC."""
+    """How many paid model calls are left today. The day starts at midnight UTC.
+
+    None are left either for ``rest_s`` seconds after a service has said that our account can't pay. It would turn
+    down every further call as well, so nothing is sent, and visitors hear at once that there are no checks for now.
+    Then the next photo finds out whether somebody has added money."""
 
     daily_limit: int
     clock: Callable[[], float] = time.time
     others: int = 0  # made today by other runs of the server (``DailyBudget``)
+    rest_s: float = 0.0
     _day: int = -1
     _used: int = 0
+    _unpaid_until: float = -math.inf
+
+    @property
+    def unpaid(self) -> bool:
+        return self.clock() < self._unpaid_until
+
+    def turned_down(self) -> None:
+        if self.rest_s > 0 and not self.unpaid:
+            log.warning("our account can't pay for a model call: no checks for %.0f minutes", self.rest_s / 60)
+        self._unpaid_until = self.clock() + self.rest_s
 
     def left(self) -> int:
         day = int(self.clock() // 86400)
         if day != self._day:
             self._day, self._used, self.others = day, 0, 0
-        return self.daily_limit - self._used - self.others
+        return 0 if self.unpaid else self.daily_limit - self._used - self.others
 
     def take(self, calls: int = 1) -> bool:
         if self.left() < calls:
@@ -151,6 +166,7 @@ class Reservation:
     estimate: float
     spent: float = 0.0
     calls: int = 0  # paid calls it is expected to make, less those it has made
+    unpaid: int = 0  # calls it went without, because of the day's limits or because our account can't pay
 
     def draw(self, usd: float) -> bool:
         """Right before a paid call: pay for it from what was set aside, or set more aside.

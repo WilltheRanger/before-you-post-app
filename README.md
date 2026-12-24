@@ -104,7 +104,7 @@ it was 6, and then none.
   very unlikely to be luck (p = 0.002, and 0.008 the second time). For DoxBench, 12 photos are too few to say (p = 0.06).
 - **Hiding only the words isn't enough.** With nothing blurred but the words that our reader found, the AI still placed
   12 of the 15. We added that afterwards, so it isn't part of the test.
-- **It doesn't hide every place.** 5 of the 15 and 7 of the 12 could still be put within 3 miles.
+- **It doesn't hide every place.** 5 of the 15 (7 when asked again) and 7 of the 12 could still be put within 3 miles.
 - **Our own check is strict, and still let two through.** It passed 3 of the 15 and 4 of the 12. The AI placed none of
   the 3, but 2 of the 4, and in one of those our check had found nothing to change. So our check was happy and the AI
   was lost in 3 of the 15 and 2 of the 12. The other way round, there were 10 new photos that the AI couldn't place any
