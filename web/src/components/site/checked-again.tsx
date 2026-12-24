@@ -120,8 +120,11 @@ export function CheckedAgain() {
           Checked again after the fix
         </h2>
         <p className="max-w-[28rem] text-lead text-ink-2">
-          A boarding pass carries your name, your route and the code that opens your booking. We swap them, then check
+          A boarding pass carries your name, your route and the code that opens your booking. We hide them, then check
           the photo again. It passes only when the answer is far off.
+        </p>
+        <p className="max-w-[28rem] text-small text-ink-2">
+          A prepared example. On your own pass, the app leaves these fields blank.
         </p>
         {/* every row is there from the start, so nothing shifts as the clues are found */}
         <div className="mt-6 hidden flex-col gap-3 lg:flex">
