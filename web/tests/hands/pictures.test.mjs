@@ -111,3 +111,13 @@ test("on the smallest phone no name on the hero's photo covers another", async (
   const names = await page.js('names')
   for (const a of names) for (const b of names) assert.ok(a === b || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${a.name} lies on ${b.name}`)
 })
+
+test('a phone that is turned and turned back shows both screenshots whole', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  const right = (what) => `Math.max(...[...document.querySelectorAll('#screenshots ${what}')].map((e) => e.getBoundingClientRect().right))`
+  await page.show('#screenshots')
+  await page.turn(844, 390)
+  await page.until(`${right('[role=group]')} > 600`) // they have grown
+  await page.turn(390, 844)
+  await page.until(`${right(':is(h2, p, [role=group])')} <= 390`)
+})

@@ -308,7 +308,8 @@ function SwapBand() {
             A prepared example. The app can’t do this to your own screenshots yet.
           </p>
         </Reveal>
-        <Reveal delay={80} data-settle className="max-md:-mx-4 lg:col-span-7 xl:col-span-8">
+        {/* min-w-0: the phones are as wide as it lets them, so without it a phone that is turned back keeps the wide ones */}
+        <Reveal delay={80} data-settle className="min-w-0 max-md:-mx-4 lg:col-span-7 xl:col-span-8">
           <PhonePair />
         </Reveal>
       </div>
