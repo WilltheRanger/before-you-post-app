@@ -4,9 +4,9 @@ The edit loop letters these onto the original signs and always proofreads the re
 keeps them the same throughout one photo. The older fill flow (``flow.py``) only uses them with
 BYP_STANDINS=1: a readable fake still looks like a readable sign, which the rules fail on sight.
 
-A street name is a real, common one (owner, Dec 21: "real street names"), used only when the map
-shows no street with that name within 25 miles of the user. For a photo sent without a location there
-is no map to ask, so its signs get one of seven names that thousands of towns have.
+A street name is a real one (owner, Dec 21: "real street names") that hardly any area has (``street_names.py``),
+used only when the map shows no street with that name within 25 miles of the user. For a photo sent without a
+location there is no map to ask, so its signs get one of seven names that thousands of towns have.
 """
 
 from __future__ import annotations
@@ -38,27 +38,9 @@ from ..names import (
 )
 from ..wording import loose_words, own_names
 from .regions import Region, names_a_street
+from .street_names import US_STREETS
 
 STREET_ABSENT_RADIUS_M = 25 * 1609.344
-# Whole, ordinary street-name words (one word each, so nothing comes out mashed together like
-# "Walnutjuniper"), found in hundreds of towns each (Dec 21 red-team: a rare decoy like "Ashby" was
-# searched, and finding no such corner anywhere told the attacker the signs had been changed).
-#
-# Every ending is as likely as any other, on purpose. Our code is public, so a stand-in also says
-# "no street of this name within 25 miles of the user". For Main St or 2nd Ave that rules out nearly
-# every town there is, so the few most common names are left out; for Spruce Ter it rules out little.
-_WORDS = (
-    "Oak Maple Pine Cedar Elm Walnut Willow Birch Spruce Chestnut Hickory Magnolia Cherry Laurel Dogwood Poplar "
-    "Sycamore Aspen Locust Holly Juniper Linden Beech Hazel Ivy Rose Lilac "
-    "Washington Lincoln Jefferson Madison Jackson Franklin Adams Monroe Harrison Grant Cleveland Wilson Taylor "
-    "Clinton Marshall Warren Davis Clark Hamilton "
-    "Lake Hill Ridge Valley Meadow Forest Spring River Brook Prospect Highland Sunset Sunrise Summit Woodland "
-    "Garden Orchard Grove Hillside Riverside Fairview Lakeview Pleasant Green "
-    "Park Church Center Mill School College Liberty Union Market Water Cottage Railroad Division Central"
-).split()
-_ENDINGS = "St Ave Dr Rd Ln Ct Way Pl Cir Ter".split()
-US_STREETS = tuple(f"{w} {e}" for w in _WORDS for e in _ENDINGS if (w, e) != ("Park", "Way"))
-
 # For a photo sent without a location, where no map can say which streets are near. Each is a street in
 # more than 4,000 US cities, so searching for one leads to no town in particular:
 # https://stacker.com/stories/lifestyle/most-common-street-names-america-and-what-they-reveal-about-us

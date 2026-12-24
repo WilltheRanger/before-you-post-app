@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from byp import open_map
-from byp.fix.standins import US_STREETS, free_street_names
+from byp.fix.standins import free_street_names
 from byp.open_map import FILES, NAMED, OpenMap
 from byp.osm import EitherMap, Map
 
@@ -169,8 +169,7 @@ async def test_signs_are_looked_up_in_every_kind_of_file(bucket):
 
 async def test_made_up_street_names_are_ones_that_nobody_near_has(bucket):
     osm = bucket.map()
-    free = await free_street_names(osm, US_STREETS, LAT, LON)
-    assert "Oak St" in free and "Maple St" not in free
+    assert await free_street_names(osm, ["Oak St", "Maple St", "Otter Ln"], LAT, LON) == ["Oak St", "Otter Ln"]
     assert await osm.street_absent("Maple Street", LAT, LON, 40_234) is False
     assert await osm.street_absent("Maple Street", LAT, LON, 10_000) is True
 
