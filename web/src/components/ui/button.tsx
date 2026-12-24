@@ -6,8 +6,10 @@ import { cn } from '@/lib/utils'
 // Thin token wrapper over a native button with Radix Slot for links (shadcn's Button pattern).
 const buttonVariants = cva(
   'inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium ' +
-    'transition-[background-color,color,box-shadow,transform] duration-[var(--dur-press)] ease-[var(--ease)] ' +
+    'transition-[background-color,color,box-shadow,translate,scale] duration-[var(--dur-press)] ease-[var(--ease)] ' +
     'active:translate-y-0 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-[18px] [&_svg]:shrink-0 ' +
+    // it rises and shrinks under the hand, so for as long it can still be hit where its edge was
+    'relative hover:after:absolute hover:after:inset-0 hover:after:-bottom-px active:after:absolute active:after:-inset-x-[1.6%] active:after:-inset-y-0.5 ' +
     // the words are medium, so every icon beside them gets the same slightly heavier line
     '[&_svg]:[stroke-width:1.75]',
   {
@@ -50,7 +52,8 @@ export interface ButtonProps
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot.Root : 'button'
-    return <Comp ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props} />
+    // draggable: when the hand slips, a link is dragged and the press is lost
+    return <Comp ref={ref} draggable={asChild ? false : undefined} className={cn(buttonVariants({ variant, size }), className)} {...props} />
   },
 )
 Button.displayName = 'Button'
