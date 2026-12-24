@@ -19,24 +19,35 @@ const EDGE = 24 // px, where Safari on an iPhone takes a finger for its swipe ba
 */
 export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean; take: (to?: number) => void }) {
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
-  const finger = React.useRef<{ x: number; y: number; slip: number; to?: number } | null>(null)
+  const finger = React.useRef<{ x: number; y: number; at: number; slip: number; to?: number } | null>(null)
   const tap = React.useRef<typeof finger.current>(null)
+  const busy = React.useRef(0) // when the page last moved, or a second finger came down on it
   const [zoomed, setZoomed] = React.useState(false)
   React.useEffect(() => {
     const view = window.visualViewport // what a finger moves on a zoomed page
     const zoom = () => setZoomed(!!view && view.scale > 1.01)
+    const scroll = (e: Event) => (busy.current = e.timeStamp)
     const second = (e: PointerEvent) => {
       if (e.isPrimary) return
+      busy.current = e.timeStamp
       if (finger.current) finger.current.slip = Infinity // the first one is there to zoom as well
     }
     zoom()
     view?.addEventListener('resize', zoom)
+    view?.addEventListener('scroll', scroll)
+    window.addEventListener('scroll', scroll, { passive: true })
     window.addEventListener('pointerdown', second, true)
     return () => {
       view?.removeEventListener('resize', zoom)
+      view?.removeEventListener('scroll', scroll)
+      window.removeEventListener('scroll', scroll)
       window.removeEventListener('pointerdown', second, true)
     }
   }, [])
+  const tapped = () => {
+    if (tap.current) take(tap.current.to)
+    tap.current = null
+  }
   const [held, setHeld] = React.useState(false)
   // pulled all the way to the edge of an iPhone's screen, the divider can be pulled back from there
   const root = React.useRef<HTMLSpanElement>(null)
@@ -77,7 +88,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         if (!ours(e)) return leave(e)
         // the handle goes along at once; elsewhere the divider would leap to the finger, so that has to mean it
         const slip = (e.target as Element).closest('[role=slider]') ? 0 : zoomed ? Infinity : SLIP
-        finger.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, slip }
+        finger.current = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY, at: e.timeStamp, slip }
         if (!finger.current) take()
       }}
       onPointerMove={(e) => {
@@ -89,15 +100,15 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         if (!e.isPrimary) return leave(e)
         tap.current = finger.current
         finger.current = null
+        if (!tap.current) busy.current = 0 // it has pulled, and the page stands still
+        // Chrome makes no click for a while after a quick pull, so on a page at rest for half a second the lift will do
+        else if (tap.current.at - busy.current > 500) tapped()
       }}
       onPointerCancel={(e) => {
         if (e.isPrimary) finger.current = null
       }}
       // a browser holds back the click of a finger that only stopped the gliding page
-      onClick={() => {
-        if (tap.current) take(tap.current.to)
-        tap.current = null
-      }}
+      onClick={tapped}
       min={0}
       max={100}
       step={held ? 0.1 : 1} // the keys go by whole percents
