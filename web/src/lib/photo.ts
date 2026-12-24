@@ -35,7 +35,7 @@ export async function openPicked(file: Blob, slow: () => void) {
     const url = URL.createObjectURL(photo)
     const img = await openPhoto(url)
     if (!img) URL.revokeObjectURL(url)
-    return img && { url, size: [img.naturalWidth, img.naturalHeight] as [number, number] }
+    return img && { photo, url, size: [img.naturalWidth, img.naturalHeight] as [number, number] }
   }
   const asItIs = await shown(file)
   if (asItIs) return asItIs
@@ -49,25 +49,39 @@ export async function openPicked(file: Blob, slow: () => void) {
   }
 }
 
-export async function copyToSend(url: string): Promise<{ photo: Blob; size: [number, number] } | null> {
-  const img = await openPhoto(url)
-  const canvas = document.createElement('canvas')
-  const ctx = canvas.getContext('2d')
-  if (!img || !ctx) return null
-  const { naturalWidth: w, naturalHeight: h } = img
-  const scale = Math.min(1, LONG_EDGE / Math.max(w, h))
-  canvas.width = Math.max(1, Math.round(w * scale))
-  canvas.height = Math.max(1, Math.round(h * scale))
-  // strict protection against fingerprinting (Tor Browser) hands a page made-up pixels, and those would be sent
-  ctx.fillStyle = '#2468ac'
-  ctx.fillRect(0, 0, 1, 1)
-  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
-  if (Math.abs(r - 0x24) + Math.abs(g - 0x68) + Math.abs(b - 0xac) > 24) return null
-  // a JPEG has no see-through parts: without a ground, a PNG's would turn black
-  ctx.fillStyle = '#fff'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  const photo = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95))
-  return photo && { photo, size: [canvas.width, canvas.height] }
+/*
+  The copy, from the photo itself and not from the address the page shows it at: Safari on an iPhone
+  can paint nothing of a photo that is just coming on the screen (seen on iOS 26.5), and it says nothing.
+*/
+export async function copyToSend(photo: Blob): Promise<{ photo: Blob; size: [number, number] } | null> {
+  const url = URL.createObjectURL(photo)
+  try {
+    const img = await openPhoto(url)
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!img || !ctx) return null
+    const { naturalWidth: w, naturalHeight: h } = img
+    const scale = Math.min(1, LONG_EDGE / Math.max(w, h))
+    canvas.width = Math.max(1, Math.round(w * scale))
+    canvas.height = Math.max(1, Math.round(h * scale))
+    // strict protection against fingerprinting (Tor Browser) hands a page made-up pixels, and those would be sent
+    ctx.fillStyle = '#2468ac'
+    ctx.fillRect(0, 0, 1, 1)
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+    if (Math.abs(r - 0x24) + Math.abs(g - 0x68) + Math.abs(b - 0xac) > 24) return null
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    // an empty copy has no clues to find, so it could pass
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    if (!data.some((v, i) => i % 4 === 3 && v > 0)) return null
+    // a JPEG has no see-through parts: without a ground behind it, a PNG's would turn black
+    ctx.globalCompositeOperation = 'destination-over'
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    const copy = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95))
+    return copy && { photo: copy, size: [canvas.width, canvas.height] }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }

@@ -13,9 +13,9 @@ export function Receipt({ sent, unscored, open, onOpenChange }: { sent: Sent; un
   return (
     <>
       {/* drawn anew under an open sheet, it is still where the focus goes back to */}
-      <Button autoFocus={open} variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" onClick={() => onOpenChange(true)}>
+      <Small autoFocus={open} onClick={() => onOpenChange(true)}>
         What left this device
-      </Button>
+      </Small>
       <ResponsiveSheet open={open} onOpenChange={onOpenChange} title="What left this device" width={480}>
         <dl className="flex flex-col gap-3 text-body">
           {rows.map(([name, lines]) => (
@@ -35,6 +35,11 @@ export function Receipt({ sent, unscored, open, onOpenChange }: { sent: Sent; un
     </>
   )
 }
+
+/* A button in the small print under an answer. */
+export const Small = (props: { onClick: () => void; autoFocus?: boolean; children: React.ReactNode }) => (
+  <Button variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" {...props} />
+)
 
 function MapCredits() {
   return (

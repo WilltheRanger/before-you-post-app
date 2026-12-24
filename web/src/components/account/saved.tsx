@@ -10,7 +10,7 @@ import { Confirm } from '@/components/ui/confirm'
 import { ScreenShot } from '@/components/product/ride-screen'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { CompactContext } from '@/components/product/layout-context'
-import { deleteSaved, savedFile, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
+import { deleteSaved, savedFile, savedFileName, savedName, useSavedUrl, type SavedPhoto } from '@/lib/account'
 import { HASTE_MS } from '@/lib/haste'
 import { backTo } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
@@ -226,17 +226,25 @@ export function ViewerBody({
 }) {
   const compact = React.useContext(CompactContext)
   const url = useSavedUrl(item)
-  const [file, type] = item.sample ? ['fixed-photo.webp', 'image/webp'] : ['fixed-photo.jpg', 'image/jpeg']
+  const [file, setFile] = React.useState(() => savedFileName(item))
   // read ahead, because a phone only shares right after the press
   const copy = React.useRef<Promise<File | undefined>>(undefined)
   React.useEffect(() => {
+    let alive = true
+    setFile(savedFileName(item)) // until its own is known
     copy.current = savedFile(item).then(
-      (blob) => blob && new File([blob], file, { type: blob.type }),
+      (blob) => {
+        if (!blob) return
+        const name = savedFileName(item, blob)
+        if (alive) setFile(name)
+        return new File([blob], name, { type: blob.type })
+      },
       () => undefined,
     )
-  }, [item, file])
+    return () => void (alive = false)
+  }, [item])
   // asked with an empty file: the button is there before the copy is read, and stays from photo to photo
-  const canShare = !!navigator.canShare?.({ files: [new File([], file, { type })] })
+  const canShare = !!navigator.canShare?.({ files: [new File([], file, { type: item.sample ? 'image/webp' : 'image/jpeg' })] })
   const phone = useMedia('(pointer: coarse)')
   async function shareCopy() {
     const ready = await copy.current
@@ -249,7 +257,7 @@ export function ViewerBody({
     <VerdictChip key={item.id} state={item.after} size={compact || drawn(item) ? 'app' : 'hero'} corner="bl" radius={drawn(item) ? 'xl' : 'none'} className="pointer-events-none absolute bottom-0 left-0 [&_.roll-char]:animate-none!" />
   ) : null
   const picture = (
-    <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={`${savedName(item)}, fixed copy`}>
+    <div className="relative w-full overflow-hidden" style={{ aspectRatio: r }} role="img" aria-label={savedName(item)}>
       <SavedPicture item={item} decoding="sync" />
     </div>
   )
@@ -279,7 +287,12 @@ export function ViewerBody({
   )
 
   const name = <h2 className={titleSize(compact)}>{savedName(item)}</h2>
-  const saved = <p className="mt-1 text-body text-ink-2">Fixed copy, saved {when.format(item.savedAt)}</p>
+  const saved = (
+    <p className="mt-1 text-body text-ink-2">
+      Saved {when.format(item.savedAt)}
+      {item.still ? '. It still gives the place away.' : null}
+    </p>
+  )
   // the ride screenshot is drawn by the page: there is no picture to save or share
   const actions = drawn(item) ? null : url === null ? (
     <p className="flex min-h-12 items-center text-body text-ink-2">This browser no longer has this photo’s file.</p>

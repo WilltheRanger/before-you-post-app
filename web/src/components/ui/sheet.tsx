@@ -2,8 +2,10 @@ import * as React from 'react'
 import { Dialog } from 'radix-ui'
 import { Drawer } from 'vaul'
 import { X } from 'lucide-react'
+import { standOnKeyboard } from '@/lib/above-keyboard'
 import { useCloseOnBack } from '@/lib/close-on-back'
 import { backTo } from '@/lib/heading'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/use-media'
 
@@ -52,6 +54,7 @@ export function ResponsiveSheet({
       if (!desktop && e.target === sheet.current) toTitle()
     },
     onOpenAutoFocus: (e: Event) => {
+      toast.dismiss() // what the page was saying is about what lies behind it
       // in a field it brings up a phone's keyboard, so in the drawer only if somebody was typing when the phone was turned
       const field = (desktop || typing.current) && sheet.current?.querySelector<HTMLInputElement>(FIELD)
       if (field) {
@@ -84,29 +87,6 @@ export function ResponsiveSheet({
     window.addEventListener('popstate', close)
     return () => window.removeEventListener('popstate', close)
   }, [open, onOpenChange])
-  // A phone's keyboard covers the lower part of the window. The drawer stands on it, no taller than what is left, and
-  // slides out from there. Vaul would also fix the drawer's height, which then stays when a step has more to say, or less
-  React.useEffect(() => {
-    const view = window.visualViewport
-    if (!open || desktop || !view) return
-    const fit = () => {
-      if (!sheet.current || view.scale > 1.01) return // zoomed in on by hand
-      const { style } = sheet.current
-      const keyboard = innerHeight - view.height
-      const up = keyboard > 60 // less is the browser's own bars
-      style.bottom = up ? `${keyboard - view.offsetTop}px` : ''
-      style.maxHeight = up ? `${view.height - 24}px` : ''
-      style.setProperty('--initial-transform', up ? `calc(100% + ${style.bottom})` : '') // how far Vaul slides it
-    }
-    const first = setTimeout(fit) // a phone was turned, and its keyboard is up already
-    view.addEventListener('resize', fit)
-    view.addEventListener('scroll', fit)
-    return () => {
-      clearTimeout(first)
-      view.removeEventListener('resize', fit)
-      view.removeEventListener('scroll', fit)
-    }
-  }, [open, desktop])
   if (desktop) {
     return (
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -139,7 +119,7 @@ export function ResponsiveSheet({
     )
   }
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+    <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false /* Grip does that */}>
       <Drawer.Portal>
         {/* on its way out it leaves presses to the page */}
         <Drawer.Overlay className="fixed inset-0 z-60 bg-[var(--overlay)] data-[state=closed]:pointer-events-none!" />
@@ -149,7 +129,7 @@ export function ResponsiveSheet({
           inert={!open} // while it slides out, Enter would still send its form
           className="fixed inset-x-0 bottom-0 z-60 flex max-h-[calc(100dvh-24px)] flex-col rounded-b-none rounded-t-2xl bg-surface pt-3 outline-none"
         >
-          <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
+          <Grip open={open} />
           {/* what a small window has no room for scrolls */}
           <div className="overflow-y-auto px-6 pb-8">
             <Still open={open}>
@@ -164,4 +144,11 @@ export function ResponsiveSheet({
       </Drawer.Portal>
     </Drawer.Root>
   )
+}
+
+/* The bar at a drawer's top. It comes and goes with the drawer, so it's also what keeps that above a keyboard. */
+function Grip({ open }: { open: boolean }) {
+  const bar = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => (open ? standOnKeyboard(bar.current!.parentElement!) : undefined), [open]) // it slides out from where it is
+  return <div ref={bar} aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
 }

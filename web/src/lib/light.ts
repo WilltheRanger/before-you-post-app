@@ -31,6 +31,93 @@ export function wantsLight(dx: number, dy: number, ms: number, onLight: boolean,
   return (!zoomed && Math.abs(dx) > Math.max(SLIP, Math.abs(dy))) || (onLight && ms > FLICK && Math.hypot(dx, dy) < PAST * ms)
 }
 
+/** Two fingers that come down this soon after one another, in ms, are there to zoom the page. */
+const TOGETHER = 300
+/** One that only holds the phone rolls no further than this, in CSS pixels, while another begins to move. */
+const ROLL = 3
+
+type Pointer = Pick<PointerEvent, 'type' | 'pointerType' | 'pointerId' | 'isPrimary' | 'clientX' | 'clientY' | 'timeStamp'>
+type Finger = Spot & {
+  at: number // when it was there
+  on: boolean // on the light itself
+  far: boolean // it has gone further than a tap that rolls, or can't be a tap for another reason
+  last: Spot
+  kind: string
+  came: number
+  idle: boolean // it came down on the words
+  zooms: boolean
+}
+
+/**
+ * The fingers on the street, and the one that has the light. One that has just come down may be about to scroll the
+ * page: the light goes to the first that shows that it wants it, and stays with that one until it is lifted. Then
+ * another can take it, also one that was down already, like the other thumb. One that only holds the phone is not in
+ * the way, nor a hand that rests on the screen beside a pen.
+ */
+export function grip(onLight: (at: Spot) => boolean) {
+  const down = new Map<number, Finger>()
+  let has: Finger | undefined
+  const gone = (id: number) => {
+    if (has === down.get(id)) has = undefined
+    down.delete(id)
+  }
+  // when another one comes or goes, they start again from where they are, and won't have tapped
+  const anew = (at: number) => down.forEach((f) => Object.assign(f, f.last, { at, on: onLight(f.last), far: true, zooms: false }))
+  const way = (f: Finger) => [f.last.x - f.x, f.last.y - f.y] as const
+  const rolls = (f: Finger) => Math.hypot(...way(f)) <= ROLL
+  const moves = (f: Finger, at: Spot, now: number, zoomed: boolean) => {
+    f.last = at
+    f.far ||= Math.hypot(...way(f)) > SLIP
+    if (has) return
+    // two that move are there to zoom too, however late the second one came
+    if (!rolls(f)) down.forEach((o) => o !== f && o.kind === f.kind && !rolls(o) && (o.zooms = f.zooms = true))
+    if (!f.idle && !f.zooms && wantsLight(...way(f), now - f.at, f.on, zoomed)) has = f
+  }
+  return {
+    /** What the light does about a finger, or a pen: it comes to a tap, or follows. */
+    hear(e: Pointer, { idle = false, far = false, zoomed = false } = {}): 'comes' | 'follows' | undefined {
+      const { type, pointerType: kind, pointerId: id, timeStamp: now } = e
+      const at = { x: e.clientX, y: e.clientY }
+      if (type === 'pointerdown') {
+        // the first one on the screen: any other has gone without a word
+        if (e.isPrimary) down.forEach((o, other) => o.kind === kind && gone(other))
+        anew(now)
+        const f = { ...at, at: now, on: onLight(at), far, last: at, kind, came: now, idle, zooms: false }
+        down.forEach((o) => {
+          if (o.kind !== kind || now - o.came > TOGETHER) return
+          f.zooms = o.zooms = true
+          has = undefined
+        })
+        down.set(id, f)
+        return
+      }
+      const f = down.get(id)
+      if (!f) return
+      if (type === 'pointermove') {
+        moves(f, at, now, zoomed)
+        return has === f && f.far ? 'follows' : undefined
+      }
+      const tapped = type === 'pointerup' && !f.far && !f.idle && !f.zooms && (!has || has === f)
+      gone(id)
+      anew(now)
+      return tapped ? 'comes' : undefined
+    },
+    /**
+     * Whether the page has to stay under these touches. They don't say which pointer they are, but one alone is the only
+     * finger. Beside another the browser takes its first pixel for a zoom, so as long as it goes sideways the page waits.
+     */
+    holds({ touches, timeStamp }: TouchEvent, zoomed: boolean) {
+      const all = [...down.values()]
+      if (all.length === 1 && touches.length === 1) moves(all[0], { x: touches[0].clientX, y: touches[0].clientY }, timeStamp, zoomed)
+      if (has || !all.length || touches.length === 1 || zoomed) return !!has
+      return all.every((f) => !f.zooms && Math.abs(way(f)[0]) >= Math.abs(way(f)[1]))
+    },
+    has: () => !!has,
+    lies: () => [...down.values()].some((f) => f.on),
+    drop: () => [...down.keys()].forEach(gone),
+  }
+}
+
 /** How far down the middle of a light of radius r can be at x before it touches one of the boxes. */
 export function lowest(x: number, r: number, boxes: readonly { left: number; right: number; top: number }[]) {
   let y = Infinity

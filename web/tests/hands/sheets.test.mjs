@@ -79,27 +79,29 @@ test('pressed beside, the save sheet slides out and keeps the code, and after a 
   assert.ok(await page.js(`!${SAVED}.closest('[aria-hidden=true]')`), 'the sheet hides it from screen readers')
 })
 
-test('in a low window the arrows scroll an open sheet, no message lies over it, and Back closes it', async (t) => {
+test('in a low window the arrows scroll an open sheet, which takes the message down, and Back closes it', async (t) => {
   const page = await answer(t, { width: 640, height: 300 })
   await page.js('history.back()')
   await page.until(`${MESSAGE} === true`)
   await press(page, 'What left this device')
-  await page.until(STILL)
-  assert.equal(await page.js(MESSAGE), false, 'the message lies over the sheet')
+  await page.until(`${STILL} && ${MESSAGE} === null`)
   for (let i = 0; i < 4; i++) await page.keys.press('ArrowDown')
   await page.until(`${SHEET}.querySelector('.overflow-y-auto').scrollTop > 20`)
   await page.js('history.back()')
-  await page.until(`!${SHEET} && ${MESSAGE} === true`)
+  await page.until(`!${SHEET}`)
 })
 
 test('a finger on a message scrolls the page, and a wipe to the right removes it', async (t) => {
   const page = await answer(t, { phone: true, height: 664 }, `Object.assign(navigator, { canShare: () => true, share: async () => {} })`)
   await press(page, 'Share fixed photo')
   await page.until(`${MESSAGE} === true`)
-  const { cx, cy } = await page.at('[data-sonner-toast]')
-  const scrolled = await page.finger.pull([cx, cy], [0, -200], { ms: 260 })
+  const at = await page.at('[data-sonner-toast]')
+  const scrolled = await page.finger.pull([at.cx, at.cy], [0, -200], { ms: 260 })
   assert.ok(scrolled > 150, `scrolled ${scrolled} px`)
   assert.equal(await page.js(MESSAGE), true)
+  // it has made way for "Download", which came with the page
+  await wait(400)
+  const { cx, cy } = await page.at('[data-sonner-toast]')
   await page.finger.pull([cx, cy], [160, 0], { ms: 200 })
   await page.until(`${MESSAGE} === null`, 1500)
 })

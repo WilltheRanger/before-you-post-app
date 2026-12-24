@@ -69,7 +69,7 @@ for (const phone of [false, true])
   })
 
 test('why a photo was turned away stands by the button until the next try', async (t) => {
-  const page = await open(t, '#/check', { phone: true, height: 664, server: { fails: { '/v1/fix': 429 }, wait: 500 } })
+  const page = await open(t, '#/check', { phone: true, height: 664, server: { fails: { '/v1/fix': 429 }, wait: 1500 } })
   await agree(page, true)
   await page.until(`document.querySelector('.vt-panel [role=alert]')?.innerText.includes('limit')`)
   await page.until(RESTS)

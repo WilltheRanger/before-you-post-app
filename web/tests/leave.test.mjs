@@ -107,6 +107,16 @@ test('whoever goes on pressing the link leaves', () => {
   assert.equal(said.length, 1)
 })
 
+test('once that message has been taken down, the next press is told again', () => {
+  const gone = []
+  const mayLeave = askOnce(() => 'not saved', (_words, taken) => gone.push(taken))
+  assert.equal(mayLeave(1000), false)
+  gone[0]() // a sheet was opened, and closed again
+  assert.equal(mayLeave(3000), false)
+  gone[0]() // the first one, not the one that is there now
+  assert.equal(mayLeave(5000), true)
+})
+
 test('whatever leads to another page asks the page that is open', (t) => {
   const location = new URL('https://site.example/#/check')
   const history = { pushState: (_state, _title, url) => (location.href = url), replaceState() {} }

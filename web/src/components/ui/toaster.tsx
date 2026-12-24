@@ -1,6 +1,10 @@
 import { Toaster as Sonner } from 'sonner'
+import { clearFoot } from '@/lib/toast'
 
 export { toast } from 'sonner'
+
+/* A message's words. Once they're drawn it has its height, so that's when it looks for its place. */
+export const said = (words: string) => <span ref={clearFoot}>{words}</span>
 
 // One Toaster at the root (Sonner), styled through tokens.
 export function Toaster() {
@@ -20,7 +24,8 @@ export function Toaster() {
         // above the label in the photo's corner, and above a phone's button bar (lib/toast.ts)
         offset={{ bottom: 'var(--above-label, var(--toast-bottom, 52px))' }}
         mobileOffset={{ bottom: 'var(--toast-bottom, 16px)' }}
-        style={{ zIndex: 55 }} // over an open saved photo (50), under a sheet or a question (60)
+        // over an open saved photo (50), under a sheet or a question (60)
+        style={{ zIndex: 55, transition: 'bottom var(--dur-menu) var(--ease)' }}
         swipeDirections={['left', 'right']} // up and down, the finger scrolls the page
         toastOptions={{
           // in a wide window each is as wide as its words, so the one behind would stick out as an empty slab

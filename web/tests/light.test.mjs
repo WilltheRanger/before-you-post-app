@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { along, closing, lowest, nearest, round, wantsLight } from '../src/lib/light.ts'
+import { along, closing, grip, lowest, nearest, round, wantsLight } from '../src/lib/light.ts'
+import { components } from './render.mjs'
 
 const after = (gap, ms, held) => {
   for (let t = 0; t < ms; t += 16) gap = closing(gap, 16, held)
@@ -45,6 +46,111 @@ test('beside the light a finger scrolls up and down, and has the light come when
   // zoomed in, sideways is a way to push the page too
   assert.equal(wantsLight(12, 5, 20, false, true), false)
   assert.equal(wantsLight(0, -12, 150, true, true), true)
+})
+
+// What the light does as fingers go about. Each step: how many ms later, what happens, which finger, where, how it came down.
+const play = (steps, { onLight = () => false, kind = 'touch' } = {}) => {
+  const light = grip(onLight)
+  let timeStamp = 0
+  return steps.map(([later, what, pointerId, clientX, clientY, how]) => {
+    timeStamp += later
+    return light.hear({ type: `pointer${what}`, pointerType: kind, pointerId, isPrimary: pointerId === 1, clientX, clientY, timeStamp }, how)
+  })
+}
+const no = undefined
+
+test('a finger takes the light sideways or with a tap, and the light stays where it was left', () => {
+  const drag = [[0, 'down', 1, 10, 10], [50, 'move', 1, 14, 11], [16, 'move', 1, 40, 14], [16, 'move', 1, 44, 90], [16, 'up', 1, 44, 90], [16, 'move', 1, 90, 90]]
+  assert.deepEqual(play(drag), [no, no, 'follows', 'follows', no, no])
+  assert.deepEqual(play([[0, 'down', 1, 10, 10], [40, 'move', 1, 14, 11], [40, 'up', 1, 14, 11]]), [no, no, 'comes'])
+  // one that only stopped a gliding page, and one that the page took over
+  assert.deepEqual(play([[0, 'down', 1, 10, 10, { far: true }], [60, 'up', 1, 10, 10]]), [no, no])
+  assert.deepEqual(play([[0, 'down', 1, 10, 10], [60, 'cancel', 1, 10, 10], [9, 'move', 1, 90, 10]]), [no, no, no])
+})
+
+test('a finger that scrolls the page, or comes down on the words, leaves the light alone', () => {
+  assert.deepEqual(play([[0, 'down', 1, 10, 10], [16, 'move', 1, 14, 40], [16, 'cancel', 1, 14, 40], [16, 'move', 1, 90, 40], [16, 'up', 1, 90, 40]]), Array(5).fill(no))
+  const idle = { idle: true }
+  assert.deepEqual(play([[0, 'down', 1, 10, 10, idle], [16, 'move', 1, 60, 12, idle], [16, 'move', 1, 90, 12], [16, 'up', 1, 90, 12]]), Array(4).fill(no))
+})
+
+test('the light follows the finger that took it, whatever another one does', () => {
+  const went = play([[0, 'down', 1, 90, 10], [60, 'move', 1, 60, 12], [400, 'down', 2, 20, 90], [16, 'move', 2, 45, 90], [0, 'move', 1, 50, 12], [90, 'up', 2, 45, 90], [16, 'move', 1, 40, 60], [16, 'up', 1, 40, 60]])
+  assert.deepEqual(went, [no, 'follows', no, no, 'follows', no, 'follows', no])
+})
+
+test('two thumbs can take turns, also when one comes down before the other is lifted', () => {
+  const [left, right] = [1, 2]
+  const turn = [[0, 'down', left, 20, 40], [60, 'move', left, 60, 40], [400, 'down', right, 300, 60], [90, 'up', left, 60, 40], [16, 'move', right, 280, 60], [90, 'up', right, 280, 60]]
+  assert.deepEqual(play(turn), [no, 'follows', no, no, 'follows', no])
+  // both are there before one moves
+  assert.deepEqual(play([[0, 'down', left, 20, 40], [500, 'down', right, 300, 60], [90, 'move', left, 60, 40]]), [no, no, 'follows'])
+  // the first can come back before the second is lifted
+  assert.deepEqual(play([...turn.slice(0, 5), [100, 'down', 3, 20, 40], [90, 'up', right, 280, 60], [16, 'move', 3, 40, 40]]).slice(-3), [no, no, 'follows'])
+})
+
+test('a finger can take the light while a thumb holds the phone, or when the last one never said that it left', () => {
+  const [thumb, finger] = [1, 2]
+  // the thumb slips a little, and lifts at the end
+  const went = play([[0, 'down', thumb, 20, 90], [200, 'move', thumb, 26, 90], [300, 'down', finger, 90, 10], [60, 'move', finger, 60, 10], [0, 'move', thumb, 27, 90], [90, 'up', finger, 60, 10], [90, 'up', thumb, 27, 90]])
+  assert.deepEqual(went, [no, no, no, 'follows', no, no, no])
+  // it can tap as well
+  assert.deepEqual(play([[0, 'down', thumb, 20, 90], [500, 'down', finger, 90, 10], [70, 'up', finger, 90, 10]]), [no, no, 'comes'])
+  assert.deepEqual(play([[0, 'down', finger, 90, 10], [60, 'move', finger, 60, 10], [900, 'down', thumb, 20, 90], [70, 'up', thumb, 20, 90]]), [no, 'follows', no, 'comes'])
+})
+
+test('two fingers that come down together, or that both move, zoom the page', () => {
+  const spread = (later) => [[0, 'down', 1, 100, 100], [later, 'down', 2, 160, 160], [16, 'move', 1, 95, 97], [0, 'move', 2, 165, 163], [16, 'move', 1, 90, 94], [0, 'move', 2, 170, 166], [16, 'move', 1, 60, 80], [0, 'move', 2, 200, 180]]
+  for (const later of [40, 700]) assert.deepEqual(play(spread(later)), Array(8).fill(no))
+  // also right after the first began to pull it. Once one of them is lifted, the other can have it
+  const went = play([[0, 'down', 1, 100, 100], [60, 'move', 1, 70, 100], [40, 'down', 2, 200, 100], [16, 'move', 1, 50, 100], [90, 'up', 1, 50, 100], [16, 'move', 2, 170, 100]])
+  assert.deepEqual(went, [no, 'follows', no, no, no, 'follows'])
+})
+
+test('beside a thumb the page waits for a finger that goes sideways, and for no other', () => {
+  // the thumb lies there, and `later` ms after it the finger comes and moves, once by a little and once by more
+  const waits = (later, [dx, dy], thumb = [0, 0]) => {
+    const light = grip(() => false)
+    const hear = (what, pointerId, clientX, clientY, timeStamp) => light.hear({ type: `pointer${what}`, pointerType: 'touch', pointerId, isPrimary: pointerId === 1, clientX, clientY, timeStamp })
+    hear('down', 1, 20, 90, 0)
+    hear('down', 2, 90, 10, later)
+    return [0.4, 1].map((u, i) => {
+      hear('move', 1, 20 + u * thumb[0], 90 + u * thumb[1], later + 16 * (i + 1))
+      hear('move', 2, 90 + u * dx, 10 + u * dy, later + 16 * (i + 1))
+      return light.holds({ touches: [{}, {}], timeStamp: later + 16 * (i + 1) }, false)
+    })
+  }
+  assert.deepEqual(waits(500, [-15, 3]), [true, true])
+  assert.deepEqual(waits(500, [3, -15]), [false, false]) // it scrolls the page
+  assert.deepEqual(waits(100, [-15, 3]), [false, false]) // they came together, for a zoom
+  assert.deepEqual(waits(500, [-15, 3], [15, -3]), [false, false])
+})
+
+test('a hand that rests on the screen takes nothing from the pen, and a pen that only hovers moves nothing', () => {
+  const light = grip(() => false)
+  const point = (pointerType, what, clientX, timeStamp) => light.hear({ type: `pointer${what}`, pointerType, pointerId: pointerType === 'pen' ? 1 : 2, isPrimary: true, clientX, clientY: 10, timeStamp })
+  const went = [point('pen', 'move', 20, 0), point('pen', 'down', 90, 50), point('pen', 'move', 60, 90), point('touch', 'down', 200, 120), point('pen', 'move', 50, 140), point('touch', 'up', 200, 200), point('pen', 'move', 40, 220)]
+  assert.deepEqual(went, [no, no, 'follows', no, 'follows', no, 'follows'])
+})
+
+test('the light waits clear of the words and the clues in every window', async (t) => {
+  const { load } = await components(t)
+  const { CLUES, layout } = await load('components/site/you-be-the-ai.tsx')
+  for (let w = 320; w <= 2600; w += 4)
+    for (const vh of [390, 600, 720, 800, 900, 1080, 1366]) {
+      const g = layout(w, vh)
+      const x = g.x + g.rest[0] * g.s
+      const y = g.y + g.rest[1] * g.s
+      // the words: a column 432 px wide at the most, whose letters end a little before it does
+      const [right, top] = g.phone ? [w, g.y + 670 * g.s] : [Math.max(0, (w - 1344) / 2) + 480, g.h - 300]
+      const clear = Math.hypot(Math.max(0, x - right), Math.max(0, top - y)) - g.r
+      assert.ok(clear > -3, `${w} x ${vh}: ${Math.round(clear)} px from the words`)
+      assert.ok(x + g.r < w, `${w} x ${vh}: out of the window`)
+      for (const { id, box } of CLUES) {
+        const off = g.s * Math.hypot(Math.max(box[0] - g.rest[0], 0, g.rest[0] - box[2]), Math.max(box[1] - g.rest[1], 0, g.rest[1] - box[3]))
+        assert.ok(off > g.r / 2, `${w} x ${vh}: ${Math.round(off)} px from the ${id}`)
+      }
+    }
 })
 
 test('the light stops where its edge would touch the words', () => {

@@ -4,7 +4,7 @@ import test from 'node:test'
 import { files, kept, trouble } from './browser-storage.mjs'
 
 // built without a server, an account lives in this browser alone
-const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savedFile, savePhoto, showFile, shownUrl } = await import('../src/lib/account.ts')
+const { createAccount, deleteAccount, deleteAllSaved, deleteSaved, savedFile, savedFileName, savePhoto, showFile, shownUrl } = await import('../src/lib/account.ts')
 const fixed = { kind: 'photo', aspect: '4 / 5', after: 'far', sample: 'porch' }
 const own = () => ({ kind: 'photo', aspect: '4 / 5', after: 'far', file: new Blob(['a photo'], { type: 'image/jpeg' }) })
 const listed = () => Object.values(JSON.parse(kept.get('byp-saved') ?? '{}')).flat()
@@ -57,6 +57,20 @@ test('a photo is still kept after the browser has closed the store, as it does w
   trouble.closed = true
   const { id } = await savePhoto(own())
   assert.ok(files.has(id))
+  await deleteAllSaved()
+})
+
+test('a copy that still gave the place away is kept as one, and so is one from before that was kept', async () => {
+  await createAccount('gil@example.com')
+  await savePhoto({ ...own(), still: true })
+  await savePhoto({ ...own(), still: false })
+  assert.deepEqual(listed().map((p) => p.still), [undefined, true])
+  const [passed, still] = listed()
+  // the next visit reads the list from storage, where anything else may have been written meanwhile
+  kept.set('byp-saved', JSON.stringify({ 'gil@example.com': [passed, still, { ...still, still: 'yes' }] }))
+  const nextVisit = await import('../src/lib/account.ts?next-visit')
+  await nextVisit.savePhoto(fixed)
+  assert.deepEqual(listed().slice(1), [passed, still])
   await deleteAllSaved()
 })
 
@@ -137,4 +151,13 @@ test('a photo whose file is missing is known to be, and looked for again the nex
   places.forEach((gone) => gone())
   assert.equal(shownUrl(id), undefined)
   await deleteAllSaved()
+})
+
+test('a copy leaves the account under the name it came in with, which only says fixed where something was', async () => {
+  await createAccount('hal@example.com')
+  const photo = await savePhoto({ ...own(), file: new File(['a photo'], 'photo-copy.jpg') })
+  assert.equal(savedFileName(photo, await savedFile(photo)), 'photo-copy.jpg')
+  const sample = await savePhoto(fixed)
+  assert.equal(savedFileName(sample), 'fixed-photo.webp')
+  await deleteAccount()
 })

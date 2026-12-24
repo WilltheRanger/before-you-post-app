@@ -20,7 +20,7 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { LEVEL_NAME, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
-import { afterError, asksFirst, fixed as isFixed, unsaved, type Sent } from '@/lib/outcome'
+import { afterError, asksFirst, copyOf, toSave, unsaved, type Sent } from '@/lib/outcome'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
@@ -38,7 +38,14 @@ import { levelAt } from '@/lib/preferences'
 
 // The person's own photo. It can only get a score if it was taken where they may be now: with the
 // in-app camera, or with a location saved in the file to compare with theirs.
-type Upload = { file: File; sample: Sample; camera: boolean; scored: boolean; saved: string[] }
+type Upload = {
+  file: File
+  photo: Blob // the file, or what this browser made of it to show it
+  sample: Sample
+  camera: boolean
+  scored: boolean
+  saved: string[]
+}
 
 const photoTop = () => document.querySelector('.vt-stage')?.getBoundingClientRect().top ?? NaN
 let latest: ViewTransition
@@ -238,7 +245,7 @@ export default function Check() {
   }, [step, upload, sample])
 
   const go = (s: StepId, at?: Level) => {
-    if (s === 'start' && asksFirst(step, over) && !mayDrop.current()) return
+    if (s === 'start' && asksFirst(step, level, over) && !mayDrop.current()) return
     softly(() => {
       setLevel((now) => levelAt(s, params.get('level'), at ?? now))
       if (s === 'start') return reset()
@@ -264,7 +271,7 @@ export default function Check() {
     const ctrl = new AbortController()
     const { signal } = ctrl
     const sleep = stayAwake()
-    async function fix({ file, sample, camera, scored, saved }: Upload) {
+    async function fix({ file, photo, sample, camera, scored, saved }: Upload) {
       // asked when they picked the photo; a server that was still waking up gets a second chance
       const can = await (server.current ?? capabilities()).catch(capabilities)
       server.current = null
@@ -277,7 +284,7 @@ export default function Check() {
       const where = scored ? await eligibleUpload(file, camera) : null
       if (signal.aborted) return
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
-      const copied = await copyToSend(sample.photo!.original)
+      const copied = await copyToSend(photo)
       if (!copied) throw new ApiError('This browser couldn’t copy that photo. Try another photo or browser.', 400)
       const steps = paced(follow, signal)
       const response = await fixPhoto(copied.photo, where, signal, proof, level, steps.add)
@@ -289,9 +296,7 @@ export default function Check() {
       if (signal.aborted) return
       if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
-      const name = isFixed(result.sample.clues) ? 'fixed-photo.jpg' : 'photo-copy.jpg'
-      // a check that didn't finish leaves nothing to save
-      setCopy(result.outcome === 'unknown' ? null : new File([fixed], name, { type: 'image/jpeg' }))
+      setCopy(copyOf(result.outcome, fixed, result.sample.clues, level))
       setWhy(result.why ?? '')
       setOver(undefined)
       setDemo(can.fake)
@@ -330,26 +335,26 @@ export default function Check() {
     if (no) return refuse(no)
     const id = ++sequence.current
     const opening = `opening-${id}`
-    const [photo, position, saved] = await Promise.all([
+    const [opened, position, saved] = await Promise.all([
       openPicked(file, () => toast.loading('Opening your photo', { id: opening })),
       savedPosition(file),
       savedDetails(file),
     ])
     toast.dismiss(opening)
     if (sequence.current !== id) {
-      if (photo) URL.revokeObjectURL(photo.url) // they left, or picked another one meanwhile
+      if (opened) URL.revokeObjectURL(opened.url) // they left, or picked another one meanwhile
       return
     }
-    if (!photo) return refuse('This browser can’t open that photo. Try a JPEG or PNG.')
+    if (!opened) return refuse('This browser can’t open that photo. Try a JPEG or PNG.')
     toast.dismiss('refused') // said about another file, it would lie on the next step's words
     // Asking what the server can do says nothing about the photo, and it wakes a sleeping server
     // while the person reads what will be sent.
     server.current = capabilities()
     server.current.catch(() => {})
-    const s = uploadSample(photo.url, photo.size, !!position)
+    const s = uploadSample(opened.url, opened.size, !!position)
     // in one step, or the start shows for a moment behind the camera
     softly(() => {
-      setUpload({ file, sample: s, camera, scored: camera || !!position, saved })
+      setUpload({ file, photo: opened.photo, sample: s, camera, scored: camera || !!position, saved })
       setCapturing(false)
       setAgreed(false)
       setCopy(null)
@@ -359,21 +364,20 @@ export default function Check() {
     })
   }
 
-  // a phone opens its share sheet, which can also save the photo; a computer downloads it
+  // a phone opens its share sheet, and can download the copy too; a computer downloads it
   const shares =
     !!copy && matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [copy] })
+  // the better the fix, the easier it is to post the wrong one later
+  const remind = (which: string) => toast(`${which} The original looks the same.`, { id: 'saved', duration: 8000 })
+  const downloadFixed = () => {
+    if (!copy || !download(sample.photo!.fixed, copy.name)) return
+    setKept(copy)
+    remind(`Look for ${copy.name}, your newest download.`)
+  }
   const shareFixed = () => {
     if (!copy) return
-    // the better the fix, the easier it is to post the wrong one later. On a phone it lies on the page's last line
-    const remind = (which: string) => toast(`${which} The original looks the same.`, { id: 'saved', duration: desktop ? 8000 : 5000 })
-    const save = () => {
-      if (!download(sample.photo!.fixed, copy.name)) return
-      setKept(copy)
-      remind(`Look for ${copy.name}.`)
-    }
-    if (!shares) return save()
     void share(copy).then((how) => {
-      if (how === 'refused') save()
+      if (how === 'refused') downloadFixed()
       if (how !== 'shared') return
       setKept(copy)
       remind('If you saved it, it’s the newest of your photos.')
@@ -403,12 +407,12 @@ export default function Check() {
         setStep('scan')
       }),
     share: shareFixed,
+    download: downloadFixed,
     onPhoto,
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
     own: upload ? { scored: upload.scored, clues, again, shares, demo, accounts, why, over, sent } : undefined,
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
-    // the person's own photo: the fixed JPEG the server sent back is what gets saved, never the original
-    saveInput: copy ? () => ({ kind: 'photo', aspect: sample.aspect, after: sample.after, file: copy }) : undefined,
+    saveInput: copy ? () => toSave(step, sample, copy) : undefined,
     saved: !!copy && copy === saved,
     onSaved: () => {
       setKept(copy)

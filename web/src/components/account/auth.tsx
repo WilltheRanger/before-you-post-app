@@ -61,7 +61,7 @@ export function useAuthFlow({
   /** the save prompt words its first step around saving */
   copy?: { title: string; lead: string }
   /** the screens board opens a step with its fields filled */
-  initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean; error?: boolean }
+  initial?: { step?: AuthStep; email?: string; code?: string; adult?: boolean; error?: boolean; again?: boolean }
   /** on that board no code is emailed and nobody is logged in */
   board?: boolean
 }): AuthFlow {
@@ -72,7 +72,7 @@ export function useAuthFlow({
   const [adult, setAdult] = React.useState(initial?.adult ?? false)
   const [error, setError] = React.useState<'email' | 'code' | null>(initial?.error ? (initial.step === 'code' ? 'code' : 'email') : null)
   const [problem, setProblem] = React.useState('') // what the server couldn't do, in words
-  const [again, setAgain] = React.useState<'' | 'sending' | 'sent'>('') // a new code
+  const [again, setAgain] = React.useState<'' | 'sending' | 'sent'>(initial?.again ? 'sent' : '') // a new code
   const [busy, setBusy] = React.useState(false)
   const field = React.useRef<HTMLInputElement>(null) // the email, or the code
   const ids = React.useId()

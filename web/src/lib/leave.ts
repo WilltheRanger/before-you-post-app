@@ -43,8 +43,9 @@ export function stay(page: Window, tell: (words: string) => void) {
   return { now, stop }
 }
 
-/* The same for "Close" and every other link: the first press is told, and the next one leaves while the message is there. */
-export function askOnce(lose: () => string | undefined, tell: (words: string) => void) {
+/* The same for "Close" and every other link: the first press is told, and the next one leaves while the message is there.
+   `gone` is for when something takes that down early, like a sheet that opens. */
+export function askOnce(lose: () => string | undefined, tell: (words: string, gone: () => void) => void) {
   let told = { words: '', at: 0 }
   let last = -Infinity
   return (now = performance.now()) => {
@@ -53,8 +54,8 @@ export function askOnce(lose: () => string | undefined, tell: (words: string) =>
     last = now
     if (!words || (!again && words === told.words && now - told.at < STAYS_MS)) return true
     if (!again) {
-      told = { words, at: now }
-      tell(words)
+      const it = (told = { words, at: now })
+      tell(words, () => (it.words = ''))
     }
     return false
   }
@@ -98,9 +99,9 @@ export function useLosable(words: string | undefined) {
     return hush // what it said is no longer so
   }, [words])
   React.useEffect(() => {
-    const tell = (next: string) => (what: string) => {
+    const tell = (next: string) => (what: string, gone?: () => void) => {
       hush() // said in the other way a moment ago
-      toast(`${what} ${next}`, { id: `leaving-${++told.current}`, duration: STAYS_MS })
+      toast(`${what} ${next}`, { id: `leaving-${++told.current}`, duration: STAYS_MS, onDismiss: gone })
     }
     guard.current = stay(window, tell('Go back again to leave.'))
     beforeLeaving(askOnce(() => lose.current, tell('Press again to leave.')))

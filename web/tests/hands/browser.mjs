@@ -131,7 +131,7 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
     const heard = []
     for (const [ms, type, ...points] of steps) {
       await wait(Math.max(0, t0 + ms - Date.now()))
-      heard.push(send('Input.dispatchTouchEvent', { type, timestamp: (t0 + ms) / 1000, touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 11, radiusY: 11 })) }))
+      heard.push(send('Input.dispatchTouchEvent', { type, timestamp: (t0 + ms) / 1000, touchPoints: points.map(([x, y, id], i) => ({ x, y, id: id ?? i, radiusX: 11, radiusY: 11 })) }))
     }
     await Promise.all(heard)
   }
@@ -208,6 +208,8 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
           const moves = Array.from({ length: n }, (_, i) => [rest + 12 + ((i + 1) * ms) / n, 'touchMove', [x + (dx * (i + 1)) / n, y + (dy * (i + 1)) / n]])
           await touch([[0, 'touchStart', [x, y]], [rest + 6, 'touchMove', [x + 1, y]], ...moves, [rest + ms + 16, 'touchEnd']])
         }),
+      /** Several of them, step by step: [ms from the start, 'touchStart' | 'touchMove' | 'touchEnd', ...points], a point as [x, y, which finger]. An end lifts the ones it names, or all of them. */
+      play: (...steps) => scrolled(() => touch(steps)),
       /** With a second one, going apart. */
       spread: (x, y) =>
         scrolled(async () => {

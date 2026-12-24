@@ -26,6 +26,8 @@ export type SavedPhoto = {
   aspect: string
   /** the band of the fixed copy's own check, when it had one online */
   after?: Band
+  /** it still gave the place away when it was saved */
+  still?: true
 }
 
 const SAMPLE_IDS = ['porch', 'pass', 'screenshot'] as const
@@ -55,7 +57,8 @@ const library = createStore<Record<string, SavedPhoto[]>>('byp-saved', {}, (raw)
         (p.kind === 'photo' || p.kind === 'screenshot') &&
         typeof p.aspect === 'string' &&
         (p.sample === undefined || (SAMPLE_IDS as readonly unknown[]).includes(p.sample)) &&
-        (p.after === undefined || (BANDS as readonly unknown[]).includes(p.after)),
+        (p.after === undefined || (BANDS as readonly unknown[]).includes(p.after)) &&
+        (p.still === undefined || p.still === true),
     )
   }
   return out
@@ -171,6 +174,7 @@ export async function savePhoto(input: {
   kind: Sample['mode']
   aspect: string
   after?: Band
+  still?: boolean
   sample?: Exclude<Sample['id'], 'upload'>
   file?: Blob
 }): Promise<SavedPhoto> {
@@ -181,6 +185,7 @@ export async function savePhoto(input: {
     aspect: input.aspect,
     ...(input.sample ? { sample: input.sample } : {}),
     ...(input.after ? { after: input.after } : {}),
+    ...(input.still ? { still: true } : {}),
   }
   // The file first: another tab looks for it as soon as the list has the photo. Saved means both are kept.
   if (input.file) await files.put(item.id, input.file)
@@ -204,6 +209,9 @@ export const deleteSaved = (id: string) => remove(mine().filter((p) => p.id === 
 export const deleteAllSaved = () => remove(mine())
 
 export const savedName = (p: SavedPhoto) => (p.sample ? getSample(p.sample).name : p.kind === 'screenshot' ? 'Your screenshot' : 'Your photo')
+/** What its file is called when it leaves: the name it came in with, which only says fixed where something was. */
+export const savedFileName = (p: SavedPhoto, file?: Blob | null) =>
+  file instanceof File ? file.name : p.sample === 'pass' || p.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
 
 /* The saved files on the page. Each is read once and has one address, however many places show it: the wall, the row
    of small ones, the large photo. So the next photo is there as soon as it is asked for. The last place to go
@@ -261,7 +269,7 @@ export async function savedFile(p: SavedPhoto): Promise<Blob | undefined> {
 
 /* ---------- the files, in IndexedDB ---------- */
 
-type Kept = { type: string; bytes: ArrayBuffer }
+type Kept = { type: string; bytes: ArrayBuffer; name?: string }
 
 const files = (() => {
   let opening: Promise<IDBDatabase> | null = null
@@ -290,12 +298,14 @@ const files = (() => {
   return {
     // as bytes, because Safari stores no Blob in a private window. Older photos were stored as one
     put: async (id: string, blob: Blob) => {
-      const kept: Kept = { type: blob.type, bytes: await blob.arrayBuffer() }
+      const kept: Kept = { type: blob.type, bytes: await blob.arrayBuffer(), name: blob instanceof File ? blob.name : undefined }
       return run('readwrite', (s) => s.put(kept, id))
     },
     get: async (id: string) => {
       const kept = await run<Kept | Blob>('readonly', (s) => s.get(id))
-      return !kept || kept instanceof Blob ? kept : new Blob([kept.bytes], { type: kept.type })
+      if (!kept || kept instanceof Blob) return kept
+      const { bytes, name, type } = kept
+      return name ? new File([bytes], name, { type }) : new Blob([bytes], { type })
     },
     remove: (ids: string[]) =>
       run('readwrite', (s) => {

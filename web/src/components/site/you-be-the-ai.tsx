@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
 import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
-import { along, closing, lowest, nearest, round, SLIP, wantsLight, type Spot } from '@/lib/light'
+import { along, closing, grip, lowest, nearest, round, type Spot } from '@/lib/light'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import streetNight from '@/assets/photos/night/street-night.webp'
@@ -32,7 +32,7 @@ import streetLight from '@/assets/photos/night/street-light.webp'
   "Show me" sends it to the next one, which is also how it is played with a keyboard.
 */
 type Clue = { id: PorchClue; box: [number, number, number, number]; aim: [number, number]; from: string; to: string; slot: string; said: string }
-const CLUES: Clue[] = [
+export const CLUES: Clue[] = [
   { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'River St', slot: 'Street', said: 'Found the street sign' },
   { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Grant Ln', slot: 'Corner', said: 'Found the cross street' },
   { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '5746', slot: 'Number', said: 'Found the house number' },
@@ -79,7 +79,7 @@ const DAY = { src: streetRound, height: 1148 }
  * Where everything goes, from the section's own size. s: CSS pixels per photo pixel; x, y: the photo's
  * corner; rest: where the light waits, in photo pixels, away from the clues and the words.
  */
-function layout(w: number, vh: number) {
+export function layout(w: number, vh: number) {
   if (w < 768) {
     const s = Math.min(0.66, w / 780)
     return { phone: true, s, x: -8, y: 172 * s, h: undefined, r: 58, font: (w - 48) / 5.9, top: 84, rest: [520, 424] }
@@ -308,7 +308,7 @@ export function YouBeTheAI() {
     const on = onPage(L.spot, g)
     L.to = L.at || L.phone !== g.phone ? place((L.at ??= 'rest')) : above({ x: Math.max(0, Math.min(size.w, on.x)), y: on.y })
     L.phone = g.phone
-    if (L.hand && !finger.current) hold(L.hand)
+    if (L.hand && !fingers.has()) hold(L.hand)
     draw()
   }, [size, g, draw, place, hold])
 
@@ -348,7 +348,7 @@ export function YouBeTheAI() {
   const next = CLUES.find((c) => !state.found.includes(c.id))
   React.useEffect(() => {
     if (!onScreen || !street || reduced || !next || taken) return
-    const t = window.setInterval(() => finger.current?.on || goTo(next), next === CLUES[0] ? START : WALK)
+    const t = window.setInterval(() => fingers.lies() || goTo(next), next === CLUES[0] ? START : WALK)
     return () => window.clearInterval(t)
   }, [onScreen, street, reduced, next, taken, goTo])
 
@@ -368,38 +368,34 @@ export function YouBeTheAI() {
     return () => window.clearTimeout(t)
   }, [all, playing, fixed, crossing, reduced])
 
-  // A finger that has just come down may be about to scroll the page: it has the light once it shows that it wants it.
-  // Until it has gone further than a tap that rolls, the light stays where it is.
-  const finger = React.useRef<{ x: number; y: number; at: number; on: boolean; has: boolean; far: boolean } | null>(null)
-  const wants = (at: { clientX: number; clientY: number }, now: number) => {
-    const f = finger.current
-    if (!f) return false
-    const [dx, dy] = [at.clientX - f.x, at.clientY - f.y]
-    f.has ||= wantsLight(dx, dy, now - f.at, f.on, root.current?.hasAttribute('data-zoomed'))
-    f.far ||= Math.hypot(dx, dy) > SLIP
-    return f.has
+  /** Whether a finger there, in the window, gets hold of the light itself. */
+  const onLight = ({ x, y }: Spot) => {
+    const { to, gap, g } = live.current
+    const b = root.current!.getBoundingClientRect()
+    return root.current!.dataset.light !== 'aside' && Math.hypot(x - b.left - to.x - gap.x, y - b.top - to.y - gap.y) < g.r + GRIP
   }
+  const [fingers] = React.useState(() => grip(onLight))
   // pulling the light up or down must not scroll the page as well; Chrome only heeds this on the section itself
   React.useEffect(() => {
     const el = root.current
-    const holdPage = (e: TouchEvent) => void (wants(e.touches[0], e.timeStamp) && e.cancelable && e.preventDefault())
+    const holdPage = (e: TouchEvent) => void (fingers.holds(e, !!el?.hasAttribute('data-zoomed')) && e.cancelable && e.preventDefault())
+    const push = () => (fingers.drop(), letGo()) // zoomed in, the page is pushed about under the mouse
     el?.addEventListener('touchmove', holdPage, { passive: false })
     // zoomed in, a finger has to be able to push the page sideways too
     const view = window.visualViewport
     const zoom = () => el?.toggleAttribute('data-zoomed', !!view && view.scale > 1.01)
     zoom()
     view?.addEventListener('resize', zoom)
-    view?.addEventListener('scroll', letGo) // it is pushed about under the mouse
+    view?.addEventListener('scroll', push)
     return () => {
       el?.removeEventListener('touchmove', holdPage)
       view?.removeEventListener('resize', zoom)
-      view?.removeEventListener('scroll', letGo)
+      view?.removeEventListener('scroll', push)
     }
   }, [])
 
   /** Nobody has the light any more, and the mouse has its arrow back until it moves. */
   const letGo = () => {
-    finger.current = null
     live.current.hand = null
     if (root.current?.dataset.light === 'held') show('alone')
   }
@@ -412,15 +408,14 @@ export function YouBeTheAI() {
 
   const follow = (e: React.PointerEvent) => {
     const el = root.current
-    // a second finger zooms the page
-    if (!e.isPrimary && e.type === 'pointerdown') letGo()
-    if (!el || !e.isPrimary) return
+    if (!el) return
     const L = live.current
     const at = { x: e.clientX, y: e.clientY }
     const b = el.getBoundingClientRect()
     let x = at.x - b.left
     let y = at.y - b.top
     if (e.pointerType === 'mouse') {
+      if (e.type === 'pointercancel') return letGo()
       if (!L.hand) {
         // on the words, above the header, after "Show me" and when the mouse was only nudged, the light goes on by itself
         const from = (L.seen ??= at)
@@ -429,34 +424,28 @@ export function YouBeTheAI() {
       take()
       return hold(at)
     }
-    // a finger, or a pen
-    if (e.type === 'pointerdown') {
-      letGo()
-      const on = el.dataset.light !== 'aside' && Math.hypot(x - L.to.x - L.gap.x, y - L.to.y - L.gap.y) < L.g.r + GRIP
-      // one that comes down on a page that is still gliding only stops it, which is no tap
-      const far = e.timeStamp - L.slid < 100
-      if (on || !words.current!.contains(e.target as Node)) finger.current = { ...at, at: e.timeStamp, on, has: false, far }
-      return
-    }
-    const f = finger.current
-    const up = e.type === 'pointerup'
-    // lifted without having gone far, it has tapped. The second of two quick taps on "Show me" can miss the button, when the first has scrolled the page
-    if (up ? f && !f.far && !L.showing : wants(e, e.timeStamp) && f?.far) {
+    const does = fingers.hear(e, {
+      idle: words.current!.contains(e.target as Node) && !onLight(at),
+      far: e.timeStamp - L.slid < 100, // one that comes down on a page that is still gliding only stops it, which is no tap
+      zoomed: el.hasAttribute('data-zoomed'),
+    })
+    // the second of two quick taps on "Show me" can miss the button, when the first has scrolled the page
+    if (does === 'follows' || (does && !L.showing)) {
       take()
       show('alone')
       x = Math.max(0, Math.min(b.width, x))
-      if (!up) y -= L.g.r + 10 // above a finger that pulls it, which would cover what it shows
+      if (does === 'follows') y -= L.g.r + 10 // above a finger that pulls it, which would cover what it shows
       // not up under the page's header, and not down over the words
       carry(above({ x, y: Math.min(b.height, Math.max(L.g.top - Math.min(0, b.top), y)) }), at)
     }
-    if (up) letGo()
+    if (e.type !== 'pointermove' && !fingers.has()) letGo()
   }
   // while the page scrolls under a mouse that has the light, it stays with the mouse
   React.useEffect(() => {
     const scrolled = (e: Event) => {
       const L = live.current
       L.slid = e.timeStamp
-      if (L.hand && root.current && !finger.current) hold(L.hand)
+      if (L.hand && root.current && !fingers.has()) hold(L.hand)
     }
     window.addEventListener('scroll', scrolled, { passive: true })
     return () => window.removeEventListener('scroll', scrolled)
@@ -530,7 +519,7 @@ export function YouBeTheAI() {
       onPointerDown={follow}
       onPointerUp={follow}
       onPointerLeave={leave}
-      onPointerCancel={letGo}
+      onPointerCancel={follow}
       className="night group/night scheme-night relative isolate flex touch-pan-y touch-pinch-zoom select-none flex-col justify-end overflow-hidden bg-[#04080f] data-zoomed:touch-manipulation data-[light=held]:cursor-none"
       style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
     >

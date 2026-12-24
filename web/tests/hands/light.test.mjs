@@ -339,6 +339,31 @@ test('the light walks on by itself when the mouse has left over the words', asyn
   await page.until(`${LEFT} === 1`)
 })
 
+test('two thumbs take turns with the light, one that only holds the phone is in nobody’s way, and two that move zoom', async (t) => {
+  const page = await open(t, '#/', { phone: true })
+  await page.show('#game', 60)
+  const top = await page.js('scrollY')
+  const pull = (ms, [x, y, id], [dx, dy], ...others) => Array.from({ length: 20 }, (_, i) => [ms + i * 16, 'touchMove', [x + (dx * (i + 1)) / 20, y + (dy * (i + 1)) / 20, id], ...others])
+  const is = async (x, y, what) => {
+    await wait(300)
+    const off = near(await page.js(LIGHT), { x, y })
+    assert.ok(off < 3, `${what}: ${off} px off`)
+    assert.deepEqual([await page.js('scrollY'), await page.js('visualViewport.scale')], [top, 1], what)
+  }
+  const above = (y) => y - 68 // the light is above the finger that pulls it
+  // the right one comes down before the left is lifted
+  const [left, right] = [[70, 330, 0], [330, 300, 1]]
+  await page.finger.play([0, 'touchStart', left], ...pull(60, left, [80, 0]), [500, 'touchStart', [150, 330, 0], right], [640, 'touchEnd', [150, 330, 0]], ...pull(700, right, [-90, 10]), [1100, 'touchEnd'])
+  await is(240, above(310), 'the second thumb')
+  // a thumb that lies there all the time
+  await page.finger.play([0, 'touchStart', left], [500, 'touchStart', left, right], ...pull(560, right, [-130, 20], left), [1000, 'touchEnd', [200, 320, 1]], [1100, 'touchEnd'])
+  await is(200, above(320), 'a finger beside a thumb')
+  // the second one comes late, and both move
+  const apart = Array.from({ length: 20 }, (_, i) => [760 + i * 12, 'touchMove', [180 - i * 3, 280 - i * 2, 0], [240 + i * 3, 340 + i * 2, 1]])
+  await page.finger.play([0, 'touchStart', [180, 280, 0]], [700, 'touchStart', [180, 280, 0], [240, 340, 1]], ...apart, [1010, 'touchEnd'])
+  assert.ok((await page.js('visualViewport.scale')) > 1.3)
+})
+
 test('a finger on its way past scrolls the page, on the light as beside it, and two zoom it', async (t) => {
   const page = await open(t, '#/', { phone: true })
   for (const [from, pull, how] of [[[0, 0], [0, -260], { ms: 120 }], [[0, 95], [0, -150], { rest: 130 }], [[-60, 210], [0, -150], { rest: 130 }]]) {
