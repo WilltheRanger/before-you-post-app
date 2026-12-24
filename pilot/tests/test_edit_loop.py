@@ -637,7 +637,7 @@ async def test_the_rest_of_the_photo_is_fixed_around_a_real_parking_ban():
 def test_a_second_reader_may_miss_a_word_or_a_letter_but_not_read_another(monkeypatch, second, tries):
     from byp.fix.regions import Region
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         return [Region("community_sign", SIGN, second)]
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
@@ -673,7 +673,7 @@ async def test_our_own_name_on_the_sign_above_is_no_part_of_a_parking_ban(monkey
             names.extend(t for t, _ in expected if t not in ("", "NO PARKING"))
             return Status.OK, [f"{above(names[0])} {t}" if t == "NO PARKING" else t for t, _ in expected], 0.0
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         return [Region("community_sign", SIGN, f"{above(names[0])} NO PARKING")] if names else []
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)
@@ -696,7 +696,7 @@ async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypat
             asked.extend(t for t, _ in expected if t)
             return Status.OK, [t for t, _ in expected], 0.0
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         ours = asked[-1].replace("NO PARKING", "") if asked else says
         return [Region(kind, SIGN, f"{ours} NO PARKI".strip())]
 
@@ -710,7 +710,7 @@ async def test_a_ban_that_our_reader_misreads_is_no_name_that_was_left(monkeypat
 async def test_king_is_a_name_and_no_piece_of_a_parking_ban(monkeypatch):
     from byp.fix.regions import Region
 
-    async def own_reader(finders, rgb):
+    async def own_reader(finders, rgb, seen=None):
         return [Region("street_sign", SIGN, "KING")]
 
     monkeypatch.setattr("byp.fix.edit_loop.read_lines", own_reader)

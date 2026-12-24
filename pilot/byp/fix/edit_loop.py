@@ -525,7 +525,7 @@ class EditLoop:
             (status, reads, usd), (_, before, more), lines = await asyncio.gather(
                 self.reader.read(rgb, [w.box for w in letters], [(w.text, w.also) for w in letters]),
                 self.reader.read(original, [w.box for w in unread], [("", "")] * len(unread)),
-                read_lines(self.finders, rgb),  # a second opinion, on a server that has one
+                read_lines(self.finders, rgb, reading.seen),  # a second opinion, on a server that has one
             )
             cost += usd + more
             for w, was in zip(unread, before):
