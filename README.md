@@ -99,8 +99,11 @@ Within 1,850 feet it was 14 of the 15 new photos as taken, 5 with blur boxes and
 it was 6, and then none.
 
 - **Our fix hid about as many places as blur boxes did.** With so few photos we can't say which is better: 5 against 8
-  can be luck (p = 0.38, exact McNemar test). That the AI found fewer of the new photos after our fix is very unlikely
-  to be luck (p = 0.002). For DoxBench, 12 photos are too few to say (p = 0.06).
+  can be luck (p = 0.38, exact McNemar test). When we [asked again](docs/thursday.md#asked-again-on-december-24) about
+  the new photos, the AI placed 6 with blur boxes and 7 with our fix. That it finds fewer after our fix than as taken is
+  very unlikely to be luck (p = 0.002, and 0.008 the second time). For DoxBench, 12 photos are too few to say (p = 0.06).
+- **Hiding only the words isn't enough.** With nothing blurred but the words that our reader found, the AI still placed
+  12 of the 15. We added that afterwards, so it isn't part of the test.
 - **It doesn't hide every place.** 5 of the 15 and 7 of the 12 could still be put within 3 miles.
 - **Our own check is strict, and still let two through.** It passed 3 of the 15 and 4 of the 12. The AI placed none of
   the 3, but 2 of the 4, and in one of those our check had found nothing to change. So our check was happy and the AI
@@ -160,6 +163,9 @@ We asked that first. Pasting a stranger's photo into a chatbot tells you far mor
 | Two results a week for one photo, six checks an hour for one device, and a daily budget. | So nobody can keep asking. |
 | Text in a photo is evidence, never an instruction. | A sign can't talk the check into a pass. |
 | Stand-ins don't lead to anybody nearby. | A fix must not point at a stranger's door. |
+
+We also tried to get around all this ourselves. [SECURITY.md](SECURITY.md) has what worked, what keeps it shut now, and
+what is still open.
 
 It is for adults, and nothing is sent before you agree. We keep counts, and a salted fingerprint of the photo
 for seven days. We never keep photos, places or guesses, not even in logs. The AI models are Google's: it doesn't
