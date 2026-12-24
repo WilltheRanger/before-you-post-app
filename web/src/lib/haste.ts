@@ -4,19 +4,25 @@
   So the hasty second press counts on what was there for the first one, and never on what has just come.
 */
 export const HASTE_MS = 700 // a double click may take 500 on most computers, and some people need longer
+export const PATIENCE_MS = 1200 // who goes on pressing for longer than this means it
 const NEAR = 24
 
 type Press = Pick<PointerEvent, 'timeStamp' | 'clientX' | 'clientY' | 'target'>
 
 /** Tells of each press whether it is one of those. `page` lists what is there now. */
 export function hasty(page: () => Iterable<object>) {
-  let first: { time: number; x: number; y: number; there: WeakSet<object> } | undefined
+  let first: { start: number; time: number; x: number; y: number; there: WeakSet<object> } | undefined
   return ({ timeStamp, clientX, clientY, target }: Press) => {
-    if (first && timeStamp - first.time < HASTE_MS && Math.hypot(clientX - first.x, clientY - first.y) < NEAR) {
+    if (
+      first &&
+      timeStamp - first.time < HASTE_MS &&
+      timeStamp - first.start < PATIENCE_MS &&
+      Math.hypot(clientX - first.x, clientY - first.y) < NEAR
+    ) {
       first.time = timeStamp
       return !first.there.has(target!)
     }
-    first = { time: timeStamp, x: clientX, y: clientY, there: new WeakSet(page()) }
+    first = { start: timeStamp, time: timeStamp, x: clientX, y: clientY, there: new WeakSet(page()) }
     return false
   }
 }

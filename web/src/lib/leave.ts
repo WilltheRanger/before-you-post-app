@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { beforeLeaving } from './hash-location.ts'
-import { HASTE_MS } from './haste.ts'
+import { HASTE_MS, PATIENCE_MS } from './haste.ts'
 import { isIPhone } from './tap.ts'
 import { toast } from './toast.ts'
 
@@ -49,7 +49,7 @@ export function askOnce(lose: () => string | undefined, tell: (words: string) =>
   let last = -Infinity
   return (now = performance.now()) => {
     const words = lose()
-    const again = now - last < HASTE_MS // a double press is one press
+    const again = now - last < HASTE_MS && now - told.at < PATIENCE_MS // a double press is one press, and going on is a second
     last = now
     if (!words || (!again && words === told.words && now - told.at < STAYS_MS)) return true
     if (!again) {

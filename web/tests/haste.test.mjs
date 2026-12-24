@@ -18,6 +18,16 @@ test('a hasty second press counts on what was there for the first, and never on 
   assert.equal(press(close, 5150, 400), false) // somewhere else on the page
 })
 
+test('whoever goes on pressing gets through to what has come', () => {
+  const [open, close] = [{}, {}]
+  let page = [open]
+  const isHasty = hasty(() => page)
+  const press = (target, timeStamp) => isHasty({ target, timeStamp, clientX: 340, clientY: 40 })
+  assert.equal(press(open, 1000), false)
+  page = [close]
+  assert.deepEqual([1400, 1800, 2200].map((ms) => press(close, ms)), [true, true, false])
+})
+
 test('what a dialog covers isn’t there either, so closing it twice presses nothing underneath', (t) => {
   let covered = true
   const openMenu = { closest: (selector) => (selector === '[data-aria-hidden]' && covered ? {} : null) }

@@ -100,6 +100,13 @@ test('a pull down at the top does not load the page again, and every other movem
   assert.deepEqual(pull([100, 260]), [true])
 })
 
+test('whoever goes on pressing the link leaves', () => {
+  const said = []
+  const mayLeave = askOnce(() => 'not saved', (words) => said.push(words))
+  assert.deepEqual([1000, 1400, 1800, 2200].map((ms) => mayLeave(ms)), [false, false, false, true])
+  assert.equal(said.length, 1)
+})
+
 test('whatever leads to another page asks the page that is open', (t) => {
   const location = new URL('https://site.example/#/check')
   const history = { pushState: (_state, _title, url) => (location.href = url), replaceState() {} }
