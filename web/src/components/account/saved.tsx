@@ -336,27 +336,31 @@ export function ViewerBody({
   )
 }
 
-const PEEK = 24 // px of the row beside the open photo that stay in sight, so that the next one shows
+const GAP = 8 // px between two small photos
+
+/* Puts the small photo that is open in the middle of the row. After a press on it the row stands still, as long as both
+   photos beside it are whole in sight. */
+function center(ul: HTMLElement, pressed = false) {
+  const here = ul.querySelector<HTMLElement>('[aria-current]')
+  if (!here) return
+  const room = (ul.clientWidth - here.offsetWidth) / 2
+  const middle = here.offsetLeft - room
+  if (!pressed || Math.abs(ul.scrollLeft - middle) > room - here.offsetWidth - GAP) ul.scrollLeft = middle
+}
 
 /* The other saved photos, small, in one row that scrolls sideways. The one that is open has the ring. */
 function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto; onOpen?: (item: SavedPhoto) => void }) {
   const row = React.useRef<HTMLUListElement>(null)
-  const pressed = React.useRef({ id: '', time: -Infinity, x: 0 })
+  const pressed = React.useRef({ id: '', time: -Infinity, x: 0, again: false })
   React.useEffect(() => {
-    const here = row.current?.querySelector<HTMLElement>('[aria-current]')
-    if (!here || !row.current) return
-    const { scrollLeft, clientWidth } = row.current
-    const room = clientWidth - here.offsetWidth
-    // it goes to the middle, but after a press on it the row moves only as far as it has to
-    row.current.scrollLeft =
-      pressed.current.id === item.id
-        ? Math.max(here.offsetLeft + PEEK - room, Math.min(here.offsetLeft - PEEK, scrollLeft))
-        : here.offsetLeft - room / 2
+    center(row.current!, pressed.current.id === item.id)
+    pressed.current.id = ''
   }, [item])
   // A plain mouse's wheel goes up and down only: over the row it moves the row, and the page once the row is at its end.
   React.useEffect(() => {
     const ul = row.current!
     const turn = (e: WheelEvent) => {
+      pressed.current.time = -Infinity // the next press is a new one
       const from = ul.scrollLeft
       if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) ul.scrollLeft += e.deltaY
       if (ul.scrollLeft !== from) e.preventDefault()
@@ -374,10 +378,14 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
             aria-label={`${savedName(i)}, saved ${when.format(i.savedAt)}`}
             aria-current={i.id === item.id || undefined}
             onClick={(e) => {
-              const { time, x } = pressed.current
-              // the second press of a double one was meant for the same photo, though the row may have moved by then
-              if (e.detail && e.timeStamp - time < HASTE_MS && Math.abs(e.clientX - x) < e.currentTarget.offsetWidth / 2) return
-              pressed.current = { id: i.id, time: e.timeStamp, x: e.clientX }
+              const { time, x, again } = pressed.current
+              const { left, width } = e.currentTarget.getBoundingClientRect()
+              const same = !!e.detail && e.timeStamp - time < HASTE_MS && Math.abs(e.clientX - x) < width / 2 + GAP
+              pressed.current = { id: '', time: e.timeStamp, x: left + width / 2, again: same }
+              // The second press of a double one was meant for the photo that stood there, though the row may have moved
+              // by then. Whoever goes on pressing means it.
+              if (same && !again) return
+              pressed.current.id = i.id
               onOpen?.(i)
             }}
             className={cn(

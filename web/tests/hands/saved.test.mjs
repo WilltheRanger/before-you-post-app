@@ -60,33 +60,46 @@ test('a saved photo has one address wherever it is shown, and none once it is de
   assert.deepEqual(await alive(), [false, false, false, false])
 })
 
-test('a small photo tapped twice is the one that opens, and the row keeps its place on a phone', async (t) => {
-  // wide enough for seven: the last one in sight has the shape of the first, so only the row itself could move
-  const page = await opened(t, { phone: true, width: 460, saved: 12 })
+test('on a phone each tap along the small photos counts, the row keeps its place, and a photo tapped twice stays open', async (t) => {
+  const page = await opened(t, { phone: true, saved: 14 })
   const row = await page.at(ROW)
-  const { x, w, cy } = await page.at(small(7))
-  for (let i = 0; i < 2; i++) await page.finger.tap(x + w / 4, cy)
-  assert.equal(await page.js(HASH), '#/photos?photo=p6')
-  for (const n of [6, 5, 4, 3, 2]) {
+  // quick taps on the next one, which is always whole in sight
+  for (let n = 2; n <= 9; n++) {
     const { cx, cy } = await page.at(small(n))
     await page.finger.tap(cx, cy)
     await page.until(`${HASH}.endsWith('p${n - 1}')`)
     assert.equal((await page.at(ROW)).y, row.y, `with photo ${n}`)
   }
+  for (let i = 0; i < 2; i++) await page.keys.press('ArrowLeft')
+  // with 7 in the middle the end of the row cuts 10 off: once that is open, 13 lies under the finger
+  const { x, cy } = await page.at(small(10))
+  await tapTwice(page, x + 15, cy)
+  assert.equal(await page.js(HASH), '#/photos?photo=p9')
+  assert.equal(Math.round((await page.at(small(13))).x), Math.round(x))
+  await page.finger.tap(x + 15, cy) // whoever goes on means it
+  await page.until(`${HASH}.endsWith('p12')`)
 })
 
 test('the wheel moves the row of small photos, and the arrow keys keep the open one in its middle', async (t) => {
-  const page = await opened(t, { saved: 14 })
+  const page = await opened(t, { saved: 18 })
   const row = await page.at(ROW)
+  const left = `document.querySelector('${ROW}').scrollLeft`
   await page.mouse.glide([row.cx, row.cy])
   await page.mouse.wheel(240)
-  await page.until(`document.querySelector('${ROW}').scrollLeft > 200`)
+  await page.until(`${left} > 235`)
   assert.equal(await page.js(HASH), '#/photos?photo=p0')
-  // the keyboard is in the row after a click there
   const { cx, cy } = await page.at(small(8))
   await page.mouse.click(cx, cy)
-  for (const n of [9, 10, 9]) {
-    await page.keys.press(n === 9 && (await page.js(HASH)).endsWith('p9') ? 'ArrowLeft' : 'ArrowRight')
+  await page.until(`${HASH}.endsWith('p7')`)
+  // a quick turn of the wheel, and a click on what it has brought under the still hand
+  const turned = page.mouse.wheel(120)
+  await page.until(`${left} > 355`)
+  await page.mouse.click(cx, cy)
+  await turned
+  await page.until(`${HASH}.endsWith('p9')`)
+  // now the keyboard is in the row
+  for (const [key, n] of [['ArrowRight', 11], ['ArrowRight', 12], ['ArrowLeft', 11], ['ArrowLeft', 10]]) {
+    await page.keys.press(key)
     await page.until(`${HASH}.endsWith('p${n - 1}')`)
     await wait(300)
     const off = (await page.at(small(n))).cx - row.cx
