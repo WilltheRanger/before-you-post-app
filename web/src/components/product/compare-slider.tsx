@@ -99,16 +99,16 @@ export function CompareSlider({
   React.useLayoutEffect(() => {
     const el = rootRef.current
     if (!clear || !el) return
-    const settle = () => {
-      const found = restOn(el, initial)
-      setPlace(found)
-      if (!touched.current && (glided.current || reduced())) setPos(found.at)
-    }
+    const settle = () => setPlace(restOn(el, initial))
     settle()
     const ro = new ResizeObserver(settle)
     ro.observe(el)
     return () => ro.disconnect()
   }, [clear, initial])
+  // at rest, and moved by nobody yet, it goes along when its place does
+  React.useLayoutEffect(() => {
+    if (!touched.current && (glided.current || reduced())) setPos(to)
+  }, [to])
   // once, shortly after it comes into view: the divider glides to its place, so it reads as something to
   // drag. Taking hold of the slider stops it; a finger that scrolls past doesn't. On a screen of the app it is
   // in view at once; on the landing page it waits until it is scrolled to, and for `wait`.
