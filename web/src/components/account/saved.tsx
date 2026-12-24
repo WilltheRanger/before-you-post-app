@@ -140,7 +140,8 @@ export function SavedViewer({
     <>
       <Dialog.Root open={!!item} onOpenChange={(o) => !o && onClose()}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-page" />
+          {/* clear, so that the wall fades into the photo */}
+          <Dialog.Overlay className="fixed inset-0 z-50" />
           <Dialog.Content
             className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-page outline-none data-[state=open]:animate-[overlay-in_240ms_var(--ease)]"
             // back to the wall, on the photo that was open last, or on the next one if that was deleted
@@ -361,7 +362,8 @@ function Others({ items, item, onOpen }: { items: SavedPhoto[]; item: SavedPhoto
     return () => ul.removeEventListener('wheel', turn)
   }, [])
   return (
-    <ul ref={row} aria-label="Your saved photos" className="relative -m-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none]">
+    // tabIndex: in Firefox what scrolls would be a stop of its own
+    <ul ref={row} tabIndex={-1} aria-label="Your saved photos" className="relative -m-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none]">
       {items.map((i) => (
         <li key={i.id} className="shrink-0">
           <button
