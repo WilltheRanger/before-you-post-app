@@ -19,6 +19,7 @@ export type Clue = {
   fix: string
   changed?: boolean // while the server works on a photo: this one has been swapped
   still?: boolean // it was swapped, and the last attack still pointed at it
+  key?: number // which one of an answer's clues it is, whatever number the list gives it
 }
 
 export type Sample = {
@@ -35,6 +36,7 @@ export type Sample = {
   // how close an AI got, before and after the fix; an upload has them once the server says
   before?: Band
   after?: Band
+  full?: Sample // the answer as it came, where the person has put some of its clues back since (put-back.ts)
   // What our server really answered about it, which the app then plays, and whose photo the landing page draws.
   // A sample without one has prepared answers, the ones above.
   recording?: Recording

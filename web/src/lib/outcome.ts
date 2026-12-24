@@ -40,6 +40,38 @@ export const alike = (clues: Clue[]) => !clues.some((c) => c.rect && !kept(c))
 /* What the fixed photo still gives away: a clue the fix had to leave, or one that was changed and still shows. */
 export const showing = (c: Clue) => kept(c) || !!c.still
 
+/* A clue the person had put back as it was ("Keep original"). It counts as kept, and the copy isn't the one we checked. */
+const YOURS = 'Kept: your choice'
+export const yours = (c: Clue) => c.fix === YOURS
+export const withYours = (clues: Clue[], keys: number[]): Clue[] =>
+  clues.map((c) => (keys.includes(c.key!) ? { ...c, fix: YOURS, still: undefined } : c))
+/* Only what the fix changed in the picture can be put back. What was saved in the file stays out of it. */
+export const mayKeep = (c: Clue) => !!c.rect && (yours(c) || !kept(c))
+
+export const yoursTitle = (clues: Clue[]) => {
+  const mine = clues.filter(yours)
+  return `You kept ${new Set(mine.map((c) => c.type)).size > 2 ? `${mine.length} clues` : named(mine)}`
+}
+/* These can give the exact place away on their own. */
+const EXACT: Record<string, string> = {
+  'House number': 'A house number',
+  'Street sign': 'A street sign',
+  'Address text': 'Address text',
+  'Business name': 'A business name',
+  'Neighbourhood sign': 'A neighbourhood sign',
+  Landmark: 'A landmark',
+}
+export function yoursLead(clues: Clue[]) {
+  const mine = clues.filter(yours)
+  const exact = mine.find((c) => Object.hasOwn(EXACT, c.type))
+  const risk = exact
+    ? `${EXACT[exact.type]} can show exactly where this was taken.`
+    : mine.some((c) => c.group === 'Plates and codes')
+      ? 'Anyone who sees a plate or a code can look it up.'
+      : 'It can still hint at where this was taken.'
+  return `${risk} We haven’t checked this version.`
+}
+
 /*
   What Normal left in because it is what the photo shows, in a word: hills and trees are "the view". It can give the
   place away to another AI even where ours missed, so every ending that has some says so. Nothing for a photo

@@ -19,7 +19,7 @@ import { Receipt, Small } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { alike as lookAlike, fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLead, viewLeft, type Sent } from '@/lib/outcome'
+import { alike as lookAlike, fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLead, viewLeft, yours, yoursLead, yoursTitle, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
 import { barRef } from '@/lib/toast'
 
@@ -62,6 +62,8 @@ export type FlowCtx = {
     clues: Clue[] // what the server has found and changed so far
     again?: boolean
   }
+  /** "Keep original": puts one clue back as it was, or its fix again; without one, every fix */
+  keep?: (c?: Clue) => void
   /** what "Save to your account" keeps: the fixed copy only. The screens board saves its sample's picture. */
   saveInput?: () => Promise<Parameters<typeof savePhoto>[0]> | Parameters<typeof savePhoto>[0]
   saved?: boolean // this copy is in their account
@@ -138,7 +140,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const big = !compact && !screenshot // the label is a size larger on a photo that fills half a window
   // each answer rides on its own copy: how close the AI got before on the left, and after on the right
   const first = compared && ctx.sample.before ? <Label state={ctx.sample.before} corner="bl" boxed={screenshot} big={big} /> : null
-  const answer: ChipState = step === 'unknown' ? 'unknown' : step === 'miss' && !ctx.own ? 'town' : (sample.after ?? 'unscored')
+  const answer: ChipState = sample.clues.some(yours) ? 'unchecked' : step === 'unknown' ? 'unknown' : step === 'miss' && !ctx.own ? 'town' : (sample.after ?? 'unscored')
   const label = isEnding(step) ? (
     swappedOut ? null : (
       <Label state={answer} corner={compared && !alike ? 'br' : 'bl'} boxed={screenshot} big={big} />
@@ -159,7 +161,7 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
       // the divider starts where the step before left off (the person's original, or a sample's fixed copy)
       // and glides to the middle
       <CompareSlider
-        key={sample.photo?.fixed}
+        key={(sample.full ?? sample).photo?.fixed}
         sample={{ ...sample, clues: step === 'miss' ? sample.clues.filter((c) => !showing(c)) : sample.clues }}
         over={
           // what still places the photo after the quiet fix is there in both copies, so it is marked on both
@@ -621,7 +623,9 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // What else to do with it is quiet, by the list's heads: keep it in the account, and on a phone have the file too,
   // because a share sheet often has nothing that saves one.
   const clued = sample.clues.length > 0
-  const accounts = !!session || own?.accounts !== false
+  // an account keeps the copy we checked, not one with clues that were put back
+  const chosen = isEnding(step) && sample.clues.some(yours)
+  const accounts = !chosen && (!!session || own?.accounts !== false)
   const keep =
     own && (own.shares || accounts) ? (
       <div data-keep className={cn('flex flex-wrap items-center gap-x-4', clued ? 'justify-end' : '-my-2')}>
@@ -644,6 +648,18 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         ) : null}
       </div>
     ) : null
+  if (chosen)
+    return (
+      <PanelShell
+        title={yoursTitle(sample.clues)}
+        lead={yoursLead(sample.clues)}
+        actions={row(own ? main(taking('this copy'), take) : main('Fix your own photo', () => ctx.go('start')), other('Use all fixes', () => ctx.keep?.()))}
+        foot={own?.sent ? <Receipt sent={own.sent} /> : null}
+        steady
+      >
+        <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} onKeep={ctx.keep} />
+      </PanelShell>
+    )
   switch (step) {
     case 'start':
       // phones only: a desktop starts on StartScreen. A phone leads with its camera.
@@ -844,7 +860,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} /> : null}
           steady={!quiet} // the pictures and the buttons alone sit in the middle, beside the photo
         >
-          {clued ? <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} taken={quiet ? 350 : own ? 430 : undefined} /> : keep}
+          {clued ? <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} onKeep={ctx.keep} taken={quiet ? 350 : own ? 430 : undefined} /> : keep}
         </PanelShell>
       )
     }
@@ -877,6 +893,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               // what still shows comes first
               clues={[...byNumber(sample.clues.filter(showing)), ...byNumber(sample.clues.filter((c) => !showing(c)))]}
               action={keep}
+              onKeep={ctx.keep}
             />
           ) : (
             keep

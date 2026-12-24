@@ -4,7 +4,8 @@ import { cn } from '@/lib/utils'
 import { LOOK_ALIKE } from '@/lib/api'
 import { crop } from '@/lib/crop'
 import type { Clue, Rect, Sample } from '@/lib/samples'
-import { inView, kept } from '@/lib/outcome'
+import { inView, kept, mayKeep, yours } from '@/lib/outcome'
+import { Button } from '@/components/ui/button'
 import { PhotoSlot } from './photo-slot'
 import { CompactContext } from './layout-context'
 import { useOriginalHidden } from './guard'
@@ -142,6 +143,7 @@ export function Clues({
   wipes = false,
   taken = 465,
   action,
+  onKeep,
   onHover,
 }: {
   sample: Sample
@@ -156,6 +158,8 @@ export function Clues({
   taken?: number
   /** an ending's quiet extras ("Download", "Save to your account"), by the column heads */
   action?: React.ReactNode
+  /** an ending: puts one clue back as it was, or its fix again */
+  onKeep?: (c: Clue) => void
   onHover?: (n: number | null) => void
 }) {
   const compact = React.useContext(CompactContext)
@@ -239,6 +243,17 @@ export function Clues({
                     {final || c.changed ? <span className="sr-only">, removed</span> : null}
                   </span>
                 )}
+                {onKeep && mayKeep(c) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mb-1 -ml-2 h-8 px-2 text-small max-lg:-mb-2.5 max-lg:-mt-1.5 max-lg:h-11"
+                    aria-label={`${yours(c) ? 'Use the fix' : 'Keep original'}: ${c.type}, clue ${c.n}`}
+                    onClick={() => onKeep(c)}
+                  >
+                    {yours(c) ? 'Use the fix' : 'Keep original'}
+                  </Button>
+                ) : null}
               </div>
             </li>
           ))}

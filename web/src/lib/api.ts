@@ -327,7 +327,7 @@ export function drawAnswer(
     sample: {
       ...original,
       photo: { original: original.photo!.original, fixed },
-      clues,
+      clues: clues.map((c) => ({ ...c, key: c.n })),
       before: checked ? band(r.before?.band) : undefined,
       after: checked ? band(checked.band) : undefined,
     },
