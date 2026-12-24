@@ -9,7 +9,7 @@ import { YouBeTheAI } from '@/components/site/you-be-the-ai'
 import { RideScreen } from '@/components/product/ride-screen'
 import { BODY_H, BODY_W, Phone3D, Stage3D, project, type Pose } from '@/components/product/phone-3d'
 import { TiltedGridHero } from '@/components/ui/tilted-grid-hero'
-import { MagnifierLens } from '@/components/ui/magnifier-lens'
+import { Crop, MagnifierLens } from '@/components/ui/magnifier-lens'
 import { ClueOutline } from '@/components/product/photo-slot'
 import { AI_DAYS } from '@/lib/keeps'
 import { getSample } from '@/lib/samples'
@@ -37,14 +37,17 @@ export default function Landing() {
         <WhyRow />
         <YouBeTheAI />
 
-        <Split
-          title="Each clue gets a stand-in"
-          body="A house number becomes another number. A street sign gets a name that no street near you has. The rest of the photo stays as it was."
-          panel="surface"
-          full
-        >
-          <FixCrops />
-        </Split>
+        {/* a lens follows the mouse over any of the pictures, so anyone can look for seams (magnifier-lens.tsx) */}
+        <MagnifierLens zoom={1.8} size={152}>
+          <Split
+            title="Each clue gets a stand-in"
+            body="A house number becomes another number. A street sign gets a name that no street near you has. The rest of the photo stays as it was."
+            panel="surface"
+            full
+          >
+            <FixCrops />
+          </Split>
+        </MagnifierLens>
 
         <HowItWorks />
         <SwapBand />
@@ -227,13 +230,10 @@ function FixCrops() {
           const fixed = copy === 'Fixed'
           const last = i === CLOSE.length - 1
           return (
-            <div key={was + copy} className="relative hover:z-10">
-              {/* a lens follows the mouse over any of them, so anyone can look for seams (magnifier-lens.tsx) */}
-              <MagnifierLens
+            <div key={was + copy} className="relative">
+              <Crop
                 src={fixed ? porch.fixed : porch.original}
                 view={view}
-                zoom={1.8}
-                size={152}
                 alt={`${was}, ${copy.toLowerCase()}`}
                 className={last ? (fixed ? 'md:rounded-br-2xl' : 'md:rounded-bl-2xl') : undefined}
               />
@@ -241,7 +241,7 @@ function FixCrops() {
               <span
                 aria-hidden
                 className={cn(
-                  'pointer-events-none flex items-center whitespace-nowrap px-4 pb-3.5 pt-1.5 text-small text-ink-2 md:absolute md:bottom-4 md:left-4 md:h-6 md:rounded-[6px] md:p-0 md:px-2 md:font-medium',
+                  'pointer-events-none flex items-center whitespace-nowrap px-4 pb-3.5 pt-1.5 text-small text-ink-2 md:absolute md:bottom-4 md:left-4 md:z-20 md:h-6 md:rounded-[6px] md:p-0 md:px-2 md:font-medium',
                   fixed ? 'md:bg-change md:text-change-ink' : 'md:bg-marker md:text-marker-ink',
                 )}
               >
