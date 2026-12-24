@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { flushSync } from 'react-dom'
 import { BookmarkCheck, BookmarkPlus } from 'lucide-react'
 import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
@@ -32,7 +31,6 @@ export function SaveToAccount({
   const [saved, setSaved] = React.useState(already)
   const [asking, setAsking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
-  const row = React.useRef<HTMLDivElement>(null)
   // which log in sheet: closed, it keeps the email and the step, and only after a log in is the next one new
   const [sheet, setSheet] = React.useState(0)
   const logins = React.useRef(0)
@@ -42,10 +40,8 @@ export function SaveToAccount({
     setBusy(true)
     try {
       await savePhoto(await input())
-      const held = row.current?.contains(document.activeElement)
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
-      flushSync(() => setSaved(true))
-      if (held) row.current?.querySelector('a')?.focus({ preventScroll: true }) // it stands where the button was
+      setSaved(true)
       onSaved?.()
     } catch {
       toast('We couldn’t save this photo. Try again.')
@@ -55,7 +51,7 @@ export function SaveToAccount({
   }
 
   return (
-    <div ref={row} className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className, saved && 'mr-0')}>
+    <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className, saved && 'mr-0')}>
       {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
       <p role="status" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
         {saved ? (
@@ -75,10 +71,9 @@ export function SaveToAccount({
       ) : (
         <Button
           variant="ghost"
-          className="-ml-2 px-2 text-small aria-disabled:pointer-events-none aria-disabled:opacity-50"
-          aria-disabled={busy} // switched off, it would lose the keyboard
+          className="-ml-2 px-2 text-small"
+          disabled={busy}
           onClick={() => {
-            if (busy) return
             if (session) return void save()
             setSheet(logins.current)
             setAsking(true)
