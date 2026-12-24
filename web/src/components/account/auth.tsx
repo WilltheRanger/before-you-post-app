@@ -354,7 +354,7 @@ const said = (e: unknown) => (e instanceof LoginError ? e.message : 'Something w
 function Keeps() {
   return (
     <p className="text-small text-ink-2">
-      {ACCOUNT_PREVIEW ? null : 'We keep your email until you delete your account. '}The fixed photos you save stay in this
+      {ACCOUNT_PREVIEW ? null : 'Once you ask for a code, we keep your email until you delete your account. '}The fixed photos you save stay in this
       browser. We never keep your originals, where they were taken or the AI’s guess.
     </p>
   )
