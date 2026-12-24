@@ -9,6 +9,9 @@ import { useMedia } from '@/lib/use-media'
 
 const FIELD = 'input:not([type=checkbox])' // what somebody types into
 
+// A drawer on its way out keeps its words: the form behind it is ready for another try by then, or gets a late answer
+const Still = React.memo(({ children }: { open: boolean; children: React.ReactNode }) => children, (_, { open }) => !open)
+
 // Responsive overlay per the component map: Radix Dialog on desktop, Vaul drawer under 768px.
 export function ResponsiveSheet({
   open,
@@ -138,16 +141,19 @@ export function ResponsiveSheet({
         <Drawer.Content
           ref={sheet}
           {...focus}
+          inert={!open} // while it slides out, Enter would still send its form
           className="fixed inset-x-0 bottom-0 z-60 flex max-h-[calc(100dvh-24px)] flex-col rounded-b-none rounded-t-2xl bg-surface pt-3 outline-none"
         >
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
           {/* what a small window has no room for scrolls */}
           <div className="overflow-y-auto px-6 pb-8">
-            <Drawer.Title ref={heading} tabIndex={-1} className="text-lead font-semibold text-ink-1 outline-none">
-              {title}
-            </Drawer.Title>
-            {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
-            <div className="mt-6">{children}</div>
+            <Still open={open}>
+              <Drawer.Title ref={heading} tabIndex={-1} className="text-lead font-semibold text-ink-1 outline-none">
+                {title}
+              </Drawer.Title>
+              {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
+              <div className="mt-6">{children}</div>
+            </Still>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

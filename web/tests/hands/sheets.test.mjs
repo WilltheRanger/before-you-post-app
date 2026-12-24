@@ -153,7 +153,12 @@ test('in a window that gets narrower or wider, and in a sheet that is opened aga
   await page.keys.type('1')
   await widen(false)
   await page.keys.type('2')
+  await page.keys.press('Escape')
+  await page.keys.type('3456') // on its way out the sheet takes no more keys
+  await page.until(`!${SHEET}`)
   await widen(true)
+  await press(page, 'Save to your account')
+  await page.until(STILL)
   await page.keys.type('3')
   assert.equal(await page.js(`${FIELD}.value`), '123')
   await page.keys.press('Tab')
