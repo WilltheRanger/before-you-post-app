@@ -68,8 +68,10 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       ref={root}
       value={[pos]}
       onValueChange={([v]) => {
-        if (finger.current) return void (finger.current.to = v)
-        take(v)
+        if (!finger.current) return take(v)
+        finger.current.to = v
+        // Radix has just focused the handle, and a browser that doesn't know its `focusVisible` would show it
+        if (wait) (document.activeElement as HTMLElement | null)?.blur()
       }}
       /*
         On a phone the photo is most of the screen, so a finger moving up or down on it scrolls the page, and two
