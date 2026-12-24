@@ -128,14 +128,15 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     and the buttons take 296 px (svh: with the browser's bars showing), and a drawn phone leaves it the same.
     A tall tablet has room to spare, so there it stops at two thirds. A sample's clues are listed above its
     buttons, which takes 108 more; for those its photo may lose a strip of ground at the foot, so it still
-    fills the width of a tall phone. In a low window (a phone on its side, a page at 200%) a photo goes down to
-    120 px. A listed one doesn't, or its numbers would cover each other, and a drawn screenshot never gets
-    narrower than its label: there the page starts at the words (Check.tsx).
+    fills the width of a tall phone. In a low window (a phone on its side, a page at 200%) a photo gets no narrower
+    than its two answers need (200 px, or 256 px of height), nor a drawn screenshot than its label: there the page
+    starts at the words (Check.tsx).
   */
   const listed = !fromServer(ctx) && !isEnding(step)
+  const least = screenshot ? 276 : Math.min(256, Math.max(120, 200 / ratio(sample.aspect)))
   const room = listed
     ? given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`
-    : given.compact ? '516px' : `min(68svh, max(${screenshot ? 240 : 120}px, 100svh - 296px))`
+    : given.compact ? '516px' : `max(${least}px, min(68svh, 100svh - 296px))`
   const trim = compact && listed && !screenshot
   // the fixed copy's label steps away while screen security shows the original
   const swappedOut = compared && guard.on && guard.shown
