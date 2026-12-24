@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -51,6 +52,7 @@ export function useAuthFlow({
   const [error, setError] = React.useState<'email' | 'code' | null>(initial?.error ? (initial.step === 'code' ? 'code' : 'email') : null)
   const [problem, setProblem] = React.useState('') // what the server couldn't do, in words
   const [busy, setBusy] = React.useState(false)
+  const field = React.useRef<HTMLInputElement>(null) // the email, or the code
   const ids = React.useId()
   const address = normaliseEmail(email)
   // closed or left while the server was still answering: its answer doesn't take them anywhere any more
@@ -63,9 +65,19 @@ export function useAuthFlow({
     if (here.current) onDone(address, created)
   }
 
+  // the keyboard goes on in the field, and what is typed there takes the place of what it holds
+  function toField() {
+    field.current?.focus()
+    field.current?.select()
+  }
+
   async function submitEmail(e: React.FormEvent) {
     e.preventDefault()
-    if (!validEmail(email)) return setError('email')
+    if (busy) return
+    if (!validEmail(email)) {
+      field.current?.focus()
+      return setError('email')
+    }
     if (mode === 'signup' && !adult) return
     setError(null)
     setProblem('')
@@ -87,7 +99,10 @@ export function useAuthFlow({
     setBusy(true)
     try {
       const answer = await verifyCode(address, value)
-      if (answer === 'wrong') return setError('code')
+      if (answer === 'wrong') {
+        toField()
+        return setError('code')
+      }
       setError(null)
       if (answer === 'ok') return done(false)
       // a new address: made at once when the person already confirmed 18+ on the create form. The mode
@@ -129,6 +144,7 @@ export function useAuthFlow({
       setCode('')
       setError(null)
       toast(ACCOUNT_PREVIEW ? 'New code ready. In this preview, any six digits work.' : `New code sent to ${address}`)
+      toField()
     } catch (e) {
       setProblem(said(e))
     } finally {
@@ -143,10 +159,15 @@ export function useAuthFlow({
   ) : null
 
   const restart = () => {
-    setProblem('')
-    setStep('email')
-    setCode('')
-    setError(null)
+    if (busy) return
+    // at once: an iPhone brings up its keyboard only for a field that gets the focus while the press lasts
+    flushSync(() => {
+      setProblem('')
+      setStep('email')
+      setCode('')
+      setError(null)
+    })
+    toField()
   }
 
   const adultBox = (
@@ -175,6 +196,7 @@ export function useAuthFlow({
               Code
             </label>
             <CodeInput
+              ref={field}
               id={`${ids}-code`}
               value={code}
               onChange={(v) => {
@@ -199,14 +221,14 @@ export function useAuthFlow({
             ) : null}
             {problemLine}
           </div>
-          <Button type="submit" size="tall" className="w-full" disabled={code.length < 6 || busy}>
+          <Submit busy={busy} disabled={code.length < 6}>
             {busy ? 'Checking…' : mode === 'signup' ? 'Create account' : 'Log in'}
-          </Button>
+          </Submit>
           <div className="-mb-2 -mt-1 flex flex-wrap justify-between gap-x-4">
-            <TextButton disabled={busy} onClick={restart}>
+            <TextButton aria-disabled={busy} onClick={restart}>
               Use another email
             </TextButton>
-            <TextButton disabled={busy} onClick={() => void sendAgain()}>
+            <TextButton aria-disabled={busy} onClick={() => void sendAgain()}>
               Send a new code
             </TextButton>
           </div>
@@ -225,10 +247,10 @@ export function useAuthFlow({
           {adultBox}
           <Keeps />
           {problemLine}
-          <Button type="submit" size="tall" className="w-full" disabled={!adult || busy}>
+          <Submit busy={busy} disabled={!adult}>
             {busy ? 'Creating…' : 'Create account'}
-          </Button>
-          <TextButton className="-my-2 self-start" disabled={busy} onClick={restart}>
+          </Submit>
+          <TextButton className="-my-2 self-start" aria-disabled={busy} onClick={restart}>
             Use another email
           </TextButton>
         </form>
@@ -249,6 +271,7 @@ export function useAuthFlow({
             Email
           </label>
           <Input
+            ref={field}
             id={`${ids}-email`}
             type="email"
             inputMode="email"
@@ -275,9 +298,9 @@ export function useAuthFlow({
         </div>
         {mode === 'signup' ? adultBox : null}
         {mode === 'signup' ? <Keeps /> : null}
-        <Button type="submit" size="tall" className="w-full" disabled={busy || (mode === 'signup' && !adult)}>
+        <Submit busy={busy} disabled={mode === 'signup' && !adult}>
           {busy ? 'Sending…' : 'Email me a code'}
-        </Button>
+        </Submit>
       </form>
     ),
   }
@@ -292,6 +315,19 @@ function Keeps() {
       {ACCOUNT_PREVIEW ? null : 'We keep your email until you delete your account. '}The fixed photos you save stay in this
       browser. We never keep your originals, where they were taken or the AI’s guess.
     </p>
+  )
+}
+
+/* The form's button. While it works it only looks switched off, and its form ignores it: a button that is off loses the keyboard. */
+function Submit({ busy, ...props }: { busy: boolean; disabled: boolean; children: React.ReactNode }) {
+  return (
+    <Button
+      type="submit"
+      size="tall"
+      className="w-full aria-disabled:pointer-events-none aria-disabled:bg-sunken aria-disabled:text-ink-3 aria-disabled:shadow-none"
+      aria-disabled={busy}
+      {...props}
+    />
   )
 }
 
