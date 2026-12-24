@@ -15,7 +15,7 @@ import { LEVELS, LEVEL_NAME, PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
 import { CompactContext, PageHeadingContext } from './layout-context'
 import { HoldToSee, useGuard } from './guard'
-import { Receipt } from './receipt'
+import { Receipt, Small } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
@@ -37,7 +37,8 @@ export type FlowCtx = {
   setHovered: (n: number | null) => void
   go: (s: StepId, level?: Level) => void // with a level: fix it again, at that one
   pick: (id: Sample['id']) => void
-  share: () => void // share or save the fixed copy of their own photo
+  share: () => void // hands the fixed copy of their own photo to another app
+  download: () => void // the same copy, as a file
   compact?: boolean // inside a phone frame
   onPhoto?: (file: File) => void // a photo of the user's own, fixed on the server (api.ts)
   choose?: (camera: boolean) => void // opens the camera or the photo library
@@ -123,14 +124,14 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
   const compared = step === 'result' || step === 'unscored' || step === 'miss'
   const alike = lookAlike(sample.clues)
   /*
-    On a phone the photo leaves room for what has to show with it: the header, the headline with three lines
-    and the buttons take 296 px (svh: with the browser's bars showing), and a drawn phone leaves it the same.
-    A tall tablet has room to spare, so there it stops at two thirds. A sample's clues are listed above its
-    buttons, which takes 108 more; for those its photo may lose a strip of ground at the foot, so it still
-    fills the width of a tall phone. A drawn screenshot never gets narrower than its label.
+    On a phone the photo leaves room for what has to show with it: the header, the headline with three lines, the
+    quiet "Download" and "Save to your account" and the buttons take 328 px (svh: with the browser's bars showing),
+    and a drawn phone leaves it the same. A tall tablet has room to spare, so there it stops at two thirds. A sample's
+    clues are listed above its buttons, which takes 76 more; for those its photo may lose a strip of ground at the
+    foot, so it still fills the width of a tall phone. A drawn screenshot never gets narrower than its label.
   */
   const listed = !fromServer(ctx) && !isEnding(step)
-  const room = listed ? (given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`) : given.compact ? '516px' : 'min(68svh, max(240px, 100svh - 296px))'
+  const room = listed ? (given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`) : given.compact ? '484px' : 'min(68svh, max(240px, 100svh - 328px))'
   const trim = compact && listed && !screenshot
   // the fixed copy's label steps away while screen security shows the original
   const swappedOut = compared && guard.on && guard.shown
@@ -569,6 +570,8 @@ function ScreenshotPair({ sample, first, label, className }: { sample: Sample; f
 const RECORDED = [1.2, 2, 1.2]
 const PREPARED = Array(4).fill(0.3)
 
+type Place = (label: React.ReactNode, onClick: () => void) => React.ReactNode // which of a step's two buttons it is
+
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
   const session = useSession()
@@ -580,13 +583,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // main one on the right, so the bar stays short and the words above it stay in view (a narrow screen or
   // big text puts the main one on top instead). A desktop stacks them, unless the window is short. There the
   // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text).
-  const main = (label: string, onClick: () => void, disabled = false) => (
-    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow'} disabled={disabled} onClick={onClick}>
+  const main = (label: React.ReactNode, onClick: () => void, disabled = false) => (
+    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]'} disabled={disabled} onClick={onClick}>
       {label}
     </Button>
   )
-  const other = (label: string, onClick: () => void) => (
-    <Button size="tall" variant="ghost" className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:px-4'} onClick={onClick}>
+  const other = (label: React.ReactNode, onClick: () => void, variant: 'ghost' | 'secondary' = 'ghost') => (
+    <Button size="tall" variant={variant} className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-4'} onClick={onClick}>
       {label}
     </Button>
   )
@@ -597,13 +600,50 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         {first}
       </div>
     ) : (
-      <div className="flex flex-col gap-2 [@media(max-height:720px)]:flex-row-reverse">
+      <div className="flex flex-col gap-2 [@media(max-height:720px)]:flex-row-reverse [@media(max-height:720px)]:flex-wrap">
         {first}
         {second}
       </div>
     )
-  const another = () => other(compact ? 'Another photo' : 'Choose another photo', () => ctx.go('start'))
-  const home = (as = main) => as('Back to the start', () => ctx.go('start')) // where the samples are, which need no check
+  const elsewhere = compact ? 'Another photo' : 'Choose another photo'
+  const another = (as: Place = other) => as(elsewhere, () => ctx.go('start'))
+  const home = (as: Place = main) => as('Back to the start', () => ctx.go('start')) // where the samples are, which need no check
+  // Every ending with a fixed copy of their own photo has a button for it: a phone hands it on through its share sheet, a
+  // computer downloads it.
+  const take = own?.shares ? ctx.share : ctx.download
+  const taking = (what: string) => (
+    <>
+      {/* on a phone that can't share, the longer word needs the icon's room, or the bar grows a second row */}
+      {own?.shares ? <Share /> : compact ? null : <Download />}
+      {own?.shares ? 'Share' : 'Download'} {what}
+    </>
+  )
+  // What else to do with it is quiet, by the list's heads: keep it in the account, and on a phone have the file too,
+  // because a share sheet often has nothing that saves one.
+  const clued = sample.clues.length > 0
+  const accounts = !!session || own?.accounts !== false
+  const keep =
+    own && (own.shares || accounts) ? (
+      <div className={cn('flex flex-wrap items-center gap-x-4', clued ? 'justify-end' : '-my-2')}>
+        {own.shares ? (
+          <Button variant="ghost" className={cn('-ml-2 px-2 text-small', !accounts && '-mr-2')} onClick={ctx.download}>
+            <Download strokeWidth={1.5} />
+            Download
+          </Button>
+        ) : null}
+        {accounts ? (
+          <SaveToAccount
+            className={clued ? 'my-0 -mr-2' : 'my-0 grow'}
+            input={
+              ctx.saveInput ??
+              (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
+            }
+            already={ctx.saved}
+            onSaved={ctx.onSaved}
+          />
+        ) : null}
+      </div>
+    ) : null
   switch (step) {
     case 'start':
       // phones only: a desktop starts on StartScreen. A phone leads with its camera.
@@ -773,17 +813,6 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             .filter(Boolean)
             .join(' ')
       const next = SAMPLES[(SAMPLES.findIndex((s) => s.id === sample.id) + 1) % SAMPLES.length]
-      const account = own && (session || own.accounts !== false) ? (
-        <SaveToAccount
-          className={sample.clues.length ? 'my-0 -mr-2' : undefined}
-          input={
-            ctx.saveInput ??
-            (() => ({ kind: sample.mode, aspect: sample.aspect, after: sample.after, sample: sample.id === 'upload' ? undefined : sample.id }))
-          }
-          already={ctx.saved}
-          onSaved={ctx.onSaved}
-        />
-      ) : null
       return (
         <PanelShell
           title={
@@ -802,7 +831,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           actions={
             own
               ? row(
-                  main(`${own.shares ? 'Share' : 'Save'} ${fixed(sample.clues) ? `fixed ${word}` : 'this copy'}`, ctx.share),
+                  main(taking(fixed(sample.clues) ? `fixed ${word}` : 'this copy'), take),
                   // with nothing else in the way, the next step is the level that changes the view
                   own.over ? home(other) : view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
                 )
@@ -815,11 +844,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} /> : null}
           steady={!quiet} // the pictures and the buttons alone sit in the middle, beside the photo
         >
-          {sample.clues.length ? (
-            <Clues final sample={sample} clues={byNumber(sample.clues)} action={account} taken={quiet ? 350 : own ? 430 : undefined} />
-          ) : (
-            account
-          )}
+          {clued ? <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} taken={quiet ? 350 : own ? 430 : undefined} /> : keep}
         </PanelShell>
       )
     }
@@ -827,40 +852,34 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       // The next level up changes more of the photo, so it gets a try before we give up on it.
       const next = own && LEVELS[LEVELS.indexOf(ctx.level) + 1]
       const band = own ? sample.after : 'town'
-      // still better than posting the original, and the lead says what it gives away: a quiet row, like
-      // "Save to your account" under a pass
-      const anyway = own ? (
-        <div className={cn('flex min-h-11 items-center', sample.clues.length ? '-mr-2' : '-my-2')}>
-          <Button variant="ghost" className="-ml-2 px-2 text-small" onClick={ctx.share}>
-            {own.shares ? <Share strokeWidth={1.5} /> : <Download strokeWidth={1.5} />}
-            {own.shares ? 'Share' : 'Save'} this copy anyway
-          </Button>
-        </div>
-      ) : null
+      // the copy is still better than posting the original, and the words above say what it gives away
+      const anyway = own && other(taking(compact ? 'anyway' : 'this copy anyway'), take, 'secondary')
       return (
         <PanelShell
           title={missTitle(sample.clues, band, next)}
           lead={missLead(sample.clues, band, next, own?.over)}
-          actions={
-            own?.over
-              ? home()
-              : next
-                ? row(main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)), another())
-                : main('Choose another photo', () => ctx.go('start'))
+          actions={row(own?.over ? home() : next ? main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)) : another(main), anyway)}
+          foot={
+            own ? (
+              <>
+                {/* where a stronger level comes first, another photo goes into the small print */}
+                {next && !own.over ? <Small onClick={() => ctx.go('start')}>{elsewhere}</Small> : null}
+                {own.sent ? <Receipt sent={own.sent} /> : null}
+              </>
+            ) : null
           }
-          foot={own?.sent ? <Receipt sent={own.sent} /> : null}
           steady
         >
-          {sample.clues.length ? (
+          {clued ? (
             <Clues
               final
               sample={sample}
               // what still shows comes first
               clues={[...byNumber(sample.clues.filter(showing)), ...byNumber(sample.clues.filter((c) => !showing(c)))]}
-              action={anyway}
+              action={keep}
             />
           ) : (
-            anyway
+            keep
           )}
         </PanelShell>
       )
@@ -952,7 +971,11 @@ export function PanelShell({
       {children || (compact && foot) ? (
         <div className={cn('flex flex-col gap-6', !quiet && 'mt-6', !quiet && !compact && 'lg:mt-8 [@media(max-height:720px)]:mt-5', onBand && 'pb-3')}>
           {children}
-          {compact ? foot : null}
+          {compact && foot ? (
+            <div ref={onPage ? barRef : undefined} className="-mx-4 flex flex-wrap justify-center">
+              {foot}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {actions ? (
@@ -976,7 +999,7 @@ export function PanelShell({
         </div>
       ) : null}
       {/* clear of the actions, whose own ground reaches 24 px further down */}
-      {foot && !compact ? <div className="flex justify-center pt-6">{foot}</div> : null}
+      {foot && !compact ? <div className="-mx-4 flex flex-wrap justify-center pt-6">{foot}</div> : null}
     </div>
   )
 }

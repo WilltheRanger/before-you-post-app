@@ -24,15 +24,21 @@ export function ready() {
   return code
 }
 
-/* The `ref` of a phone's button bar: messages stay clear of it, however many rows its buttons take. */
-export function barRef(bar: HTMLElement | null) {
-  if (!bar) return
+/* The `ref` of a phone's button bar, and of the small print right above it: messages stay clear of both, however many
+   rows their buttons take. */
+const foot = new Set<HTMLElement>()
+export function barRef(part: HTMLElement | null) {
+  if (!part) return
   const { style } = document.documentElement
-  const ro = new ResizeObserver(() => style.setProperty('--toast-bottom', `${bar.offsetHeight + 16}px`))
-  ro.observe(bar)
+  const place = () => style.setProperty('--toast-bottom', `${[...foot].reduce((sum, { offsetHeight }) => sum + offsetHeight, 16)}px`)
+  const ro = new ResizeObserver(place)
+  foot.add(part)
+  ro.observe(part)
   return () => {
     ro.disconnect()
-    style.removeProperty('--toast-bottom')
+    foot.delete(part)
+    if (foot.size) place()
+    else style.removeProperty('--toast-bottom')
   }
 }
 

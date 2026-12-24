@@ -14,9 +14,7 @@ export function Receipt({ sent, unscored }: { sent: Sent; unscored?: string }) {
   const rows = [...receipt(sent), ...(unscored ? [['Not scored', [unscored]] as const] : [])]
   return (
     <>
-      <Button variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" onClick={() => setOpen(true)}>
-        What left this device
-      </Button>
+      <Small onClick={() => setOpen(true)}>What left this device</Small>
       <ResponsiveSheet open={open} onOpenChange={setOpen} title="What left this device" width={480}>
         <dl className="flex flex-col gap-3 text-body">
           {rows.map(([name, lines]) => (
@@ -36,6 +34,11 @@ export function Receipt({ sent, unscored }: { sent: Sent; unscored?: string }) {
     </>
   )
 }
+
+/* A button in the small print under an answer. */
+export const Small = (props: { onClick: () => void; children: React.ReactNode }) => (
+  <Button variant="ghost" size="sm" className="text-small font-normal text-ink-3 max-lg:h-11" {...props} />
+)
 
 function MapCredits() {
   return (

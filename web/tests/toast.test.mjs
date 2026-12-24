@@ -63,6 +63,11 @@ test('messages stand above a phone’s button bar, however many rows its buttons
   bar.offsetHeight = 144 // on a narrower window one button goes under the other
   measure()
   assert.deepEqual([...root], [['--toast-bottom', '160px']])
+  // "Another photo", right above it, has a message ask to press it again
+  const small = barRef({ offsetHeight: 44 })
+  assert.deepEqual([...root], [['--toast-bottom', '204px']])
+  small()
+  assert.deepEqual([...root], [['--toast-bottom', '160px']])
   gone()
   assert.deepEqual([[...root], measure], [[], undefined])
 })

@@ -25,3 +25,17 @@ test('a saved photo offers a download only when there is a picture to save', asy
   // the person's own copy is read from the browser's storage first
   assert.match(opened({ kind: 'photo' }), /<button[^>]* disabled=""[^>]*>(?:(?!<\/button>).)*Download/)
 })
+
+test('a saved photo that still gave the place away says so, with or without a score', async (t) => {
+  const { load, html } = await components(t)
+  const { ViewerBody } = await load('components/account/saved.tsx')
+  const opened = (photo) => {
+    const item = { id: 'a', savedAt: 0, kind: 'photo', aspect: '4 / 5', ...photo }
+    return heard(html(ViewerBody, { item, items: [item] }))
+  }
+  for (const scored of [{}, { after: 'town' }]) {
+    assert.match(opened({ ...scored, still: true }), /Saved .+\. It still gives the place away\./)
+    // nor is it called fixed: some copies had nothing changed in them
+    assert.doesNotMatch(opened(scored), /still|fixed/i)
+  }
+})

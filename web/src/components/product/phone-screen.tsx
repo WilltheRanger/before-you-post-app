@@ -44,6 +44,7 @@ export function staticCtx(partial: Partial<FlowCtx> & Pick<FlowCtx, 'sample' | '
     go: noop,
     pick: noop,
     share: noop,
+    download: noop,
     ...partial,
   }
 }

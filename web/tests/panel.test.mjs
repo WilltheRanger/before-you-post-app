@@ -39,7 +39,7 @@ test('an answer whose stronger level met the day’s limit says so, and leads ba
   const ending = (step, sample, over) => {
     const own = { scored: true, clues: [], shares: false, accounts: false, over }
     const page = html(Panel, { ctx: staticCtx({ sample, step, level: 'normal', own }) })
-    return [heard(page), buttons(page).filter((b) => !/^Save/.test(b))]
+    return [heard(page), buttons(page).filter((b) => !/^(Save|Download)/.test(b))]
   }
   for (const [step, sample, next] of [
     ['miss', porch, ['Try Strong', 'Choose another photo']],
@@ -57,17 +57,36 @@ test('an answer whose stronger level met the day’s limit says so, and leads ba
   assert.deepEqual(ending('result', view, message)[1], ['Back to the start'])
 })
 
-test('a fixed photo offers no account where nobody can log in', async (t) => {
+test('every ending with a copy of their photo lets them take it, and keep it in an account where there are any', async (t) => {
   const { load, html } = await components(t)
-  const { Panel } = await load('components/product/flow.tsx')
+  const { CompactContext, Panel } = await load('components/product/flow.tsx')
   const { staticCtx } = await load('components/product/phone-screen.tsx')
   const { getSample } = await load('lib/samples.ts')
-  for (const accounts of [true, false]) {
-    const own = { scored: true, clues: [], shares: false, accounts }
-    const page = html(Panel, { ctx: staticCtx({ sample: getSample('porch'), step: 'result', own }) })
-    assert.equal(buttons(page).includes('Save to your account'), accounts)
-    assert.ok(buttons(page).includes('Save fixed photo'))
+  const porch = getSample('porch')
+  /** The buttons that do something with the copy. */
+  const taking = (step, own, phone, clues = porch.clues) => {
+    const ctx = staticCtx({ sample: { ...porch, clues }, step, own: own && { scored: true, clues: [], ...own } })
+    return buttons(html(CompactContext.Provider, { value: phone }, createElement(Panel, { ctx }))).filter((b) => /^(Save|Share|Download)/.test(b))
   }
+  for (const [step, computer, phone] of [
+    ['result', 'Download fixed photo', 'Share fixed photo'],
+    ['unscored', 'Download fixed photo', 'Share fixed photo'],
+    ['miss', 'Download this copy anyway', 'Share anyway'],
+  ]) {
+    for (const level of [{}, { over: 'We’ve used up today’s checks. Try again tomorrow.' }])
+      for (const accounts of [true, false]) {
+        const account = accounts ? ['Save to your account'] : []
+        assert.deepEqual(taking(step, { ...level, accounts, shares: false }, false), [...account, computer])
+        // many share sheets have nothing that saves a photo, so a phone can download it too
+        assert.deepEqual(taking(step, { ...level, accounts, shares: true }, true), ['Download', ...account, phone])
+      }
+    // a photo without a clue in the list has them as well
+    assert.equal(taking(step, { shares: true }, true, []).length, 3)
+    // a sample is nobody's photo
+    assert.deepEqual(taking(step, undefined, true), [])
+  }
+  // a check that didn't finish leaves no copy
+  assert.deepEqual(taking('unknown', { shares: true }, true), [])
 })
 
 test('what left the device can be read after every answer', async (t) => {
@@ -96,12 +115,12 @@ test('a photo nothing was changed in is not called fixed', async (t) => {
   const porch = getSample('porch')
   const [sign] = porch.clues
   const first = (clues, step, shares) =>
-    buttons(html(Panel, { ctx: staticCtx({ sample: { ...porch, clues }, step, own: { scored: true, clues: [], shares } }) })).find((b) => /^(Save|Share) (?!to)/.test(b))
+    buttons(html(Panel, { ctx: staticCtx({ sample: { ...porch, clues }, step, own: { scored: true, clues: [], shares } }) })).find((b) => /^(Share|Download) /.test(b))
   for (const step of ['result', 'unscored']) {
-    assert.equal(first([sign], step, false), 'Save fixed photo')
-    assert.equal(first([{ n: 1, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }], step, false), 'Save fixed photo')
+    assert.equal(first([sign], step, false), 'Download fixed photo')
+    assert.equal(first([{ n: 1, type: 'Location in the file', group: 'Hidden data', fix: 'Removed' }], step, false), 'Download fixed photo')
     for (const clues of [[], [{ ...sign, fix: PART_OF_VIEW }]]) {
-      assert.equal(first(clues, step, false), 'Save this copy')
+      assert.equal(first(clues, step, false), 'Download this copy')
       assert.equal(first(clues, step, true), 'Share this copy')
     }
   }
@@ -135,4 +154,33 @@ test('a photo with nothing to swap is checked as it is, and the wait says so', a
   }
   // the first look can break and the check still find something: then there is a clue, if not yet which
   assert.deepEqual(wait([], 2, true), ['Swapping what still showed', 'Fixing', 'list'])
+})
+
+test('each button of an ending does what it says', async (t) => {
+  const { load, html } = await components(t)
+  const { CompactContext, Panel } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { getSample } = await load('lib/samples.ts')
+  const words = (x) => (Array.isArray(x) ? x.map(words).join('') : typeof x === 'string' ? x : x?.props ? words(x.props.children) : '')
+  /** The buttons in what Panel gives back, each with what pressing it asks the page for. */
+  const presses = (step, level, shares) => {
+    const found = []
+    let does
+    const say = (what) => (...which) => (does = [what, ...which].join(' '))
+    const own = { scored: true, clues: [], shares }
+    const ctx = staticCtx({ sample: getSample('porch'), step, level, own, share: say('share'), download: say('download'), go: say('go') })
+    const look = (x) => {
+      if (Array.isArray(x)) return x.forEach(look)
+      if (!x?.props) return
+      does = 'nothing'
+      if (x.props.onClick) x.props.onClick(), found.push(`${words(x).trim()}: ${does}`)
+      Object.values(x.props).forEach(look)
+    }
+    html(CompactContext.Provider, { value: shares }, createElement(() => (look(Panel({ ctx })), null)))
+    return found.sort()
+  }
+  assert.deepEqual(presses('miss', 'normal', false), ['Choose another photo: go start', 'Download this copy anyway: download', 'Try Strong: go scan strong'])
+  assert.deepEqual(presses('miss', 'max', true), ['Another photo: go start', 'Download: download', 'Share anyway: share'])
+  assert.deepEqual(presses('result', 'normal', false), ['Choose another photo: go start', 'Download fixed photo: download'])
+  assert.deepEqual(presses('unscored', 'normal', true), ['Another photo: go start', 'Download: download', 'Share fixed photo: share'])
 })

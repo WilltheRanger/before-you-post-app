@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 const { PART_OF_VIEW, resultSample, uploadSample } = await import('../src/lib/api.ts')
 const { listed } = await import('../src/lib/listed.ts')
-const { asksFirst, missLead, unsaved } = await import('../src/lib/outcome.ts')
+const { asksFirst, fileName, missLead, toSave, unsaved } = await import('../src/lib/outcome.ts')
 
 const after = {
   band: 'town',
@@ -30,9 +30,11 @@ test('leaving asks about a copy that was changed, and about every photo from the
     for (const camera of [false, true]) assert.equal(unsaved(clues, camera), 'Your fixed photo isn’t saved.')
 })
 
-test('the way back to the start asks first, except after a miss that another photo can follow', () => {
-  assert.deepEqual(['result', 'unscored', 'miss'].map((step) => asksFirst(step)), [true, true, false])
-  assert.equal(asksFirst('miss', 'We’ve used up today’s checks. Try again tomorrow.'), true)
+test('the way back to the start asks first, except where another photo is all we can suggest', () => {
+  assert.deepEqual(['result', 'unscored', 'miss'].map((step) => asksFirst(step, 'max')), [true, true, false])
+  // a stronger level is what we suggest then, and today no photo gets a check
+  assert.deepEqual(['normal', 'strong'].map((level) => asksFirst('miss', level)), [true, true])
+  assert.equal(asksFirst('miss', 'max', 'We’ve used up today’s checks. Try again tomorrow.'), true)
 })
 
 test('two clues of one kind that still show are named once, with a verb to match', () => {
@@ -76,4 +78,16 @@ test('a clue’s name keeps its capitals within a sentence, save the first', () 
   const lead = (type) => missLead([left(type)], 'town', 'strong')
   assert.match(lead('Note aimed at AI checkers'), /^The note aimed at AI checkers still shows\. /)
   assert.match(lead('QR code'), /^The QR code still shows\. /)
+})
+
+test('each level’s copy is a file of its own, so that a message leads to the right one', () => {
+  assert.deepEqual(['normal', 'strong', 'max'].map((level) => fileName([sign], level)), ['fixed-photo.jpg', 'fixed-photo-strong.jpg', 'fixed-photo-max.jpg'])
+  assert.equal(fileName([hills], 'normal'), 'photo-copy.jpg') // nothing was changed
+})
+
+test('an account keeps the copy, and whether it still gave the place away', () => {
+  const copy = new File(['copy'], 'fixed-photo.jpg')
+  const sample = { ...uploadSample('blob:original', [4, 5]), after: 'town' }
+  for (const [step, still] of [['result', false], ['unscored', false], ['miss', true]])
+    assert.deepEqual(toSave(step, sample, copy), { kind: 'photo', aspect: sample.aspect, after: 'town', still, file: copy })
 })

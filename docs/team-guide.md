@@ -110,7 +110,7 @@ well a fix holds up, and where it fails ([what came out](thursday.md#the-results
    ◄────────── the fixed photo, band, reasons, clue boxes
    │           (no guess, no distance, no clue text)
    ▼
- verdict screen: compare both copies, share or save the fixed one
+ verdict screen: compare both copies, share, download or save the fixed one
 ```
 The browser reads the live position only after consent, and only for a photo that can get a score: one
 from the app's own camera, or one whose saved GPS matches where the person stands. Any other photo is
