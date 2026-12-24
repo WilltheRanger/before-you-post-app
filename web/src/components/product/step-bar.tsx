@@ -58,7 +58,8 @@ export function StepBar({
         <span key={steps[at]} className="animate-[fade-rise_420ms_var(--ease)_both] font-medium text-ink-1">
           {steps[at]}
         </span>
-        <span className={cn('tabular shrink-0 text-small text-ink-3', over && 'invisible')}>
+        {/* a narrow phone keeps the line for the name: on two, it would push the clues down */}
+        <span className={cn('tabular shrink-0 text-small text-ink-3 max-[374px]:hidden', over && 'invisible')}>
           {at + 1} of {steps.length}
         </span>
       </p>
