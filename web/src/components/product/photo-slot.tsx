@@ -160,6 +160,8 @@ export function ClueOutline({
   labelStyle?: React.CSSProperties
 }) {
   const t = TONE[tone]
+  // pointed at in the list, its lines get stronger; it is never filled, so what it marks can still be read
+  const halo = `0 0 0 ${highlight ? 3 : 1}px var(--marker-halo)`
   // a label sits above the box, flush with whichever side keeps it inside the photo
   const flushRight = rect.x + rect.w / 2 > 58
   // a box at the photo's edge (a skyline, say) takes its label inside: the frame would cut it off
@@ -186,12 +188,10 @@ export function ClueOutline({
       <div
         className="absolute inset-0 rounded-[6px] transition-[box-shadow] duration-[var(--dur-press)]"
         style={{
-          boxShadow: t.dash
-            ? '0 0 0 1px var(--marker-halo)'
-            : `inset 0 0 0 ${highlight ? 2.5 : 1.5}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
+          boxShadow: t.dash ? halo : `inset 0 0 0 ${highlight ? 2.5 : 1.5}px ${t.stroke}, ${halo}`,
           outline: t.dash ? `1.5px dashed ${t.stroke}` : undefined,
           outlineOffset: t.dash ? '-1.5px' : undefined,
-          background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
+          background: `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
         }}
       />
       {/* data-whole: the divider of a before and after keeps off it (compare-slider.tsx) */}
