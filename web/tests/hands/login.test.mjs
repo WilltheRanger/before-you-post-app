@@ -27,24 +27,27 @@ test('after a wrong code the right one is typed over it, and goes in', async (t)
   await page.js('server.fails = {}')
   await page.keys.type('000000')
   await page.until(says('That code didn’t work'))
+  await page.keys.press('Tab')
+  await page.keys.press('Tab', { shift: true }) // the field gets the keyboard anew, as after a look into the mail
   await page.keys.type('123456')
   await page.until(`location.hash === '#/photos'`)
 })
 
-test('a press on a box of the code goes to that box', async (t) => {
+test('a press on a box of the code goes to that box, to take its digit out or to type over it', async (t) => {
   const page = await open(t, '#/login', { phone: true })
   const box = (n) => page.js(`(() => { const b = document.querySelectorAll('[data-input-otp-container] .tabular')[${n - 1}].getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] })()`)
   await toCode(page)
   await page.keys.type('1934')
   await page.finger.tap(...(await box(2)))
-  await page.keys.type('2')
+  await page.keys.press('Backspace')
+  await page.keys.type('234')
   assert.equal(await page.js(value(CODE)), '1234')
   await page.finger.tap(...(await box(6))) // nothing in it yet, nor in the one before it
   await page.keys.type('00')
   await page.until(says('That code didn’t work'))
   await page.mouse.click(...(await box(5)))
   await page.keys.type('56')
-  assert.equal(await page.js(value(CODE)), '123456')
+  await page.until(`location.hash === '#/photos'`)
 })
 
 test('the keyboard stays on a button at work, and goes on in the field it was for', async (t) => {

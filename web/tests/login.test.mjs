@@ -31,11 +31,22 @@ test('a code that takes the place of a wrong one is sent, as the first one is', 
     html(() => ((input = CodeInput({ value, onChange: (v) => (now = v), onComplete: (v) => sent.push(v), ...more })), null))
     return input.props
   }
-  const paste = (text, value, more) => {
+  /** Whether the browser puts it in itself. */
+  const comes = (event) => (text, value, more) => {
     let itself = true
     const stop = () => (itself = false)
-    field(value, more).onPasteCapture({ clipboardData: { getData: () => text }, preventDefault: stop, stopPropagation: stop })
+    field(value, more)[event]({ data: text, clipboardData: { getData: () => text }, preventDefault: stop, stopPropagation: stop })
     return itself
+  }
+  const paste = comes('onPasteCapture')
+  const press = comes('onBeforeInput') // a key, or what a phone's keyboard puts in at once
+  /** The browser changed what is in the field, and the caret is there now. */
+  const type = (text, caret, value) => {
+    const props = field(value)
+    const currentTarget = { value: text, selectionStart: caret }
+    props.onInput({ currentTarget })
+    if (currentTarget.value !== value) props.onChange(currentTarget.value)
+    return [now, sent]
   }
   for (const text of ['123457', ' 123457\n', '123 457', '654321']) {
     assert.equal(paste(text, '123456'), false) // the browser would put it where the caret is
@@ -48,12 +59,18 @@ test('a code that takes the place of a wrong one is sent, as the first one is', 
   paste('654321', '12')
   assert.deepEqual([now, sent], ['654321', []]) // the field itself reports the first whole one
 
-  field('123456').onChange('654321') // filled in by the phone
+  assert.equal(press('654321', '123456'), false)
   assert.deepEqual([now, sent], ['654321', ['654321']])
-  for (const typed of ['123457', '12345']) {
-    field('123456').onChange(typed)
-    assert.deepEqual([now, sent], [typed, []])
-  }
+  assert.equal(press('6', '123456'), true)
+  assert.equal(press('a', '123456'), false)
+  assert.deepEqual([now, sent], ['123456', []])
+
+  assert.deepEqual(type('654321', 6, '123456'), ['654321', ['654321']]) // filled in by the phone
+  assert.deepEqual(type('123457', 6, '123456'), ['123457', ['123457']]) // typed as far as the last box
+  assert.deepEqual(type('123456', 6, '123456'), ['123456', ['123456']]) // where the same digit was
+  assert.deepEqual(type('193456', 2, '123456'), ['193456', []]) // there may be more to come
+  assert.deepEqual(type('13456', 1, '123456'), ['1', []]) // the 2 is taken out: 3456 would be in the wrong boxes
+  assert.deepEqual(type('12345', 5, '123456'), ['12345', []])
 })
 
 test('a tablet can be turned while somebody types: both layouts are the same elements', async (t) => {
