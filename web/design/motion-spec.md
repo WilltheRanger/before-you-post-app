@@ -67,6 +67,7 @@ Round 9, the app's wait and its result. The photo and the headline stay where th
 | Clue swapped | the server has swapped it | a tick in the second frame; the name makes room for "Swapped" | opacity, y | 0, 8px → 1, 0; name 10px → 0 | 420ms; 300ms |
 | Clue swapped, in a sample | its fixing step | the clue's own box on the photo, and its second frame | clip-path | wipes in left to right | 560ms, `--ease`, 140ms apart |
 | Step bar | a step runs | the running part | transform | fills with the clues swapped so far (300ms), or on its own to 88%, quick at first and then slower | up to 26s; 900ms in a sample |
+| Change of steps | a step of the check begins | the old step, as a picture; the new words and buttons; a photo that was scrolled away | opacity; opacity, y; y | 1 → 0; 0, 10px → 1, 0; from where it was to under the header | 200ms; 420ms after 80ms; 500ms, `--ease`; none under reduced motion |
 | Slider glide | 500ms after the answer, once | the divider, and the fixed side with it | x; clip | from the original whole (a sample: the fixed copy whole) to the middle, or beside it where it would cut a label or a number | 1100ms, ease-out. Taking hold of the slider stops it, a finger that scrolls past doesn't; under reduced motion it rests there at once |
 
 Round 8 (Dec 21), the game "You be the AI" and the headline's comma. The game plays once, by itself or in someone's hand, only while it fills half the window; nothing in it loops. How the light moves is in `lib/light.ts` (Dec 23).
