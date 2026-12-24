@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { flushSync } from 'react-dom'
-import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CodeInput } from '@/components/ui/code-input'
@@ -51,6 +50,7 @@ export function useAuthFlow({
   const [adult, setAdult] = React.useState(initial?.adult ?? false)
   const [error, setError] = React.useState<'email' | 'code' | null>(initial?.error ? (initial.step === 'code' ? 'code' : 'email') : null)
   const [problem, setProblem] = React.useState('') // what the server couldn't do, in words
+  const [again, setAgain] = React.useState<'' | 'sending' | 'sent'>('') // a new code
   const [busy, setBusy] = React.useState(false)
   const field = React.useRef<HTMLInputElement>(null) // the email, or the code
   const ids = React.useId()
@@ -96,6 +96,7 @@ export function useAuthFlow({
   async function submitCode(value = code) {
     if (value.length < 6 || busy || board) return
     setProblem('')
+    setAgain('')
     setBusy(true)
     try {
       const answer = await verifyCode(address, value)
@@ -138,12 +139,13 @@ export function useAuthFlow({
   async function sendAgain() {
     if (busy || board) return
     setProblem('')
+    setAgain('sending')
     setBusy(true)
     try {
       await sendCode(address)
       setCode('')
       setError(null)
-      toast(ACCOUNT_PREVIEW ? 'New code ready. In this preview, any six digits work.' : `New code sent to ${address}`)
+      setAgain('sent')
       toField()
     } catch (e) {
       setProblem(said(e))
@@ -152,17 +154,31 @@ export function useAuthFlow({
     }
   }
 
-  const problemLine = problem ? (
-    <p role="alert" className="text-small text-danger-ink">
-      {problem}
-    </p>
-  ) : null
+  const wrong = problem || (error ? WRONG[error] : '')
+  // room for two lines is there before they are: nothing that is said here moves the button from under the hand
+  const line = (
+    <div id={`${ids}-line`} className="-mb-4 min-h-10 text-small">
+      {wrong ? (
+        <p role="alert" className="text-danger-ink">
+          {wrong}
+        </p>
+      ) : null}
+      {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
+      <p role="status" className="text-ink-2">
+        {again === 'sent' && !wrong ? SENT : null}
+      </p>
+      {ACCOUNT_PREVIEW && step === 'code' && again !== 'sent' ? (
+        <p className="text-ink-3">This preview sends no email. Any six digits work.</p>
+      ) : null}
+    </div>
+  )
 
   const restart = () => {
     if (busy) return
     // at once: an iPhone brings up its keyboard only for a field that gets the focus while the press lasts
     flushSync(() => {
       setProblem('')
+      setAgain('')
       setStep('email')
       setCode('')
       setError(null)
@@ -207,22 +223,12 @@ export function useAuthFlow({
               invalid={error === 'code'}
               readOnly={busy}
               autoFocus={!initial}
-              describedBy={error === 'code' ? `${ids}-code-error` : ACCOUNT_PREVIEW ? `${ids}-preview` : undefined}
+              describedBy={`${ids}-line`}
             />
-            {error === 'code' ? (
-              <p id={`${ids}-code-error`} role="alert" className="text-small text-danger-ink">
-                That code didn’t work. Check it, or send a new one.
-              </p>
-            ) : null}
-            {ACCOUNT_PREVIEW ? (
-              <p id={`${ids}-preview`} className="text-small text-ink-3">
-                This preview sends no email. Any six digits work.
-              </p>
-            ) : null}
-            {problemLine}
+            {line}
           </div>
           <Submit busy={busy} disabled={code.length < 6}>
-            {busy ? 'Checking…' : mode === 'signup' ? 'Create account' : 'Log in'}
+            {busy && again !== 'sending' ? 'Checking…' : mode === 'signup' ? 'Create account' : 'Log in'}
           </Submit>
           <div className="-mb-2 -mt-1 flex flex-wrap justify-between gap-x-4">
             <TextButton aria-disabled={busy} onClick={restart}>
@@ -245,8 +251,10 @@ export function useAuthFlow({
       form: (
         <form className="flex flex-col gap-5" onSubmit={submitAdult}>
           {adultBox}
-          <Keeps />
-          {problemLine}
+          <div className="flex flex-col gap-2">
+            <Keeps />
+            {line}
+          </div>
           <Submit busy={busy} disabled={!adult}>
             {busy ? 'Creating…' : 'Create account'}
           </Submit>
@@ -287,14 +295,9 @@ export function useAuthFlow({
               if (problem) setProblem('')
             }}
             aria-invalid={error === 'email' || undefined}
-            aria-describedby={error === 'email' ? `${ids}-email-error` : undefined}
+            aria-describedby={`${ids}-line`}
           />
-          {error === 'email' ? (
-            <p id={`${ids}-email-error`} role="alert" className="text-small text-danger-ink">
-              Enter an email like name@example.com
-            </p>
-          ) : null}
-          {problemLine}
+          {line}
         </div>
         {mode === 'signup' ? adultBox : null}
         {mode === 'signup' ? <Keeps /> : null}
@@ -306,6 +309,8 @@ export function useAuthFlow({
   }
 }
 
+const WRONG = { email: 'Enter an email like name@example.com', code: 'That code didn’t work. Check it, or send a new one.' }
+const SENT = ACCOUNT_PREVIEW ? 'New code ready. In this preview, any six digits work.' : 'New code sent'
 const said = (e: unknown) => (e instanceof LoginError ? e.message : 'Something went wrong. Try again.')
 
 /* What an account keeps, said before one is made. Plain words, no icons. */
