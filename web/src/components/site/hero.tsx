@@ -58,8 +58,8 @@ export function Hero() {
             hide the address
           </h1>
           <p className="intro max-w-[31rem] text-lead text-dusk-ink [--i:1]">
-            Before You Post swaps the house number, the street sign and other clues for stand-ins. Then an AI tries to
-            find the place again.
+            Before You Post swaps the house number, the street sign and other clues for{' '}
+            <span className="whitespace-nowrap">stand-ins.</span> Then an AI tries to find the place again.
           </p>
           <div data-links className="intro flex flex-wrap items-center gap-x-7 gap-y-4 pt-2 [--i:2]">
             <Button asChild size="lg">
