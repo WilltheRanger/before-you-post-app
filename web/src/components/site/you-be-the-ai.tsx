@@ -82,6 +82,9 @@ export function layout(w: number, vh: number) {
 /** How far a place in the section is from a clue, in photo pixels. */
 const far = (c: Clue, { x, y }: Spot, g: ReturnType<typeof layout>) => away((x - g.x) / g.s, (y - g.y) / g.s, c.box)
 
+/** Where the light goes when the window's width changes, and with it where everything lies: it stays on its clue, or it waits. */
+export const moved = (from: Spot, was: ReturnType<typeof layout>, g: ReturnType<typeof layout>) => CLUES.find((c) => far(c, from, was) <= NEAR)?.aim ?? g.rest
+
 export function YouBeTheAI() {
   const root = React.useRef<HTMLElement>(null)
   const lens = React.useRef<HTMLDivElement>(null)
@@ -172,17 +175,21 @@ export function YouBeTheAI() {
   // the ring follows the game too, not only the light
   React.useEffect(() => sense(0), [sense, state.fix, state.round])
 
-  const placed = React.useRef(false)
+  const placed = React.useRef({ w: 0, g }) // the width it was placed for, and where everything lay
   React.useLayoutEffect(() => {
     if (!size.w) return
     const L = live.current
-    if (!placed.current) {
-      L.at = { x: g.x + g.rest[0] * g.s, y: g.y + g.rest[1] * g.s }
+    const was = placed.current
+    placed.current = { w: size.w, g }
+    if (was.w !== size.w) {
+      const spot = was.w ? moved(L.to, was.g, g) : g.rest
+      L.at = { x: g.x + spot[0] * g.s, y: g.y + spot[1] * g.s }
       L.to = { ...L.at }
-      placed.current = true
+      L.home = spot === g.rest
+      run()
     }
     draw()
-  }, [size, g, draw])
+  }, [size, g, draw, run])
 
   const send = React.useCallback(
     (to: Spot, speed: number, home = false) => {

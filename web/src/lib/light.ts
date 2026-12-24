@@ -1,4 +1,4 @@
-type Pointer = Pick<PointerEvent, 'type' | 'pointerType' | 'pointerId' | 'clientX' | 'clientY'>
+type Pointer = Pick<PointerEvent, 'type' | 'pointerType' | 'pointerId' | 'isPrimary' | 'clientX' | 'clientY'>
 
 /*
   Who holds the light in "You be the AI" (site/you-be-the-ai.tsx). Told of every pointer event, it answers what the
@@ -8,32 +8,47 @@ type Pointer = Pick<PointerEvent, 'type' | 'pointerType' | 'pointerId' | 'client
   A mouse holds it while it is over the street. Off it, it lets go, or the light would lie at the edge of the words with
   its ring across them. From the words the mouse moves nothing, so "Show me" can send the light to a clue.
 
-  A finger that has just come down may be about to scroll the page: it takes the light once it moves sideways or lifts.
-  The light stays where a finger leaves it, but not off the street. Another finger there changes nothing.
+  A finger that has come down may be about to scroll the page, or only hold the phone: it takes the light once it moves
+  sideways, or with a tap. The light stays where a finger leaves it, but not off the street. While one drags it, another
+  one changes nothing, and can take it next.
 */
+const SIDEWAYS = 8 // px
+
 export function grip() {
   let mouse = false // it holds the light
-  let finger: { id: number; x: number; y: number; drags: boolean } | undefined // the last one that came down on the street
+  const down = new Map<number, { kind: string; x: number; y: number; taps: boolean }>() // the fingers on the street
+  let drags: number | undefined // the one that holds it
+  const gone = (id: number) => {
+    down.delete(id)
+    if (drags === id) drags = undefined
+  }
   return (e: Pointer, off: () => boolean): 'follow' | 'rest' | undefined => {
-    if (e.pointerType === 'mouse') {
+    const { type, pointerType: kind, pointerId: id, clientX: x, clientY: y } = e
+    if (kind === 'mouse') {
       const had = mouse
-      mouse = e.type !== 'pointerleave' && e.type !== 'pointercancel' && !off()
+      mouse = type !== 'pointerleave' && type !== 'pointercancel' && !off()
       return mouse ? 'follow' : had ? 'rest' : undefined
     }
-    if (e.type === 'pointerdown') {
-      if (!off()) finger = { id: e.pointerId, x: e.clientX, y: e.clientY, drags: false }
+    if (type === 'pointerdown') {
+      // the first finger on the screen: any other has gone without a word
+      if (e.isPrimary) down.forEach((f, other) => f.kind === kind && gone(other))
+      if (!off()) down.set(id, { kind, x, y, taps: true })
       return undefined
     }
-    if (e.pointerId !== finger?.id) return undefined
-    if (e.type === 'pointermove') {
-      finger.drags ||= Math.abs(e.clientX - finger.x) > Math.abs(e.clientY - finger.y)
-      return finger.drags ? 'follow' : undefined
+    const finger = down.get(id)
+    if (!finger) return undefined
+    if (type === 'pointermove') {
+      if (drags === undefined && Math.abs(x - finger.x) > Math.max(SIDEWAYS, Math.abs(y - finger.y))) {
+        drags = id
+        down.forEach((f) => (f.taps = false)) // one that has been lying there won't have tapped when it lifts
+      }
+      return drags === id ? 'follow' : undefined
     }
-    const { drags } = finger
-    finger = undefined
-    if (drags) return off() ? 'rest' : undefined
+    const had = drags === id
+    gone(id)
+    if (had) return off() ? 'rest' : undefined
     // a tap, unless the page has taken the finger over, to scroll
-    return e.type === 'pointerup' && !off() ? 'follow' : undefined
+    return type === 'pointerup' && finger.taps && drags === undefined && !off() ? 'follow' : undefined
   }
 }
 
