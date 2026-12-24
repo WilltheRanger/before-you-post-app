@@ -77,7 +77,10 @@ function useOverDark() {
     soon() // the page isn't at its place yet
     window.addEventListener('scroll', soon, { passive: true })
     window.addEventListener('resize', soon)
+    const ro = new ResizeObserver(soon) // once a phone is turned, some parts get their new heights a frame later
+    ro.observe(document.body)
     return () => {
+      ro.disconnect()
       window.removeEventListener('scroll', soon)
       window.removeEventListener('resize', soon)
       cancelAnimationFrame(raf)

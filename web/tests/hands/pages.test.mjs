@@ -79,6 +79,33 @@ test('on the way back the start is all there in its first frame, and the bar in 
   }
 })
 
+test('a phone that is turned keeps the bar in the colours of what is under it', async (t) => {
+  const page = await start(t, '#/', { phone: true })
+  const wrong = `(() => {
+    const bar = document.querySelector('[data-nav-bar]')
+    const { top, height } = bar.getBoundingClientRect()
+    const mid = top + height / 2
+    const dark = [...document.querySelectorAll('[data-nav-dark]')].some((e) => {
+      const b = e.getBoundingClientRect()
+      const slant = e.dataset.navDark === 'slant' ? innerWidth * 0.0525 : 0
+      return b.top + slant <= mid && b.bottom - slant >= mid
+    })
+    return dark !== bar.classList.contains('scheme-night')
+  })()`
+  const edges = await page.js(`[...document.querySelectorAll('[data-nav-dark]')].flatMap((e) => { const b = e.getBoundingClientRect(); return [b.top + scrollY, b.bottom + scrollY] })`)
+  for (const edge of edges.filter((y) => y > 200)) {
+    await page.turn(390, 844)
+    await page.js(`scrollTo({ top: ${edge - 100}, behavior: 'instant' })`)
+    await wait(100)
+    for (const [w, h] of [[844, 390], [390, 844]]) {
+      await page.turn(w, h)
+      await page.until(`innerWidth === ${w}`)
+      await wait(400)
+      assert.equal(await page.js(wrong), false, `${w} wide, near ${Math.round(edge)}`)
+    }
+  }
+})
+
 test('Back finds the place on a phone with less motion too, though the night street gets its height late', async (t) => {
   const page = await start(t, '#/', { phone: true, still: true })
   await from(page, 5000)
