@@ -156,9 +156,9 @@ export function useAuthFlow({
   }
 
   const wrong = problem || (error ? WRONG[error] : '')
-  // room for two lines is there before they are: nothing that is said here moves the button from under the hand
+  // its room is there before it is, so the button stays under the hand: two lines, or one above a phone's keyboard
   const line = (
-    <div id={`${ids}-line`} className="-mb-4 min-h-10 text-small">
+    <div id={`${ids}-line`} className="-mb-4 min-h-6 text-small md:min-h-10">
       {wrong ? (
         <p role="alert" className="text-danger-ink">
           {wrong}
