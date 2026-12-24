@@ -580,6 +580,9 @@ const PREPARED = Array(4).fill(0.3)
 
 type Place = (label: React.ReactNode, onClick: () => void) => React.ReactNode // which of a step's two buttons it is
 
+// on a button that sends their photo: a tap that was meant for the step before may come down on it before it can be read
+const HEARS_LATE = 'animate-[hear-late_1ms_700ms_backwards]'
+
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
   const session = useSession()
@@ -599,8 +602,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       {label}
     </Button>
   )
-  const other = (label: React.ReactNode, onClick: () => void, variant: 'ghost' | 'secondary' = 'ghost') => (
-    <Button key="other" size="tall" variant={variant} className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-3'} onClick={onClick}>
+  const other = (label: React.ReactNode, onClick: () => void, variant: 'ghost' | 'secondary' = 'ghost', className?: string) => (
+    <Button key="other" size="tall" variant={variant} className={cn(compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-3', className)} onClick={onClick}>
       {label}
     </Button>
   )
@@ -716,9 +719,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ) : null}
               {/* on a phone it sits in the bar, so it shows however short the window is */}
               {compact ? <div className="mb-2">{level}</div> : null}
-              {/* a second tap on "Take photo", or on the photo in the picker, may come down here before this can be read */}
               {row(
-                main('Agree and fix', () => ctx.go('scan'), 'animate-[hear-late_1ms_700ms_backwards]'),
+                main('Agree and fix', () => ctx.go('scan'), HEARS_LATE),
                 other('Not now', () => ctx.go('start')),
               )}
               {/* agreeing covers this too: the server only takes a photo from an adult (age_18_plus in api.ts) */}
@@ -857,7 +859,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? row(
                   main(taking(fixed(sample.clues) ? `fixed ${word}` : 'this copy'), take),
                   // with nothing else in the way, the next step is the level that changes the view
-                  own.over ? home(other) : view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
+                  own.over ? home(other) : view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong'), 'ghost', HEARS_LATE) : another(),
                 )
               : // a made-up photo is nothing to share or save, so a sample leads on to their own
                 row(
@@ -889,7 +891,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         <PanelShell
           title={missTitle(sample.clues, band, next)}
           lead={missLead(sample.clues, band, next, own?.over)}
-          actions={row(own?.over ? home() : next ? main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)) : another(main), anyway)}
+          actions={row(own?.over ? home() : next ? main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next), HEARS_LATE) : another(main), anyway)}
           foot={
             own ? (
               <>
@@ -931,7 +933,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? main('Choose another photo', () => ctx.go('start'))
               : own?.over
                 ? home()
-                : row(main('Try again', () => ctx.go('scan')), another())
+                : row(main('Try again', () => ctx.go('scan'), HEARS_LATE), another())
           }
           steady
         />

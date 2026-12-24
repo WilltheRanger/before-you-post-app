@@ -42,18 +42,36 @@ for (const phone of [false, true])
     assert.ok(deaf < 9, `nothing hears a press on "Close" in ${deaf} of ${under.length} frames`)
   })
 
-test('a second tap on a photo agrees to nothing that has only just come', async (t) => {
-  const page = await open(t, '#/check', { phone: true })
-  await page.hold('button') // the wait before it hears a press, so that a slow computer taps in time
+test('a tap that was meant for the step before sends no photo, neither the first time nor again', async (t) => {
+  const page = await open(t, '#/check', { phone: true, server: { answer: 'failed', pace: 60 } })
   await page.pick()
-  await page.until(`!!__at('Agree and fix')`)
-  await press(page, 'Agree and fix', true)
-  await wait(300)
-  assert.ok(await page.at('Agree and fix'), 'the photo was sent')
-  await page.hold()
-  await page.until(RESTS)
-  await press(page, 'Agree and fix', true)
-  await page.until(`!__at('Agree and fix')`)
+  for (const button of ['Agree and fix', 'Try Strong']) {
+    await page.hold('button') // the wait before it hears a press, so that a slow computer taps in time
+    await page.until(`!!__at('${button}')`)
+    await press(page, button, true)
+    await wait(300)
+    assert.ok(await page.at(button), `"${button}" was pressed`)
+    await page.hold()
+    await page.until(RESTS)
+    await press(page, button, true)
+    await page.until(`!__at('${button}')`)
+  }
+})
+
+test('a stronger level that breaks brings the answer back as it was, and the next try takes the message about it down', async (t) => {
+  const page = await open(t, '#/check', { phone: true, height: 664, server: { answer: 'failed', pace: 60 } })
+  await agree(page, true)
+  await page.until(`${ANSWER} && ${RESTS}`)
+  const clues = () => page.js(`document.querySelector('[aria-label=Clues]').innerText`)
+  const before = await clues()
+  await page.js(`server.fails = { '/v1/fix': 500 }`)
+  await press(page, 'Try Strong', true)
+  const told = `[...document.querySelectorAll('[data-sonner-toast]')].some((e) => e.innerText.startsWith('Strong didn’t work'))`
+  await page.until(`${told} && ${ANSWER} && ${RESTS}`)
+  assert.equal(await clues(), before)
+  await page.js('server.fails = {}')
+  await press(page, 'Try Strong', true)
+  await page.until(`!${told}`, 1500)
 })
 
 for (const phone of [false, true])

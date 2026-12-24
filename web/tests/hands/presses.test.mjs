@@ -55,7 +55,9 @@ test('whoever goes on tapping agrees to nothing and deletes nothing', async (t) 
     for (let i = 0; i < 5 && !(await asked()).length; i++) await page.finger.tap(cx, y + h * down)
     const pause = await page.js('Math.max(...taps.map((ms, i) => ms - (taps[i - 1] ?? ms)))')
     if (pause > 650) return t.skip(`a tap ${Math.round(pause)} ms after the last one counts, as it should`)
-    assert.deepEqual([await asked(), await page.under(cx, y + h * down)], [[], comes])
+    assert.deepEqual(await asked(), [])
+    await wait(800) // it hears once the tapping is over
+    assert.equal(await page.under(cx, y + h * down), comes)
   }
   await page.js('scrollTo(0, 1e6)')
   await goOn('Delete account', 0.8, 'Delete account') // the red one of the question
@@ -77,6 +79,21 @@ test('whoever goes on tapping agrees to nothing and deletes nothing', async (t) 
   await goOn('Take photo', 0.3, 'Agree and fix')
 })
 
+test('a hand that goes on tapping and strays deletes nothing either, and a calm tap does', async (t) => {
+  const page = await open(t, '#/settings', { phone: true, saved: 1 })
+  await page.js(`(scrollTo(0, 1e6), window.taps = [], addEventListener('touchstart', (e) => taps.push(e.timeStamp)))`)
+  const { cx, y, h } = await page.at('Delete account')
+  const deleted = `server.asked.includes('/v1/account/delete')`
+  const at = (i) => [cx + (i % 2) * 40, y + h * 0.8] // on the red one of the question
+  await page.finger.play(...Array.from({ length: 9 }, (_, i) => [[i * 200, 'touchStart', at(i)], [i * 200 + 60, 'touchEnd']]).flat())
+  const pause = await page.js('Math.max(...taps.map((ms, i) => ms - (taps[i - 1] ?? ms)))')
+  if (pause > 650) return t.skip(`a tap ${Math.round(pause)} ms after the last one counts, as it should`)
+  assert.equal(await page.js(deleted), false)
+  await wait(800)
+  await page.finger.tap(...at(0))
+  await page.until(deleted)
+})
+
 test('a second tap deletes nothing before its question can be read, wherever it lands', async (t) => {
   const page = await open(t, '#/settings', { phone: true, saved: 1 })
   await page.js('scrollTo(0, 1e6)')
@@ -84,14 +101,24 @@ test('a second tap deletes nothing before its question can be read, wherever it 
   const { x, cy } = await page.at('Delete account')
   await page.finger.tap(x + 20, cy)
   await page.until(`!!document.querySelector('[role=alertdialog]')`)
-  const tap = async () => {
-    const red = await page.at('[role=alertdialog] button:last-child')
-    assert.ok(red.x + red.w - 20 - x > 100, 'too near to the first tap')
-    await page.finger.tap(red.x + red.w - 20, red.cy)
+  const red = await page.at('[role=alertdialog] button:last-child')
+  const at = [red.x + red.w - 20, red.cy]
+  assert.ok(at[0] - x > 100, 'too near to the first tap')
+  const deleted = async () => {
     await wait(300)
     return page.js(`server.asked.includes('/v1/account/delete')`)
   }
+  const tap = async () => {
+    await page.finger.tap(...at)
+    return deleted()
+  }
   assert.equal(await tap(), false)
+  // a slow one comes down before the button hears, and lifts when it does
+  await page.finger.play([0, 'touchStart', at])
+  await page.js(`document.getElementById('hold').textContent = 'button { animation: none !important }'`)
+  await page.finger.play([0, 'touchEnd'])
+  assert.equal(await deleted(), false)
+  await wait(700)
   await page.hold()
   await page.until(`!document.getAnimations().some((a) => a.playState === 'running')`)
   assert.equal(await tap(), true)

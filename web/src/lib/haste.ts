@@ -29,9 +29,18 @@ export function ignoreHaste() {
   // what an open dialog covers, marked by Radix, isn't there to be pressed
   const isHasty = hasty(() => [...document.querySelectorAll('*')].filter((e) => !e.closest('[data-aria-hidden]')))
   let ignoring = false
+  let deaf: (Element | null)[] = []
   const hear = (e: Event) => {
+    const at = e.target as Element
+    if (e.type === 'pointerdown') {
+      // a button that hears no presses yet waits anew after each of them, for a hand that goes on beside it, and is
+      // never pressed by a finger that came down before it heard
+      const late = document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'hear-late')
+      deaf = late.map((a) => (a.effect as KeyframeEffect).target)
+      late.forEach((a) => (a.currentTime = 0))
+    }
     // a tap is aimed anew when the finger lifts, and by then something may have come. In a field it can do no harm
-    if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = isHasty(e as PointerEvent) && !(e.target as Element).closest(':read-write')
+    if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = (isHasty(e as PointerEvent) || deaf.some((b) => b?.contains(at))) && !at.closest(':read-write')
     // a key that presses a button makes a click too, one that counts no presses
     if (!ignoring || (e.type === 'click' && !(e as MouseEvent).detail)) return
     e.stopImmediatePropagation()
