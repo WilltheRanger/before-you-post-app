@@ -5,7 +5,8 @@ type Watcher = { onclose: (() => void) | null; destroy: () => void } // too new 
 /*
   A phone's Back closes what is open over the page before it leaves the page. The browser gives it to the newest of
   these watchers (Chrome and Firefox on Android), so nothing is put into the history and `stay` (leave.ts) never hears
-  of it. An iPhone has no such Back: a swipe there still goes to the page before.
+  of it. An iPhone has no such Back: a swipe there still goes to the page before, and closes an open sheet on the way
+  (ui/sheet.tsx).
 */
 export function closeOnBack(close: () => void) {
   const { CloseWatcher } = globalThis as { CloseWatcher?: new () => Watcher }

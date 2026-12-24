@@ -24,22 +24,9 @@ const press = async (page, words) => {
   await page.keys.press('Enter')
 }
 
-// as our server answers: a check with a name the site knows, and a photo without the colour profile Chrome puts into it
-const ANSWERED = `(() => {
-  const { encode } = TextEncoder.prototype
-  const bare = (photo) => {
-    const raw = atob(photo), at = raw.indexOf('ICC_PROFILE') - 4
-    return at < 0 ? photo : btoa(raw.slice(0, at) + raw.slice(at + 2 + raw.charCodeAt(at + 2) * 256 + raw.charCodeAt(at + 3)))
-  }
-  TextEncoder.prototype.encode = function (line) {
-    return encode.call(this, line.replace('"tested_against":"made-up"', '"tested_against":"search"').replace(/(?<=base64,)[^"]+/, bare))
-  }
-})()`
-
 /** The answer for a photo of one's own. `before` runs in the page first. */
 const answer = async (t, { server, ...options }, before = '') => {
   const page = await open(t, '#/check', { server: { pace: 20, ...server }, ...options })
-  await page.js(ANSWERED)
   await page.js(before)
   await page.pick()
   await press(page, 'Agree and fix')
