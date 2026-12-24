@@ -226,8 +226,11 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     )
   return (
     <div
-      // in a low window the words get more of the width, or they push the consent step's button out of it
-      className={cn('sticky top-16 flex h-[calc(100dvh-4rem)] items-center self-start bg-sunken [@media(max-height:720px)]:max-w-[56vw]', className)}
+      // in a low window or on a tablet held sideways the words get more of the width, or they push the consent step's button out of it
+      className={cn(
+        'sticky top-16 flex h-[calc(100dvh-4rem)] items-center self-start bg-sunken [@media(max-height:720px),(max-width:1149px)_and_(max-height:860px)]:max-w-[56vw]',
+        className,
+      )}
       style={{ width: `min(62vw, calc((100dvh - 4rem) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
     >
       <Fit aspect={sample.aspect}>{photo}</Fit>
