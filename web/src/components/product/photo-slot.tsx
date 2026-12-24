@@ -177,7 +177,7 @@ export function ClueOutline({
   return (
     <div
       aria-hidden
-      className="absolute select-none"
+      className="absolute select-none forced-color-adjust-none"
       style={{
         left: `${rect.x}%`,
         top: `${rect.y}%`,

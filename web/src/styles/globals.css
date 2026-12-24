@@ -900,6 +900,43 @@ html.theme-swap::view-transition-new(root) {
   [role='switch'][aria-checked='true'] > span {
     background: HighlightText;
   }
+  /* what lies over the page. The menu's and the messages' libraries say it has none */
+  [role='dialog'],
+  [role='alertdialog'],
+  [role='menu'],
+  [data-sonner-toast] {
+    outline: 1px solid !important;
+  }
+  /* The code's boxes. The real field lies over them, and its digits stay unseen */
+  [data-box] {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  [data-input-otp] {
+    forced-color-adjust: none;
+  }
+  [data-input-otp-container]:focus-within {
+    outline: 3px solid Highlight;
+    outline-offset: 4px;
+  }
+  .code-caret {
+    background: CanvasText;
+  }
+  /* how far the work on a photo is */
+  [role='progressbar'] > div > span {
+    outline: 1px solid;
+  }
+  [role='progressbar'] > div > span > span {
+    background: CanvasText;
+  }
+  .lucide {
+    color: inherit;
+  }
+  /* the ground a browser puts behind words would cover the line above it */
+  .big-word {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
   :focus-visible,
   label:has(> [type='file']:focus-visible) {
     outline: 3px solid Highlight;
