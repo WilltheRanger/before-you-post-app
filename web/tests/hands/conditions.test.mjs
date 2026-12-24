@@ -153,17 +153,15 @@ test('in another app’s own browser on Android a download promises nothing, and
   assert.equal(await page.js(ANSWER), true)
 })
 
-test('on paper the bar stays at the top, wherever the page was scrolled to', async (t) => {
-  const page = await open(t)
-  for (const [address, further] of [['#/', '#how'], ['#/settings', 'main section:last-of-type']]) {
-    await page.js(`location.hash = '${address}'`)
-    await page.until(`!!document.querySelector('${further}')`)
+for (const [address, further] of [['#/', '#how'], ['#/settings', 'main section:last-of-type']])
+  test(`on paper the bar of ${address} stays at the top, wherever the page was scrolled to`, async (t) => {
+    const page = await open(t, address, { height: 400 })
     await page.show(further)
+    assert.ok((await page.js('scrollY')) > 0)
     await page.paper()
     const { y } = await page.at('header')
-    assert.equal(y + (await page.js('scrollY')), 0, address)
-  }
-})
+    assert.equal(y + (await page.js('scrollY')), 0)
+  })
 
 test('with larger letters in the browser both answers on the photo are whole in the window', async (t) => {
   const page = await open(t, '#/check', { server: { pace: 60 } })
