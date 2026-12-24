@@ -80,3 +80,9 @@ test('a tap beside a sheet counts, though that ground is marked like what the sh
   const send = listen(t, () => [beside])
   assert.deepEqual(['pointerdown', 'mousedown', 'click'].map((type) => send(type, { target: beside, timeStamp: 1000 })), [true, true, true])
 })
+
+test('Enter held down is one press', (t) => {
+  const send = listen(t, () => [])
+  assert.deepEqual([false, true, true].map((repeat) => send('keydown', { key: 'Enter', repeat })), [true, false, false])
+  assert.equal(send('keydown', { key: 'ArrowRight', repeat: true }), true)
+})

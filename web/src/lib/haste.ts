@@ -38,4 +38,6 @@ export function ignoreHaste() {
     e.preventDefault()
   }
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(type, hear, true)
+  // held down, Enter is one press
+  addEventListener('keydown', (e) => e.repeat && e.key === 'Enter' && e.preventDefault(), true)
 }
