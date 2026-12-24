@@ -84,9 +84,11 @@ export default function Login({ mode }: { mode: AuthMode }) {
   )
 }
 
+/* The other form takes this one's place in the history: Back leaves the page, on every step. */
 function Other(props: { href: string; children: React.ReactNode }) {
   return (
     <Link
+      replace
       {...props}
       className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 hover:decoration-current"
     />
