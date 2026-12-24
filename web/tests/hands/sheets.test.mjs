@@ -124,21 +124,36 @@ test('the save sheet stands on a phone’s keyboard, as tall as its step, and go
   await page.until(`${FIT} === '0,0,0'`, 3000)
 })
 
-test('a window that gets narrower or wider keeps the keyboard in the sheet', async (t) => {
+test('in a window that gets narrower or wider, and in a sheet that is opened again, somebody types on where they were', async (t) => {
   const page = await answer(t, {}, `(() => {
     const ask = matchMedia.bind(window)
     const wide = Object.assign(new EventTarget(), { matches: true })
     window.matchMedia = (what) => (what === '(min-width: 768px)' ? wide : ask(what))
     window.widen = (matches) => Object.assign(wide, { matches }).dispatchEvent(new Event('change'))
   })()`)
-  await askForCode(page)
-  await page.keys.type('12')
-  for (const wide of [false, true]) {
+  const widen = async (wide) => {
     await page.js(`widen(${wide})`)
     await page.until(`!!${SHEET}?.matches('[data-vaul-drawer]') === ${!wide}`)
     await wait(300) // Radix gives the focus back a moment later
-    assert.ok(await page.js(`${SHEET}.contains(document.activeElement)`), 'the keyboard is behind the sheet')
   }
+  await press(page, 'Save to your account')
+  await page.until(STILL)
+  await page.keys.type('ana@')
+  await widen(false)
+  await page.keys.type('exam')
+  await widen(true)
+  await page.keys.type('ple')
+  await page.keys.press('Escape')
+  await press(page, 'Save to your account')
+  await page.until(STILL)
+  await page.keys.type('.com')
+  assert.equal(await page.js(`${FIELD}.value`), 'ana@example.com')
+  await page.keys.press('Enter')
+  await page.until(`${TITLE} === 'Check your email'`)
+  await page.keys.type('1')
+  await widen(false)
+  await page.keys.type('2')
+  await widen(true)
   await page.keys.type('3')
   assert.equal(await page.js(`${FIELD}.value`), '123')
   await page.keys.press('Tab')

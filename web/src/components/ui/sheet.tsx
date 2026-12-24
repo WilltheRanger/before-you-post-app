@@ -7,6 +7,8 @@ import { backTo } from '@/lib/heading'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/use-media'
 
+const FIELD = 'input:not([type=checkbox])' // what somebody types into
+
 // Responsive overlay per the component map: Radix Dialog on desktop, Vaul drawer under 768px.
 export function ResponsiveSheet({
   open,
@@ -29,19 +31,31 @@ export function ResponsiveSheet({
   // Radix gives the focus back to its own trigger, and there is none here: so to what had it when this opened
   const opener = React.useRef<HTMLElement | null>(null)
   const showing = React.useRef(false)
+  const typing = React.useRef(false)
   React.useLayoutEffect(() => {
     if (!open) return
     opener.current = document.activeElement as HTMLElement | null
     showing.current = true
-    return () => void (showing.current = false)
+    return () => void (showing.current = typing.current = false)
   }, [open])
   const sheet = React.useRef<HTMLDivElement>(null)
-  const words = React.useRef<HTMLDivElement>(null)
+  const heading = React.useRef<HTMLHeadingElement>(null)
+  // on the drawer's title a screen reader says what has opened, and in a low window the arrows scroll
+  const toTitle = () => heading.current?.focus({ preventScroll: true })
   const focus = {
-    onOpenAutoFocus: () => {
-      // the drawer leaves it on the page behind, and on its first field it would bring up the keyboard. On what
-      // scrolls, the arrows work in a low window
-      if (!desktop) words.current?.focus({ preventScroll: true })
+    onFocus: (e: React.FocusEvent) => {
+      typing.current = e.target.matches(FIELD)
+      // Radix sends it to the sheet itself when a step takes away what had it
+      if (!desktop && e.target === sheet.current) toTitle()
+    },
+    onOpenAutoFocus: (e: Event) => {
+      // in a field it brings up a phone's keyboard, so in the drawer only if somebody was typing when the phone was turned
+      const field = (desktop || typing.current) && sheet.current?.querySelector<HTMLInputElement>(FIELD)
+      if (field) {
+        // Radix would mark what stands in it, and the next letter would take its place
+        e.preventDefault()
+        field.focus({ preventScroll: true })
+      } else if (!desktop) toTitle()
     },
     onCloseAutoFocus: (e: Event) => {
       e.preventDefault()
@@ -128,8 +142,10 @@ export function ResponsiveSheet({
         >
           <div aria-hidden className="mx-auto mb-5 h-1 w-10 shrink-0 rounded-full bg-sunken" />
           {/* what a small window has no room for scrolls */}
-          <div ref={words} tabIndex={-1} className="overflow-y-auto px-6 pb-8 outline-none">
-            <Drawer.Title className="text-lead font-semibold text-ink-1">{title}</Drawer.Title>
+          <div className="overflow-y-auto px-6 pb-8">
+            <Drawer.Title ref={heading} tabIndex={-1} className="text-lead font-semibold text-ink-1 outline-none">
+              {title}
+            </Drawer.Title>
             {description ? <Drawer.Description className="mt-2 text-body text-ink-2">{description}</Drawer.Description> : null}
             <div className="mt-6">{children}</div>
           </div>
