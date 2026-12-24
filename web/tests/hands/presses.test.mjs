@@ -80,6 +80,7 @@ test('whoever goes on tapping agrees to nothing and deletes nothing', async (t) 
 test('a second tap deletes nothing before its question can be read, wherever it lands', async (t) => {
   const page = await open(t, '#/settings', { phone: true, saved: 1 })
   await page.js('scrollTo(0, 1e6)')
+  await page.hold('button') // the wait before it hears a press, so that a slow computer taps in time
   const { x, cy } = await page.at('Delete account')
   await page.finger.tap(x + 20, cy)
   await page.until(`!!document.querySelector('[role=alertdialog]')`)
@@ -87,12 +88,13 @@ test('a second tap deletes nothing before its question can be read, wherever it 
     const red = await page.at('[role=alertdialog] button:last-child')
     assert.ok(red.x + red.w - 20 - x > 100, 'too near to the first tap')
     await page.finger.tap(red.x + red.w - 20, red.cy)
+    await wait(300)
     return page.js(`server.asked.includes('/v1/account/delete')`)
   }
   assert.equal(await tap(), false)
+  await page.hold()
   await page.until(`!document.getAnimations().some((a) => a.playState === 'running')`)
-  await tap()
-  await page.until(`server.asked.includes('/v1/account/delete')`)
+  assert.equal(await tap(), true)
 })
 
 test('a button eases, keeps still under a mouse on its edge, and can be pressed there', async (t) => {

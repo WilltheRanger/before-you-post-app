@@ -142,6 +142,8 @@ export async function open(t, address = '#/', { phone = false, width = phone ? 3
     until,
     /** Gives the window another size, as when a phone or tablet is turned. */
     turn,
+    /** Stops the animations of a selector's elements, also of those that are still to come. Without one they go on. */
+    hold: (selector) => js(`(() => { document.getElementById('hold')?.remove(); ${selector ? `document.head.append(Object.assign(document.createElement('style'), { id: 'hold', textContent: '${selector} { animation-play-state: paused !important }' }))` : ''} })()`),
     /** Puts an element `top` px below the top of the window. */
     show: async (selector, top = 0) => {
       await js(`scrollTo({ top: document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top + scrollY - ${top}, behavior: 'instant' })`)

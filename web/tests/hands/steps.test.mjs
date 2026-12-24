@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { open } from './browser.mjs'
+import { open, wait } from './browser.mjs'
 
 const ANSWER = `!!document.querySelector('main [role=slider]')` // only an answer has a divider
 const LISTED = `document.querySelectorAll('[aria-label=Clues] li').length === 3`
@@ -44,10 +44,13 @@ for (const phone of [false, true])
 
 test('a second tap on a photo agrees to nothing that has only just come', async (t) => {
   const page = await open(t, '#/check', { phone: true })
+  await page.hold('button') // the wait before it hears a press, so that a slow computer taps in time
   await page.pick()
   await page.until(`!!__at('Agree and fix')`)
   await press(page, 'Agree and fix', true)
+  await wait(300)
   assert.ok(await page.at('Agree and fix'), 'the photo was sent')
+  await page.hold()
   await page.until(RESTS)
   await press(page, 'Agree and fix', true)
   await page.until(`!__at('Agree and fix')`)
