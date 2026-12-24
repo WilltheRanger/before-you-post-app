@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean; take: (to?: number) => void }) {
   // a finger that has just come down, and where the divider would go for it: it may be about to scroll the page
   const finger = React.useRef<{ x: number; y: number; to?: number } | null>(null)
+  const [held, setHeld] = React.useState(false)
   return (
     <Slider.Root
       value={[pos]}
@@ -23,6 +24,8 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
         moves sideways, or lifts without having moved.
       */
       style={{ touchAction: 'pan-y' }}
+      onPointerDownCapture={() => setHeld(true)} // before Radix hears the press, so that it lands under the hand too
+      onLostPointerCapture={() => setHeld(false)}
       onPointerDown={(e) => {
         finger.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null
         if (!finger.current) take()
@@ -38,7 +41,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       onPointerCancel={() => (finger.current = null)}
       min={0}
       max={100}
-      step={1}
+      step={held ? 0.1 : 1} // the keys go by whole percents
       thumbAlignment="center" // the handle stays on the line
       aria-label="Compare original and fixed photo"
       className="absolute inset-0 flex cursor-ew-resize items-center"
@@ -48,6 +51,7 @@ export function CompareHandle({ pos, wait, take }: { pos: number; wait: boolean;
       </Slider.Track>
       <Slider.Thumb
         aria-label="Divider between original and fixed"
+        aria-valuenow={Math.round(pos)}
         className={cn(
           'grid size-10 place-items-center rounded-full bg-white text-[#0a2540] outline-none',
           wait && 'opacity-0 focus-visible:opacity-100',

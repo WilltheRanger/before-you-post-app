@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { rest, type Span } from '@/lib/rest'
 import type { Rect, Sample } from '@/lib/samples'
@@ -199,7 +200,7 @@ export function CompareSlider({
           wait={wait}
           take={(to) => {
             touched.current = true
-            if (to !== undefined) setPos(to)
+            if (to !== undefined) flushSync(() => setPos(to)) // in time for the next frame, so that the line is under the hand
           }}
         />
       ) : null}
