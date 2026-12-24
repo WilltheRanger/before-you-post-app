@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Camera } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { barRef } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +24,7 @@ export function CameraCapture({
   const [failure, setFailure] = React.useState(false)
   const [ready, setReady] = React.useState(false)
   const active = React.useRef(false)
+  useCloseOnBack(true, onCancel)
   React.useEffect(() => {
     if (failure) return
     let current: MediaStream | undefined,
