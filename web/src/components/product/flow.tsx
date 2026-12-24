@@ -865,7 +865,14 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                   other(compact ? 'Another sample' : 'Try another sample', () => ctx.pick(next.id)),
                 )
           }
-          foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} open={reading} onOpenChange={setReading} /> : null}
+          foot={
+            own ? (
+              <>
+                {view && step === 'unscored' && !own.over ? <Small onClick={() => ctx.go('start')}>{elsewhere}</Small> : null}
+                {own.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} open={reading} onOpenChange={setReading} /> : null}
+              </>
+            ) : null
+          }
           steady={!quiet} // the pictures and the buttons alone sit in the middle, beside the photo
         >
           {clued ? <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} taken={quiet ? 350 : own ? 430 : undefined} /> : keep}
