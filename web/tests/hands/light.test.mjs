@@ -33,12 +33,12 @@ test('the light is where the mouse is, in every frame', async (t) => {
   await page.show('#game')
   await page.mouse.glide([900, 300], [940, 340], [940, 340, 400])
   await page.js(`(() => {
-    let mouse
+    let mouse, then // now, and when the frame began: on a busy computer it can be heard once more in between
     window.behind = []
     addEventListener('pointermove', (e) => (mouse = e), true)
     const frame = new MessageChannel()
-    frame.port1.onmessage = () => { const { x, y } = ${LIGHT}; if (mouse) behind.push(Math.hypot(mouse.clientX - x, mouse.clientY - y)) }
-    const next = () => { frame.port2.postMessage(0); requestAnimationFrame(next) }
+    frame.port1.onmessage = () => { const { x, y } = ${LIGHT}; if (then) behind.push(Math.hypot(then.clientX - x, then.clientY - y)) }
+    const next = () => { then = mouse; frame.port2.postMessage(0); requestAnimationFrame(next) }
     next()
   })()`)
   await page.mouse.glide([1300, 600], [640, 180], [700, 640], [560, 400])
