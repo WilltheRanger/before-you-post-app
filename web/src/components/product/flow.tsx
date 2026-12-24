@@ -537,7 +537,8 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
               {picture(s)}
               {s.screen ? <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
             </span>
-            <span className="whitespace-nowrap">{words(s)}</span>
+            {/* on one line, unless the text is larger than usual */}
+            <span className="-mx-1 text-balance">{words(s)}</span>
           </button>
         </li>
       ))}
