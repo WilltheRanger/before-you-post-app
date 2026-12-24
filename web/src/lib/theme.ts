@@ -46,7 +46,9 @@ function pass(e: MouseEvent) {
   pressed = { x: e.clientX, y: e.clientY }
   if (e.target !== document.documentElement) return
   circle?.skipTransition()
-  document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('a, button, label')?.click()
+  const meant = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('a, button, label')
+  if (meant?.ariaHasPopup === 'menu') meant.dispatchEvent(new PointerEvent('pointerdown', e)) // a menu opens on the way down
+  meant?.click()
 }
 
 /*
