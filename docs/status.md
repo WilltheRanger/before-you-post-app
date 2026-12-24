@@ -31,8 +31,8 @@ starts again with every new container, as it always has, and the server's log sa
 **Decide the numbers for the judging days first**: from then on the limit really holds, and 500 calls or $5 are
 about 20 to 30 fixes a day for everybody together. [What a judging day costs](environment.md#a-judging-day)
 
-This script hasn't run on a real Postgres yet, so check it right afterwards. These lines play two runs of the server on
-a day long past, and delete them again:
+It ran on a Postgres 16 of our own on Dec 23, with the numbers below. Check it on the team's project right afterwards,
+too. These lines play two runs of the server on a day long past, and delete them again:
 
 ```sql
 select v.step, t.calls, t.usd,
