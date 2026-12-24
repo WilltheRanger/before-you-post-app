@@ -164,7 +164,9 @@ export function CompareSlider({
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
             : null}
           {over}
-          {held ? before : after}
+          {/* a place for each, or the label that comes starts in the colour of the one that goes */}
+          {held ? before : null}
+          {held ? null : after}
         </PhotoSlot>
         <HoldToSee radius={radius === 'rounded-none' ? 'none' : 'xl'} />
       </div>
