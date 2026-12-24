@@ -295,7 +295,8 @@ export default function Check() {
   const onPhoto = async (file: File, camera = false) => {
     if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
     const no = refusal(file)
-    if (no) return void toast(no)
+    const refuse = (words: string) => toast(words, { id: 'refused', duration: 4000 })
+    if (no) return refuse(no)
     const id = ++sequence.current
     const opening = `opening-${id}`
     const [photo, position, saved] = await Promise.all([
@@ -308,7 +309,8 @@ export default function Check() {
       if (photo) URL.revokeObjectURL(photo.url) // they left, or picked another one meanwhile
       return
     }
-    if (!photo) return void toast('This browser can’t open that photo. Try a JPEG or PNG.')
+    if (!photo) return refuse('This browser can’t open that photo. Try a JPEG or PNG.')
+    toast.dismiss('refused') // said about another file, it would lie on the next step's words
     // Asking what the server can do says nothing about the photo, and it wakes a sleeping server
     // while the person reads what will be sent.
     server.current = capabilities()
