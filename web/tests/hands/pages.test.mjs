@@ -58,8 +58,9 @@ test('on the way back the start is all there in its first frame, and the bar in 
   const look = `${shows('Post')} && [Math.round(scrollY), getComputedStyle(document.querySelector('[data-nav-bar]')).backgroundColor, getComputedStyle(document.querySelector('.intro-band')).opacity].join(' ')`
   await page.until(`${look}.endsWith(' 1')`)
   const top = await page.js(look)
-  for (const y of [2400, 3839]) { // a pale place, and the night street
+  for (const [y, night] of [[2400, false], [3839, true]]) { // a pale place, and the night street
     await from(page, y)
+    await page.until(`document.querySelector('[data-nav-bar]').classList.contains('scheme-night') === ${night}`)
     await wait(600)
     const there = await page.js(look)
     const seen = await page.frames(look, async () => {
