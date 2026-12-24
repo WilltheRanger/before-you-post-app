@@ -295,7 +295,7 @@ export default function Check() {
   const onPhoto = async (file: File, camera = false) => {
     const refuse = (words: string) => {
       setCapturing(false) // a shot turned away would leave "Take photo" grey for good
-      toast(words, { id: 'refused', duration: 4000 })
+      toast(words, { id: 'refused', duration: 4000 + Math.random() }) // another length starts its clock anew
     }
     if (!liveChecks) return refuse('This copy of the app isn’t connected to our server. Try a sample.')
     const no = refusal(file)
