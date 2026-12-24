@@ -248,10 +248,12 @@ export function ViewerBody({
       <SavedPicture item={item} decoding="sync" />
     </div>
   )
+  // on a phone a photo is as wide as the window, if the words, the row and the buttons leave it the height for that
+  const tall = `calc(100cqw / ${r}${drawn(item) ? ' + 2.5rem' : ''})`
   // the phone screenshot stands on its ground like a phone; a photo fills its side of the window
   const photo = compact ? (
-    <div className={cn('flex justify-center bg-sunken', drawn(item) && 'py-5')}>
-      <div className={cn('relative w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ maxWidth: `calc(max(${drawn(item) ? '160px, 100svh - 396px' : '200px, 100svh - 356px'}) * ${r})` }}>
+    <div className={cn('flex grow-[999] basis-0 justify-center bg-sunken', drawn(item) && 'py-5')} style={{ minHeight: `min(200px, 50cqw, ${tall})`, maxHeight: tall }}>
+      <div className={cn('relative h-full max-w-full', drawn(item) && 'overflow-hidden rounded-xl ring-1 ring-[var(--hairline-strong)]')} style={{ aspectRatio: r }}>
         {picture}
         {answer}
       </div>
@@ -312,7 +314,7 @@ export function ViewerBody({
         <div className="flex flex-1 flex-col px-4 pt-5 @2xl:px-12">
           {words ? words(name, saved) : <>{name}{saved}</>}
           {others ? <div className="mt-auto pb-1.5 pt-3">{others}</div> : null}
-          <div className={cn('flex', others && !actions && 'mb-22')}>{remove}</div>
+          <div className={cn('flex', !actions && 'mb-22')}>{remove}</div>
           {actions ? (
             <div ref={barRef} className={cn('sticky bottom-0 -mx-4 bg-page px-4 pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)] @2xl:-mx-12 @2xl:px-12', !others && 'mt-auto')}>{actions}</div>
           ) : null}
