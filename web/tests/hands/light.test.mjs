@@ -355,8 +355,8 @@ test('two thumbs take turns with the light, one that only holds the phone is in 
   const [left, right] = [[70, 330, 0], [330, 300, 1]]
   await page.finger.play([0, 'touchStart', left], ...pull(60, left, [80, 0]), [500, 'touchStart', [150, 330, 0], right], [640, 'touchEnd', [150, 330, 0]], ...pull(700, right, [-90, 10]), [1100, 'touchEnd'])
   await is(240, above(310), 'the second thumb')
-  // a thumb that lies there all the time
-  await page.finger.play([0, 'touchStart', left], [500, 'touchStart', left, right], ...pull(560, right, [-130, 20], left), [1000, 'touchEnd', [200, 320, 1]], [1100, 'touchEnd'])
+  // a thumb that lies there all the time, and is never quite still
+  await page.finger.play([0, 'touchStart', left], [500, 'touchStart', left, right], [530, 'touchMove', [70.2, 330.4, 0], right], ...pull(560, right, [-130, 20], left), [1000, 'touchEnd', [200, 320, 1]], [1100, 'touchEnd'])
   await is(200, above(320), 'a finger beside a thumb')
   // the second one comes late, and both move
   const apart = Array.from({ length: 20 }, (_, i) => [760 + i * 12, 'touchMove', [180 - i * 3, 280 - i * 2, 0], [240 + i * 3, 340 + i * 2, 1]])

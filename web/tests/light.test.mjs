@@ -121,6 +121,7 @@ test('beside a thumb the page waits for a finger that goes sideways, and for no 
     })
   }
   assert.deepEqual(waits(500, [-15, 3]), [true, true])
+  assert.deepEqual(waits(500, [-15, 3], [0.2, -0.9]), [true, true]) // a thumb is never quite still
   assert.deepEqual(waits(500, [3, -15]), [false, false]) // it scrolls the page
   assert.deepEqual(waits(100, [-15, 3]), [false, false]) // they came together, for a zoom
   assert.deepEqual(waits(500, [-15, 3], [15, -3]), [false, false])

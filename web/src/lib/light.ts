@@ -104,13 +104,14 @@ export function grip(onLight: (at: Spot) => boolean) {
     },
     /**
      * Whether the page has to stay under these touches. They don't say which pointer they are, but one alone is the only
-     * finger. Beside another the browser takes its first pixel for a zoom, so as long as it goes sideways the page waits.
+     * finger. Beside another the browser takes its first pixel for a zoom, so as long as it goes sideways the page waits,
+     * and as long as one only rolls, like a thumb that holds the phone.
      */
     holds({ touches, timeStamp }: TouchEvent, zoomed: boolean) {
       const all = [...down.values()]
       if (all.length === 1 && touches.length === 1) moves(all[0], { x: touches[0].clientX, y: touches[0].clientY }, timeStamp, zoomed)
       if (has || !all.length || touches.length === 1 || zoomed) return !!has
-      return all.every((f) => !f.zooms && Math.abs(way(f)[0]) >= Math.abs(way(f)[1]))
+      return all.every((f) => !f.zooms && (rolls(f) || Math.abs(way(f)[0]) >= Math.abs(way(f)[1])))
     },
     has: () => !!has,
     lies: () => [...down.values()].some((f) => f.on),
