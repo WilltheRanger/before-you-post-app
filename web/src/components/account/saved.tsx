@@ -15,6 +15,7 @@ import { HASTE_MS } from '@/lib/haste'
 import { backTo } from '@/lib/heading'
 import { LoginError } from '@/lib/login'
 import { share } from '@/lib/share'
+import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -113,8 +114,8 @@ export function SavedScreen({ items, onOpen }: { items: SavedPhoto[]; onOpen: (i
 /*
   One saved photo, opened over the whole window and laid out like the result it came from: the photo edge to edge
   with its answer in the corner, the name and what to do with it beside it (under it on a phone). Download is the
-  one primary action; Share shows where the device can share files; deleting is quiet and asks first. The other
-  photos are a click or an arrow key away.
+  one primary action. Share shows where the device can share files, and on a phone it leads, because it can also
+  save to the phone's photos. Deleting is quiet and asks first. The other photos are a click or an arrow key away.
 */
 export function SavedViewer({
   items,
@@ -230,6 +231,7 @@ export function ViewerBody({
   }, [item, file])
   // asked with an empty file: the button is there before the copy is read, and stays from photo to photo
   const canShare = !!navigator.canShare?.({ files: [new File([], file, { type })] })
+  const phone = useMedia('(pointer: coarse)')
   async function shareCopy() {
     const ready = await copy.current
     if (!ready || (await share(ready)) === 'refused') toast('Couldn’t share. Download the copy instead.')
@@ -275,19 +277,19 @@ export function ViewerBody({
   ) : (
     <div className="flex gap-2">
       {canShare ? (
-        <Button size="tall" variant="secondary" className="flex-1" onClick={shareCopy}>
+        <Button size="tall" variant={phone ? 'primary' : 'secondary'} className={cn('flex-1', phone && 'order-1')} onClick={shareCopy}>
           <Share2 strokeWidth={1.5} /> Share
         </Button>
       ) : null}
       {url ? (
-        <Button asChild size="tall" className="flex-1">
+        <Button asChild size="tall" variant={canShare && phone ? 'secondary' : 'primary'} className="flex-1">
           <a href={url} download={file}>
             <Download strokeWidth={1.5} /> Download
           </a>
         </Button>
       ) : (
         // its file is being read
-        <Button size="tall" className="flex-1" disabled>
+        <Button size="tall" variant={canShare && phone ? 'secondary' : 'primary'} className="flex-1" disabled>
           <Download strokeWidth={1.5} /> Download
         </Button>
       )}
