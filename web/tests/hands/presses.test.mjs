@@ -43,6 +43,40 @@ test('whoever goes on tapping where the menu button was closes the menu', async 
   assert.equal(await page.js(menu), false)
 })
 
+test('whoever goes on tapping agrees to nothing and deletes nothing', async (t) => {
+  const page = await open(t, '#/settings', { phone: true, saved: 1 })
+  await page.js(`window.taps = []; addEventListener('touchstart', (e) => taps.push(e.timeStamp))`)
+  const asked = () => page.js(`server.asked.filter((path) => path !== '/healthz')`)
+  // `down`: how far down the button lies on the one that comes
+  const goOn = async (button, down, comes) => {
+    await wait(800)
+    const { cx, y, h } = await page.at(button)
+    await page.js('taps.length = server.asked.length = 0')
+    for (let i = 0; i < 5 && !(await asked()).length; i++) await page.finger.tap(cx, y + h * down)
+    const pause = await page.js('Math.max(...taps.map((ms, i) => ms - (taps[i - 1] ?? ms)))')
+    if (pause > 650) return t.skip(`a tap ${Math.round(pause)} ms after the last one counts, as it should`)
+    assert.deepEqual([await asked(), await page.under(cx, y + h * down)], [[], comes])
+  }
+  await page.js('scrollTo(0, 1e6)')
+  await goOn('Delete account', 0.8, 'Delete account') // the red one of the question
+  assert.ok(await page.js(`!!document.querySelector('[role=alertdialog]')`))
+  await page.keys.press('Escape')
+
+  await page.js(`navigator.mediaDevices.getUserMedia = async () => {
+    const canvas = document.createElement('canvas')
+    const c = canvas.getContext('2d')
+    setInterval(() => c.fillRect(0, 0, 300, 150), 50)
+    return canvas.captureStream()
+  }`)
+  await page.js(`location.hash = '#/check'`)
+  await page.until(`!!__at('Take a photo')`)
+  await wait(800)
+  const { cx, cy } = await page.at('Take a photo')
+  await page.finger.tap(cx, cy)
+  await page.until(`[...document.querySelectorAll('button')].some((e) => e.innerText === 'Take photo' && !e.disabled)`)
+  await goOn('Take photo', 0.3, 'Agree and fix')
+})
+
 test('a button eases, keeps still under a mouse on its edge, and can be pressed there', async (t) => {
   const page = await open(t, '#/login')
   const { x, y, w, h, cx, cy } = await page.at('Email me a code')

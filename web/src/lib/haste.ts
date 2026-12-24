@@ -13,16 +13,14 @@ type Press = Pick<PointerEvent, 'timeStamp' | 'clientX' | 'clientY' | 'target'>
 export function hasty(page: () => Iterable<object>) {
   let first: { start: number; time: number; x: number; y: number; there: WeakSet<object> } | undefined
   return ({ timeStamp, clientX, clientY, target }: Press) => {
-    if (
-      first &&
-      timeStamp - first.time < HASTE_MS &&
-      timeStamp - first.start < PATIENCE_MS &&
-      Math.hypot(clientX - first.x, clientY - first.y) < NEAR
-    ) {
+    if (first && timeStamp - first.time < HASTE_MS && Math.hypot(clientX - first.x, clientY - first.y) < NEAR) {
       first.time = timeStamp
-      return !first.there.has(target!)
+      if (first.there.has(target!)) return false
+      // whoever goes on reaches what a menu or a sheet brought, like its X. Elsewhere it may be "Agree and fix"
+      if (timeStamp - first.start < PATIENCE_MS || !(target as Element).closest('[role=dialog]')) return true
     }
-    first = { start: timeStamp, time: timeStamp, x: clientX, y: clientY, there: new WeakSet(page()) }
+    // what is pressed is there, also the ground beside a sheet, which Radix marks like what the sheet covers
+    first = { start: timeStamp, time: timeStamp, x: clientX, y: clientY, there: new WeakSet(page()).add(target!) }
     return false
   }
 }
@@ -32,7 +30,8 @@ export function ignoreHaste() {
   const isHasty = hasty(() => [...document.querySelectorAll('*')].filter((e) => !e.closest('[data-aria-hidden]')))
   let ignoring = false
   const hear = (e: Event) => {
-    if (e.type === 'pointerdown') ignoring = isHasty(e as PointerEvent)
+    // a tap is aimed anew when the finger lifts, and by then something may have come
+    if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = isHasty(e as PointerEvent)
     // a key that presses a button makes a click too, one that counts no presses
     if (!ignoring || (e.type === 'click' && !(e as MouseEvent).detail)) return
     e.stopImmediatePropagation()

@@ -18,39 +18,65 @@ test('a hasty second press counts on what was there for the first, and never on 
   assert.equal(press(close, 5150, 400), false) // somewhere else on the page
 })
 
-test('whoever goes on pressing gets through to what has come', () => {
-  const [open, close] = [{}, {}]
-  let page = [open]
-  const isHasty = hasty(() => page)
-  const press = (target, timeStamp) => isHasty({ target, timeStamp, clientX: 340, clientY: 40 })
-  assert.equal(press(open, 1000), false)
-  page = [close]
-  assert.deepEqual([1400, 1800, 2200].map((ms) => press(close, ms)), [true, true, false])
+test('whoever goes on pressing gets through to the X of a menu, but not to a button of the page or of a question', () => {
+  const goOn = (role) => {
+    const [opens, comes] = [{}, { closest: (selector) => (selector === `[role=${role}]` ? {} : null) }]
+    let page = [opens]
+    const isHasty = hasty(() => page)
+    const press = (target, timeStamp) => isHasty({ target, timeStamp, clientX: 340, clientY: 40 })
+    assert.equal(press(opens, 1000), false)
+    page = [comes]
+    return [1400, 1800, 2200, 2600].map((ms) => press(comes, ms))
+  }
+  assert.deepEqual(goOn('dialog'), [true, true, false, false])
+  assert.deepEqual(goOn('main'), [true, true, true, true]) // "Agree and fix"
+  assert.deepEqual(goOn('alertdialog'), [true, true, true, true]) // "Delete photo"
 })
 
-test('what a dialog covers isn’t there either, so closing it twice presses nothing underneath', (t) => {
-  let covered = true
-  const openMenu = { closest: (selector) => (selector === '[data-aria-hidden]' && covered ? {} : null) }
-  const closeMenu = { closest: () => null }
-  let page = [openMenu, closeMenu]
+/** The page's own listeners. `send` tells whether an event gets past them. */
+function listen(t, page) {
   const hear = {}
-  globalThis.document = { querySelectorAll: () => page }
+  globalThis.document = { querySelectorAll: page }
   globalThis.addEventListener = (type, listener) => (hear[type] = listener)
   t.after(() => {
     delete globalThis.document
     delete globalThis.addEventListener
   })
   ignoreHaste()
-  const press = (target, timeStamp) => {
+  return (type, more) => {
     let counts = true
-    const event = { target, timeStamp, clientX: 340, clientY: 40, preventDefault() {}, stopImmediatePropagation: () => (counts = false) }
-    hear.pointerdown({ ...event, type: 'pointerdown' })
+    hear[type]({ type, clientX: 340, clientY: 40, detail: 1, preventDefault: () => (counts = false), stopImmediatePropagation() {}, ...more })
     return counts
   }
+}
+
+test('what a dialog covers isn’t there either, so closing it twice presses nothing underneath', (t) => {
+  let covered = true
+  const openMenu = { closest: (selector) => (selector === '[data-aria-hidden]' && covered ? {} : null) }
+  const closeMenu = { closest: () => null }
+  let page = [openMenu, closeMenu]
+  const send = listen(t, () => page)
+  const press = (target, timeStamp) => send('pointerdown', { target, timeStamp })
   assert.equal(press(closeMenu, 1000), true)
   covered = false
   page = [openMenu]
   assert.equal(press(openMenu, 1150), false)
   assert.equal(press(openMenu, 2000), true)
   assert.equal(press(openMenu, 2150), true) // was there for the first one
+})
+
+test('a finger that came down before something came doesn’t press it when it lifts', (t) => {
+  const [shutter, agree] = [{ closest: () => null }, { closest: () => null }]
+  let page = [shutter]
+  const send = listen(t, () => page)
+  assert.equal(send('pointerdown', { target: shutter, timeStamp: 1000 }), true)
+  page = [agree]
+  assert.deepEqual(['mousedown', 'mouseup', 'click'].map((type) => send(type, { target: agree, timeStamp: 1080 })), [false, false, false])
+  assert.equal(send('click', { target: agree, timeStamp: 1200, detail: 0 }), true) // a key
+})
+
+test('a tap beside a sheet counts, though that ground is marked like what the sheet covers', (t) => {
+  const beside = { closest: () => ({}) }
+  const send = listen(t, () => [beside])
+  assert.deepEqual(['pointerdown', 'mousedown', 'click'].map((type) => send(type, { target: beside, timeStamp: 1000 })), [true, true, true])
 })
