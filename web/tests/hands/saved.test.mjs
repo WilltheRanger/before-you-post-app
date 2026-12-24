@@ -6,10 +6,16 @@ const ROW = 'ul[aria-label="Your saved photos"]'
 const small = (n) => `${ROW} li:nth-child(${n}) button`
 const HASH = 'location.hash'
 
+/** Where something is, once it is there: a page's code can come late. */
+async function found(page, what) {
+  await page.until(`!!__at(${JSON.stringify(what)})`)
+  return page.at(what)
+}
+
 /** The saved photos with the first one open, once it and the small ones are there. */
 async function opened(t, options) {
   const page = await open(t, '#/photos', options)
-  const { cx, cy } = await page.at('main li button')
+  const { cx, cy } = await found(page, 'main li button')
   await (options.phone ? page.finger.tap : page.mouse.click)(cx, cy)
   await page.until(`document.querySelectorAll('[role=dialog] img').length === ${options.saved + 1}`)
   return page
@@ -110,7 +116,7 @@ test('the wheel moves the row of small photos, and the arrow keys keep the open 
 test('a tap beside the account menu only closes it, also a double one, and a scroll that starts on the circle opens nothing', async (t) => {
   const page = await open(t, '#/photos', { phone: true, saved: 8 })
   const MENU = `!!document.querySelector('[role=menu]')`
-  const circle = await page.at('[aria-label^="Account"]')
+  const circle = await found(page, '[aria-label^="Account"]')
   await page.finger.tap(circle.cx, circle.cy)
   await page.until(MENU)
   await tapTwice(page, 60, 420)
