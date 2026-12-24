@@ -180,16 +180,10 @@ export function SiteNav() {
                   </li>
                 ))}
               </ul>
-              {/* the person's own pages, under the page's sections */}
+              {/* the person's own pages, under the page's sections. The menu stays open until they are there */}
               <ul className="mt-6 flex flex-col">
-                {session ? (
-                  <MenuRow href="/photos" onPick={() => setOpen(false)}>
-                    Saved photos
-                  </MenuRow>
-                ) : null}
-                <MenuRow href="/settings" onPick={() => setOpen(false)}>
-                  Settings
-                </MenuRow>
+                {session ? <MenuRow href="/photos">Saved photos</MenuRow> : null}
+                <MenuRow href="/settings">Settings</MenuRow>
                 {session ? (
                   <li>
                     <button
@@ -211,9 +205,7 @@ export function SiteNav() {
               <div className="mt-8 flex gap-2">
                 {session ? null : (
                   <Button asChild size="lg" variant="secondary" className="flex-1 bg-transparent px-4">
-                    <Link href="/login" onClick={() => setOpen(false)}>
-                      Log in
-                    </Link>
+                    <Link href="/login">Log in</Link>
                   </Button>
                 )}
                 <Button asChild size="lg" className="flex-1 px-4">
@@ -228,10 +220,10 @@ export function SiteNav() {
   )
 }
 
-function MenuRow({ href, onPick, children }: { href: string; onPick: () => void; children: React.ReactNode }) {
+function MenuRow({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <li>
-      <Link href={href} onClick={onPick} className="flex h-12 items-center border-b border-hairline text-lead text-ink-1">
+      <Link href={href} className="flex h-12 items-center border-b border-hairline text-lead text-ink-1">
         {children}
       </Link>
     </li>
