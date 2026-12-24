@@ -668,6 +668,10 @@ html.step-in::view-transition-old(root) {
 html.step-in:not(.same-step) .vt-panel {
   animation: vt-in 420ms var(--ease) 80ms backwards;
 }
+/* what rises begins below the page's end, which would make the page longer and bring a scrollbar */
+html.step-in #root {
+  overflow: clip;
+}
 /* a photo that was scrolled away glides back under the header, and the old words go along. The picture has a
    header in it, and its frame holds it back where a low window starts further down */
 html.step-in.photo-moves::view-transition-group(root),
