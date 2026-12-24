@@ -181,13 +181,13 @@ export function SettingsScreen(s: SettingsState) {
         open={asking === 'photos'}
         onOpenChange={(o) => !o && setAsking(null)}
         title={`Delete ${asked.current === 1 ? 'your saved photo' : `all ${asked.current} saved photos`}?`}
-        description="They’re removed from your account. Copies you downloaded stay where you put them. This can’t be undone."
-        action="Delete photos"
+        description={`${asked.current === 1 ? 'It’s' : 'They’re'} removed from your account. Copies you downloaded stay where you put them. This can’t be undone.`}
+        action={asked.current === 1 ? 'Delete photo' : 'Delete photos'}
         onAction={async () => {
           if (s.board) return
           try {
             await deleteAllSaved()
-            toast('Saved photos deleted')
+            toast(asked.current === 1 ? 'Saved photo deleted' : 'Saved photos deleted')
           } catch (e) {
             toast(e instanceof LoginError ? e.message : 'We couldn’t delete these photos. Try again.')
           }
