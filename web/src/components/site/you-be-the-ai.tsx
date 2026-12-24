@@ -304,8 +304,9 @@ export function YouBeTheAI() {
   React.useLayoutEffect(() => {
     if (!size.w) return
     const L = live.current
-    // in a window that changes size it stays where it was sent, with the mouse, or on the same part of the photo
-    L.to = L.at || L.phone !== g.phone ? place((L.at ??= 'rest')) : above(onPage(L.spot, g))
+    // in a window that changes size it stays where it was sent, with the mouse, or on the same part of the photo, within the window
+    const on = onPage(L.spot, g)
+    L.to = L.at || L.phone !== g.phone ? place((L.at ??= 'rest')) : above({ x: Math.max(0, Math.min(size.w, on.x)), y: on.y })
     L.phone = g.phone
     if (L.hand && !finger.current) hold(L.hand)
     draw()
