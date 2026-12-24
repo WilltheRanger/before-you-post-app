@@ -70,7 +70,7 @@ export function MagnifierLens({ zoom = 2.5, size = 128, children }: { zoom?: num
         ref={lens}
         aria-hidden
         className={cn(
-          'pointer-events-none fixed left-0 top-0 z-10 rounded-full bg-page bg-no-repeat',
+          'pointer-events-none fixed left-0 top-0 z-10 rounded-full bg-page bg-no-repeat print:hidden',
           // a paper ring, a hairline round it for light pictures, and the floating shadow
           'shadow-[0_0_0_3px_var(--card-surface),0_0_0_4px_var(--hairline-strong),var(--shadow-float)]',
           'transition-[opacity,scale] duration-[var(--dur-menu)] ease-[var(--ease)] motion-reduce:transition-none',
