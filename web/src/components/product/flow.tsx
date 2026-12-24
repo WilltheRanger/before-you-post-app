@@ -645,7 +645,12 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <p className={cn('shrink-0 text-small text-ink-3', compact && 'w-[89px]')}>Privacy level</p>
             <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} className={compact ? 'min-w-0 flex-1' : undefined} />
           </div>
-          {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
+          {/* nothing under the hand moves when it comes: a phone's bar grows at its top, and a desktop keeps its place free */}
+          {ctx.level === 'max' || !compact ? (
+            <p className={cn('text-center text-small text-ink-2', compact && 'order-first', ctx.level !== 'max' && 'invisible')}>
+              Max changes more of the photo. It may look edited.
+            </p>
+          ) : null}
         </div>
       )
       return (
