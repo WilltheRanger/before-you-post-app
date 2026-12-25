@@ -12,7 +12,7 @@
 */
 
 :root {
-  color-scheme: light;
+  color-scheme: only light; /* a browser that darkens pages by itself leaves this one alone */
 
   /* neutrals: cool paper, navy ink */
   --page: #f6f9fc;
@@ -314,6 +314,13 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    dynamic-range-limit: standard; /* or a phone's own photo glows beside its fixed copy, which holds no such light */
+  }
+  /* beside a photo some steps are longer than the window: their scrollbar lies over the empty edge, and the page stays still */
+  @media (width >= 64rem) {
+    :has(> main > .vt-stage) > :is(header, main) {
+      width: 100vw;
+    }
   }
   body {
     background: var(--page);
@@ -338,10 +345,31 @@
   p {
     text-wrap: pretty;
   }
+  @supports not (text-wrap: pretty) {
+    p {
+      text-wrap: balance; /* Firefox, and Safari before 26 */
+    }
+  }
+  /* the hand, as on a link */
+  button:not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  :focus-visible:not([tabindex='-1']) {
+    border-radius: 4px; /* a whole section that takes the keyboard keeps its corners */
+  }
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-    border-radius: 4px;
+    scroll-margin-block: 92px var(--toast-bottom, 16px); /* clear of the header, and of a phone's bar of buttons */
+  }
+  :is(header, .sticky) :focus-visible {
+    scroll-margin-block: 0; /* this stays put itself */
+  }
+  /* on a page at 400% the check's button bar lies at its end (PanelShell), so messages needn't stand above it */
+  @media (max-height: 320px) and (max-width: 520px) {
+    :root {
+      --toast-bottom: 16px !important;
+    }
   }
   ::selection {
     background: var(--brand-tint);
@@ -543,6 +571,13 @@
 .intro-band {
   transition: opacity 1200ms var(--ease) 120ms;
 }
+/* only when the site is opened, and not on the way back to its start */
+[data-seen] :is(.intro, .intro-photo, .pin-drop) {
+  animation: none;
+}
+[data-seen] .intro-band {
+  transition: none;
+}
 
 /* 2 · scroll reveal, staggered: a block's children arrive one after another, 70 ms apart */
 [data-reveal][data-stagger] {
@@ -582,6 +617,10 @@
   html {
     print-color-adjust: exact;
   }
+  /* it would lie over the page where the window was scrolled to */
+  header.sticky {
+    position: relative;
+  }
   [data-reveal],
   [data-reveal][data-stagger] > * {
     transition: none !important;
@@ -601,44 +640,61 @@
     color var(--dur-press) var(--ease),
     background-size 320ms var(--ease);
 }
-.nav-link:hover,
 .nav-link:focus-visible {
   background-position-x: left;
   background-size: 100% 1.5px;
 }
+/* a touch screen would keep it under the link that was tapped */
+@media (hover: hover) {
+  .nav-link:hover {
+    background-position-x: left;
+    background-size: 100% 1.5px;
+  }
+}
 
-/* 5 · app steps: the words and actions cross-fade with a short rise; the photo stays put and only
-   its marks cross-fade (View Transitions; where a browser has none, the step simply changes) */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 260ms;
-  animation-timing-function: var(--ease);
+/* 5 · app steps: the step that goes is a picture, which fades over the next one. That is the page itself, so
+   every press on it is heard from its first frame (View Transitions; where a browser has none, the step simply
+   changes). Its words and actions rise in; the photo stays put, so only its marks cross-fade */
+::view-transition {
+  pointer-events: none;
 }
+/* Firefox takes the picture from the highest thing drawn, and the band of the phone's start begins above the page */
+@supports (-moz-appearance: none) {
+  #root {
+    overflow: clip;
+  }
+}
+html.step-in {
+  view-transition-name: none;
+}
+html.step-in::view-transition-old(root) {
+  animation:
+    vt-out 200ms var(--ease) both,
+    vt-along 500ms var(--ease) both;
+}
+/* always a layer of its own, or its letters would change their edges once it has risen */
 .vt-panel {
-  view-transition-name: flow-panel;
+  will-change: opacity;
 }
-.vt-stage {
-  view-transition-name: flow-stage;
+html.step-in:not(.same-step) .vt-panel {
+  animation: vt-in 420ms var(--ease) 80ms backwards;
 }
-::view-transition-group(flow-panel),
-::view-transition-group(flow-stage) {
-  animation-duration: 420ms;
-  animation-timing-function: var(--ease);
+/* what rises begins below the page's end, which would make the page longer and bring a scrollbar */
+html.step-in #root {
+  overflow: clip;
 }
-::view-transition-old(flow-panel) {
-  animation: vt-out 180ms var(--ease) both;
+/* a photo that was scrolled away glides back under the header, and the old words go along. The picture has a
+   header in it, and its frame holds it back where a low window starts further down */
+html.step-in.photo-moves::view-transition-group(root),
+html.step-in.photo-moves::view-transition-old(root) {
+  clip-path: inset(calc(4rem + 1px) 0 0);
 }
-::view-transition-new(flow-panel) {
-  animation: vt-in 420ms var(--ease) 80ms both;
-}
-::view-transition-old(flow-stage),
-::view-transition-new(flow-stage) {
-  animation-duration: 300ms;
+html.step-in.photo-moves .vt-stage {
+  animation: vt-back 500ms var(--ease);
 }
 @keyframes vt-out {
   to {
     opacity: 0;
-    transform: translateY(-6px);
   }
 }
 @keyframes vt-in {
@@ -647,18 +703,14 @@
     transform: translateY(10px);
   }
 }
-/* the same step with more in it: old and new add up, so the words that stay keep their full colour */
-html.same-step::view-transition-old(flow-panel),
-html.same-step::view-transition-new(flow-panel) {
-  animation: vt-fade 300ms var(--ease) both;
-  mix-blend-mode: plus-lighter;
-}
-html.same-step::view-transition-new(flow-panel) {
-  animation-name: overlay-in;
-}
-@keyframes vt-fade {
+@keyframes vt-along {
   to {
-    opacity: 0;
+    transform: translateY(var(--moved));
+  }
+}
+@keyframes vt-back {
+  from {
+    transform: translateY(calc(-1 * var(--moved)));
   }
 }
 
@@ -684,12 +736,20 @@ html.theme-swap::view-transition-new(root) {
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    transition-duration: 0s !important; /* even 1ms would show the old state for one frame */
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+}
+
+/* for what comes where somebody may still be pressing: it hears nothing during the animation's delay, which stays when
+   motion is reduced */
+@keyframes hear-late {
+  from {
+    pointer-events: none;
   }
 }
 
@@ -715,6 +775,10 @@ html.theme-swap::view-transition-new(root) {
 .night-sky {
   transition: opacity 800ms var(--ease);
 }
+/* or the street stands still for 0.2 s when one has faded in, under the hand that moves the light */
+.night-sky + .night-sky {
+  will-change: opacity;
+}
 .night-sky[data-sky='cold'] {
   background: linear-gradient(180deg, #040a16 0, #0a2040 calc(var(--hz) * 0.4), #1f3478 calc(var(--hz) * 0.76), #3d50aa var(--hz));
 }
@@ -724,10 +788,9 @@ html.theme-swap::view-transition-new(root) {
 .night-sky[data-sky='hot'] {
   background: linear-gradient(180deg, #1a0e2a 0, #4d1637 calc(var(--hz) * 0.3), #8e1d2c calc(var(--hz) * 0.54), #b3261e calc(var(--hz) * 0.7), #e2583a calc(var(--hz) * 0.88), #f7a35c var(--hz));
 }
-/* the photo's edge melts into the night inside the light */
-.porch-edge {
-  mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent), linear-gradient(180deg, transparent, black 5%, black);
-  mask-composite: intersect;
+/* the sky inside the light: the porch photo's own, over the whole street */
+.night-day {
+  background: linear-gradient(180deg, #5c99dd, #6094c9 var(--hz));
 }
 /*
   The fix crosses the street from left to right. One number, how far it has come, moves the line and
@@ -751,9 +814,6 @@ html.theme-swap::view-transition-new(root) {
 }
 .night-behind {
   clip-path: inset(0 calc(100% - var(--fix-x)) 0 0);
-}
-.night-behind-lens {
-  clip-path: inset(0 calc(100% - (var(--fix-x) + var(--lens-shift, 0px)) / var(--lens-k)) 0 0);
 }
 .night-line {
   left: var(--fix-x);
@@ -839,6 +899,43 @@ html.theme-swap::view-transition-new(root) {
   }
   [role='switch'][aria-checked='true'] > span {
     background: HighlightText;
+  }
+  /* what lies over the page. The menu's and the messages' libraries say it has none */
+  [role='dialog'],
+  [role='alertdialog'],
+  [role='menu'],
+  [data-sonner-toast] {
+    outline: 1px solid !important;
+  }
+  /* The code's boxes. The real field lies over them, and its digits stay unseen */
+  [data-box] {
+    outline: 1px solid;
+    outline-offset: -1px;
+  }
+  [data-input-otp] {
+    forced-color-adjust: none;
+  }
+  [data-input-otp-container]:focus-within {
+    outline: 3px solid Highlight;
+    outline-offset: 4px;
+  }
+  .code-caret {
+    background: CanvasText;
+  }
+  /* how far the work on a photo is */
+  [role='progressbar'] > div > span {
+    outline: 1px solid;
+  }
+  [role='progressbar'] > div > span > span {
+    background: CanvasText;
+  }
+  .lucide {
+    color: inherit;
+  }
+  /* the ground a browser puts behind words would cover the line above it */
+  .big-word {
+    forced-color-adjust: none;
+    color: CanvasText;
   }
   :focus-visible,
   label:has(> [type='file']:focus-visible) {

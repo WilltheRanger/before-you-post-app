@@ -12,7 +12,10 @@ import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
 import { logOut, useSession } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
+import { navigate } from '@/lib/hash-location'
+import { goTo, hearBack, keepPlace, takeKeyboard } from '@/lib/place'
 import { readPrefs } from '@/lib/preferences'
+import { useMedia } from '@/lib/use-media'
 
 const LINKS = [
   ['How it works', '#how'],
@@ -21,11 +24,21 @@ const LINKS = [
   ['Limits', '#limits'],
 ] as const
 
-function scrollToId(e: React.MouseEvent, hash: string) {
-  // hash routing owns the URL, so in-page links scroll by id
+// hash routing owns the URL, so in-page links go by id
+function toSection(e: Event | React.MouseEvent, hash: string) {
+  if ('ctrlKey' in e && (e.ctrlKey || e.metaKey || e.shiftKey)) return // in another tab
   e.preventDefault()
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+  const section = document.getElementById(hash.slice(1))
+  if (!section) return
+  goTo(section)
+  takeKeyboard(section)
+}
+
+// home is the page that is open: its top. A page that is still coming is called off, as by any other link
+function toTop(e: React.MouseEvent) {
+  e.preventDefault()
+  navigate('/')
+  goTo(document.body)
 }
 
 /*
@@ -40,8 +53,9 @@ function scrollToId(e: React.MouseEvent, hash: string) {
   edge slants (data-nav-dark="slant", 10.5vw across the page), so there it switches where
   the edge crosses the middle of the bar, halfway down the slant.
 */
+const darkAt = new Map([[0, true]]) // by place, so that after Back it is right from its first frame. The page's top is dark
 function useOverDark() {
-  const [onDark, setOnDark] = React.useState(false)
+  const [onDark, setOnDark] = React.useState(() => !!darkAt.get(history.state?.y ?? 0))
   React.useEffect(() => {
     let raf = 0
     const check = () => {
@@ -50,21 +64,24 @@ function useOverDark() {
       if (!bar) return
       const r = bar.getBoundingClientRect()
       const mid = r.top + r.height / 2
-      setOnDark(
-        Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
-          const b = el.getBoundingClientRect()
-          const inset = el.dataset.navDark === 'slant' ? window.innerWidth * 0.0525 : 0
-          return b.top + inset <= mid && b.bottom - inset >= mid
-        }),
-      )
+      const dark = Array.from(document.querySelectorAll<HTMLElement>('[data-nav-dark]')).some((el) => {
+        const b = el.getBoundingClientRect()
+        const inset = el.dataset.navDark === 'slant' ? window.innerWidth * 0.0525 : 0
+        return b.top + inset <= mid && b.bottom - inset >= mid
+      })
+      darkAt.set(scrollY, dark)
+      setOnDark(dark)
     }
     const soon = () => {
       if (!raf) raf = requestAnimationFrame(check)
     }
-    check()
+    soon() // the page isn't at its place yet
     window.addEventListener('scroll', soon, { passive: true })
     window.addEventListener('resize', soon)
+    const ro = new ResizeObserver(soon) // once a phone is turned, some parts get their new heights a frame later
+    ro.observe(document.body)
     return () => {
+      ro.disconnect()
       window.removeEventListener('scroll', soon)
       window.removeEventListener('resize', soon)
       cancelAnimationFrame(raf)
@@ -75,10 +92,23 @@ function useOverDark() {
 
 export function SiteNav() {
   const [open, setOpen] = React.useState(false)
+  const picked = React.useRef('') // a section, in the small menu
   useCloseOnBack(open, () => setOpen(false))
+  React.useEffect(hearBack, [])
+  React.useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false) // a browser's Back moves the page behind it
+    window.addEventListener('popstate', close)
+    return () => window.removeEventListener('popstate', close)
+  }, [open])
+  const wide = useMedia('(min-width: 64rem)')
+  React.useEffect(() => {
+    if (wide) setOpen(false) // the bar has it all
+  }, [wide])
   const onDark = useOverDark()
   const session = useSession()
   return (
+    // nothing of it may hear presses at the window's upper edge: what does is what Chrome keeps in place when a phone is turned
     <header className="pointer-events-none sticky top-0 z-40 px-3 pt-3 md:px-8">
       <div
         data-nav-bar
@@ -89,7 +119,7 @@ export function SiteNav() {
           onDark && 'scheme-night',
         )}
       >
-        <Link href="/" aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
+        <Link href="/" onClick={toTop} aria-label="Before You Post, home" className="-my-2.5 justify-self-start rounded-md py-2.5">
           <Wordmark />
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
@@ -97,7 +127,7 @@ export function SiteNav() {
             <a
               key={href}
               href={href}
-              onClick={(e) => scrollToId(e, href)}
+              onClick={(e) => toSection(e, href)}
               className="nav-link text-body text-ink-1 hover:text-brand-ink"
             >
               {label}
@@ -121,9 +151,28 @@ export function SiteNav() {
           </Dialog.Trigger>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--overlay)] data-[state=open]:animate-[overlay-in_200ms_var(--ease)]" />
-            <Dialog.Content className="fixed inset-x-0 top-0 z-50 rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]">
+            <Dialog.Content
+              className="fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto overscroll-contain rounded-b-2xl bg-page px-6 pb-8 pt-5 md:px-12 data-[state=open]:animate-[sheet-up_300ms_var(--ease)]"
+              // from the last row Tab goes to the first, without scrolling there
+              onFocus={(e) => e.target.matches(':focus-visible') && e.target.scrollIntoView({ block: 'nearest' })}
+              onCloseAutoFocus={(e) => {
+                // the keyboard goes along, instead of back to the button
+                if (picked.current) toSection(e, picked.current)
+                picked.current = ''
+              }}
+            >
               <div className="flex h-12 items-center justify-between">
-                <Wordmark />
+                <Link
+                  href="/"
+                  onClick={(e) => {
+                    setOpen(false)
+                    toTop(e)
+                  }}
+                  aria-label="Before You Post, home"
+                  className="-my-2.5 rounded-md py-2.5"
+                >
+                  <Wordmark />
+                </Link>
                 <Dialog.Close className="-mr-1 grid size-11 place-items-center rounded-md text-ink-1 md:-mr-2" aria-label="Close menu">
                   <X className="size-6" strokeWidth={1.5} />
                 </Dialog.Close>
@@ -136,8 +185,9 @@ export function SiteNav() {
                     <a
                       href={href}
                       onClick={(e) => {
+                        e.preventDefault()
+                        picked.current = href
                         setOpen(false)
-                        scrollToId(e, href)
                       }}
                       className="flex h-12 items-center border-b border-hairline text-lead text-ink-1"
                     >
@@ -146,16 +196,10 @@ export function SiteNav() {
                   </li>
                 ))}
               </ul>
-              {/* the person's own pages, under the page's sections */}
+              {/* the person's own pages, under the page's sections. The menu stays open until they are there */}
               <ul className="mt-6 flex flex-col">
-                {session ? (
-                  <MenuRow href="/photos" onPick={() => setOpen(false)}>
-                    Saved photos
-                  </MenuRow>
-                ) : null}
-                <MenuRow href="/settings" onPick={() => setOpen(false)}>
-                  Settings
-                </MenuRow>
+                {session ? <MenuRow href="/photos">Saved photos</MenuRow> : null}
+                <MenuRow href="/settings">Settings</MenuRow>
                 {session ? (
                   <li>
                     <button
@@ -177,9 +221,7 @@ export function SiteNav() {
               <div className="mt-8 flex gap-2">
                 {session ? null : (
                   <Button asChild size="lg" variant="secondary" className="flex-1 bg-transparent px-4">
-                    <Link href="/login" onClick={() => setOpen(false)}>
-                      Log in
-                    </Link>
+                    <Link href="/login">Log in</Link>
                   </Button>
                 )}
                 <Button asChild size="lg" className="flex-1 px-4">
@@ -194,10 +236,10 @@ export function SiteNav() {
   )
 }
 
-function MenuRow({ href, onPick, children }: { href: string; onPick: () => void; children: React.ReactNode }) {
+function MenuRow({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <li>
-      <Link href={href} onClick={onPick} className="flex h-12 items-center border-b border-hairline text-lead text-ink-1">
+      <Link href={href} className="flex h-12 items-center border-b border-hairline text-lead text-ink-1">
         {children}
       </Link>
     </li>
@@ -233,14 +275,23 @@ const FOOTER_LINKS: [string, string][] = [
   ['All app screens', '#/screens'],
 ]
 
+let chosen: { level: Level; over: Level } | undefined // the level picked here, and the one in Settings at that time
+
 export function SiteFooter() {
-  // starts on the level picked in Settings; the link names a level only when it differs from that one
-  const [level, setLevel] = React.useState<Level>(() => readPrefs().level)
+  // starts on the level picked in Settings, or after Back on the one picked here, unless Settings has another one since;
+  // the link names a level only when it differs from the one in Settings
+  const own = readPrefs().level
+  const [level, setLevel] = React.useState(chosen?.over === own ? chosen.level : own)
+  const pick = (next: Level) => {
+    setLevel(next)
+    chosen = { level: next, over: own }
+  }
   return (
-    <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden text-night-ink-2">
+    <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden supports-[overflow:clip]:overflow-clip text-night-ink-2">
       <div
         aria-hidden
-        className="grain absolute inset-0 -z-10 [--grain:0.16] [clip-path:polygon(0_10.5vw,100%_0,100%_100%,0_100%)]"
+        // a little too long: at some widths the page ends on half a pixel, which would stay light
+        className="grain absolute inset-x-0 -bottom-0.5 top-0 -z-10 [--grain:0.16] [clip-path:polygon(0_10.5vw,100%_0,100%_100%,0_100%)]"
         style={{ backgroundImage: DUSK_FLIPPED }}
       />
       <div className="mx-auto max-w-[1344px] px-6 pt-[calc(10.5vw+200px)] md:px-12">
@@ -249,9 +300,9 @@ export function SiteFooter() {
             Fix your next photo before it goes out
           </h2>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-            <PrivacyLevel value={level} onChange={setLevel} className="w-full sm:w-[264px]" />
+            <PrivacyLevel value={level} onChange={pick} className="w-full sm:w-[264px]" />
             <Button asChild size="lg">
-              <Link href={level === readPrefs().level ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
+              <Link href={level === own ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
             </Button>
           </div>
         </Reveal>
@@ -263,7 +314,7 @@ export function SiteFooter() {
               <li key={l}>
                 <a
                   href={h}
-                  onClick={h.startsWith('#/') ? undefined : (e) => scrollToId(e, h)}
+                  onClick={h.startsWith('#/') ? keepPlace : (e) => toSection(e, h)}
                   className="inline-flex h-11 items-center text-body text-night-ink-2 transition-colors duration-[var(--dur-press)] hover:text-night-ink-1"
                 >
                   {l}

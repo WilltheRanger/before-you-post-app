@@ -60,6 +60,9 @@ test('the work is said as it starts and moves on, and it ends on both answers', 
   const own = { scored: true, clues: [], shares: false }
 
   assert.equal(say('start'), '')
+  // the warning about a level comes with it on the screen
+  assert.deepEqual(['strong', 'max'].map((level) => say('consent', { level })), ['', 'Max changes more of the photo. It may look edited.'])
+  assert.equal(say('consent', { level: 'max', own: { why: 'That’s the limit for now.' } }), '')
   const sign = { ...own, clues: [porch.clues[0]] }
   const steps = [0, 1, 2, 3].map((progress) => say('scan', { progress, own: sign }))
   assert.equal(new Set(steps).size, 3)

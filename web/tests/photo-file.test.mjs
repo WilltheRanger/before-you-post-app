@@ -9,11 +9,17 @@ test('an empty file is called empty, and only a big one too big', () => {
   assert.match(refusal({ size: MAX_MB * 1024 * 1024 + 1 }), new RegExp(`up to ${MAX_MB} MB`))
 })
 
-// a browser with just enough in it to open a photo and draw it; `paints` is whether drawing leaves anything
-function browser(t, paints) {
+// a browser with just enough in it to open a photo and draw it; `paints` is whether drawing leaves anything, `hands` what
+// it says is there
+function browser(t, paints, hands = (pixel) => pixel) {
   const opened = []
-  let alpha = 0 // of the canvas: the white ground counts as well, if it comes before the look
-  const ctx = { drawImage: () => paints && (alpha = 255), fillRect: () => (alpha = 255), getImageData: () => ({ data: [0, 0, 0, alpha] }) }
+  let pixel = [0, 0, 0, 0] // of the canvas: the white ground counts as well, if it comes before the look
+  const ctx = {
+    drawImage: () => paints && (pixel = [90, 80, 70, 255]),
+    fillRect: () => (pixel = [...ctx.fillStyle.match(/\w{2}/g).map((x) => parseInt(x, 16)), 255]),
+    clearRect: () => (pixel = [0, 0, 0, 0]),
+    getImageData: () => ({ data: hands(pixel) }),
+  }
   const canvas = { getContext: () => ctx, toBlob: (done, type) => done(new Blob(['copy'], { type })) }
   globalThis.document = { createElement: () => canvas }
   globalThis.Image = class {
@@ -48,5 +54,11 @@ test('the copy to send is not drawn from the picture on the page', async (t) => 
 
 test('a copy with nothing on it is never sent', async (t) => {
   browser(t, false)
+  assert.equal(await copyToSend(new Blob(['a photo'])), null)
+})
+
+// as Tor Browser does, against fingerprinting
+test('nor is one from a browser that hands out made-up pixels', async (t) => {
+  browser(t, true, () => [212, 9, 140, 255])
   assert.equal(await copyToSend(new Blob(['a photo'])), null)
 })

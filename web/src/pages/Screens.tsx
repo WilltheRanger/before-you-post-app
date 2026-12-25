@@ -83,7 +83,7 @@ function useBoardScale() {
 export default function Screens() {
   const scale = useBoardScale()
   return (
-    <div className="min-h-dvh bg-raised">
+    <main className="min-h-dvh bg-raised">
       <header className="mx-auto flex max-w-[1600px] flex-wrap items-end justify-between gap-6 px-6 pb-8 pt-10 md:px-12">
         <div className="flex flex-col gap-2">
           <Button asChild variant="link" className="self-start">
@@ -98,7 +98,7 @@ export default function Screens() {
           <Link href="/check">Try the flow</Link>
         </Button>
       </header>
-      <main className="mx-auto grid max-w-[1600px] grid-cols-[repeat(auto-fill,minmax(min(414px,100%),1fr))] gap-x-8 gap-y-14 px-6 pb-24 md:px-12">
+      <div className="mx-auto grid max-w-[1600px] grid-cols-[repeat(auto-fill,minmax(min(414px,100%),1fr))] gap-x-8 gap-y-14 px-6 pb-24 md:px-12">
         {BOARD.map((b, i) => (
           <Board key={b.title} n={i + 1} title={b.title}>
             <PhoneScreen ctx={b.ctx} scale={scale} label={b.title} />
@@ -158,8 +158,8 @@ export default function Screens() {
         <Board n={27} title="No accounts yet">
           <AuthPhone label="No accounts yet" mode="login" off />
         </Board>
-      </main>
-    </div>
+      </div>
+    </main>
   )
 }
 

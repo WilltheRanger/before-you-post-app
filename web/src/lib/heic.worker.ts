@@ -1,5 +1,6 @@
 import libheif from 'libheif-js/libheif-wasm/libheif.js'
 import wasmUrl from 'libheif-js/libheif-wasm/libheif.wasm?url'
+import { toSrgb } from './p3'
 
 // The parts of libheif used here. The package's own types leave most of them out.
 type Handle = { is_primary(): boolean; handle: unknown }
@@ -42,6 +43,12 @@ async function jpeg({ bytes, edge, p3 }: Job) {
     resizeQuality: 'high',
   })
   const canvas = new OffscreenCanvas(small.width, small.height)
-  canvas.getContext('2d')!.drawImage(small, 0, 0)
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(small, 0, 0)
+  if (p3 && rows.colorSpace !== 'display-p3') {
+    const photo = ctx.getImageData(0, 0, small.width, small.height)
+    toSrgb(photo.data)
+    ctx.putImageData(photo, 0, 0)
+  }
   return canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })
 }

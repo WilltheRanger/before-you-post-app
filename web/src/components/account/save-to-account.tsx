@@ -4,11 +4,13 @@ import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { ResponsiveSheet } from '@/components/ui/sheet'
-import { savePhoto, useSession } from '@/lib/account'
+import { currentSession, savePhoto, useSession } from '@/lib/account'
 import { cn } from '@/lib/utils'
 import { useAuthFlow, type AuthMode, type AuthStep } from './auth'
 
 type SaveInput = Parameters<typeof savePhoto>[0]
+
+let failed = 0 // each message has its own name: one on its way out takes the next of its name with it
 
 /*
   "Save to your account" on a fixed photo. A quiet row, not a third button in the action bar: the
@@ -31,6 +33,10 @@ export function SaveToAccount({
   const [saved, setSaved] = React.useState(already)
   const [asking, setAsking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
+  // which log in sheet: closed, it keeps the email and the step, and only after a log in is the next one new
+  const [sheet, setSheet] = React.useState(0)
+  const logins = React.useRef(0)
+  React.useEffect(() => void (session && logins.current++), [session])
 
   async function save() {
     setBusy(true)
@@ -39,8 +45,11 @@ export function SaveToAccount({
       // the row itself turns into the confirmation, with its own View link, so no toast repeats it
       setSaved(true)
       onSaved?.()
+      toast.dismiss(`unsaved-${failed}`)
     } catch {
-      toast('We couldn’t save this photo. Try again.')
+      toast.dismiss(`unsaved-${failed}`)
+      // private windows and full disks: another try would end the same
+      toast('We couldn’t save this photo. Download it instead.', { id: `unsaved-${++failed}`, duration: 4000 })
     } finally {
       setBusy(false)
     }
@@ -48,8 +57,9 @@ export function SaveToAccount({
 
   return (
     <div className={cn('-my-2 flex min-h-11 items-center justify-between gap-3', className, saved && 'mr-0')}>
-      {/* mounted from the start, empty, so screen readers hear the line when it fills in */}
-      <p role="status" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
+      {/* mounted from the start, empty, so screen readers hear the line when it fills in. An open sheet hides all from
+          them but what says aria-live, and it is still on its way out by then */}
+      <p role="status" aria-live="polite" className={saved ? 'flex items-center gap-2 text-small text-ink-1' : 'sr-only'}>
         {saved ? (
           <>
             <BookmarkCheck aria-hidden className="size-[18px] text-ink-3" strokeWidth={1.5} />
@@ -69,44 +79,57 @@ export function SaveToAccount({
           variant="ghost"
           className="-ml-2 px-2 text-small"
           disabled={busy}
-          onClick={() => (session ? void save() : setAsking(true))}
+          onClick={() => {
+            if (currentSession()) return void save() // it may have run out since the page was drawn
+            setSheet(logins.current)
+            setAsking(true)
+          }}
         >
           <BookmarkPlus strokeWidth={1.5} />
-          {busy ? 'Saving…' : 'Save to your account'}
+          <span>{busy ? 'Saving…' : 'Save to your account'}</span>
         </Button>
       )}
-      {asking ? (
-        <SaveSheet
-          onClose={() => setAsking(false)}
-          onDone={() => {
-            setAsking(false)
-            void save()
-          }}
-        />
-      ) : null}
+      <SaveSheet
+        key={sheet}
+        open={asking}
+        onClose={() => setAsking(false)}
+        onDone={() => {
+          setAsking(false)
+          void save()
+        }}
+      />
     </div>
   )
 }
 
-/* The log in flow, worded around saving. Mounted only while open, so it starts fresh each time. */
-function SaveSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const { flow, body } = useSaveAuth(onDone)
+/* The log in flow, worded around saving. It is kept while it is closed: a stray press beside it costs nobody the email
+   or the code that is on its way. */
+function SaveSheet({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
+  // closed while the server was still answering: they are logged in, and nothing else happens
+  const here = React.useRef(open)
+  React.useEffect(() => void (here.current = open), [open])
+  const { flow, body } = useSaveAuth((created) => {
+    if (!here.current) return
+    toast(created ? 'Account created' : 'Logged in')
+    onDone()
+  })
   return (
-    <ResponsiveSheet open onOpenChange={(o) => !o && onClose()} title={flow.title} description={flow.lead}>
+    <ResponsiveSheet open={open} onOpenChange={(o) => !o && onClose()} title={flow.title} description={flow.lead}>
       {body}
     </ResponsiveSheet>
   )
 }
 
-export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; email?: string; code?: string; again?: boolean; mode?: AuthMode }, board = false) {
+export function useSaveAuth(
+  onDone: (created: boolean) => void,
+  initial?: { step?: AuthStep; email?: string; code?: string; again?: boolean; mode?: AuthMode },
+  board = false,
+) {
   const [mode, setMode] = React.useState<AuthMode>(initial?.mode ?? 'login')
-  const lead = 'Saved photos stay in this browser until you delete them. We never keep the original.'
+  const lead = 'Saved photos stay in this browser. We never keep the original.'
   const flow = useAuthFlow({
     mode,
-    onDone: (_email, created) => {
-      toast(created ? 'Account created' : 'Logged in')
-      onDone()
-    },
+    onDone: (_email, created) => onDone(created),
     copy: mode === 'signup' ? { title: 'Create an account to save it', lead } : { title: 'Log in to save this photo', lead },
     initial,
     board,
@@ -116,7 +139,7 @@ export function useSaveAuth(onDone: () => void, initial?: { step?: AuthStep; ema
       {flow.form}
       {flow.step === 'email' ? (
         <p className="mt-6 text-body text-ink-2">
-          {mode === 'login' ? 'New here? ' : 'Have an account? '}
+          <span>{mode === 'login' ? 'New here? ' : 'Have an account? '}</span>
           <button
             type="button"
             onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}

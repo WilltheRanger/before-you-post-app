@@ -37,6 +37,21 @@ export function applyTheme(theme: Theme = read()) {
   }
 }
 
+let circle: ViewTransition | undefined // the newest one
+let pressed: { x: number; y: number } | undefined // while it opened
+
+/* While a circle opens the browser gives every press to <html>: it ends the circle and goes on to what it was meant for. */
+function pass(e: MouseEvent) {
+  if (e.detail !== 1) return // a key, or the second half of a double press, which changes nothing
+  pressed = { x: e.clientX, y: e.clientY }
+  if (e.target !== document.documentElement) return
+  circle?.skipTransition()
+  const meant = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('a, button, label')
+  meant?.focus({ preventScroll: true }) // as a press does
+  if (meant?.ariaHasPopup === 'menu') meant.dispatchEvent(new PointerEvent('pointerdown', e)) // a menu opens on the way down
+  meant?.dispatchEvent(new MouseEvent('click', e)) // with the keys that are held
+}
+
 /*
   A new theme opens as a circle from the point pressed (a View Transition). Without one, or under
   reduced motion, it switches at once.
@@ -45,20 +60,29 @@ export function useTheme() {
   const [theme, setTheme] = React.useState<Theme>(read)
   React.useEffect(() => applyTheme(theme), [theme])
   const swap = React.useCallback((next: Theme, from?: { x: number; y: number }) => {
-    const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
-    if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return setTheme(next)
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return setTheme(next)
     const root = document.documentElement
-    const x = from?.x ?? innerWidth / 2
-    const y = from?.y ?? innerHeight
+    const { x, y } = pressed ?? from ?? { x: innerWidth / 2, y: innerHeight }
     root.style.setProperty('--swap-x', `${x}px`)
     root.style.setProperty('--swap-y', `${y}px`)
     root.style.setProperty('--swap-r', `${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px`)
     root.classList.add('theme-swap')
-    const t = doc.startViewTransition(() => {
+    const t = document.startViewTransition(() => {
       applyTheme(next)
       flushSync(() => setTheme(next))
     })
-    t.finished.finally(() => root.classList.remove('theme-swap'))
+    circle = t
+    root.addEventListener('click', pass, true)
+    t.ready.catch(() => {}) // ended before it began
+    t.finished.finally(() => {
+      if (circle !== t) return // the next one is on
+      root.classList.remove('theme-swap')
+      setTimeout(() => {
+        if (circle !== t) return
+        root.removeEventListener('click', pass, true)
+        pressed = undefined
+      }, 300) // a press may begin on the circle and end after it
+    })
   }, [])
   return [theme, swap] as const
 }

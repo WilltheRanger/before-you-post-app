@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isDisplayP3, isHeic, shortFormatList } from '../src/lib/heic.ts'
+import { toSrgb } from '../src/lib/p3.ts'
 
 const u16 = (n) => [(n >> 8) & 255, n & 255]
 const u32 = (n) => [...u16(n >>> 16), ...u16(n)]
@@ -79,4 +80,23 @@ test('Display P3 is told by the profile or by its number', () => {
   assert.equal(isDisplayP3(new Uint8Array([...box('colr', ascii('nclx'), u16(12), u16(13), u16(6))])), true)
   assert.equal(isDisplayP3(new Uint8Array([...box('colr', ascii('nclx'), u16(1), u16(13), u16(6))])), false)
   assert.equal(isDisplayP3(new Uint8Array(ascii('Display P3'))), false)
+})
+
+test('an iPhone’s colours keep their looks in a browser that knows only sRGB', () => {
+  // the same colours, written in Display P3 and in sRGB
+  const colours = [
+    [[234, 51, 35], [255, 0, 0]],
+    [[117, 251, 76], [0, 255, 0]],
+    [[0, 0, 245], [0, 0, 255]],
+    [[128, 128, 128], [128, 128, 128]],
+    [[255, 255, 255], [255, 255, 255]],
+    [[0, 0, 0], [0, 0, 0]],
+  ]
+  const pixels = new Uint8ClampedArray(colours.flatMap(([p3]) => [...p3, 200]))
+  toSrgb(pixels)
+  colours.forEach(([, srgb], i) => {
+    const [r, g, b, a] = pixels.subarray(4 * i)
+    assert.ok([r, g, b].every((v, k) => Math.abs(v - srgb[k]) <= 3), `${[r, g, b]} for ${srgb}`)
+    assert.equal(a, 200)
+  })
 })

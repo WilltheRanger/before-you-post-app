@@ -46,7 +46,8 @@ export function PhotoSlot({
   return (
     <div
       data-slot={slot}
-      className={cn('relative w-full overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
+      // a mouse that pulls at a photo marks no words, on it or beside it
+      className={cn('relative w-full select-none overflow-hidden bg-slot', src && 'on-photo', screen && 'ring-1 ring-[var(--hairline-strong)]', radius, className)}
       style={{ aspectRatio: aspect }}
     >
       {slot ? <span role="img" aria-label={slot} className="absolute inset-0" /> : null}
@@ -55,7 +56,7 @@ export function PhotoSlot({
           src={src}
           alt=""
           draggable={false}
-          decoding="async"
+          decoding={eager ? 'sync' : 'async'} // the photo of a step comes with its frame, not a moment after it
           loading={eager ? 'eager' : 'lazy'}
           onContextMenu={locked ? (e) => e.preventDefault() : undefined}
           className={cn(
@@ -160,6 +161,9 @@ export function ClueOutline({
   labelStyle?: React.CSSProperties
 }) {
   const t = TONE[tone]
+  // pointed at in the list, its lines get stronger and its fill stays as it is, so what it marks can still be read
+  const line = highlight ? 2.5 : 1.5
+  const halo = `0 0 0 ${highlight ? 3 : 1}px var(--marker-halo)`
   // a label sits above the box, flush with whichever side keeps it inside the photo
   const flushRight = rect.x + rect.w / 2 > 58
   // a box at the photo's edge (a skyline, say) takes its label inside: the frame would cut it off
@@ -173,7 +177,7 @@ export function ClueOutline({
   return (
     <div
       aria-hidden
-      className="absolute"
+      className="absolute select-none forced-color-adjust-none"
       style={{
         left: `${rect.x}%`,
         top: `${rect.y}%`,
@@ -186,12 +190,10 @@ export function ClueOutline({
       <div
         className="absolute inset-0 rounded-[6px] transition-[box-shadow] duration-[var(--dur-press)]"
         style={{
-          boxShadow: t.dash
-            ? '0 0 0 1px var(--marker-halo)'
-            : `inset 0 0 0 ${highlight ? 2.5 : 1.5}px ${t.stroke}, 0 0 0 1px var(--marker-halo)`,
-          outline: t.dash ? `1.5px dashed ${t.stroke}` : undefined,
-          outlineOffset: t.dash ? '-1.5px' : undefined,
-          background: highlight ? 'var(--marker-halo)' : `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
+          boxShadow: t.dash ? halo : `inset 0 0 0 ${line}px ${t.stroke}, ${halo}`,
+          outline: t.dash ? `${line}px dashed ${t.stroke}` : undefined,
+          outlineOffset: t.dash ? `${-line}px` : undefined,
+          background: `color-mix(in oklab, ${t.stroke} 8%, transparent)`,
         }}
       />
       {/* data-whole: the divider of a before and after keeps off it (compare-slider.tsx) */}
@@ -199,7 +201,7 @@ export function ClueOutline({
         <span
           data-whole
           className={cn(
-            'absolute inline-flex h-6 items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
+            'absolute inline-flex h-6 select-none items-center whitespace-nowrap rounded-[6px] px-2 text-small font-medium shadow-[0_1px_2px_var(--marker-halo),0_4px_12px_-4px_rgb(10_37_64/0.35)]',
             labelBelow && 'top-full mt-1.5',
             tone === 'change' ? 'bg-change text-change-ink' : 'bg-marker text-marker-ink',
           )}

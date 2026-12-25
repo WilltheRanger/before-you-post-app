@@ -91,10 +91,14 @@ export function SettingsScreen(s: SettingsState) {
                 <p className="text-body text-ink-2">Log in to save fixed photos and come back to them later.</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button asChild size="tall">
-                    <Link href="/login?next=/settings">Log in</Link>
+                    <Link href="/login?next=/settings" replace>
+                      Log in
+                    </Link>
                   </Button>
                   <Button asChild size="tall" variant="secondary">
-                    <Link href="/signup?next=/settings">Create an account</Link>
+                    <Link href="/signup?next=/settings" replace>
+                      Create an account
+                    </Link>
                   </Button>
                 </div>
               </div>
@@ -108,7 +112,15 @@ export function SettingsScreen(s: SettingsState) {
               {/* the close-up stands beside the words, and under them in a narrow card */}
               <div className="flex gap-4 px-5 py-5 @max-xl:flex-wrap">
                 <Caught fixed={s.screenSecurity} className="aspect-[7/4] w-[168px] @max-xl:order-last @max-xl:aspect-[3/1] @max-xl:w-full" />
-                <label htmlFor={`${ids}-guard`} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1">
+                <label
+                  htmlFor={`${ids}-guard`}
+                  // Firefox lets a click go by when the hand slips 3 px, so pass it on here
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.currentTarget.control?.click()
+                  }}
+                  className="flex min-w-0 flex-1 cursor-pointer select-none flex-col gap-1"
+                >
                   <span id={`${ids}-guard-name`} className="text-body text-ink-1">
                     Keep originals off screen
                   </span>
@@ -146,12 +158,13 @@ export function SettingsScreen(s: SettingsState) {
           <Group id={`${ids}-delete`} title="Delete" Sub={Sub}>
             <Card>
               <Row asChild>
-                <button type="button" className="w-full text-left hover:bg-raised disabled:pointer-events-none" disabled={!count} onClick={() => setAsking('photos')}>
+                {/* tabIndex: Safari gives a button the focus only then, and the question gives it back */}
+                <button type="button" tabIndex={0} className="w-full text-left hover:bg-raised disabled:pointer-events-none" disabled={!count} onClick={() => setAsking('photos')}>
                   <span className={cn('text-body', count ? 'text-danger-ink' : 'text-ink-3')}>Delete all saved photos</span>
                 </button>
               </Row>
               <Row asChild>
-                <button type="button" className="w-full text-left hover:bg-raised" onClick={() => setAsking('account')}>
+                <button type="button" tabIndex={0} className="w-full text-left hover:bg-raised" onClick={() => setAsking('account')}>
                   <span className="text-body text-danger-ink">Delete account</span>
                 </button>
               </Row>
@@ -168,13 +181,13 @@ export function SettingsScreen(s: SettingsState) {
         open={asking === 'photos'}
         onOpenChange={(o) => !o && setAsking(null)}
         title={`Delete ${asked.current === 1 ? 'your saved photo' : `all ${asked.current} saved photos`}?`}
-        description="They’re removed from your account. Copies you downloaded stay where you put them. This can’t be undone."
-        action="Delete photos"
+        description={`${asked.current === 1 ? 'It’s' : 'They’re'} removed from your account. Copies you downloaded stay where you put them. This can’t be undone.`}
+        action={asked.current === 1 ? 'Delete photo' : 'Delete photos'}
         onAction={async () => {
           if (s.board) return
           try {
             await deleteAllSaved()
-            toast('Saved photos deleted')
+            toast(asked.current === 1 ? 'Saved photo deleted' : 'Saved photos deleted')
           } catch (e) {
             toast(e instanceof LoginError ? e.message : 'We couldn’t delete these photos. Try again.')
           }
@@ -252,9 +265,11 @@ function Card({ children }: { children: React.ReactNode }) {
   )
 }
 
-/* One row of a card: the name on the left, its value or control on the right. */
+/* One row of a card: the name on the left, its value or control on the right. The card cuts off what is outside it,
+   so the ring of a focused row is inside the row. */
 function Row({ children, asChild = false }: { children: React.ReactNode; asChild?: boolean }) {
-  const cls = 'flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors duration-[var(--dur-press)]'
+  const cls =
+    'flex min-h-14 items-center justify-between gap-4 px-5 py-3 transition-colors duration-[var(--dur-press)] focus-visible:rounded-xl focus-visible:-outline-offset-4!'
   if (asChild && React.isValidElement<{ className?: string }>(children))
     return React.cloneElement(children, { className: cn(cls, children.props.className) })
   return <div className={cls}>{children}</div>

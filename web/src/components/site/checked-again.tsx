@@ -5,6 +5,7 @@ import type { CompareHandle } from '@/components/product/compare-handle'
 import { CompareSlider } from '@/components/product/compare-slider'
 import { VerdictChip } from '@/components/product/verdict-chip'
 import { getSample } from '@/lib/samples'
+import { useRunInSight } from '@/lib/in-sight'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +26,7 @@ const ALL = CLUES.length + 1
 const [W, H] = [928, 1152]
 // What stays in the frame whatever its shape, in the photo's own pixels: the pass and some of the table.
 const KEEP = { x: 30, y: 366, w: 620, h: 660 }
+const NAME = 478 // just above it
 // Where the divider comes to rest: just left of the name and the route, so the new ones can be read, with half
 // the barcode still the original's.
 const REST = 288
@@ -36,7 +38,8 @@ function cropFor(aspect: number) {
     w = h * aspect
   }
   const inside = (v: number, max: number) => Math.max(0, Math.min(max, v))
-  return { x: inside(KEEP.x + (KEEP.w - w) / 2, W - w), y: inside(KEEP.y + (KEEP.h - h) / 2, H - h), w, h, W, H }
+  // in a very wide window the pass doesn't fit whole: it begins with the name
+  return { x: inside(KEEP.x + (KEEP.w - w) / 2, W - w), y: inside(Math.min(KEEP.y + (KEEP.h - h) / 2, NAME), H - h), w, h, W, H }
 }
 
 /*
@@ -59,6 +62,7 @@ const MARKS: { type: string; points: Pt[]; axis: [Pt, Pt]; width: number }[] = [
 export function CheckedAgain() {
   const reduced = useReducedMotion()
   const frame = React.useRef<HTMLDivElement>(null)
+  useRunInSight(frame) // the dots of its label
   // the photo comes in once its frame has been measured, before anything is painted
   const [aspect, setAspect] = React.useState<number | null>(null)
   const [inView, setInView] = React.useState(false)
@@ -140,7 +144,7 @@ export function CheckedAgain() {
               >
                 {/* data in the file has nothing to highlight, so it shows a file mark */}
                 {c.rect ? (
-                  <span aria-hidden className="h-2.5 w-4 shrink-0 rounded-[3px] bg-highlight" />
+                  <span aria-hidden className="h-2.5 w-4 shrink-0 rounded-[3px] bg-highlight forced-color-adjust-none" />
                 ) : (
                   <File aria-hidden className="h-3.5 w-4 shrink-0 text-ink-2" strokeWidth={2} />
                 )}
@@ -156,7 +160,6 @@ export function CheckedAgain() {
       >
         <div
           ref={frame}
-          onPointerDownCapture={() => setCount(ALL)}
           className="relative aspect-[4/5] w-full max-h-[calc(100svh-24px)] overflow-hidden bg-slot sm:aspect-[5/4] lg:aspect-auto lg:h-[clamp(500px,calc(100svh-150px),720px)] lg:rounded-r-2xl"
         >
           {view ? (
@@ -166,6 +169,7 @@ export function CheckedAgain() {
               initial={Math.round(((REST - view.x) / view.w) * 100)}
               from={100}
               wait={read < ALL}
+              onTake={() => setCount(ALL)}
               handle={Handle}
               originalMarks={false}
               radius="rounded-none"

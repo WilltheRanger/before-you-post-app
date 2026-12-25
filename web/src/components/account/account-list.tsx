@@ -5,6 +5,7 @@ import { Circle } from '@/components/account/account-menu'
 import { navigate } from '@/lib/hash-location'
 import { logOut } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
+import { HASTE_MS } from '@/lib/haste'
 import { toast } from '@/lib/toast'
 
 /*
@@ -15,16 +16,26 @@ export function AccountList({ email, className, byKey }: { email: string; classN
   const first = React.useRef<HTMLDivElement>(null)
   const start = React.useRef(byKey)
   const [open, setOpen] = React.useState(true)
+  const mouse = React.useRef(false)
   useCloseOnBack(open, () => setOpen(false))
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
-      <DropdownMenu.Trigger asChild>
+      {/* a mouse opens it on the way down; a finger may be about to scroll, so for it the click does */}
+      <DropdownMenu.Trigger
+        asChild
+        onPointerDown={(e) => {
+          mouse.current = e.pointerType === 'mouse'
+          if (!mouse.current) e.defaultPrevented = true // only Radix passes over the press: the browser still gives the circle the focus
+        }}
+        onClick={(e) => (e.detail && mouse.current) || setOpen(true)}
+      >
         <Circle email={email} className={className} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
           sideOffset={6}
+          onPointerDownOutside={onlyCloses}
           onFocus={() => {
             if (!start.current) return
             start.current = false
@@ -55,6 +66,25 @@ export function AccountList({ email, className, byKey }: { email: string; classN
   )
 }
 
+/* The press beside the menu that closes it does nothing else, nor does the second one of a double press: the photo that
+   lies there stays closed. */
+function onlyCloses({ detail }: CustomEvent<{ originalEvent: PointerEvent }>) {
+  const { timeStamp, clientX, clientY } = detail.originalEvent
+  const hush = (e: MouseEvent) => {
+    if (!e.detail) return // a key's click, which is a new one
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  // a press that became a scroll has no click to wait for
+  const next = (e: PointerEvent) => {
+    if (e.timeStamp - timeStamp < HASTE_MS && Math.hypot(e.clientX - clientX, e.clientY - clientY) < 24) return
+    removeEventListener('click', hush, true)
+    removeEventListener('pointerdown', next, true)
+  }
+  addEventListener('click', hush, true)
+  addEventListener('pointerdown', next, true)
+}
+
 function Item({
   ref,
   icon: Icon,
@@ -70,6 +100,7 @@ function Item({
     <DropdownMenu.Item
       ref={ref}
       onSelect={onSelect}
+      onKeyDown={(e) => e.repeat && e.key === ' ' && e.preventDefault()} // still held from opening the menu
       className="flex h-11 cursor-pointer select-none items-center gap-3 rounded-lg px-3 text-body text-ink-1 outline-none data-[highlighted]:bg-raised"
     >
       <Icon className="size-[18px] text-ink-3" strokeWidth={1.5} />

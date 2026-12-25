@@ -25,6 +25,7 @@ import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/ph
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
 import { play, played } from '@/lib/recording'
+import { stayAwake } from '@/lib/awake'
 import { capabilities, closed, type Capabilities } from '@/lib/server'
 import { download, share } from '@/lib/share'
 import { spoken } from '@/lib/spoken'
@@ -46,16 +47,46 @@ type Upload = {
   saved: string[]
 }
 
+const photoTop = () => document.querySelector('.vt-stage')?.getBoundingClientRect().top ?? NaN
+let latest: ViewTransition
+
+// Two fingers have zoomed in, so somebody is looking closely at the photo. It stays put, and so does their view
+const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01
+
+/*
+  Every step starts at its top, or, in a window too low for its photo and its words (a page at 200%), at the words.
+  Gives back how far down the page its headline is gone.
+*/
+function toStart() {
+  window.scrollTo({ top: 0 })
+  const headline = document.querySelector('.vt-stage + .vt-panel h1')
+  const gone = (headline?.getBoundingClientRect().top ?? 0) - 64
+  if (!zoomed()) headline?.scrollIntoView({ block: 'nearest' })
+  return gone
+}
+
 /*
   Step changes run inside a View Transition: the panel's words cross-fade with a short rise and the
   photo's marks cross-fade in place (styles in globals.css). Browsers without it, and reduced motion,
   simply change step. With `more`, the step stays and gets more in it: the words that were there don't dim.
+  What a transition takes a picture of hears no press until it is over, so it takes the old step alone.
 */
 function softly(update: () => void, more = false) {
   if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update()
-  document.documentElement.classList.toggle('same-step', more)
+  const { classList, style } = document.documentElement
+  classList.remove('step-in')
+  const change = (latest = document.startViewTransition(() => {
+    const before = photoTop()
+    flushSync(update)
+    const moved = photoTop() - before || 0 // a scrolled page goes back to its top
+    style.setProperty('--moved', `${moved}px`)
+    classList.toggle('photo-moves', !!moved)
+    classList.toggle('same-step', more)
+    classList.add('step-in')
+  }))
   // a change that comes before the last one has settled skips it, which is fine and not an error
-  document.startViewTransition(() => flushSync(update)).ready.catch(() => {})
+  change.ready.catch(() => {})
+  void change.finished.then(() => change === latest && classList.remove('step-in'))
 }
 
 // The steps a link can open on. Consent and "not scored" need a photo of the person's own: a sample
@@ -97,10 +128,31 @@ export default function Check() {
 
   const view = capturing ? 'camera' : step
   const last = React.useRef<string>(view)
+  const readOn = React.useRef(0) // whoever is further down than this has read on
   React.useLayoutEffect(() => {
-    if (last.current !== view) toHeading()
+    if (last.current !== view) {
+      toHeading()
+      setHovered(null) // the list it was in is gone, and never says that the mouse has left
+      readOn.current = toStart()
+    }
     last.current = view
   }, [view])
+  // it starts again when a phone is turned or the page is zoomed, unless somebody has read on
+  React.useEffect(() => {
+    // an iPhone's innerWidth shrinks under two fingers, a computer's clientWidth beside a scrollbar
+    const wide = () => Math.max(window.innerWidth, document.documentElement.clientWidth)
+    let width = wide()
+    const resized = () => {
+      if (wide() === width) return // only a phone's own bars, which come and go
+      width = wide()
+      if (zoomed()) return void (readOn.current = 0) // their place stays theirs until the next step
+      requestAnimationFrame(() => {
+        if (window.scrollY < readOn.current) readOn.current = toStart()
+      })
+    }
+    window.addEventListener('resize', resized)
+    return () => window.removeEventListener('resize', resized)
+  }, [])
 
   const [upload, setUpload] = React.useState<Upload | null>(null)
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
@@ -113,7 +165,8 @@ export default function Check() {
   const [demo, setDemo] = React.useState(false)
   const [accounts, setAccounts] = React.useState(true)
   const [sent, setSent] = React.useState<Sent>()
-  const had = React.useRef<{ sample: Sample; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
+  const had = React.useRef<{ sample: Sample; clues: Clue[]; step: StepId; why: string; level: Level }>(undefined) // before a stronger level
+  const tries = React.useRef(0)
   const lost = copy && copy !== kept ? unsaved(sample.clues, !!upload?.camera) : undefined
   const mayDrop = useLosable(upload && step === 'scan' ? 'Your photo is still being fixed.' : lost)
   const server = React.useRef<Promise<Capabilities> | null>(null)
@@ -141,8 +194,13 @@ export default function Check() {
     setSample(opened.sample)
     setCapturing(false)
     setStep('start')
-    window.scrollTo({ top: 0 })
+    toast.dismiss() // what was said is about the photo they leave
   }
+
+  // a sample's fixed photo comes while its first steps play, or the close-ups and the answer would begin empty
+  React.useEffect(() => {
+    if (!upload && step !== 'start' && sample.photo) new Image().src = sample.photo.fixed
+  }, [upload, step, sample])
 
   // the steps of a sample with prepared answers advance one at a time, then the flow moves on
   React.useEffect(() => {
@@ -179,6 +237,7 @@ export default function Check() {
     if (step !== 'scan' || upload || !recording) return
     const ctrl = new AbortController()
     async function show(answer: NonNullable<Sample['recording']>) {
+      await new Promise(requestAnimationFrame) // opened in a tab behind, it waits until somebody looks
       if (!(await play(answer, follow, ctrl.signal))) return
       await lastTick()
       if (ctrl.signal.aborted) return
@@ -186,7 +245,6 @@ export default function Check() {
       softly(() => {
         setSample(end.sample)
         setStep(end.outcome)
-        window.scrollTo({ top: 0 })
       })
     }
     void show(recording)
@@ -201,17 +259,17 @@ export default function Check() {
       if (s === 'start') return reset()
       if (s === 'scan' || s === 'fixing') setProgress(0)
       if (s === 'scan') {
-        had.current = at && { sample, step, why, level }
+        toast.dismiss(`try-${tries.current}`) // the last one didn't work. The message about a copy stays its time
+        had.current = at && { sample, clues, step, why, level }
         if (step === 'consent') setAgreed(true) // "Agree and fix"
         setClues([])
         setAgain(false)
-      }
+      } else if (at && had.current) setClues(had.current.clues) // back on the answer they had, which has its numbers from these
       if (s === 'scan' && upload) {
         setWhy('')
         setSample(upload.sample)
       }
       setStep(s)
-      window.scrollTo({ top: 0 })
     })
   }
 
@@ -221,6 +279,7 @@ export default function Check() {
     if (step !== 'scan' || !upload || !agreed) return
     const ctrl = new AbortController()
     const { signal } = ctrl
+    const sleep = stayAwake()
     async function fix({ file, photo, sample, camera, scored, saved }: Upload) {
       // asked when they picked the photo; a server that was still waking up gets a second chance
       const can = await (server.current ?? capabilities()).catch(capabilities)
@@ -228,14 +287,14 @@ export default function Check() {
       if (signal.aborted) return
       const shut = closed(can)
       if (shut) throw new ApiError(shut, 0, true)
-      const proof = can.turnstile ? await challenge(bot.current, signal) : null
+      const proof = can.turnstile ? await challenge(bot.current, signal).catch(() => null) : null // a blocker may stop its script
       if (signal.aborted) return
-      if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser.', 403)
+      if (can.turnstile && !proof) throw new ApiError('We couldn’t verify this browser. Is a blocker in the way?', 403)
       const where = scored ? await eligibleUpload(file, camera) : null
       if (signal.aborted) return
       if (!where && !can.anywhere) throw new ApiError('We can only check a photo taken where you are now.', 0)
       const copied = await copyToSend(photo)
-      if (!copied) throw new ApiError('We couldn’t open that photo again. Try another one.', 400)
+      if (!copied) throw new ApiError('This browser couldn’t copy that photo. Try another photo or browser.', 400)
       const steps = paced(follow, signal)
       const response = await fixPhoto(copied.photo, where, signal, proof, level, steps.add)
       const result = resultSample(sample, response, can.fake)
@@ -264,19 +323,25 @@ export default function Check() {
       if (last) {
         setSample(last.sample)
         setWhy(last.why)
-        toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { duration: 8000 })
-      } else if (next === 'consent') toast(reason)
-      else setWhy(reason)
+        toast(`${LEVEL_NAME[level]} didn’t work. ${reason}`, { id: `try-${++tries.current}`, duration: 8000 })
+      } else setWhy(reason)
     })
     // leaving the step (Close, another photo) drops the answer
-    return () => ctrl.abort()
+    return () => {
+      ctrl.abort()
+      sleep()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, upload, agreed])
 
   const onPhoto = async (file: File, camera = false) => {
-    if (!liveChecks) return void toast('This copy of the app isn’t connected to our server. Try a sample.')
+    const refuse = (words: string) => {
+      setCapturing(false) // a shot turned away would leave "Take photo" grey for good
+      toast(words, { id: 'refused', duration: 4000 + Math.random() }) // another length starts its clock anew
+    }
+    if (!liveChecks) return refuse('This copy of the app isn’t connected to our server. Try a sample.')
     const no = refusal(file)
-    if (no) return void toast(no)
+    if (no) return refuse(no)
     const id = ++sequence.current
     const opening = `opening-${id}`
     const [opened, position, saved] = await Promise.all([
@@ -289,7 +354,8 @@ export default function Check() {
       if (opened) URL.revokeObjectURL(opened.url) // they left, or picked another one meanwhile
       return
     }
-    if (!opened) return void toast('This browser can’t open that photo. Try a JPEG or PNG.')
+    if (!opened) return refuse('This browser can’t open that photo. Try a JPEG or PNG.')
+    toast.dismiss('refused') // said about another file, it would lie on the next step's words
     // Asking what the server can do says nothing about the photo, and it wakes a sleeping server
     // while the person reads what will be sent.
     server.current = capabilities()
@@ -301,9 +367,9 @@ export default function Check() {
       setCapturing(false)
       setAgreed(false)
       setCopy(null)
+      setWhy('')
       setSample(s)
       setStep('consent')
-      window.scrollTo({ top: 0 })
     })
   }
 
@@ -311,9 +377,12 @@ export default function Check() {
   const shares =
     !!copy && matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [copy] })
   // the better the fix, the easier it is to post the wrong one later
-  const remind = (which: string) => toast(`${which} The original looks the same.`, { duration: 8000 })
+  const remind = (which: string) => toast(`${which} The original looks the same.`, { id: 'saved', duration: 8000 })
   const downloadFixed = () => {
     if (!copy || !download(sample.photo!.fixed, copy.name)) return
+    // inside another app on Android a download may come to nothing, without a word
+    if (/; wv\)/.test(navigator.userAgent))
+      return toast('This app may not save photos. If it didn’t, open this page in your browser.', { id: 'saved', duration: 8000 })
     setKept(copy)
     remind(`Look for ${copy.name}, your newest download.`)
   }
@@ -341,6 +410,7 @@ export default function Check() {
     pick: (id) =>
       softly(() => {
         sequence.current++
+        toast.dismiss()
         setUpload(null)
         setCopy(null)
         setSample(getSample(id))
@@ -348,7 +418,6 @@ export default function Check() {
         setAgain(false)
         setProgress(0)
         setStep('scan')
-        window.scrollTo({ top: 0 })
       }),
     share: shareFixed,
     download: downloadFixed,
@@ -406,7 +475,8 @@ export default function Check() {
             ) : bleed ? (
               // the photo is the window's left side, edge to edge; the words are centred in the rest
               <main className="grid flex-1 grid-cols-[auto_minmax(0,1fr)]">
-                <Stage ctx={ctx} className="vt-stage" />
+                {/* over the words, also while they rise in: the divider's handle starts half on them */}
+                <Stage ctx={ctx} className="vt-stage z-[1]" />
                 <div className="vt-panel flex px-8 xl:px-12">
                   <div className="mx-auto flex w-full max-w-[clamp(460px,41vw,600px)] flex-col justify-center py-6">
                     <Panel ctx={ctx} />

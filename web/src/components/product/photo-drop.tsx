@@ -27,7 +27,8 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
   const hintId = React.useId()
 
   const take = (files: FileList | null | undefined) => {
-    const f = files?.[0]
+    const all = Array.from(files ?? [])
+    const f = all.find(isPhoto) ?? all[0]
     if (!f) return
     if (!isPhoto(f)) return setProblem('type')
     if (f.size > MAX_MB * 1024 * 1024) return setProblem('size')
@@ -78,8 +79,10 @@ export function PhotoDrop({ onPhoto, className }: { onPhoto: (file: File) => voi
   return (
     <label
       data-over={over || undefined}
+      // a label lets a click go by when the hand slips (Chrome once a word is marked, Firefox after 3 px), unless the press is prevented
+      onMouseDown={(e) => e.preventDefault()}
       className={cn(
-        'group flex w-full cursor-pointer flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
+        'group flex w-full cursor-pointer select-none flex-col items-center gap-3 rounded-2xl bg-[var(--drop)] px-8 py-11 text-center',
         // at night the card and the band behind it are two dark blues, so it takes a lighter one
         '[--drop:var(--card-surface)] [[data-theme=dark]_&]:[--drop:var(--slot)]',
         'shadow-[inset_0_0_0_1px_var(--edge),var(--shadow-card)] transition-[background-color,box-shadow] duration-[var(--dur-press)] ease-[var(--ease)]',

@@ -54,6 +54,13 @@ test('a login the server no longer takes ends, so the person can log in again', 
   assert.equal(files.size, 1)
 })
 
+test('when the server fails, a deletion says that it is the deletion', async (t) => {
+  await logIn(t)
+  answers(t, [503, {}], [200, null])
+  for (let i = 0; i < 2; i++) await assert.rejects(deleteAccount(), /delete your account/)
+  assert.equal(currentSession().email, 'ana@example.com')
+})
+
 test('there are accounts only where the server says so', async (t) => {
   for (const [accounts, there] of [[true, true], [false, false], [undefined, false]]) {
     answers(t, [200, { ok: true, providers: 'live', server_fix: true, anywhere: true, turnstile: false, accounts }])
