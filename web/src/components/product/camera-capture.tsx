@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Camera } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useCloseOnBack } from '@/lib/close-on-back'
 import { barRef } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -22,9 +23,12 @@ export function CameraCapture({
   const video = React.useRef<HTMLVideoElement>(null)
   const [failure, setFailure] = React.useState(false)
   const [ready, setReady] = React.useState(false)
+  const [taken, setTaken] = React.useState(false)
   const active = React.useRef(false)
+  useCloseOnBack(true, onCancel)
   React.useEffect(() => {
     if (failure) return
+    const feed = video.current
     let current: MediaStream | undefined,
       cancelled = false
     active.current = true
@@ -47,6 +51,7 @@ export function CameraCapture({
     return () => {
       active.current = false
       cancelled = true
+      feed?.pause() // or its last picture, still on the screen, turns black when the camera goes off
       current?.getTracks().forEach((track) => track.stop())
     }
   }, [failure])
@@ -61,7 +66,7 @@ export function CameraCapture({
       setFailure(true)
       return
     }
-    setReady(false)
+    setTaken(true)
     ctx.drawImage(feed, 0, 0)
     frame.toBlob(
       (blob) => {
@@ -110,8 +115,9 @@ export function CameraCapture({
             Choose from your photos
           </Button>
         ) : (
-          <Button size="tall" className="grow-[99]" onClick={capture} disabled={!ready}>
-            <Camera strokeWidth={1.75} /> Take photo
+          <Button size="tall" className="grow-[99]" onClick={capture} disabled={!ready || taken}>
+            <Camera strokeWidth={1.75} />
+            <span>Take photo</span>
           </Button>
         )}
       </div>

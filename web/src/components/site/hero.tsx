@@ -5,6 +5,8 @@ import { HoverArrow } from '@/components/ui/hover-arrow'
 import { ClueOutline } from '@/components/product/photo-slot'
 import { VerdictChip, type ChipState } from '@/components/product/verdict-chip'
 import { PinComma } from '@/components/site/pin-comma'
+import { useRunInSight } from '@/lib/in-sight'
+import { opening } from '@/lib/place'
 import { getSample } from '@/lib/samples'
 import { useReducedMotion } from '@/lib/use-media'
 
@@ -12,6 +14,11 @@ const porch = getSample('porch')
 const ORDER = ['Street sign', 'Cross street', 'House number', 'Skyline']
 const marked = porch.clues.filter((c) => c.rect).sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
 const BELOW = ['Cross street', 'Skyline'] // their names hang under their boxes
+// set apart, or these two run into each other on a small phone; from 360 px on, the first one's step is enough
+const APART: Record<string, React.CSSProperties> = {
+  'Cross street': { marginLeft: -24 },
+  'House number': { marginRight: 'min(0px, 62.5vw - 225px)' },
+}
 
 /*
   Hero (option A "Dusk horizon", the owner's pick, Dec 20): a dusk sky fills the whole top of the
@@ -29,15 +36,17 @@ export function Hero() {
   const cardRef = React.useRef<HTMLDivElement>(null)
   const bandRef = React.useRef<HTMLDivElement>(null)
   const markRef = React.useRef<HTMLDivElement>(null)
+  const [first] = React.useState(opening) // on the way back the night would rise out of a white page once more
   useSky(heroRef, cardRef, bandRef, markRef)
+  useRunInSight(bandRef)
   return (
-    <section ref={heroRef} aria-labelledby="hero-title" className="relative isolate">
+    <section ref={heroRef} aria-labelledby="hero-title" data-seen={first ? undefined : ''} className="relative isolate">
       {/* the nav keeps its dark glass while the sky is behind it, until the edge passes it halfway across */}
       <div ref={markRef} aria-hidden data-nav-dark className="pointer-events-none absolute inset-x-0" />
       <div ref={bandRef} aria-hidden className="grain intro-band pointer-events-none absolute inset-x-0 -z-10 overflow-hidden opacity-0 [--grain:0.16]">
-        <div className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate] motion-reduce:animate-none" />
+        <div className="absolute -inset-x-[14%] -inset-y-[6%] animate-[band-drift_22s_ease-in-out_infinite_alternate_var(--run,running)] motion-reduce:animate-none" />
       </div>
-      <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-10 md:px-12 md:pb-16 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
+      <div className="mx-auto grid max-w-[1344px] items-center gap-12 px-6 pb-14 pt-10 max-[375px]:pb-24 md:px-12 md:pb-16 md:pt-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:pb-12 lg:pt-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,472px)] xl:gap-28">
         <div data-copy className="scheme-night flex flex-col items-start gap-6">
           <h1
             id="hero-title"
@@ -46,13 +55,13 @@ export function Hero() {
             Post the{' '}
             <span className="whitespace-nowrap">
               photo
-              <PinComma />
+              <PinComma still={!first} />
             </span>{' '}
             hide the address
           </h1>
           <p className="intro max-w-[31rem] text-lead text-dusk-ink [--i:1]">
-            Before You Post swaps the house number, the street sign and other clues for stand-ins. Then an AI tries to
-            find the place again.
+            Before You Post swaps the house number, the street sign and other clues for{' '}
+            <span className="whitespace-nowrap">stand-ins.</span> Then an AI tries to find the place again.
           </p>
           <div data-links className="intro flex flex-wrap items-center gap-x-7 gap-y-4 pt-2 [--i:2]">
             <Button asChild size="lg">
@@ -60,7 +69,8 @@ export function Hero() {
             </Button>
             <Link
               href="/check?sample=porch"
-              className="group -my-2.5 inline-flex items-center gap-2 rounded-sm py-2.5 text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink"
+              draggable={false} // or the browser starts to drag it when the hand slips
+              className="group -my-2.5 inline-flex select-none items-center gap-2 rounded-sm py-2.5 text-lead font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink"
             >
               Try this photo
               <HoverArrow />
@@ -129,7 +139,7 @@ function useSky(
       )
       band.style.top = `${-top}px`
       band.style.height = `${yb}px`
-      band.style.clipPath = `polygon(0 0, ${w}px 0, ${w}px ${(yb - w * K).toFixed(1)}px, 0 ${yb.toFixed(1)}px)`
+      band.style.clipPath = `polygon(0 0, 100% 0, 100% ${(yb - w * K).toFixed(1)}px, 0 ${yb.toFixed(1)}px)` // w is rounded
       mark.style.top = `${-top}px`
       mark.style.height = `${(yb - (w * K) / 2).toFixed(1)}px`
       // how far along the sky's gradient a point of the band is
@@ -192,6 +202,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [beat, setBeat] = React.useState(0)
   const [inView, setInView] = React.useState(false)
+  const [here, setHere] = React.useState(false) // the photo, or word that it won't come: on a slow line nothing is found in an empty card
 
   React.useEffect(() => {
     const el = boxRef.current
@@ -202,16 +213,16 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
   }, [])
 
   React.useEffect(() => {
-    if (reduced || !inView) return
+    if (reduced || !inView || !here) return
     const t = window.setTimeout(() => setBeat((b) => (b + 1) % BEATS.length), BEATS[beat][1])
     return () => window.clearTimeout(t)
-  }, [beat, inView, reduced])
+  }, [beat, inView, here, reduced])
 
   const phase: Phase = reduced ? 'far' : BEATS[beat][0]
   const wiped = phase === 'fixing' || phase === 'far'
   // The fixed photo stays uncovered through the reset, so it fades away instead of cutting out.
   const fixedOpen = wiped || phase === 'reset'
-  const shown = SHOWN[phase]
+  const shown = here ? SHOWN[phase] : 0
   // The labels never ride the wipe, or one half-cut against the other reads "Swumber" (the
   // reviewer, Dec 20): the clue names fade out as the fix starts, before the edge reaches them,
   // and "Swapped" fades in once the edge has passed every box.
@@ -236,6 +247,8 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
             alt=""
             draggable={false}
             fetchPriority="high"
+            onLoad={() => setHere(true)}
+            onError={() => setHere(true)}
             className="absolute inset-0 size-full select-none object-cover"
           />
           {marked.slice(0, shown).map((c) => (
@@ -246,8 +259,7 @@ const HeroPhoto = React.forwardRef<HTMLDivElement>(function HeroPhoto(_, ref) {
               labelBelow={BELOW.includes(c.type)}
               tone="clue"
               animate={phase.startsWith('scan')}
-              // set to the left, or it runs into "House number" on a small phone
-              labelStyle={c.type === 'Cross street' ? { ...nameStyle, marginLeft: -24 } : nameStyle}
+              labelStyle={{ ...nameStyle, ...APART[c.type] }}
             />
           ))}
           {/* the fixed photo wipes in from the left, then fades away when the loop starts again */}

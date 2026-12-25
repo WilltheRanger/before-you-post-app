@@ -29,8 +29,10 @@ In `src/assets/photos/night/`, WebP, no metadata, all cut and painted from `porc
 
 | File | Size | What it is |
 |---|---|---|
-| `street-night.webp` | 3068 × 1372 | The street in the dark with its sky cut out, so the page's own sky shows through the leaves. The street goes on to the left of the photo (its own trees, repeated and turned into silhouettes) |
-| `street-lit.webp` | 464 × 576, shown at twice that | The photo as taken, for the soft pool round the light |
+| `street-night.webp` | 3068 × 1372 | The street in the dark with its sky cut out, so the page's own sky shows through the leaves. The street goes on to the left of the photo (its own trees, repeated and turned into silhouettes). In a window wider than the picture it goes on mirrored past both ends |
+| `street-day.webp` | 928 × 1152 | The photo as taken, cut out the same way and faded at its edges, for the light and the soft pool round it. Cut beforehand: a browser that masks it live does so in every frame |
+| `street-round.webp` | 3068 × 1148 | The same street round the photo by day, for inside the light and its pool: the photo's own trees, house and road, laid out as the night's are. The mirrored house number, door mat and signs are filled in, so there is nothing to read. It is empty where `street-day.webp` lies |
+| `sky-day.webp` | 116 × 82, shown at eight times that | The photo's own sky, for behind the giant word inside the light |
 | `street-light.webp` | 637 × 380 | The porch with its lamp on, laid over the night when the last clue is found |
 | `sign-from`, `sign-to` | 981 × 245 | The big street sign and its stand-in, flattened and lettered again from the photo's own letters so they stay sharp up close |
 | `cross-from`, `cross-to` | 889 × 218 | The small sign and its stand-in |

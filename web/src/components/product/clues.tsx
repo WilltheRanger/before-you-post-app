@@ -8,7 +8,7 @@ import { inView, kept, mayKeep, yours } from '@/lib/outcome'
 import { Button } from '@/components/ui/button'
 import { PhotoSlot } from './photo-slot'
 import { CompactContext } from './layout-context'
-import { useOriginalHidden } from './guard'
+import { useGuard } from './guard'
 
 /*
   What gives a photo away, as close-ups cut from the photo itself. On a desktop the list has one layout
@@ -163,8 +163,8 @@ export function Clues({
   onHover?: (n: number | null) => void
 }) {
   const compact = React.useContext(CompactContext)
-  // under screen security the original's close-up waits too: the fixed one shows alone until it's held
-  const hidden = useOriginalHidden() && final
+  // under screen security the fixed close-ups stand alone, also while the photo shows the original: nothing here moves
+  const hidden = useGuard().on && final
   if (!clues.length && !waiting) return <p className="text-body text-ink-2">Nothing to swap so far</p>
   if (compact && !final)
     return (

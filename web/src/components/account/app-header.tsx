@@ -11,7 +11,7 @@ export function AppHeader({ right, bleed = false }: { right?: ReactNode; bleed?:
   return (
     <header className={cn('sticky top-0 z-20 bg-page', !bleed && 'shadow-[0_1px_0_var(--hairline)]')}>
       <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between gap-2 px-4 md:px-12">
-        <Link href="/" className="-my-2.5 whitespace-nowrap rounded-md py-2.5" aria-label="Before You Post, home">
+        <Link href="/" className="-my-2.5 rounded-md py-2.5" aria-label="Before You Post, home">
           {/* smaller where the account button beside it needs the room */}
           <Wordmark className="max-[349px]:text-body" />
         </Link>

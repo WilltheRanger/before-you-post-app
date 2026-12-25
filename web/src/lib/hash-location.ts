@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from 'react'
+import { useDeferredValue, useSyncExternalStore } from 'react'
+import { keepPlace } from './place.ts'
 
 /*
   Hash routing with the query kept inside the hash: #/check?sample=porch.
@@ -11,10 +12,10 @@ const subscribe = (cb: () => void) => {
 }
 
 const rawHash = () => location.hash.replace(/^#?\/?/, '')
-const readPath = () => '/' + rawHash().split('?')[0]
-const readSearch = () => {
-  const i = rawHash().indexOf('?')
-  return i >= 0 ? rawHash().slice(i + 1) : ''
+const pathOf = (hash: string) => '/' + hash.split('?')[0]
+const searchOf = (hash: string) => {
+  const i = hash.indexOf('?')
+  return i >= 0 ? hash.slice(i + 1) : ''
 }
 
 /* A page with something to lose (leave.ts) is asked before a link leads away from it. Another tab doesn't ask. */
@@ -22,15 +23,30 @@ let mayLeave = () => true
 export const beforeLeaving = (ask = () => true) => void (mayLeave = ask)
 
 export const navigate = (to: string, { replace = false, state = null }: { replace?: boolean; state?: unknown } = {}) => {
+  const next = to.replace(/^#?\/?/, '')
+  if (next === rawHash() && !replace) return // it is open already: Back would have a step that does nothing
   if (!mayLeave()) return
   const url = new URL(location.href)
-  url.hash = '/' + to.replace(/^#?\/?/, '')
+  url.hash = '/' + next
+  if (!replace) keepPlace()
   history[replace ? 'replaceState' : 'pushState'](state, '', url.href)
   dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
-export function useHashPath(): [string, typeof navigate] {
-  return [useSyncExternalStore(subscribe, readPath, () => '/'), navigate]
+/*
+  Another page opens once it can be drawn, however long its code takes to come, and the one that is open stays until
+  then. Within a page a new query counts at once.
+*/
+function useAddress() {
+  const now = useSyncExternalStore(subscribe, rawHash, () => '')
+  const drawn = useDeferredValue(now)
+  const opening = pathOf(now) !== pathOf(drawn)
+  return { opening, hash: opening ? drawn : now }
 }
-useHashPath.searchHook = () => useSyncExternalStore(subscribe, readSearch, () => '')
+
+export const useOpening = () => useAddress().opening
+export function useHashPath(): [string, typeof navigate] {
+  return [pathOf(useAddress().hash), navigate]
+}
+useHashPath.searchHook = () => searchOf(useAddress().hash)
 useHashPath.hrefs = (href: string) => '#' + href

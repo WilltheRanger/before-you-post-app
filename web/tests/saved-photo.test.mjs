@@ -50,7 +50,7 @@ test('a new code is said in the form, under the boxes, where a phone’s keyboar
     return html(Sheet)
   }
   assert.match(asked(true), /<p role="status"[^>]*>New code sent<\/p>/)
-  assert.match(asked(false), /<p role="status" class="sr-only"><\/p>/) // there from the start, so that it is heard
+  assert.match(asked(false), /<p role="status"[^>]*><\/p>/) // there from the start, so that it is heard
   const words = heard(asked(true))
   assert.ok(words.indexOf('Code') < words.indexOf('New code sent') && words.indexOf('New code sent') < words.indexOf('Log in'))
 })

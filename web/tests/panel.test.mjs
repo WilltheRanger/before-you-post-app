@@ -44,7 +44,7 @@ test('an answer whose stronger level met the day’s limit says so, and leads ba
   for (const [step, sample, next] of [
     ['miss', porch, ['Try Strong', 'Choose another photo']],
     ['miss', view, ['Try Strong', 'Choose another photo']],
-    ['unscored', view, ['Try Strong']],
+    ['unscored', view, ['Try Strong', 'Choose another photo']],
   ]) {
     const [words, on] = ending(step, sample)
     assert.match(words, /Strong changes/)

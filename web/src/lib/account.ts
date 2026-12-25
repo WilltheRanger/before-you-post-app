@@ -213,32 +213,50 @@ export const savedName = (p: SavedPhoto) => (p.sample ? getSample(p.sample).name
 export const savedFileName = (p: SavedPhoto, file?: Blob | null) =>
   file instanceof File ? file.name : p.sample === 'pass' || p.sample === 'porch' ? 'fixed-photo.webp' : 'fixed-photo.jpg'
 
+/* The saved files on the page. Each is read once and has one address, however many places show it: the wall, the row
+   of small ones, the large photo. So the next photo is there as soon as it is asked for. The last place to go
+   releases the address. */
+type Shown = { places: Set<() => void>; url?: string | null }
+const shown = new Map<string, Shown>()
+
+/** `place` hears when the picture can be shown. Returns what to call once it no longer is. */
+export function showFile(id: string, place: () => void) {
+  const photo: Shown = shown.get(id) ?? { places: new Set() }
+  photo.places.add(place)
+  // one that couldn't be read is tried again
+  if (!shown.has(id) || photo.url === null) {
+    shown.set(id, photo)
+    void files
+      .get(id)
+      .catch(() => undefined)
+      .then((blob) => {
+        if (photo.url || !photo.places.size) return
+        photo.url = blob ? URL.createObjectURL(blob) : null
+        photo.places.forEach((tell) => tell())
+      })
+  }
+  return () => {
+    photo.places.delete(place)
+    if (photo.places.size) return
+    shown.delete(id)
+    if (photo.url) URL.revokeObjectURL(photo.url)
+  }
+}
+
+export const shownUrl = (id: string) => shown.get(id)?.url
+
 /* The picture to show: a sample's fixed photo from the site, or the saved file; null when this browser doesn't
    have that file any more. A sample drawn in code (the ride screenshot) has none, so this stays empty and the
    caller draws it. */
 export function useSavedUrl(p: SavedPhoto | null | undefined): string | null | undefined {
   const fromSite = p?.sample ? getSample(p.sample).photo?.fixed : undefined
-  const [made, setMade] = React.useState<{ id: string; url: string | null }>()
   const id = p && !p.sample ? p.id : null
-  React.useEffect(() => {
-    if (!id) return
-    let alive = true
-    let url: string | undefined
-    files
-      .get(id)
-      .catch(() => undefined)
-      .then((blob) => {
-        if (!alive) return
-        url = blob && URL.createObjectURL(blob)
-        setMade({ id, url: url ?? null })
-      })
-    return () => {
-      alive = false
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [id])
-  // never the last photo's address, which is released by now
-  return fromSite ?? (made?.id === id ? made?.url : undefined)
+  const url = React.useSyncExternalStore(
+    React.useCallback((place: () => void) => (id ? showFile(id, place) : () => {}), [id]),
+    () => (id ? shownUrl(id) : undefined),
+    () => undefined,
+  )
+  return fromSite ?? url
 }
 
 export async function savedFile(p: SavedPhoto): Promise<Blob | undefined> {

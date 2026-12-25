@@ -111,7 +111,7 @@ export function PrivacyLevel({
       // Each label darkens as the knob reaches it, frame by frame (so no colour transition meanwhile).
       const w = clamp(1 - Math.abs(m.p - i), 0, 1)
       b.style.transition = 'none'
-      b.style.color = `color-mix(in oklab, var(--color-ink-1) ${(w * 100).toFixed(1)}%, var(--color-ink-2))`
+      b.style.color = `color-mix(in oklab, var(--ink-1) ${(w * 100).toFixed(1)}%, var(--ink-2))`
     })
   }, [])
 
@@ -261,7 +261,7 @@ export function PrivacyLevel({
       role="radiogroup"
       aria-label="Privacy level"
       data-dragging={dragging ? '' : undefined}
-      className={cn('group relative grid touch-pan-y select-none grid-cols-3 rounded-full bg-pill-track p-[3px]', className)}
+      className={cn('group relative grid touch-pan-y select-none grid-cols-3 rounded-full bg-pill-track p-[3px] data-[dragging]:cursor-grabbing', className)}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') step(1)
         else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') step(-1)
@@ -274,6 +274,11 @@ export function PrivacyLevel({
       onPointerMove={onPointerMove}
       onPointerUp={(e) => finish(e, false)}
       onPointerCancel={(e) => finish(e, true)}
+      onDragStart={(e) => e.preventDefault()} // words that are marked would come along in place of the knob
+      // a mouse that takes the knob off the pill before its drag has begun is still heard: the drag, or the release
+      onPointerLeave={(e) => {
+        if (drag.current?.onKnob && drag.current.id === e.pointerId) e.currentTarget.setPointerCapture(e.pointerId)
+      }}
       onClickCapture={(e) => {
         if (!swallowClick.current) return
         swallowClick.current = false
@@ -299,7 +304,7 @@ export function PrivacyLevel({
           onClick={() => onChange(level)}
           className={cn(
             'relative h-10 rounded-full text-[15px] font-medium transition-colors duration-200 group-data-[dragging]:cursor-grabbing',
-            i === index ? 'cursor-grab text-ink-1' : 'cursor-pointer text-ink-2 hover:text-ink-1',
+            i === index ? 'cursor-grab text-ink-1 active:cursor-grabbing' : 'cursor-pointer text-ink-2 hover:text-ink-1',
           )}
         >
           {LEVEL_NAME[level]}

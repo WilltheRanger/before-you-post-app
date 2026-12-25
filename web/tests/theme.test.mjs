@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 // the page and the browser's storage, as far as the theme uses them
@@ -67,4 +68,21 @@ test('a theme that storage would not keep holds too, until storage works again',
   kept.delete('byp-theme')
   applyTheme()
   assert.equal(shown(), 'light')
+})
+
+test('the page puts a kept choice in place by itself, just as the code does once it is there', async () => {
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8')
+  const byItself = new Function(page.match(/<script>([^]*?)<\/script>/)[1])
+  const opens = (run) => {
+    delete html.dataset.theme
+    bar.content = page.match(/"theme-color" content="(.*?)"/)[1]
+    run()
+    return [shown(), bar.content]
+  }
+  for (const choice of ['dark', 'light', 'system']) {
+    kept.set('byp-theme', choice)
+    assert.deepEqual(opens(byItself), opens(applyTheme), choice)
+  }
+  reads = false
+  assert.deepEqual(opens(byItself), ['light', '#F6F9FC'])
 })

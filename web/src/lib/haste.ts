@@ -4,19 +4,23 @@
   So the hasty second press counts on what was there for the first one, and never on what has just come.
 */
 export const HASTE_MS = 700 // a double click may take 500 on most computers, and some people need longer
+export const PATIENCE_MS = 1200 // who goes on pressing for longer than this means it
 const NEAR = 24
 
 type Press = Pick<PointerEvent, 'timeStamp' | 'clientX' | 'clientY' | 'target'>
 
 /** Tells of each press whether it is one of those. `page` lists what is there now. */
 export function hasty(page: () => Iterable<object>) {
-  let first: { time: number; x: number; y: number; there: WeakSet<object> } | undefined
+  let first: { start: number; time: number; x: number; y: number; there: WeakSet<object> } | undefined
   return ({ timeStamp, clientX, clientY, target }: Press) => {
     if (first && timeStamp - first.time < HASTE_MS && Math.hypot(clientX - first.x, clientY - first.y) < NEAR) {
       first.time = timeStamp
-      return !first.there.has(target!)
+      if (first.there.has(target!)) return false
+      // whoever goes on reaches what a menu or a sheet brought, like its X. Elsewhere it may be "Agree and fix"
+      if (timeStamp - first.start < PATIENCE_MS || !(target as Element).closest('[role=dialog]')) return true
     }
-    first = { time: timeStamp, x: clientX, y: clientY, there: new WeakSet(page()) }
+    // what is pressed is there, also the ground beside a sheet, which Radix marks like what the sheet covers
+    first = { start: timeStamp, time: timeStamp, x: clientX, y: clientY, there: new WeakSet(page()).add(target!) }
     return false
   }
 }
@@ -25,12 +29,22 @@ export function ignoreHaste() {
   // what an open dialog covers, marked by Radix, isn't there to be pressed
   const isHasty = hasty(() => [...document.querySelectorAll('*')].filter((e) => !e.closest('[data-aria-hidden]')))
   let ignoring = false
+  let deaf: (Element | null)[] = []
   const hear = (e: Event) => {
-    if (e.type === 'pointerdown') ignoring = isHasty(e as PointerEvent)
+    const at = e.target as Element
+    if (e.type === 'pointerdown') {
+      // a button that hears no presses yet isn't pressed either by a finger that lifts once it does
+      const late = document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'hear-late')
+      deaf = late.map((a) => (a.effect as KeyframeEffect).target)
+    }
+    // a tap is aimed anew when the finger lifts, and by then something may have come. In a field it can do no harm
+    if (e.type === 'pointerdown' || e.type === 'mousedown') ignoring = (isHasty(e as PointerEvent) || deaf.some((b) => b?.contains(at))) && !at.closest(':read-write')
     // a key that presses a button makes a click too, one that counts no presses
     if (!ignoring || (e.type === 'click' && !(e as MouseEvent).detail)) return
     e.stopImmediatePropagation()
     e.preventDefault()
   }
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(type, hear, true)
+  // held down, Enter is one press
+  addEventListener('keydown', (e) => e.repeat && e.key === 'Enter' && e.preventDefault(), true)
 }

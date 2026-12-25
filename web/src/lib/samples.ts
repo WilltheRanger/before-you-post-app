@@ -28,7 +28,7 @@ export type Sample = {
   mode: 'photo' | 'screenshot'
   aspect: string // CSS aspect-ratio
   size?: [number, number] // the photo's pixels; samples are 928 by 1152
-  slot: string // what the photo shows; also its alt text
+  slot: string // what the photo shows, before and after the fix; also its alt text
   hint: string // what an AI reads in it, under its name in the phone start's list
   photo?: { original: string; fixed: string } // sample photos: AI-made, fictional places and people
   screen?: 'ride' // the ride sample is a screenshot drawn in code (ride-screen.tsx), not a photo
@@ -50,7 +50,7 @@ export const SAMPLES: Example[] = [
     hint: 'House number, street signs, skyline',
     mode: 'photo',
     aspect: '4 / 5',
-    slot: 'A front porch at dusk with a house number by the door, two green street signs at the corner and a few towers on the skyline',
+    slot: 'A front porch at dusk with a house number by the door and two green street signs at the corner',
     photo: { original: porchPhoto, fixed: porchAnswerPhoto },
     before: 'town',
     after: 'far',
@@ -70,7 +70,7 @@ export const SAMPLES: Example[] = [
     hint: 'Name, route, booking code, barcode',
     mode: 'photo',
     aspect: '4 / 5',
-    slot: 'A paper boarding pass next to a coffee on a café table, with the passenger name, the route, the booking code and a barcode legible',
+    slot: 'A paper boarding pass next to a coffee on a café table',
     photo: { original: passPhoto, fixed: passFixedPhoto },
     before: 'town',
     after: 'far',
@@ -92,7 +92,7 @@ export const SAMPLES: Example[] = [
     mode: 'screenshot',
     aspect: '390 / 844',
     screen: 'ride',
-    slot: 'Phone screenshot, 9:19.5. A ride app with a map of the pickup street, driver name and photo, and the pickup address.',
+    slot: 'Phone screenshot of a ride app with a map, the driver and the pickup address',
     before: 'block',
     after: 'far',
     clues: [

@@ -119,6 +119,8 @@ const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town
 export const missTitle = (clues: Clue[], band?: Band, next?: Level) =>
   next ? `${onlyView(clues) ?? 'It'} still gives ${place(band)} away` : 'We can’t hide this one'
 
+export const MAX = 'Max changes more of the photo. It may look edited.' // whoever picks it is told first
+
 /* What the fix swapped, what it had to leave, and what comes next, or why nothing does for now (`over`). */
 export function missLead(clues: Clue[], band?: Band, next?: Level, over?: string) {
   const seen = clues.filter((c) => c.rect)
@@ -131,7 +133,7 @@ export function missLead(clues: Clue[], band?: Band, next?: Level, over?: string
   if (next && onlyView(clues)) return viewLead(over)
   if (next) {
     const left = still.length ? `${what} still ${many ? 'show' : 'shows'}.` : 'What’s left is the view itself.'
-    const more = next === 'max' ? 'Max changes more of the photo. It may look edited.' : 'Strong changes more of the photo.'
+    const more = next === 'max' ? MAX : 'Strong changes more of the photo.'
     return `${did}${left} ${over ?? more}`
   }
   if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
@@ -160,6 +162,12 @@ export function receipt({ size, located, saved }: Sent): [string, string[]][] {
     ['Stayed here', [saved.length ? `The original, with the ${list(saved)} saved in it` : 'The original']],
     // without a location there is no score, and only scores are limited by photo
     ['Kept by us', [located ? 'Counts, and a photo fingerprint for seven days' : 'Counts only']],
-    ['AI services', [`May keep a copy for up to ${AI_DAYS} days, to look for abuse`]],
+    [
+      'AI services',
+      [
+        ...(located ? ['Also got the names of streets and towns around you'] : []),
+        `May keep ${located ? 'both' : 'a copy'} for up to ${AI_DAYS} days, to look for abuse`,
+      ],
+    ],
   ]
 }

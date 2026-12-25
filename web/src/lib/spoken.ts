@@ -1,6 +1,6 @@
 import type { Band } from '@/components/brand/band'
 import type { FlowCtx } from '@/components/product/flow'
-import { alike, inView, leftIn, yours, yoursLead, yoursTitle } from './outcome'
+import { alike, inView, leftIn, MAX, yours, yoursLead, yoursTitle } from './outcome'
 import { liveSteps } from './samples'
 
 const ANSWER: Record<Band, string> = { block: 'your block', town: 'your town', far: 'far off' }
@@ -10,11 +10,13 @@ const ANSWER: Record<Band, string> = { block: 'your block', town: 'your town', f
   in the words of the labels on the photo, or of the headline where there is no score. The parts of a sample with
   prepared answers take under a second each, so those are one message.
 */
-export function spoken({ step, progress, sample, own, recorded }: Pick<FlowCtx, 'step' | 'progress' | 'sample' | 'own' | 'recorded'>): string {
+export function spoken({ step, progress, sample, own, recorded, level }: Pick<FlowCtx, 'step' | 'progress' | 'sample' | 'own' | 'recorded' | 'level'>): string {
   const live = own ?? recorded
   const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
   const { before } = sample
   switch (step) {
+    case 'consent':
+      return level === 'max' && !own?.why ? MAX : '' // after a refusal the reason is said
     case 'scan':
       if (!live) return `Checking the ${word}`
       return liveSteps(live.clues.some((c) => !inView(c)), live.again)[Math.min(progress, 2)]

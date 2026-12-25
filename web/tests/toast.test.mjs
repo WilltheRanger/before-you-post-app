@@ -72,15 +72,20 @@ test('messages stand above a phone’s button bar, however many rows its buttons
   }
   Object.assign(globalThis, names)
   t.after(() => Object.keys(names).forEach((name) => delete globalThis[name]))
-  const bar = { offsetHeight: 88 }
+  const part = (top) => ({ top, getBoundingClientRect() { return this } })
+  const bar = part(593)
   const gone = barRef(bar)
   assert.deepEqual([...root], [['--toast-bottom', '104px']])
-  bar.offsetHeight = 144 // on a narrower window one button goes under the other
+  bar.top = 537 // on a narrower window one button goes under the other
   measure()
   assert.deepEqual([...root], [['--toast-bottom', '160px']])
   // "Another photo", right above it, has a message ask to press it again
-  const small = barRef({ offsetHeight: 44 })
+  const print = part(493)
+  const small = barRef(print)
   assert.deepEqual([...root], [['--toast-bottom', '204px']])
+  print.top = 710 // on a page that goes on below the window
+  measure()
+  assert.deepEqual([...root], [['--toast-bottom', '160px']])
   small()
   assert.deepEqual([...root], [['--toast-bottom', '160px']])
   assert.deepEqual([...heard.keys()], ['scroll', 'resize'])
@@ -90,20 +95,22 @@ test('messages stand above a phone’s button bar, however many rows its buttons
 
 /* A phone's page with a button bar, small print right above that, and a message of two lines. What it gives back tells how
    far up the message stands `after` something, or after so many milliseconds. `now` is what is different by then: where
-   an ending's quiet buttons are (`top`, `left`), how tall the message is (`message`), or the window (`height`). */
+   an ending's quiet buttons are (`top`, `left`) and the labels on its photo (`label`), how tall the message is
+   (`message`), or the window (`height`). */
 async function phone(t, { width = 402, height = 681 } = {}) {
   const { load } = await components(t)
   const { barRef, clearFoot } = await load('lib/toast.ts')
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const heard = new Map()
   const page = { left: 130, message: 80, height }
-  let stands
+  const root = new Map()
   const names = {
     document: {
-      documentElement: { style: { setProperty: (name, value) => name === '--toast-bottom' && (stands = value) } },
+      documentElement: { style: { setProperty: (name, value) => root.set(name, value), removeProperty: (name) => root.delete(name) } },
       querySelector: (what) => {
-        const { top, left, message } = page
+        const { top, left, label, message } = page
         if (what === '[data-keep]') return top ? { getBoundingClientRect: () => ({ left, top, bottom: top + 44 }) } : null
+        if (what.endsWith('[data-corner]')) return label ? { getBoundingClientRect: () => ({ top: label }) } : null
         return what.startsWith('[data-sonner-toast]') && message ? { offsetHeight: message } : null
       },
     },
@@ -112,14 +119,15 @@ async function phone(t, { width = 402, height = 681 } = {}) {
     ...listeners(heard),
     ResizeObserver: class { observe() {} },
   }
-  const does = { opens: () => [44, 88].forEach((offsetHeight) => barRef({ offsetHeight })), drawn: clearFoot }
+  const parts = [132, 88].map((up) => ({ getBoundingClientRect: () => ({ top: page.height - up }) }))
+  const does = { opens: () => parts.forEach(barRef), drawn: clearFoot }
   const after = (what, now) => {
     Object.assign(page, now)
     Object.assign(globalThis, names, { innerHeight: page.height })
     if (typeof what === 'number') t.mock.timers.tick(what)
     else (does[what] ?? heard.get(what))()
     ;[...Object.keys(names), 'innerHeight'].forEach((name) => delete globalThis[name]) // as in `during`
-    return stands
+    return root.get('--above-label') ?? root.get('--toast-bottom')
   }
   after('opens')
   return after
@@ -133,6 +141,15 @@ test('a message on a phone never lies on an ending’s quiet buttons, wherever t
   assert.equal(after('drawn', { top: 540 }), USUAL) // not up from under the bar yet
   assert.equal(after('drawn', { top: 390 }), USUAL) // it fits in under them
   assert.equal(after('drawn', { message: 104 }), '307px') // one of three lines doesn't
+})
+
+test('where it would lie on them, or on the answer over them, it goes on the photo, above its labels', async (t) => {
+  const after = await phone(t)
+  assert.equal(after('drawn', { top: 484, label: 380 }), '313px') // 12 above the labels
+  assert.equal(after('drawn', { top: 620 }), '313px') // they are still under the bar
+  assert.equal(after('drawn', { label: 560 }), USUAL) // and so are the labels: it lies on the photo as it is
+  assert.equal(after('drawn', { top: 484, label: 140 }), '213px') // a flat photo has no room for it
+  assert.equal(after('drawn', { top: 390, label: 286 }), USUAL) // all of it is clear above the message
 })
 
 test('it looks for that place as soon as it is drawn', async (t) => {

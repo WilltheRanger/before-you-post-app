@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { rest, type Span } from '@/lib/rest'
 import type { Rect, Sample } from '@/lib/samples'
@@ -45,6 +46,7 @@ export function CompareSlider({
   clear = false,
   from,
   wait = false,
+  onTake,
   alike = false,
   changed = true,
   handle: Handle,
@@ -67,6 +69,8 @@ export function CompareSlider({
   from: number
   /** the glide holds back while this is true, and the divider stays out of sight */
   wait?: boolean
+  /** somebody has taken hold of the divider */
+  onTake?: () => void
   /** the two copies look the same: only the fixed one is there, with its answer and nothing to drag */
   alike?: boolean
   /** false: nothing was swapped or removed, so the copy isn't called fixed */
@@ -95,16 +99,16 @@ export function CompareSlider({
   React.useLayoutEffect(() => {
     const el = rootRef.current
     if (!clear || !el) return
-    const settle = () => {
-      const found = restOn(el, initial)
-      setPlace(found)
-      if (!touched.current && (glided.current || reduced())) setPos(found.at)
-    }
+    const settle = () => setPlace(restOn(el, initial))
     settle()
     const ro = new ResizeObserver(settle)
     ro.observe(el)
     return () => ro.disconnect()
   }, [clear, initial])
+  // at rest, and moved by nobody yet, it goes along when its place does
+  React.useLayoutEffect(() => {
+    if (!touched.current && (glided.current || reduced())) setPos(to)
+  }, [to])
   // once, shortly after it comes into view: the divider glides to its place, so it reads as something to
   // drag. Taking hold of the slider stops it; a finger that scrolls past doesn't. On a screen of the app it is
   // in view at once; on the landing page it waits until it is scrolled to, and for `wait`.
@@ -160,7 +164,9 @@ export function CompareSlider({
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
             : null}
           {over}
-          {held ? before : after}
+          {/* a place for each, or the label that comes starts in the colour of the one that goes */}
+          {held ? before : null}
+          {held ? null : after}
         </PhotoSlot>
         <HoldToSee radius={radius === 'rounded-none' ? 'none' : 'xl'} />
       </div>
@@ -175,8 +181,9 @@ export function CompareSlider({
         {/* where only one label fits, this one shows once the divider leaves it room */}
         {clear ? <span className={cn('transition-opacity', place && pos < place.hides && 'opacity-0')}>{before}</span> : before}
       </PhotoSlot>
-      {/* fixed, revealed from the handle to the right edge */}
-      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${pos}%)` }}>
+      {/* fixed, revealed from the handle to the right edge; past the foot, where half a pixel would show the original's label */}
+      {/* covered whole, it keeps its topmost row: Chrome doesn't fetch a lazy photo of which nothing shows, and the glide would uncover grey */}
+      <div className="absolute inset-0" style={{ clipPath: pos < 100 ? `inset(0 0 -1px ${pos}%)` : 'inset(0 0 calc(100% - 1px))' }}>
         <PhotoSlot aspect={sample.aspect} slot={`Fixed. ${sample.slot}`} photo={sample.photo} screen={sample.screen} view={view} tone="fixed" radius={radius} eager={eager}>
           {showChanges
             ? edited.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={numbered ? c.n : undefined} tone="change" /> : null))
@@ -199,7 +206,8 @@ export function CompareSlider({
           wait={wait}
           take={(to) => {
             touched.current = true
-            if (to !== undefined) setPos(to)
+            onTake?.()
+            if (to !== undefined) flushSync(() => setPos(to)) // in time for the next frame, so that the line is under the hand
           }}
         />
       ) : null}

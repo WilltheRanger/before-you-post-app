@@ -7,8 +7,8 @@ export function Dots({ className }: { className?: string }) {
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="size-[5px] rounded-full bg-current"
-          style={{ animation: `dot-step 1.2s var(--ease) ${i * 160}ms infinite` }}
+          className="size-[5px] rounded-full bg-current forced-colors:bg-[CanvasText]"
+          style={{ animation: `dot-step 1.2s var(--ease) ${i * 160}ms infinite var(--run, running)` }}
         />
       ))}
     </span>

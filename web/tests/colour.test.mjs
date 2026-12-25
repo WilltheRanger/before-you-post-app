@@ -86,6 +86,10 @@ function lab(eyes, [r, g, b]) {
   const [x, y, z] = times(XYZ, seen).map((v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116))
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
 }
+function apart(eyes, theme, a, b) {
+  const from = lab(eyes, colour(theme, b))
+  return Math.hypot(...lab(eyes, colour(theme, a)).map((v, i) => v - from[i]))
+}
 
 test('the answers, and the marks for a clue and a change, look different to colour-blind people too', () => {
   const [far, town, block] = ['far', 'town', 'block'].map((band) => `--band-${band}-tint`)
@@ -97,8 +101,7 @@ test('the answers, and the marks for a clue and a change, look different to colo
   ]
   for (const [who, eyes] of Object.entries(EYES))
     for (const [least, theme, a, b] of pairs) {
-      const from = lab(eyes, colour(theme, b))
-      const got = Math.hypot(...lab(eyes, colour(theme, a)).map((v, i) => v - from[i]))
+      const got = apart(eyes, theme, a, b)
       assert.ok(got >= least, `${a} and ${b}, ${who}: ${got.toFixed(1)} apart, needs ${least}`)
     }
 })
@@ -146,6 +149,16 @@ test('the keyboard can be seen on what is already chosen', () => {
   // both have a shadow of their own once chosen, and it would lie over the ring
   assert.match(source('components/account/settings.tsx'), /focus-visible:data-\[state=checked\]:shadow-\[[^\]]*var\(--focus\)/)
   assert.match(source('components/account/saved.tsx'), /i\.id === item\.id\s*\? '[^']* focus-visible:shadow-\[[^\]]*var\(--focus\)/)
+})
+
+test('the small photo that is open looks different from the one the keyboard is on', () => {
+  const row = source('components/account/saved.tsx')
+  const open = [[light, / \[--open:var\((--[\w-]+)\)\]/], [dark, /\[\[data-theme=dark\]_&\]:\[--open:var\((--[\w-]+)\)\]/]]
+  for (const [who, eyes] of Object.entries(EYES))
+    for (const [theme, set] of open) {
+      const got = apart(eyes, theme, set.exec(row)[1], '--focus')
+      assert.ok(got >= 25, `${who}: ${got.toFixed(1)} apart, needs 25`)
+    }
 })
 
 test("Windows' high contrast mode, which drops fills and shadows, still shows the controls", () => {

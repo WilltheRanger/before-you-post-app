@@ -17,10 +17,6 @@ const NEXT = ['/photos', '/settings', '/check']
 
 /* #/login and #/signup: the same flow, opened on logging in or on making an account. */
 export default function Login({ mode }: { mode: AuthMode }) {
-  // a new page opens at its top, wherever the last one was scrolled to
-  React.useLayoutEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [])
   const asked = new URLSearchParams(useSearch()).get('next') ?? ''
   const next = NEXT.includes(asked) ? asked : '/photos'
   const query = next === '/photos' ? '' : `?next=${next}`
@@ -66,11 +62,13 @@ export default function Login({ mode }: { mode: AuthMode }) {
                   switcher={
                     flow.step !== 'email' ? null : mode === 'login' ? (
                       <>
-                        New here? <Other href={`/signup${query}`}>Create an account</Other>
+                        <span>New here? </span>
+                        <Other href={`/signup${query}`}>Create an account</Other>
                       </>
                     ) : (
                       <>
-                        Have an account? <Other href={`/login${query}`}>Log in</Other>
+                        <span>Have an account? </span>
+                        <Other href={`/login${query}`}>Log in</Other>
                       </>
                     )
                   }
@@ -84,9 +82,11 @@ export default function Login({ mode }: { mode: AuthMode }) {
   )
 }
 
+/* The other form takes this one's place in the history: Back leaves the page, on every step. */
 function Other(props: { href: string; children: React.ReactNode }) {
   return (
     <Link
+      replace
       {...props}
       className="text-brand-ink underline decoration-[color-mix(in_oklab,var(--brand-ink),transparent_60%)] underline-offset-4 hover:decoration-current"
     />

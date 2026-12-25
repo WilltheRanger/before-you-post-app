@@ -19,7 +19,7 @@ import { Receipt, Small } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { alike as lookAlike, fixed, inView, kept, leftIn, missLead, missTitle, showing, viewLead, viewLeft, yours, yoursLead, yoursTitle, type Sent } from '@/lib/outcome'
+import { alike as lookAlike, fixed, inView, kept, leftIn, MAX, missLead, missTitle, showing, viewLead, viewLeft, yours, yoursLead, yoursTitle, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
 import { barRef } from '@/lib/toast'
 
@@ -79,12 +79,13 @@ const ratio = (aspect: string) => {
 
 /*
   Fits a photo under a height cap at its own ratio: full width when it fits, narrower and centered
-  when it is tall, so a 9:19.5 screenshot never pushes the words and actions off the screen.
+  when it is tall, so a 9:19.5 screenshot never pushes the words and actions off the screen. A desktop
+  has no cap. It has the box all the same, so a tablet that is turned keeps its divider where it was.
 */
-function Fit({ aspect, maxH, count = 1, children }: { aspect: string; maxH: string; count?: number; children: React.ReactNode }) {
+function Fit({ aspect, maxH, count = 1, children }: { aspect: string; maxH?: string; count?: number; children: React.ReactNode }) {
   const gaps = (count - 1) * 12
   return (
-    <div className="relative mx-auto w-full" style={{ maxWidth: `calc(${maxH} * ${ratio(aspect) * count} + ${gaps}px)` }}>
+    <div className="relative mx-auto w-full" style={maxH ? { maxWidth: `calc(${maxH} * ${ratio(aspect) * count} + ${gaps}px)` } : undefined}>
       {children}
     </div>
   )
@@ -107,7 +108,7 @@ function fromServer(ctx: FlowCtx) {
   takes that place as soon as there is one, so it never moves or changes size from the first look to the
   answer. On a desktop it is the whole left side of the window, as tall as the window under the header,
   with no frame and no radius; it stays put if the words run longer than the window. On a phone it runs
-  edge to edge across the screen. A very tall window caps it at 62% of the width and centres it. A
+  edge to edge across the screen. A tall window caps it at 62% of the width (a low one at 56%) and centres it. A
   screenshot can't fill a photo's shape, so it sits in the middle of the same space on a quiet ground. So
   does a photo too tall for a phone's window, so the headline under it always shows without scrolling.
 */
@@ -130,10 +131,15 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     quiet "Download" and "Save to your account" and the buttons take 328 px (svh: with the browser's bars showing),
     and a drawn phone leaves it the same. A tall tablet has room to spare, so there it stops at two thirds. A sample's
     clues are listed above its buttons, which takes 76 more; for those its photo may lose a strip of ground at the
-    foot, so it still fills the width of a tall phone. A drawn screenshot never gets narrower than its label.
+    foot, so it still fills the width of a tall phone. In a low window (a phone on its side, a page at 200%) a photo
+    gets no narrower than its two answers need (200 px, or 256 px of height), nor a drawn screenshot than its label:
+    there the page starts at the words (Check.tsx).
   */
   const listed = !fromServer(ctx) && !isEnding(step)
-  const room = listed ? (given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`) : given.compact ? '484px' : 'min(68svh, max(240px, 100svh - 328px))'
+  const least = screenshot ? 276 : Math.min(256, Math.max(120, 200 / ratio(sample.aspect)))
+  const room = listed
+    ? given.compact ? '416px' : `max(${screenshot ? 344 : 220}px, 100svh - 404px)`
+    : given.compact ? '484px' : `max(${least}px, min(68svh, 100svh - 328px))`
   const trim = compact && listed && !screenshot
   // the fixed copy's label steps away while screen security shows the original
   const swappedOut = compared && guard.on && guard.shown
@@ -222,10 +228,14 @@ export function Stage({ ctx: given, className }: { ctx: FlowCtx; className?: str
     )
   return (
     <div
-      className={cn('sticky top-16 flex h-[calc(100dvh-64px)] items-center self-start bg-sunken', className)}
-      style={{ width: `min(62vw, calc((100dvh - 64px) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
+      // in a low window or on a tablet held sideways the words get more of the width, or they push the consent step's button out of it
+      className={cn(
+        'sticky top-16 flex h-[calc(100dvh-4rem)] items-center self-start bg-sunken [@media(max-height:720px),(max-width:1149px)_and_(max-height:860px)]:max-w-[56vw]',
+        className,
+      )}
+      style={{ width: `min(62vw, calc((100dvh - 4rem) * ${screenshot ? 0.8 : ratio(sample.aspect)}))` }}
     >
-      {photo}
+      <Fit aspect={sample.aspect}>{photo}</Fit>
     </div>
   )
 }
@@ -535,7 +545,8 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
               {picture(s)}
               {s.screen ? <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
             </span>
-            <span className="whitespace-nowrap">{words(s)}</span>
+            {/* on one line, unless the text is larger than usual */}
+            <span className="-mx-1 text-balance">{words(s)}</span>
           </button>
         </li>
       ))}
@@ -574,9 +585,14 @@ const PREPARED = Array(4).fill(0.3)
 
 type Place = (label: React.ReactNode, onClick: () => void) => React.ReactNode // which of a step's two buttons it is
 
+// on a button that sends their photo: a tap that was meant for the step before may come down on it before it can be read
+const HEARS_LATE = 'animate-[hear-late_1ms_700ms_backwards]'
+
 export function Panel({ ctx }: { ctx: FlowCtx }) {
   const { step, own, recorded } = ctx
   const session = useSession()
+  // up here, since the receipt has another place in each layout: whoever zooms in to read it keeps it open
+  const [reading, setReading] = React.useState(false)
   const sample = numbered(ctx)
   // phone frames pass compact in ctx; the live page on a phone sets it through CompactContext
   const compact = React.useContext(CompactContext) || !!ctx.compact
@@ -584,14 +600,15 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
   // The buttons at a step's end: the main one, and at most one beside it. On a phone they share a row, the
   // main one on the right, so the bar stays short and the words above it stay in view (a narrow screen or
   // big text puts the main one on top instead). A desktop stacks them, unless the window is short. There the
-  // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text).
-  const main = (label: React.ReactNode, onClick: () => void, disabled = false) => (
-    <Button size="tall" className={compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]'} disabled={disabled} onClick={onClick}>
+  // main one grows into the row (grow, not flex-1: alone in a column, flex-1 squeezed it to its text). Their keys keep
+  // the focus on the one that has it when they change sides.
+  const main = (label: React.ReactNode, onClick: () => void, className?: string) => (
+    <Button key="main" size="tall" className={cn(compact ? 'grow-[99] px-4 max-[374px]:px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow-[99]', className)} onClick={onClick}>
       {label}
     </Button>
   )
-  const other = (label: React.ReactNode, onClick: () => void, variant: 'ghost' | 'secondary' = 'ghost') => (
-    <Button size="tall" variant={variant} className={compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-4'} onClick={onClick}>
+  const other = (label: React.ReactNode, onClick: () => void, variant: 'ghost' | 'secondary' = 'ghost', className?: string) => (
+    <Button key="other" size="tall" variant={variant} className={cn(compact ? 'grow px-3' : 'w-full [@media(max-height:720px)]:w-auto [@media(max-height:720px)]:grow [@media(max-height:720px)]:px-3', className)} onClick={onClick}>
       {label}
     </Button>
   )
@@ -617,7 +634,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     <>
       {/* on a phone that can't share, the longer word needs the icon's room, or the bar grows a second row */}
       {own?.shares ? <Share /> : compact ? null : <Download />}
-      {own?.shares ? 'Share' : 'Download'} {what}
+      <span>{`${own?.shares ? 'Share' : 'Download'} ${what}`}</span>
     </>
   )
   // What else to do with it is quiet, by the list's heads: keep it in the account, and on a phone have the file too,
@@ -654,7 +671,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         title={yoursTitle(sample.clues)}
         lead={yoursLead(sample.clues)}
         actions={row(own ? main(taking('this copy'), take) : main('Fix your own photo', () => ctx.go('start')), other('Use all fixes', () => ctx.keep?.()))}
-        foot={own?.sent ? <Receipt sent={own.sent} /> : null}
+        foot={own?.sent ? <Receipt sent={own.sent} open={reading} onOpenChange={setReading} /> : null}
         steady
       >
         <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} onKeep={ctx.keep} />
@@ -691,13 +708,19 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
       /* Names only, like a model's effort picker. Max warns before it runs, as the plan asks. A sample has no
          picker: it has one fixed picture, which no level would change. */
       const level = (
-        <div className="flex flex-col gap-2">
+        <div className="relative flex flex-col gap-2">
           {/* on a phone the two share a line, and the control starts where the main button under it does */}
           <div className={cn('flex gap-2', compact ? 'items-center max-[349px]:flex-col max-[349px]:items-stretch' : 'flex-col')}>
             <p className={cn('shrink-0 text-small text-ink-3', compact && 'w-[89px]')}>Privacy level</p>
             <PrivacyLevel value={ctx.level} onChange={ctx.setLevel} className={compact ? 'min-w-0 flex-1' : undefined} />
           </div>
-          {ctx.level === 'max' ? <p className="text-center text-small text-ink-2">Max changes more of the photo. It may look edited.</p> : null}
+          {/* nothing under the hand moves when it comes: a phone's bar grows at its top, and on a desktop it goes beside
+              the label, up into the gap where the column is too narrow for one line */}
+          {ctx.level === 'max' ? (
+            <p className={cn('text-small text-ink-2', compact ? 'order-first text-center' : 'absolute bottom-[calc(100%-20px)] right-0 max-w-[calc(100%-96px)] text-balance text-right')}>
+              {MAX}
+            </p>
+          ) : null}
         </div>
       )
       return (
@@ -707,10 +730,16 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           pinned={false} // every line above the button is there to be read first
           actions={
             <>
+              {/* why the last try came to nothing: somebody who presses again would run into the same limit */}
+              {own?.why ? (
+                <p role="alert" className={cn('text-small text-danger-ink', compact ? 'mb-3 text-balance text-center' : '-mt-4 mb-2')}>
+                  {own.why}
+                </p>
+              ) : null}
               {/* on a phone it sits in the bar, so it shows however short the window is */}
               {compact ? <div className="mb-2">{level}</div> : null}
               {row(
-                main('Agree and fix', () => ctx.go('scan')),
+                main('Agree and fix', () => ctx.go('scan'), HEARS_LATE),
                 other('Not now', () => ctx.go('start')),
               )}
               {/* agreeing covers this too: the server only takes a photo from an adult (age_18_plus in api.ts) */}
@@ -718,8 +747,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             </>
           }
         >
-          {/* a little closer together on a phone with its browser bars showing, so all four lines fit above the bar */}
-          <ul className={cn('flex flex-col gap-4', compact && '[@media(max-height:700px)]:gap-3')}>
+          {/* a little closer together in a low window, so all four lines fit above the buttons */}
+          <ul className="flex flex-col gap-4 [@media(max-height:700px)]:gap-3">
             <Fact icon={Server}>
               {sample.clues.some((c) => c.group === 'Hidden data')
                 ? 'Our server gets a copy of the picture. The location saved in the file stays on this device.'
@@ -732,9 +761,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
             <Fact icon={Locate}>
               {own?.scored === false
                 ? 'We only score a photo taken where you are now. This one has no location saved in it, so we fix it without a score.'
-                : 'We check your current location and send a rounded one, to test whether the clues point near you.'}
+                : 'We send your current location, rounded. The AI gets the streets and towns around it, to test whether the clues point near you.'}
             </Fact>
-            <Fact icon={Trash2}>We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.</Fact>
+            <Fact icon={Trash2}>
+              {own?.scored === false
+                ? 'We discard the copy after the check and keep only counts.'
+                : 'We discard the copy after the check. We keep counts and use a photo fingerprint to limit repeats for seven days.'}
+            </Fact>
           </ul>
           {compact ? null : level}
         </PanelShell>
@@ -849,7 +882,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? row(
                   main(taking(fixed(sample.clues) ? `fixed ${word}` : 'this copy'), take),
                   // with nothing else in the way, the next step is the level that changes the view
-                  own.over ? home(other) : view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong')) : another(),
+                  own.over ? home(other) : view && step === 'unscored' ? other(`Try ${LEVEL_NAME.strong}`, () => ctx.go('scan', 'strong'), 'ghost', HEARS_LATE) : another(),
                 )
               : // a made-up photo is nothing to share or save, so a sample leads on to their own
                 row(
@@ -857,7 +890,14 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
                   other(compact ? 'Another sample' : 'Try another sample', () => ctx.pick(next.id)),
                 )
           }
-          foot={own?.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} /> : null}
+          foot={
+            own ? (
+              <>
+                {view && step === 'unscored' && !own.over ? <Small onClick={() => ctx.go('start')}>{elsewhere}</Small> : null}
+                {own.sent ? <Receipt sent={own.sent} unscored={step === 'unscored' ? own.why : undefined} open={reading} onOpenChange={setReading} /> : null}
+              </>
+            ) : null
+          }
           steady={!quiet} // the pictures and the buttons alone sit in the middle, beside the photo
         >
           {clued ? <Clues final sample={sample} clues={byNumber(sample.clues)} action={keep} onKeep={ctx.keep} taken={quiet ? 350 : own ? 430 : undefined} /> : keep}
@@ -874,13 +914,13 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
         <PanelShell
           title={missTitle(sample.clues, band, next)}
           lead={missLead(sample.clues, band, next, own?.over)}
-          actions={row(own?.over ? home() : next ? main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next)) : another(main), anyway)}
+          actions={row(own?.over ? home() : next ? main(`Try ${LEVEL_NAME[next]}`, () => ctx.go('scan', next), HEARS_LATE) : another(main), anyway)}
           foot={
             own ? (
               <>
                 {/* where a stronger level comes first, another photo goes into the small print */}
                 {next && !own.over ? <Small onClick={() => ctx.go('start')}>{elsewhere}</Small> : null}
-                {own.sent ? <Receipt sent={own.sent} /> : null}
+                {own.sent ? <Receipt sent={own.sent} open={reading} onOpenChange={setReading} /> : null}
               </>
             ) : null
           }
@@ -917,7 +957,7 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
               ? main('Choose another photo', () => ctx.go('start'))
               : own?.over
                 ? home()
-                : row(main('Try again', () => ctx.go('scan')), another())
+                : row(main('Try again', () => ctx.go('scan'), HEARS_LATE), another())
           }
           steady
         />
@@ -973,8 +1013,11 @@ export function PanelShell({
         <Heading
           key={title} // a new one, so that the focus moves to it and it is read out
           className={cn(
-            'text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
+            // scrolled to, it stops clear of the header, or with a line of its reason over a phone's buttons
+            'scroll-mb-30 scroll-mt-20 max-[319px]:scroll-mb-40 text-[24px] font-semibold leading-[30px] tracking-[-0.01em] text-ink-1',
             !compact && 'lg:text-section lg:leading-[44px] lg:tracking-[-0.02em]',
+            // on one line, where its buttons have to fit into a low window with everything above them, an iPad mini's too
+            !compact && !pinned && '[@media(max-height:640px),(max-width:1199px)_and_(max-height:690px)]:text-[24px] [@media(max-height:640px),(max-width:1199px)_and_(max-height:690px)]:leading-[30px] [@media(max-height:640px),(max-width:1199px)_and_(max-height:690px)]:tracking-[-0.01em]',
             // on the band the heading has room to be the screen's headline, like the desktop start's
             onBand && 'text-[34px] leading-[40px] tracking-[-0.02em]',
           )}
@@ -992,7 +1035,7 @@ export function PanelShell({
           {children}
           {compact && foot ? (
             // right above the bar on a page shorter than the screen too: that is where messages stay clear of it
-            <div ref={onPage ? barRef : undefined} className="-mx-4 mt-auto flex flex-wrap justify-center">
+            <div ref={onPage ? barRef : undefined} className="-mx-4 mt-auto flex flex-wrap justify-center pb-1">
               {foot}
             </div>
           ) : null}
@@ -1003,10 +1046,10 @@ export function PanelShell({
           ref={compact && onPage ? barRef : undefined}
           className={cn(
             'flex flex-col gap-2',
-            // on phones the actions sit in a bar at the bottom; on desktop they follow the content, and in
-            // a short window the content fades out under them
+            // on phones the actions sit in a bar at the bottom, unless it would take most of a page at 400%; on desktop
+            // they follow the content, and in a short window the content fades out under them
             compact
-              ? 'sticky bottom-0 z-10 mx-[calc(-1*var(--gutter,16px))] mt-auto gap-1 bg-page px-[var(--gutter,16px)] pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
+              ? 'sticky bottom-0 z-10 [@media(max-height:320px)_and_(max-width:520px)]:static mx-[calc(-1*var(--gutter,16px))] mt-auto gap-1 bg-page px-[var(--gutter,16px)] pb-7 pt-3 shadow-[0_-1px_0_var(--hairline)]'
               : 'pt-8 [@media(max-height:720px)]:pt-6',
             !compact &&
               onPage &&
@@ -1018,8 +1061,8 @@ export function PanelShell({
           {actions}
         </div>
       ) : null}
-      {/* clear of the actions, whose own ground reaches 24 px further down */}
-      {foot && !compact ? <div className="-mx-4 flex flex-wrap justify-center pt-6">{foot}</div> : null}
+      {/* clear of the actions, and over their own ground, which reaches 24 px further down, or it would cut the focus ring */}
+      {foot && !compact ? <div className="relative z-10 -mx-4 flex flex-wrap justify-center pt-6">{foot}</div> : null}
     </div>
   )
 }
