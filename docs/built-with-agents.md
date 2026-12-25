@@ -29,7 +29,7 @@ takes one tap.
 
 ## What they caught
 
-It is hard to doubt your own work, for an agent too. So we had agents attack what others had built.
+It is hard to doubt your own work, for an agent too. So we had agents try to break what others had built.
 
 - **Photos that passed unseen.** One read the whole server and found five ways in which a photo could pass although
   nobody had looked properly. A list of clues that couldn't be read, for example, counted as "no clues". It showed each
