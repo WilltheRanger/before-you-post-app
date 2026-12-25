@@ -34,8 +34,8 @@ It is hard to doubt your own work, for an agent too. So we had agents try to bre
 - **Photos that passed unseen.** One read the whole server and found five ways in which a photo could pass although
   nobody had looked properly. A list of clues that couldn't be read, for example, counted as "no clues". It showed each
   one with a small test before it repaired it.
-- **Made-up names that gave homes away.** Every street name we make up says where you don't live. After ten of them, 4 of
-  300 homes were left. Now it is 175 ([how we measured it](made-up-names.md)).
+- **Made-up names that gave homes away.** Every street name we make up says where you don't live. Somebody who had seen
+  ten of them could rule out all but 4 of 300 homes. Now 175 are left ([how we measured it](made-up-names.md)).
 - **A result that was too good.** On 15 new photos our fix hid more than blur boxes did. We asked the AI again a day
   later, and the lead was gone. So we say everywhere [that they are about even](thursday.md#asked-again-on-december-24).
 - **A repair that did harm.** Covering leftover letters looked right on drawings. On 15 real photos it helped one, spoiled
