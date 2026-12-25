@@ -10,7 +10,7 @@ decided what goes in. This is how that worked, what the agents caught, and what 
 - **One job, one thread.** A main chat takes what a person asks for and hands it to the thread that has the job, or
   opens a new one. There were 51: 19 for the design and the site, 11 for plans and research, 10 for the server and its
   tests, 6 for the film, and 5 to keep the repository tidy. 25 of them are from before building opened.
-- **Every thread has its own copy of the code and its own branch,** so several can work at once.
+- **Every thread that writes code has its own copy and its own branch,** so several can work at once.
 - **Pull requests say what nobody has tried.** 68 of the 107 name something that wasn't tested.
 
 ## What held it together
@@ -52,7 +52,7 @@ It is hard to doubt your own work, for an agent too. So we had agents attack wha
   "too word heavy", and it wasn't the only one.
 - **Notes spoil a blind test.** An agent that has read our notes can't guess fairly where our photos were taken. So every
   guess in [the main test](thursday.md) comes from a new AI that sees one picture and one question.
-- **Branches drift apart.** More than once, two agents changed the same screens on the same day. Now all open branches
+- **Branches drift apart.** More than once, two of them changed the same screens on the same day. Now all open branches
   are put together on a throwaway copy and tested before a person is asked for a yes.
 
 ## The app works the same way
