@@ -48,8 +48,8 @@ const STEPS: { name: string; shows: string; requests: number; ai: string; code: 
     code: 'Changes only those parts.',
   },
   {
-    name: 'Attack again',
-    shows: 'The copy that gets attacked: both street signs are blank',
+    name: 'Check again',
+    shows: 'The copy that gets checked: both street signs are blank',
     requests: 6,
     ai: 'Tries to find the place again.',
     code: 'Blanks our own signs, then looks up every name left.',
@@ -72,7 +72,7 @@ export function HowItWorks() {
     >
       <Reveal data-stagger className="flex flex-col gap-4">
         <h2 id="how-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          The AI attacks, the code decides
+          The AI checks, the code decides
         </h2>
         <p className="text-lead text-ink-2">
           Fixing a photo takes about 16 requests to three AI models. None of them has the last word.
