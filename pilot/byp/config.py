@@ -21,7 +21,7 @@ BLOCK_RADIUS_M = 1850 / FEET_PER_METER  # ~563.9 m
 # The plan's town band and starting safety margin.
 TOWN_RADIUS_M = 3 * METERS_PER_MILE  # ~4828 m
 
-# Placeholders that have stood in this public code. With one of them anybody could work out a photo's fingerprint.
+# Placeholders that others can read in this code. With one of them they could work out a photo's fingerprint.
 PUBLIC_SALTS = {"", "change-me", "dev-only-salt-change-me"}
 
 

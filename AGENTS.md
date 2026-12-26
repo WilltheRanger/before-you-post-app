@@ -248,7 +248,7 @@ passes a photo over a kind it doesn't know.
 - Using a blur as a placeholder fix "for now".
 - Copying a model ID or API shape from an old note. Several are marked unverified; check the docs.
 - Writing a real street name, address or photo location into code, docs, commits or PRs. Describe
-  findings generically ("a small street sign"); the repo goes public for judging.
+  findings generically ("a small street sign"); people outside the team read the repo for the judging.
 - Committing a sample photo that is someone's real home, or a fixture with real coordinates. Use
   synthetic images (solid colours work with the fake providers) and made-up coordinates.
 - Letting your tool add its default co-author trailer or branch prefix.

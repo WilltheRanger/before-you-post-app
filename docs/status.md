@@ -47,7 +47,7 @@ Each run has to hear what the other one has used: `calls` and `usd` are 0 and 0,
 and 0.6. (22 and 1.1 in the last row would mean that a second report is added to the first.) `open` is false in all four.
 
 **The next deploy** starts the weekly limits of all photos again, once, if the live server has no `BYP_FINGERPRINT_SALT`
-of its own: older versions used one that stands in the public code. [When that happens again](environment.md#cost-guards)
+of its own: older versions used one that stands in the code. [When that happens again](environment.md#cost-guards)
 
 **Try logging in once** with an address outside the team. Accounts are on since Dec 24 at the latest, and nobody has
 noted that the [email sender and templates](api.md#accounts) are ready: Supabase's own sender only writes to members of

@@ -3,7 +3,7 @@
     python scripts/street_names.py           # how much the names in the code say, as a table
     python scripts/street_names.py --pick    # pick the American ones again and write byp/fix/street_names.py
 
-A sign only ever gets a name that no street within 25 miles has. Our code is public, so whoever knows it can turn that
+A sign only ever gets a name that no street within 25 miles has. But whoever knows our code can turn that
 round: "this home is not near an Otter St". One name says little if hardly any home is near one, and a lot if every
 second home is. So this plays the attacker: it draws 600 homes the way Americans live, from the towns on the open map,
 and asks the same map which names are free around each. Half of the homes pick the names, the other half try them.

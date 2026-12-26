@@ -394,7 +394,7 @@ When a reader gives no answer, nobody could judge other lettering either, so non
 Google is asked once more after five seconds, and without an answer the signs of that round are made plain.
 
 Decoy street names are real ones that many towns have, and that at least 90 of 100 American homes still don't have
-within 25 miles. This code is public, so a name also says that the user has none near
+within 25 miles. To somebody who knows this code, a name also says that the user has none near
 ([what that gives away](made-up-names.md)). The sign blade is also repainted in the look-alike place's plain style (a
 city's own sign shape or emblem gives it away), and words painted on the road are worn off. A plate is repainted too,
 in that place's plain design and number pattern: with only its characters changed, its design would still name the

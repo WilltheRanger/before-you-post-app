@@ -1,7 +1,7 @@
 # Made-up names that say little
 
 A street sign in a photo gets another name, and only one that no street within 25 miles of you has, so that it can't
-lead to a neighbour. But our code is public, and whoever knows it can turn that rule round: this home is not near a
+lead to a neighbour. But whoever knows our code can turn that rule round: this home is not near a
 street of that name. On December 24 we attacked our own names that way.
 
 ## The hole

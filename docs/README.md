@@ -21,8 +21,8 @@ what has already been decided, what we have measured, and how the environment be
 
 - Add a line to `decisions.md` when the product lead settles something. Date it and say who decided.
 - Add measured results to `live-testing.md` with the date, model, setting and outcome. Distances
-  and bands only: **no street names, addresses, coordinates or photos** (the repo goes public for
-  judging).
+  and bands only: **no street names, addresses, coordinates or photos** (people outside the team
+  read the repo for the judging).
 - Update `status.md` when a workstream starts, finishes or gets blocked.
 - Agents: if you learn something a teammate would otherwise have to rediscover (a quirk, a failed
   approach, a confirmed model ID), add it here in the same PR.
