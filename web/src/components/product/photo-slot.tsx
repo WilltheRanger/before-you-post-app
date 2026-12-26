@@ -100,7 +100,7 @@ export function PhotoSlot({
 }
 
 // Where a clue's number badge sits on its box: a corner, centred on the left or right edge, or just
-// past the right edge (centred, or level with the top corners) when the box sits in a run of text.
+// past an edge when the box is small or sits in a run of text ('out' is the right one).
 const BADGE_AT = {
   tl: 'left-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
   tr: 'right-[calc(var(--badge,20px)/-2.5)] top-[calc(var(--badge,20px)/-2.5)]',
@@ -110,6 +110,9 @@ const BADGE_AT = {
   r: 'right-[calc(var(--badge,20px)/-2)] top-1/2 -translate-y-1/2',
   out: 'left-[calc(100%+4px)] top-1/2 -translate-y-1/2',
   'out-top': 'left-[calc(100%+4px)] top-[calc(var(--badge,20px)/-2.5)]',
+  before: 'right-[calc(100%+4px)] top-1/2 -translate-y-1/2',
+  above: 'left-0 bottom-[calc(100%+4px)]',
+  below: 'left-0 top-[calc(100%+4px)]',
 }
 
 /*
@@ -123,6 +126,13 @@ function keepInside(rect: Rect): React.CSSProperties {
   const upTo = (gap: number, size: number) => `max(${hang}, calc(${((-gap / size) * 100).toFixed(2)}% + 2px))`
   const right = 100 - rect.x - rect.w
   const bottom = 100 - rect.y - rect.h
+  const far = (gap: number, size: number) => `${((gap / size) * 100).toFixed(2)}%`
+  if (at === 'above' || at === 'below')
+    return { left: `min(0px, calc(${far(100 - rect.x, rect.w)} - var(--badge,20px) - 2px))` }
+  if (at === 'out' || at === 'before') {
+    const half = 'var(--badge,20px)/2 + 2px'
+    return { top: `clamp(calc(${far(-rect.y, rect.h)} + ${half}), 50%, calc(${far(100 - rect.y, rect.h)} - ${half}))` }
+  }
   return {
     left: at === 'tl' || at === 'bl' || at === 'l' ? upTo(rect.x, rect.w) : undefined,
     right: at === 'tr' || at === 'br' || at === 'r' ? upTo(right, rect.w) : undefined,

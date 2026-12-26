@@ -10,6 +10,7 @@ import { StepBar } from './step-bar'
 import { Clues } from './clues'
 import { CompareHandle } from './compare-handle'
 import { CompareSlider } from './compare-slider'
+import { besideClues, ratio } from '@/lib/badges'
 import { ScreenShot } from './ride-screen'
 import { LEVELS, LEVEL_NAME, PrivacyLevel, type Level } from './privacy-level'
 import { PhotoDrop } from './photo-drop'
@@ -71,11 +72,6 @@ export type FlowCtx = {
 }
 
 /* ---------- stage: what sits in the photo area ---------- */
-
-const ratio = (aspect: string) => {
-  const [w, h] = aspect.split('/').map((v) => parseFloat(v))
-  return w / h
-}
 
 /*
   Fits a photo under a height cap at its own ratio: full width when it fits, narrower and centered
@@ -271,12 +267,12 @@ function Label({ state, corner, boxed, big }: { state: ChipState; corner: 'bl' |
 function Marks({ ctx }: { ctx: FlowCtx }) {
   const { sample, step, progress, hovered } = ctx
   const live = fromServer(ctx)
-  const clues = sample.clues.filter((c) => c.rect)
+  const clues = besideClues(sample.clues.filter((c) => c.rect), ratio(sample.aspect))
   if (step === 'scan')
     return (
       <>
         {working(ctx) ? null : <ScanSweep />}
-        {(live ? live.clues : clues.slice(0, progress)).map((c) => (
+        {(live ? besideClues(live.clues, ratio(sample.aspect)) : clues.slice(0, progress)).map((c) => (
           <ClueOutline key={c.n} rect={c.rect!} n={c.n} tone={c.changed ? 'change' : 'scan'} animate highlight={hovered === c.n} />
         ))}
       </>
@@ -562,7 +558,7 @@ function ScreenshotPair({ sample, first, label, className }: { sample: Sample; f
           <div className="relative">
             <PhotoSlot aspect={sample.aspect} slot={`${side === 'original' ? 'Original' : 'Fixed'}. ${sample.slot}`} photo={sample.photo} screen={sample.screen} tone={side}>
               {side === 'original'
-                ? [...sample.clues.map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null)), <React.Fragment key="first">{first}</React.Fragment>]
+                ? [...besideClues(sample.clues, ratio(sample.aspect)).map((c) => (c.rect ? <ClueOutline key={c.n} rect={c.rect} n={c.n} tone="clue" /> : null)), <React.Fragment key="first">{first}</React.Fragment>]
                 : label}
             </PhotoSlot>
             {/* beside the picture, not in it: a role="img" can't hold a button */}
