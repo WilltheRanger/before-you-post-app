@@ -509,3 +509,18 @@ Normal keeps the view now (hills, trees, a house), and the list said so once for
 - Where every clue had to stay, the headline said "We found nothing to swap" above a row that said a sign still gives a clue. It is "What we left in can still give the place away" now; the old one is for a photo without a clue.
 
 Checked with a stand-in server: the wait and the four answers with a kept view at 1280 × 660, 1440 × 790, 390 × 844 and 360 × 640, light and dark, with the main button in view. Not tried on a real phone, or against the live server.
+
+## Round 14 · a front page that reads at once
+
+The owner on the 3D front page that waited for a yes (Dec 26): "the new version will just be hard for judges to understand. I think we stick with the old one and unslop it". So the 3D page stays off, and the page that was live was cut down. The app's own screens are as they were.
+
+- The first screen is the headline on flat navy beside the porch, with a line between "Before" and "After" that crosses the photo once and that anyone can drag. The drawn sunset, the light behind it and the pieces that came in one after the other are gone.
+- "You be the AI" is played by tapping what gives the photo away. Under the dark street with a round light nobody knew what to do. At the end the made-up names go in while the photo is still in view.
+- One "How it works" with four pictures of one street sign replaces three sections: the close-ups with a lens, the table with a dot for every request, and the pass marked clue by clue. The pass is still in the row of photos and in the app.
+- The two tilted phones are gone, and "Screenshots" with them from the menu. The app still has the ride sample.
+- The results say what they mean in one sentence; the rules, the ranges and the second try open under "How we tested".
+- Privacy and limits are short lists. The page ends on a photograph of an evening. The privacy level and the name across the whole width are gone from there.
+- Everything to read is there when its part of the page comes in: nothing fades in on the way.
+- The street sign in the row of photos had two real street names on it. They are made-up ones now, like the names in the other photos we changed, and the credits say so.
+
+Checked: seven window sizes from 320 × 568 to 1920 × 1080, light and dark, every scroll position; the game played through with a mouse and a finger; reduced motion; larger letters; the tests with mouse, finger and keyboard. Not tried on a real phone.

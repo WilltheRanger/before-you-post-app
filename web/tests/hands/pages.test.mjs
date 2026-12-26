@@ -28,12 +28,9 @@ const tap = async (page, what) => {
 }
 const back = (page) => page.js('history.back()')
 
-test('Back finds a page where it was left, in every frame, with the level that was picked there', async (t) => {
+test('Back finds a page where it was left, in every frame', async (t) => {
   const page = await start(t)
-  const level = `document.querySelector('footer [role=radio][aria-checked=true]').innerText`
   await page.show('footer h2', 300)
-  await click(page, 'footer [role=radio]:last-child')
-  await page.until(`${level} === 'Max'`)
   await page.js(`void addEventListener('click', () => (window.left = Math.round(scrollY)), true)`)
   await click(page, 'footer a[href*="/check"]')
   await page.until(shows('Fix a photo'))
@@ -43,23 +40,15 @@ test('Back finds a page where it was left, in every frame, with the level that w
     await page.until(`typeof __seen.at(-1) === 'number'`) // painted
   })
   assert.deepEqual([...new Set(seen)].filter((y) => y !== false), [await page.js('left')])
-  assert.equal(await page.js(level), 'Max')
-  await page.show('footer a[href="#/settings"]', 400)
-  await click(page, 'footer a[href="#/settings"]')
-  await page.until(shows('Settings'))
-  await click(page, 'Strong')
-  await back(page)
-  await page.until(shows('Post'))
-  assert.equal(await page.js(level), 'Strong') // the newer one
 })
 
 test('on the way back the start is all there in its first frame, and the bar in the colours of what is under it', async (t) => {
   const page = await start(t)
-  const look = `${shows('Post')} && [Math.round(scrollY), getComputedStyle(document.querySelector('[data-nav-bar]')).backgroundColor, getComputedStyle(document.querySelector('.intro-band')).opacity].join(' ')`
+  const look = `${shows('Post')} && [Math.round(scrollY), getComputedStyle(document.querySelector('[data-nav-bar]')).backgroundColor, Math.min(...[...document.querySelectorAll('.intro')].map((e) => +getComputedStyle(e).opacity))].join(' ')`
   await page.until(`${look}.endsWith(' 1')`)
   const top = await page.js(look)
-  for (const [y, night] of [[2400, false], [3839, true]]) { // a pale place, and the night street
-    await from(page, y)
+  for (const [part, night] of [['#why-title', false], ['#game', true]]) { // a pale place, and a dark one
+    await page.show(part, 0)
     await page.until(`document.querySelector('[data-nav-bar]').classList.contains('scheme-night') === ${night}`)
     await wait(600)
     const there = await page.js(look)
@@ -107,7 +96,7 @@ test('a phone that is turned keeps the bar in the colours of what is under it', 
   }
 })
 
-test('Back finds the place on a phone with less motion too, though the night street gets its height late', async (t) => {
+test('Back finds the place on a phone with less motion too', async (t) => {
   const page = await start(t, '#/', { phone: true, still: true })
   await from(page, 5000)
   await tap(page, 'Open menu')

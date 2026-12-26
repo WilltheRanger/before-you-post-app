@@ -101,8 +101,8 @@ test('a new code that is asked for too soon is a minute away, and after that min
 test('a page that is loaded again while the mail is read opens at the code', async (t) => {
   const page = await open(t, '#/login', { phone: true })
   const again = async () => {
-    await page.js('void setTimeout(() => location.reload())')
-    await page.until(`performance.getEntriesByType('navigation')[0].type === 'reload' && performance.now() > 600 && !!document.querySelector('form')`)
+    await page.js('window.old = true; void setTimeout(() => location.reload())')
+    await page.until(`!window.old && performance.now() > 600 && !!document.querySelector('form')`) // the new page, not the one that is about to go
   }
   await toCode(page)
   await again()

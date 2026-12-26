@@ -2,515 +2,196 @@ import * as React from 'react'
 import { Link } from 'wouter'
 import { Button } from '@/components/ui/button'
 import { BigWord } from '@/components/site/big-word'
-import { PORCH, PorchSigns, type PorchClue } from '@/components/site/porch-signs'
-import { along, closing, grip, lowest, nearest, round, type Spot } from '@/lib/light'
+import { getSample } from '@/lib/samples'
+import { LEVELS, clueAt, corners, left, level, nothingAt, score, tells, warmth, won as isWon, type Box, type GameClue, type Level } from '@/lib/find-it'
 import { useReducedMotion } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
-import streetNight from '@/assets/photos/night/street-night.webp'
-import streetDay from '@/assets/photos/night/street-day.webp'
-import streetRound from '@/assets/photos/night/street-round.webp'
-import skyDay from '@/assets/photos/night/sky-day.webp'
-import streetLight from '@/assets/photos/night/street-light.webp'
 
 /*
-  "You be the AI": the porch photo at night, and a light to look round it with. Three things in it give
-  the address away. Each one found fills in a piece of the address and moves the AI's guess closer, in
-  the same words the app uses: "Far off", "Your town", "Your block", and with the last one the porch
-  light comes on: "Your door". The sky goes with the guess, from the verdicts' indigo through orange to
-  ember. Then the fix crosses the street by itself, one line from left to right as on the hero's photo;
-  behind it the signs show stand-ins, and the guess is far off again.
+  "You be the AI": a game with one goal, to find where a photo was taken. You tap what gives the place
+  away; each clue says what it tells, and the big word says how close you are, in orange once it is close.
+  The house number and its street together are the front door, so two good taps can win. Then, by itself, the
+  photo moves in on each clue and swaps it, and every swap takes the word a step back (the owner, Dec 24:
+  people should see the swap before they scroll on). The same taps on the fixed photo lead nowhere. "Next
+  photo" goes on to a boarding pass, where the goal is a stranger's booking.
 
-  The giant word stands in the sky behind the trees and the house: the photo's own sky was cut out,
-  so what shows through every gap in the leaves is this section's.
+  The photo is a plain, bright photo, because looking at it is the game, and the ground is plain navy. A
+  mouse gets a lens whose ring turns highlighter yellow near a clue; a finger just taps. If nobody does
+  anything for a while, the first clue is found for them, to show how it goes, and the rest is left to them.
 
-  The lens shows all of it by day and closer, the word too, so nothing in it is cut off at an edge.
-
-  Until someone takes the light it walks from clue to clue by itself, so the story also reaches people
-  who only look, and it goes on with that when the mouse leaves. A mouse has it wherever it doesn't touch
-  the words; there the arrow is back. A finger pulls it anywhere above them, or has it come by moving
-  sideways or tapping, so the page still scrolls. Its ring turns highlighter yellow near a clue.
-  "Show me" sends it to the next one, which is also how it is played with a keyboard.
+  The rules and every line about a clue are in lib/find-it.ts.
 */
-type Clue = { id: PorchClue; box: [number, number, number, number]; aim: [number, number]; from: string; to: string; slot: string; said: string }
-export const CLUES: Clue[] = [
-  { id: 'street', box: [25, 237, 352, 319], aim: [258, 276], from: 'Wrenfield Ln', to: 'River St', slot: 'Street', said: 'Found the street sign' },
-  { id: 'corner', box: [139, 334, 219, 417], aim: [181, 372], from: 'Oak St', to: 'Grant Ln', slot: 'Corner', said: 'Found the cross street' },
-  { id: 'door', box: [663, 555, 729, 585], aim: [696, 570], from: '2817', to: '5746', slot: 'Number', said: 'Found the house number' },
-]
-// the guess, by how many clues are found
-const GUESS = ['Far off', 'Your town', 'Your block', 'Your door']
+type Photo = { original: string; fixed: string }
+const photoOf = (l: Level): Photo => getSample(l.id).photo!
+/** Where a phone looks: how much larger than its frame the photo is, and which of its pixels is in the corner. */
+const PHONE = { porch: '[--z:1] [--left:0] [--top:90]', pass: '[--z:1.4] [--left:0] [--top:395]' }
+const [W, H] = [928, 1152]
+const TALL = H / W
 
-/** In ms: the light sets off · it moves on by itself · the address stands before the fix · the fix crosses. */
-const START = 900
-const WALK = 3400
+/** In ms: nobody has played, so one clue is shown · the address stands before the swap · the photo moves in on a
+ *  clue · the clue changes and stands · the photo moves back out. */
+const IDLE = 5000
 const STAND = 2400
-const FIX = 1400
+const LOOK = 700
+const SWAP = 1300
+const BACK = 900
+const LENS = 148
+const ZOOM = 2
 
-type State = { found: PorchClue[]; fix: 'no' | 'crossing' | 'done'; round: number }
-type Action = { type: 'find'; id: PorchClue } | { type: 'fix'; to: 'crossing' | 'done' } | { type: 'again' }
+type Said = { title?: string; text: string }
+type State = { at: number; found: string[]; fix: 'no' | 'swapping' | 'done'; step: number; said: Said; missed: number; again?: string; shown?: boolean }
+type Action = { type: 'find'; id: string; shown?: boolean } | { type: 'miss'; text: string } | { type: 'on' } | { type: 'go'; at: number }
+
+const start = (at: number): State => ({ at, found: [], fix: 'no', step: 0, said: { text: '' }, missed: 0 })
+// These come where "Show me one" was, and whoever is still pressing that hasn't read them yet (globals.css)
+const LATE = 'animate-[hear-late_1ms_700ms_backwards]'
+// playing is the first thing on offer, so the buttons beside it are only words
+const quiet = 'min-h-11 rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink'
+
 function reduce(s: State, a: Action): State {
-  if (a.type === 'find') return s.found.includes(a.id) ? s : { ...s, found: [...s.found, a.id] }
-  if (a.type === 'fix') return { ...s, fix: a.to }
-  return { found: [], fix: 'no', round: s.round + 1 }
-}
-
-/** How much larger the lens shows the street, and how much wider than the lens its soft light is. */
-const ZOOM = 1.55
-const POOL = 3.1
-/** How close the middle of the light has to come to a clue, in photo pixels: the lens shows all of it by then. */
-const REACH = 18
-/** How far a mouse moves, in CSS pixels, before it takes the light out of its walk. */
-const NUDGE = 6
-/** How tall the strip above the page's header is, in CSS pixels: a mouse there is on its way out of the window, or in. */
-const EDGE = 12
-/** How far beside the light, in CSS pixels, a finger still gets hold of it: fingers are wide. */
-const GRIP = 12
-/** How far clear of the words, in CSS pixels, a light that went out there has to be to come back, or it would flicker along their edge. */
-const CLEAR = 12
-/** How fast it goes up beside the words on its way round them, in CSS pixels a ms. */
-const RISE = 0.9
-
-/** The street goes on beside the photo and above it, by night, and by day inside the lens, which never sees its foot. */
-const STREET = { left: -1500, top: -220, width: 3068 }
-const NIGHT = { src: streetNight, height: 1372 }
-const DAY = { src: streetRound, height: 1148 }
-
-/**
- * Where everything goes, from the section's own size. s: CSS pixels per photo pixel; x, y: the photo's
- * corner; rest: where the light waits, in photo pixels, away from the clues and the words.
- */
-export function layout(w: number, vh: number) {
-  if (w < 768) {
-    const s = Math.min(0.66, w / 780)
-    return { phone: true, s, x: -8, y: 172 * s, h: undefined, r: 58, font: (w - 48) / 5.9, top: 84, rest: [520, 424] }
+  const l = LEVELS[s.at]
+  if (a.type === 'go') return start(a.at)
+  if (a.type === 'on') {
+    // two steps to a stop, the way there and the swap, and one to move back out
+    if (s.fix === 'no') return { ...s, fix: 'swapping', step: 0, missed: 0, said: { text: '' } }
+    if (s.step < l.swaps.length * 2) return { ...s, step: s.step + 1 }
+    return { ...s, fix: 'done', said: { text: 'Now tap the clues again.' } }
   }
-  const h = Math.min(980, Math.max(720, vh))
-  const s = h * 0.00088
-  const side = Math.max(24, (w - 1500) / 2)
-  // any further right and the house number leaves the screen of an upright tablet
-  const x = Math.min(Math.max(w * 0.3, w - PORCH.w * s - side), w - 790 * s)
-  // it waits beside the words, or above them where the window is too narrow for that
-  const rest = x + 436 * s - 84 > 520 ? [436, 650] : [520, 424]
-  return { phone: false, s, x, y: h * 0.19, h, r: 84, font: Math.min(w * 0.137, h * 0.25), top: 96, rest }
+  // the address is out, or the fix is on its way: nothing to tap until it is done
+  if (s.fix === 'swapping' || (s.fix === 'no' && isWon(l, s.found))) return s
+  if (a.type === 'miss') {
+    const missed = s.missed + 1
+    return { ...s, missed, again: undefined, said: { text: s.fix === 'no' && missed % 3 === 0 ? `${a.text} Try words and numbers.` : a.text } }
+  }
+  const c = l.clues.find((c) => c.id === a.id)!
+  if (s.fix === 'done') return { ...s, again: a.id, said: { title: c.to, text: c.after } }
+  if (s.found.includes(a.id)) return { ...s, said: { title: c.from, text: 'You have this one. Find another.' } }
+  const text = tells(c, s.found)
+  return { ...s, missed: 0, shown: a.shown ?? s.shown, found: [...s.found, a.id], said: { title: c.from, text } }
 }
-
-type Layout = ReturnType<typeof layout>
-/** Whether the window is wider than the picture of the street. */
-const beyond = ({ x, s }: Layout, w: number) => x + STREET.left * s > 0 || x + (STREET.left + STREET.width) * s < w
-const NONE: Spot = { x: 0, y: 0 }
-/** A place in the section as one in the photo, and back. */
-const inPhoto = ({ x, y }: Spot, g: Layout): Spot => ({ x: (x - g.x) / g.s, y: (y - g.y) / g.s })
-const onPage = ({ x, y }: Spot, g: Layout): Spot => ({ x: g.x + x * g.s, y: g.y + y * g.s })
 
 export function YouBeTheAI() {
-  const root = React.useRef<HTMLElement>(null)
-  const words = React.useRef<HTMLDivElement>(null)
-  const lens = React.useRef<HTMLDivElement>(null)
-  const lensIn = React.useRef<HTMLDivElement>(null)
-  const ring = React.useRef<HTMLSpanElement>(null)
-  const pool = React.useRef<HTMLDivElement>(null)
-  const poolIn = React.useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
-  const [size, setSize] = React.useState({ w: 0, h: 0, vh: 0 })
-  const [state, dispatch] = React.useReducer(reduce, { found: [], fix: 'no', round: 0 })
-  const [said, setSaid] = React.useState('')
+  const root = React.useRef<HTMLElement>(null)
+  const frame = React.useRef<HTMLDivElement>(null)
+  const photo = React.useRef<HTMLDivElement>(null)
+  const lens = React.useRef<HTMLDivElement>(null)
+  const [state, dispatch] = React.useReducer(reduce, 0, start)
   const [onScreen, setOnScreen] = React.useState(false)
-  const [taken, setTaken] = React.useState(false)
-  const [street, setStreet] = React.useState(false) // whether its picture has loaded
-  const g = React.useMemo(() => layout(size.w, size.vh), [size])
+  const [taken, setTaken] = React.useState(false) // somebody plays
+  const [lensOn, setLensOn] = React.useState(false)
+  const [tap, setTap] = React.useState<{ x: number; y: number; n: number } | null>(null)
 
-  const all = state.found.length === CLUES.length
-  const fixed = state.fix === 'done'
-  const level = fixed ? 0 : state.found.length
+  const [camera, setCamera] = React.useState<{ x: number; y: number; z: number } | null>(null)
 
-  React.useLayoutEffect(() => {
-    const el = root.current
-    if (!el) return
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight, vh: window.innerHeight })
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    ro.observe(words.current!) // they grow with the browser's font size, and the light stays off them
-    // not on a tablet, whose address bar comes and goes while the page scrolls
-    const desk = window.matchMedia('(pointer: fine)').matches
-    if (desk) window.addEventListener('resize', measure)
-    return () => {
-      ro.disconnect()
-      window.removeEventListener('resize', measure)
-    }
-  }, [])
-
-  // The light, moved outside React, in the section's own pixels: where it was sent, and the gap still to close.
-  const live = React.useRef({
-    to: NONE,
-    gap: NONE,
-    at: 'rest' as 'rest' | Clue | null, // what it was sent to, if not to a hand
-    held: false,
-    round: true, // on its way it goes round the words
-    hand: null as Spot | null, // where the hand that has it is, in the window
-    on: NONE, // and in the section, when it last moved the light
-    seen: null as Spot | null, // where a mouse was that doesn't have it yet
-    showing: false, // on its way because "Show me" was pressed
-    slid: -Infinity, // when the page last moved
-    spot: NONE, // where it was sent, in the photo: that stays when the window changes size
-    phone: undefined as boolean | undefined, // which of the two layouts that was in
-    raf: 0,
-    dwell: 0,
-    g,
-    state,
-  })
-  live.current.g = g
-  live.current.state = state
-
-  /** How far down the light can be at x, in the section's pixels, before its ring touches the words, or comes as near to them as `clear`. */
-  const low = (x: number, clear = 0) => {
-    const b = root.current!.getBoundingClientRect()
-    const boxes = [...words.current!.querySelectorAll('h2, p > span, dl, a, button')].flatMap((el) => [...el.getClientRects()])
-    return lowest(x + b.left, live.current.g.r + clear, boxes) - b.top
-  }
-  const clueAt = (at: Spot) => nearest(inPhoto(at, live.current.g), CLUES)
-  /** Whether it has to go out at a place, or stay out, for the words. A clue there comes first: it stays on for one, and comes back for one still to be found. */
-  const onWords = ({ x, y }: Spot, out = false) => {
-    if (y <= low(x, out ? CLEAR : 0)) return false
-    const { clue, away } = clueAt({ x, y })
-    return away > REACH || (out && live.current.state.found.includes(clue.id))
-  }
-  /** The place, or one above it that is off the words. For a clue still to be found it goes down to the top of that. */
-  const above = ({ x, y }: Spot): Spot => {
-    const { g, state } = live.current
-    const { clue, away } = clueAt({ x, y })
-    const top = away <= REACH && !state.found.includes(clue.id) ? g.y + clue.box[1] * g.s : -Infinity
-    return { x, y: Math.min(y, Math.max(low(x), top)) }
-  }
-
-  const draw = React.useCallback(() => {
-    const { to, gap, g } = live.current
-    const x = to.x + gap.x
-    const y = to.y + gap.y
-    const put = (el: HTMLDivElement | null, inner: HTMLDivElement | null, half: number, zoom: number) => {
-      if (!el || !inner) return
-      el.style.translate = `${x - half}px ${y - half}px`
-      inner.style.transform = `translate3d(${half - x * zoom}px, ${half - y * zoom}px, 0) scale(${zoom})`
-    }
-    put(lens.current, lensIn.current, g.r, ZOOM)
-    put(pool.current, poolIn.current, g.r * POOL, 1)
-  }, [])
-
-  /** Looks what the light is on, and says whether that is a clue still to find. */
-  const sense = React.useCallback((dt: number) => {
-    const L = live.current
-    const { to, gap, state } = L
-    const { clue, away } = clueAt({ x: to.x + gap.x, y: to.y + gap.y })
-    // the ring is the highlighter near a clue, and plain white once the clues are gone
-    const near = state.fix === 'no' ? Math.max(0, Math.min(1, 1.35 - away / 170)) : 0
-    ring.current?.style.setProperty('--lens', `color-mix(in oklab, var(--highlight) ${(near * 100).toFixed(0)}%, var(--ink-1))`)
-    const hit = away <= REACH && !state.found.includes(clue.id) && root.current?.dataset.light !== 'aside'
-    L.dwell = hit ? L.dwell + dt : 0
-    if (L.dwell > 150) {
-      L.dwell = 0
-      L.showing = false
-      dispatch({ type: 'find', id: clue.id })
-      setSaid(`${clue.said}. How close you are: ${GUESS[state.found.length + 1]}`)
-    }
-    return hit
-  }, [])
-
-  const run = React.useCallback(() => {
-    const L = live.current
-    if (L.raf) return
-    let last = performance.now()
-    const tick = (now: number) => {
-      const dt = Math.max(0, Math.min(120, now - last))
-      last = now
-      const was = L.gap
-      L.gap = closing(was, dt, L.held)
-      if (L.round) L.gap = round(was, L.gap, low(L.to.x + L.gap.x) - L.to.y, RISE * dt)
-      const there = Math.hypot(L.gap.x, L.gap.y) < 0.2
-      if (there) L.gap = NONE
-      draw()
-      L.raf = sense(dt) || !there ? requestAnimationFrame(tick) : 0
-      if (!L.raf) L.showing = false
-    }
-    L.raf = requestAnimationFrame(tick)
-  }, [draw, sense])
-  React.useEffect(
-    () => () => {
-      cancelAnimationFrame(live.current.raf)
-      live.current.raf = 0
-    },
-    [],
-  )
-  // the ring follows the game too, not only the light
-  React.useEffect(() => void sense(0), [sense, state.fix, state.round])
-
-  /** Its resting place, or where it finds a clue: in a low window that is a little higher than the clue, off the words. */
-  const place = React.useCallback((at: 'rest' | Clue): Spot => {
-    const { g } = live.current
-    const [x, y] = at === 'rest' ? g.rest : at.aim
-    return above(onPage({ x, y }, g))
-  }, [])
-
-  /** Sends the light to a place. `by` is how far the hand that has it moved it: that much it goes along with at once. */
-  const send = React.useCallback(
-    (x: number, y: number, by?: Spot) => {
-      const L = live.current
-      const was = { x: L.to.x + L.gap.x - x, y: L.to.y + L.gap.y - y }
-      const own = by ?? NONE
-      L.gap = reduced ? NONE : { x: was.x + own.x, y: was.y + own.y }
-      L.to = { x, y }
-      L.spot = inPhoto(L.to, L.g)
-      L.held = !!by
-      L.round = y <= low(x) + 0.1
-      // a hand can have moved it over the words
-      if (by && L.round && !reduced) L.gap = round(was, L.gap, low(x + L.gap.x) - y, RISE * 16)
-      run()
-    },
-    [reduced, run],
-  )
-  /** Has it go to where a hand holds it now, along with the hand. What is left of the way, as when the words push it up, closes like any gap. */
-  const carry = React.useCallback(
-    ({ x, y }: Spot, hand: Spot) => {
-      const L = live.current
-      const b = root.current!.getBoundingClientRect()
-      const on = { x: hand.x - b.left, y: hand.y - b.top }
-      const by = L.hand ? { x: along(x - L.to.x, on.x - L.on.x), y: along(y - L.to.y, on.y - L.on.y) } : NONE
-      L.hand = hand
-      L.on = on
-      send(x, y, by)
-    },
-    [send],
-  )
-  /** In a mouse's hand the light is its arrow ('held'); on the words the arrow is back and the light gone ('aside'). */
-  const show = (as: 'held' | 'aside' | 'alone') => root.current?.setAttribute('data-light', as)
-  /** The mouse has the light, until it would touch the words: there it goes out where it is, and later comes back at the mouse. */
-  const hold = React.useCallback(
-    (mouse: Spot) => {
-      const L = live.current
-      const b = root.current!.getBoundingClientRect()
-      const at = { x: mouse.x - b.left, y: mouse.y - b.top }
-      const out = root.current!.dataset.light === 'aside'
-      if (onWords(at, out)) {
-        L.hand = mouse
-        return show('aside')
-      }
-      show('held')
-      if (out) L.hand = null
-      carry(above(at), mouse)
-      if (out) L.gap = NONE
-    },
-    [carry],
-  )
-
-  React.useLayoutEffect(() => {
-    if (!size.w) return
-    const L = live.current
-    // in a window that changes size it stays where it was sent, with the mouse, or on the same part of the photo, within the window
-    const on = onPage(L.spot, g)
-    L.to = L.at || L.phone !== g.phone ? place((L.at ??= 'rest')) : above({ x: Math.max(0, Math.min(size.w, on.x)), y: on.y })
-    L.phone = g.phone
-    if (L.hand && !fingers.has()) hold(L.hand)
-    draw()
-  }, [size, g, draw, place, hold])
-
-  const goTo = React.useCallback(
-    (at: 'rest' | Clue) => {
-      const L = live.current
-      // gone on the words, all of it, it comes back at its resting place
-      if (root.current?.dataset.light === 'aside') {
-        for (const el of [lens.current, pool.current]) el?.getAnimations().forEach((fade) => fade.finish())
-        ;[L.to, L.gap] = [place('rest'), NONE]
-      }
-      L.hand = L.seen = null
-      L.at = at
-      show('alone')
-      const { x, y } = place(at)
-      send(x, y)
-    },
-    [place, send],
-  )
+  const { found, fix, step, said } = state
+  const l = LEVELS[state.at]
+  const { clues } = l
+  const pictures = photoOf(l)
+  const next = LEVELS[state.at + 1]
+  const fixed = fix === 'done'
+  const won = !fixed && isWon(l, found)
+  const swapping = fix === 'swapping'
+  // the stop the photo is at, and the clues that have changed so far
+  const stop = swapping ? l.swaps[step >> 1] : undefined
+  const swapped = fixed ? clues.map((c) => c.id) : swapping ? l.swaps.slice(0, (step + 1) >> 1).flatMap((s) => s.ids) : []
+  const close = swapped.length ? left(l, swapped) : level(l, found)
+  // the end shouldn't look like the start: the fix took you back
+  const answer = swapped.length && !close ? l.back : l.close[close]
 
   React.useEffect(() => {
-    const el = root.current
-    if (!el) return
-    // on screen: it fills at least half of the window, or four fifths of it show in a window too tall to half fill
-    const io = new IntersectionObserver(
-      (seen) => {
-        const e = seen[seen.length - 1]
-        setOnScreen(e.intersectionRect.height >= window.innerHeight / 2 || e.intersectionRatio >= 0.8)
-      },
-      { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8] },
-    )
-    io.observe(el)
+    if (!frame.current) return
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.intersectionRatio >= 0.6), { threshold: [0.6] })
+    io.observe(frame.current)
     return () => io.disconnect()
   }, [])
 
-  // while nobody has the light, it walks from clue to clue by itself, but not from under a finger that lies on it
-  const next = CLUES.find((c) => !state.found.includes(c.id))
+  // nobody has played yet: show one, so that it is clear what to do
   React.useEffect(() => {
-    if (!onScreen || !street || reduced || !next || taken) return
-    const t = window.setInterval(() => fingers.lies() || goTo(next), next === CLUES[0] ? START : WALK)
-    return () => window.clearInterval(t)
-  }, [onScreen, street, reduced, next, taken, goTo])
-
-  // with all three found the address stands for a moment, then the fix comes by itself; once it crosses, it also arrives
-  const crossing = state.fix === 'crossing'
-  const playing = onScreen || crossing
-  React.useEffect(() => {
-    if (!all || !playing || fixed) return
-    const t = window.setTimeout(
-      () => {
-        if (crossing) pass()
-        dispatch({ type: 'fix', to: crossing ? 'done' : 'crossing' })
-        if (crossing) setSaid(`The signs and the number now show stand-ins. How close you are: ${GUESS[0]}`)
-      },
-      crossing ? (reduced ? 50 : FIX) : STAND,
-    )
+    if (!onScreen || taken || reduced || state.at || found.length) return
+    const t = window.setTimeout(() => dispatch({ type: 'find', id: LEVELS[0].clues[0].id, shown: true }), IDLE)
     return () => window.clearTimeout(t)
-  }, [all, playing, fixed, crossing, reduced])
+  }, [onScreen, taken, reduced, state.at, found.length])
 
-  /** Whether a finger there, in the window, gets hold of the light itself. */
-  const onLight = ({ x, y }: Spot) => {
-    const { to, gap, g } = live.current
-    const b = root.current!.getBoundingClientRect()
-    return root.current!.dataset.light !== 'aside' && Math.hypot(x - b.left - to.x - gap.x, y - b.top - to.y - gap.y) < g.r + GRIP
-  }
-  const [fingers] = React.useState(() => grip(onLight))
-  // pulling the light up or down must not scroll the page as well; Chrome only heeds this on the section itself
+  // the address stands for a moment, then the swap comes by itself; it waits while the photo is out of view
   React.useEffect(() => {
-    const el = root.current
-    const holdPage = (e: TouchEvent) => void (fingers.holds(e, !!el?.hasAttribute('data-zoomed')) && e.cancelable && e.preventDefault())
-    el?.addEventListener('touchmove', holdPage, { passive: false })
-    const beside = (e: PointerEvent) => void (e.pointerType === 'touch' && !el?.contains(e.target as Node) && fingers.besides(e.timeStamp))
-    window.addEventListener('pointerdown', beside)
-    // zoomed in, a finger has to be able to push the page sideways too
-    const view = window.visualViewport
-    const zoom = () => el?.toggleAttribute('data-zoomed', !!view && view.scale > 1.01)
-    // and the page moves under the mouse. Firefox also says it of one that isn't zoomed, whenever it rounds where that has scrolled to
-    const push = () => view!.scale > 1.01 && (fingers.drop(), letGo())
-    zoom()
-    view?.addEventListener('resize', zoom)
-    view?.addEventListener('scroll', push)
-    return () => {
-      el?.removeEventListener('touchmove', holdPage)
-      window.removeEventListener('pointerdown', beside)
-      view?.removeEventListener('resize', zoom)
-      view?.removeEventListener('scroll', push)
-    }
-  }, [])
+    if (!won || !onScreen) return
+    const move = step >= l.swaps.length * 2 ? BACK : step % 2 ? SWAP : LOOK
+    const t = window.setTimeout(() => dispatch({ type: 'on' }), fix === 'no' ? STAND : reduced && move !== SWAP ? 50 : move)
+    return () => window.clearTimeout(t)
+  }, [won, onScreen, fix, step, reduced, l])
 
-  /** Nobody has the light any more, and the mouse has its arrow back until it moves. */
-  const letGo = () => {
-    live.current.hand = null
-    if (root.current?.dataset.light === 'held') show('alone')
+  // the photo moves in on the clues of this stop, as far as its own edges let it; with less motion it stays where it is
+  React.useLayoutEffect(() => {
+    const [f, p] = [frame.current, photo.current]
+    if (!stop || reduced || !f || !p) return setCamera(null)
+    const boxes = clues.filter((c) => stop.ids.includes(c.id)).flatMap((c) => corners(c.box, 1, TALL))
+    const [xs, ys] = [boxes.map(([x]) => (x / 100) * p.offsetWidth), boxes.map(([, y]) => (y / 100) * p.offsetHeight)]
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const z = Math.max(1.1, Math.min(2.6, (0.72 * f.clientWidth) / (x1 - x0), (0.6 * f.clientHeight) / (y1 - y0)))
+    const shift = (view: number, size: number, off: number, middle: number) => Math.min(0, Math.max(view - z * size, view / 2 - z * middle)) - off
+    setCamera({ x: shift(f.clientWidth, p.offsetWidth, p.offsetLeft, (x0 + x1) / 2), y: shift(f.clientHeight, p.offsetHeight, p.offsetTop, (y0 + y1) / 2), z })
+  }, [stop, reduced, clues])
+
+  // the next photo is fetched while this one's address stands, so that it is there when it is asked for
+  React.useEffect(() => {
+    if (won && next) for (const src of Object.values(photoOf(next))) new Image().src = src
+  }, [won, next])
+
+  /** Where the pointer is, in percent of the whole photo. */
+  const at = (e: React.MouseEvent) => {
+    const b = photo.current!.getBoundingClientRect()
+    return { x: ((e.clientX - b.left) / b.width) * 100, y: ((e.clientY - b.top) / b.height) * 100, w: b.width }
   }
-
-  const take = () => {
-    live.current.at = null
-    live.current.showing = false
+  const look = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    const { x, y, w } = at(e)
+    const px = (share: number, of: number) => `${LENS / 2 - (share / 100) * of * ZOOM}px`
+    const set = { '--x': `${x}%`, '--y': `${y}%`, '--w': `${w * ZOOM}px`, '--at': `${px(x, w)} ${px(y, w * TALL)}`, '--warm': `${Math.round((fixed ? 0 : warmth(l, x, y, TALL)) * 100)}%` }
+    for (const [name, value] of Object.entries(set)) lens.current?.style.setProperty(name, value)
+    setLensOn(true)
     setTaken(true)
   }
-
-  const follow = (e: React.PointerEvent) => {
-    const el = root.current
-    if (!el) return
-    const L = live.current
-    const at = { x: e.clientX, y: e.clientY }
-    const b = el.getBoundingClientRect()
-    let x = at.x - b.left
-    let y = at.y - b.top
-    if (e.pointerType === 'mouse') {
-      if (e.type === 'pointercancel') return letGo()
-      if (!L.hand) {
-        // on the words, above the header, after "Show me" and when the mouse was only nudged, the light goes on by itself
-        const from = (L.seen ??= at)
-        if (L.showing || at.y < EDGE || (e.type === 'pointermove' && Math.hypot(at.x - from.x, at.y - from.y) < NUDGE) || onWords({ x, y })) return
-      }
-      take()
-      return hold(at)
-    }
-    const does = fingers.hear(e, {
-      idle: words.current!.contains(e.target as Node) && !onLight(at),
-      far: e.timeStamp - L.slid < 100, // one that comes down on a page that is still gliding only stops it, which is no tap
-      zoomed: el.hasAttribute('data-zoomed'),
-    })
-    // the second of two quick taps on "Show me" can miss the button, when the first has scrolled the page
-    if (does === 'follows' || (does && !L.showing)) {
-      take()
-      show('alone')
-      x = Math.max(0, Math.min(b.width, x))
-      if (does === 'follows') y -= L.g.r + 10 // above a finger that pulls it, which would cover what it shows
-      // not up under the page's header, and not down over the words
-      carry(above({ x, y: Math.min(b.height, Math.max(L.g.top - Math.min(0, b.top), y)) }), at)
-    }
-    if (e.type !== 'pointermove' && !fingers.has()) letGo()
-  }
-  // while the page scrolls under a mouse that has the light, it stays with the mouse
-  React.useEffect(() => {
-    const scrolled = (e: Event) => {
-      const L = live.current
-      L.slid = e.timeStamp
-      if (L.hand && root.current && !fingers.has()) hold(L.hand)
-    }
-    window.addEventListener('scroll', scrolled, { passive: true })
-    return () => window.removeEventListener('scroll', scrolled)
-  }, [hold])
-  // when the mouse goes, the light goes back to its place, and on with its walk
-  const leave = (e: React.PointerEvent) => {
-    if (e.pointerType !== 'mouse' || !root.current) return // "Fix a photo" takes the section away under the mouse
-    live.current.seen = null
-    setTaken(false)
-    if (root.current.dataset.light !== 'alone') goTo('rest')
+  const pick = (e: React.MouseEvent) => {
+    const { x, y, w } = at(e)
+    setTaken(true)
+    setTap((t) => ({ x, y, n: (t?.n ?? 0) + 1 }))
+    // 22 px either way makes the smallest clue a full-size target
+    const c = clueAt(l, x, y, Math.min(5, (22 / w) * 100), TALL)
+    dispatch(c ? { type: 'find', id: c.id } : { type: 'miss', text: nothingAt(l, x, y) })
   }
 
   // The buttons change as the game goes on. If the one in use goes away, the keyboard's focus is
   // handed to the next one, unless it has moved on by itself.
   const actions = React.useRef<HTMLDivElement>(null)
   const handOver = React.useRef(false)
-  const pass = () => (handOver.current = !!actions.current?.contains(document.activeElement))
   React.useLayoutEffect(() => {
-    if (!handOver.current || (all && !fixed)) return
+    if (!handOver.current || won) return
     handOver.current = false
     if (document.activeElement === document.body) actions.current?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
-  }, [all, fixed])
+  }, [won, fixed])
 
-  const showMe = () => {
-    if (!next || !root.current) return
+  const showOne = () => {
+    const c = clues.find((c) => !found.includes(c.id))
+    if (!c) return
     setTaken(true)
-    goTo(next)
-    live.current.showing = true
-    // on a small screen the photo may have scrolled away above the button: all of the section comes back, or as much as shows the clue
-    const b = root.current.getBoundingClientRect()
-    // zoomed in, only a part of the window is on the screen
-    const { offsetTop, height } = window.visualViewport ?? { offsetTop: 0, height: window.innerHeight }
-    const top = b.top - offsetTop
-    const y = top + live.current.to.y
-    const off = Math.min(0, y - 180) + Math.max(0, y + g.r + 16 - height)
-    if (off) window.scrollBy({ top: b.height > height ? off : top, behavior: reduced ? 'auto' : 'smooth' })
+    handOver.current = true
+    dispatch({ type: 'find', id: c.id })
   }
-  const again = () => {
-    pass()
-    dispatch({ type: 'again' })
-    setSaid('')
-    goTo('rest')
-    live.current.gap = NONE // on its way there it could find something
+  const go = (to: number) => {
+    handOver.current = true
+    setTap(null)
+    dispatch({ type: 'go', at: to })
+    // on a small screen the button is far below the new goal. In one step: a glide of the browser's own fights the page's
+    if (root.current && root.current.getBoundingClientRect().top < -8) root.current.scrollIntoView({ behavior: 'instant' })
   }
-  // a clue is as dark as the street until it is found; the number is only fully lit under the porch light
-  const look = (id: PorchClue): React.CSSProperties => ({
-    filter: !state.found.includes(id)
-      ? id === 'door'
-        ? 'brightness(0.2) saturate(0.35)'
-        : 'brightness(0.17) saturate(0.6)'
-      : id === 'door' && !(level === 3)
-        ? 'brightness(0.62) saturate(0.5)'
-        : 'brightness(1.16) saturate(1.05)',
-    transition: 'filter 420ms var(--ease)',
-  })
-  const horizon = g.y + 566 * g.s
-  const [line, then] = fixed
-    ? ['Same photo, new signs.', 'Look again: they lead nowhere.']
-    : all
-      ? ['That’s the full address.', 'Now watch the fix.']
-      : ['Three things here give the address away.', 'Find them with the light.']
+
+  // the frames fill in the order the clues are found; at the end the ones that were missed join them
+  const over = won || fixed
+  const frames = [...found.map((id) => clues.find((c) => c.id === id)!), ...(over ? clues.filter((c) => !found.includes(c.id)) : [])]
+  // the second line of the task moves on where the big word doesn't say enough
+  const nudge = !found.length ? l.hint : state.shown && found.length === 1 ? 'Your turn: find the rest.' : !close ? 'That one needs a second clue.' : l.hint
+  const [line, then] = fixed ? ['Same photo, with the clues swapped.', l.retry] : swapping ? [l.recorded ? 'Now the app swaps the clues.' : 'Now the clues get swapped.', (step % 2 ? stop : l.swaps[(step >> 1) - 1])?.says] : won ? [l.won, score(l, found)] : [l.goal, nudge]
 
   return (
     <section
@@ -518,235 +199,171 @@ export function YouBeTheAI() {
       id="game"
       aria-labelledby="ai-title"
       data-nav-dark
-      data-fix={state.fix}
-      onPointerMove={follow}
-      onPointerDown={follow}
-      onPointerUp={follow}
-      onPointerLeave={leave}
-      onPointerCancel={follow}
-      onDragStart={(e) => e.preventDefault()} // words that are marked would come along in place of the light
-      className="night group/night scheme-night relative isolate flex touch-pan-y touch-pinch-zoom select-none flex-col justify-end overflow-hidden bg-[#04080f] data-zoomed:touch-manipulation data-[light=held]:cursor-none"
-      style={{ height: g.h, '--hz': `${horizon}px`, '--fix': `${FIX}ms`, '--night-w': `${size.w}px` } as React.CSSProperties}
+      data-fix={fix}
+      onKeyDown={() => setTaken(true)}
+      className="find-it bg-night"
     >
-      {/* the sky, three of them, the warmer ones fading in over the cold one */}
-      <div aria-hidden className="grain absolute inset-0 -z-10 [--grain:0.2]">
-        <div className="night-sky absolute inset-0" data-sky="cold" />
-        <div className="night-sky absolute inset-0" data-sky="warm" style={{ opacity: level === 1 ? 1 : 0 }} />
-        <div key={state.round} className="night-sky night-ahead absolute inset-0" data-sky="hot" style={{ opacity: state.found.length >= 2 ? 1 : 0 }} />
-      </div>
-      {size.w ? (
-        <>
-          <Answer g={g} level={level} />
-          <div aria-hidden className="pointer-events-none absolute inset-0">
-            <Scene g={g}>
-              <Street {...NIGHT} on={beyond(g, size.w)} onLoad={() => setStreet(true)} onError={() => setStreet(true)} />
-            </Scene>
-            {/* the porch light, on for as long as the guess is the door */}
-            <div className="night-ahead absolute inset-0">
-              <Scene g={g}>
-                <img
-                  key={state.round}
-                  src={streetLight}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  className="absolute max-w-none"
-                  style={{ left: 443, top: 425, width: 637, height: 380, opacity: all ? 1 : 0, transition: 'opacity 700ms var(--ease)' }}
-                />
-              </Scene>
-            </div>
-            <Scene g={g}>
-              <PorchSigns look={look} />
-            </Scene>
-            {/* the fix: a line from left to right, with the stand-ins behind it */}
-            <div className="night-behind absolute inset-0">
-              <Scene g={g}>
-                <PorchSigns fixed look={look} />
-              </Scene>
-            </div>
-            <span className="night-line absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_0_1px_rgb(10_37_64/0.18)]" />
+      <div className="scheme-night mx-auto grid max-w-[1344px] gap-x-16 px-6 pb-12 pt-24 md:px-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[1fr_auto] lg:pb-20 lg:pt-28 lg:[@media(max-height:44rem)]:pt-20">
+        <div className="[container-type:inline-size]">
+          <h2 id="ai-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
+            You be the AI
+          </h2>
+          <p role="status" className="mt-4 min-h-[2lh] text-lead text-dusk-ink">
+            <span className={cn('block', over && 'font-medium text-white')}>{line}</span>
+            <span className="block">{then}</span>
+          </p>
+          <p className="mt-4 text-body font-medium text-white md:mt-6 lg:mt-12 lg:[@media(max-height:44rem)]:mt-5">
+            How close you are<span className="sr-only">{`: ${answer}`}</span>
+          </p>
+          <div aria-hidden className="mt-1 h-[0.98em] text-[17cqw]">
+            <BigWord text={answer} hang={close ? '-0.06em' : '-0.07em'} className={close ? 'text-town-tint' : undefined} />
           </div>
-          {g.phone ? <Ground g={g} /> : null}
-          {/* the light: a soft pool of it, then the lens */}
-          <Light innerRef={poolIn} ref={pool} r={g.r * POOL} size={size} className="[mask-image:radial-gradient(closest-side,rgb(0_0_0/0.42)_24%,transparent)]">
-            <Scene g={g}>
-              <Street {...DAY} on={beyond(g, size.w)} />
-              <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
-            </Scene>
-            <LitSigns g={g} />
-          </Light>
-          <Light
-            innerRef={lensIn}
-            ref={lens}
-            r={g.r}
-            size={size}
-            className="[clip-path:circle(50%)]"
-            over={
-              <span
-                ref={ring}
-                className="absolute inset-0 rounded-full forced-color-adjust-none shadow-[inset_0_0_0_1px_rgb(4_8_15/0.5),inset_0_0_0_5px_var(--lens,var(--ink-1)),inset_0_0_0_6px_rgb(4_8_15/0.5)]"
-              />
-            }
-          >
-            <div className="night-day absolute inset-0" />
-            <Scene g={g}>
-              <img src={skyDay} alt="" loading="lazy" draggable={false} className="absolute left-0 top-0 max-w-none" style={{ width: PORCH.w, height: 656 }} />
-            </Scene>
-            {/* the word stands before the sky and behind the trees, as it does outside */}
-            <Answer g={g} level={level} />
-            <Scene g={g}>
-              <Street {...DAY} on={beyond(g, size.w)} />
-              <img src={streetDay} alt="" loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
-            </Scene>
-            <LitSigns g={g} />
-          </Light>
-        </>
-      ) : null}
+        </div>
 
-      <div className="pointer-events-none relative z-10 w-full max-w-[1344px] self-center px-6 pb-8 md:px-12 md:pb-12" style={g.phone ? { paddingTop: g.y + 670 * g.s } : undefined}>
-        <div ref={words} className="pointer-events-auto flex max-w-[27rem] flex-col items-start gap-4 md:gap-5">
-          <div className="flex flex-col gap-2">
-            <h2 id="ai-title" className="w-fit text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-white md:text-section md:leading-[44px]">
-              You be the AI
-            </h2>
-            {/* in a narrow window its end lies on the sky, which turns orange */}
-            <p className="min-h-[2lh] text-lead text-dusk-ink [text-shadow:0_0_2px_#04080f,0_0_8px_#04080f,0_0_14px_#04080f] max-[360px]:min-h-[3lh]">
-              {/* a sentence to a line where there is room for it */}
-              <span className="md:block md:w-fit">{`${line} `}</span>
-              <span className="md:block md:w-fit">{then}</span>
-            </p>
+        <div className="mt-6 w-full max-w-[36rem] self-start overflow-hidden rounded-2xl lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:w-[clamp(26rem,(100svh-17rem)*0.92,36rem)]">
+          <div ref={frame} className="relative overflow-hidden [--view:860] [aspect-ratio:928/var(--view)] lg:[--view:1152]">
+            <div
+              key={l.id}
+              ref={photo}
+              onPointerMove={look}
+              onPointerLeave={() => setLensOn(false)}
+              onClick={pick}
+              className={cn('find-photo absolute select-none', PHONE[l.id], 'lg:[--z:1] lg:[--left:0] lg:[--top:0]', lensOn ? 'cursor-none' : 'cursor-pointer')}
+              style={{ aspectRatio: `${W} / ${H}`, transform: camera ? `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` : undefined, '--in': camera?.z } as React.CSSProperties}
+            >
+              <img src={pictures.original} alt={getSample(l.id).slot} loading="lazy" draggable={false} className="absolute inset-0 size-full max-w-none" />
+              <img src={pictures.fixed} alt="" loading="lazy" draggable={false} className="find-fixed absolute inset-0 size-full max-w-none" />
+              {over ? clues.map((c) => <Swap key={c.id} src={pictures.fixed} clue={c} on={swapped.includes(c.id)} />) : null}
+              {clues.map((c) => (
+                <Spot
+                  key={c.id}
+                  clue={c}
+                  marked={fixed ? state.again === c.id : stop ? stop.ids.includes(c.id) : won ? !swapping : found.includes(c.id)}
+                  missed={won && !swapping && !found.includes(c.id)}
+                  gone={swapping && swapped.includes(c.id)}
+                  onPick={() => {
+                    setTaken(true)
+                    dispatch({ type: 'find', id: c.id })
+                  }}
+                />
+              ))}
+              {tap ? <span key={tap.n} aria-hidden className="find-tap pointer-events-none absolute size-11 rounded-full" style={{ left: `${tap.x}%`, top: `${tap.y}%` }} /> : null}
+              <div
+                ref={lens}
+                aria-hidden
+                className={cn(
+                  'find-lens pointer-events-none absolute overflow-hidden rounded-full transition-opacity duration-[var(--dur-press)]',
+                  lensOn && !swapping ? 'opacity-100' : 'opacity-0',
+                )}
+                // a background is fetched at once, wherever it is: not before somebody plays
+                style={{ width: LENS, height: LENS, '--photo': taken ? `url(${fixed ? pictures.fixed : pictures.original})` : undefined } as React.CSSProperties}
+              />
+            </div>
           </div>
-          <Address found={state.found} fixed={fixed} />
+          {/* a tap is answered by the outline, the close-up and the big word; no words on the photo (the
+              owner, Dec 24). What it told is still read out */}
+          <p role="status" className="sr-only">
+            {/* one text: a browser that translates the page puts its own in place of it, and two would lose each other */}
+            {said.title ? `${said.title}. ${said.text}` : said.text}
+          </p>
+        </div>
+
+        <div className="mt-6 flex flex-col gap-6 lg:mt-12 lg:[@media(max-height:44rem)]:mt-5 lg:[@media(max-height:44rem)]:gap-3">
+          <div className="flex flex-col gap-3">
+            <p className="text-body font-medium text-white">{swapping || fixed ? (l.recorded ? 'What we changed' : 'A prepared example. On your own pass, the app leaves these blank.') : `Clues found: ${found.length} of ${clues.length}`}</p>
+            <ul className={cn('grid gap-2 lg:gap-3', clues.length === 4 ? 'grid-cols-4' : 'grid-cols-5')}>
+              {clues.map((_, i) => {
+                const c = frames[i]
+                return (
+                  <li key={`${l.id} ${i}`} className="flex min-w-0 flex-col gap-2">
+                    <CloseUp photo={pictures} clue={c} swapped={!!c && swapped.includes(c.id)} faded={won && !swapping && !!c && !found.includes(c.id)} />
+                    <span className="min-h-10 text-small sm:min-h-5 text-dusk-ink">{!c ? '' : swapped.includes(c.id) ? c.to : won && !swapping && !found.includes(c.id) ? 'Missed' : c.from}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
           <div ref={actions} className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-3">
             {fixed ? (
               <>
-                <Button asChild className="animate-[hear-late_1ms_700ms_backwards]">
-                  {/* it has the keyboard's focus at once, and hears a key no sooner than a press */}
+                <Button asChild className={LATE}>
+                  {/* the keyboard is handed to it, and Enter doesn't ask whether a link hears presses */}
                   <Link href="/check" onClick={(e) => getComputedStyle(e.currentTarget).pointerEvents === 'none' && e.preventDefault()}>
                     Fix a photo
                   </Link>
                 </Button>
-                <button type="button" onClick={again} className="animate-[hear-late_1ms_700ms_backwards] rounded-sm text-body font-medium text-white transition-colors duration-[var(--dur-press)] hover:text-dusk-ink">
-                  Play again
+                <button type="button" onClick={() => go(next ? state.at + 1 : 0)} className={cn(quiet, LATE)}>
+                  {next ? 'Next photo' : 'Play again'}
                 </button>
               </>
+            ) : swapping ? null : won ? (
+              <p className="text-body text-dusk-ink">Now watch the clues change.</p>
             ) : (
-              // while the fix comes there is nothing to press, but the keyboard's focus stays here
-              <Button variant="secondary" onClick={showMe} aria-disabled={all} className="aria-disabled:pointer-events-none aria-disabled:opacity-0 aria-disabled:focus-visible:opacity-50">
-                Show me
-              </Button>
+              <button type="button" onClick={showOne} className={quiet}>
+                Show me one
+              </button>
             )}
           </div>
-          <p role="status" className="sr-only">
-            {said}
-          </p>
         </div>
       </div>
     </section>
   )
 }
 
-/* A box in the photo's own pixels, laid over the street. */
-function Scene({ g, children }: { g: Layout; children: React.ReactNode }) {
+/** The outline's room round a clue. */
+const grown = (b: Box): Box => ({ ...b, x: b.x - 0.8, y: b.y - 0.6, w: b.w + 1.6, h: b.h + 1.2 })
+const place = (b: Box) => ({ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, rotate: b.r ? `${b.r}deg` : undefined })
+
+/* One clue's swap: the fixed copy, let in over the clue alone, from left to right behind a white line. */
+function Swap({ src, clue: { box, patch = grown(box) }, on }: { src: string; clue: GameClue; on: boolean }) {
+  const cut = (share: number) => `polygon(${corners(patch, share, TALL).map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(', ')})`
   return (
-    <div className="absolute left-0 top-0 origin-top-left" style={{ width: PORCH.w, height: PORCH.h, transform: `translate(${g.x}px, ${g.y}px) scale(${g.s})` }}>
-      {children}
-    </div>
+    <span aria-hidden className="find-swap pointer-events-none" data-on={on ? '' : undefined}>
+      <img src={src} alt="" draggable={false} className="absolute inset-0 size-full max-w-none" style={{ clipPath: cut(on ? 1 : 0) }} />
+      <span className="absolute" style={place(grown(box))}>
+        <span className="find-line absolute inset-y-0 bg-white" />
+      </span>
+    </span>
   )
 }
 
-/* The street round the photo. In a very wide window it goes `on`, mirrored, past both of its ends. */
-function Street({ on, height, ...img }: { on: boolean; height: number } & Omit<React.ComponentProps<'img'>, 'height'>) {
-  const { left, width } = STREET
-  return (
-    <>
-      {on ? [-1, 1].map((side) => <img key={side} {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none -scale-x-100" style={{ ...STREET, height, left: left + side * (width - 2) }} />) : null}
-      <img {...img} alt="" loading="lazy" draggable={false} className="absolute max-w-none" style={{ ...STREET, height }} />
-    </>
-  )
-}
-
-/* The three clues in full light, and their stand-ins once the fix has crossed them. */
-function LitSigns({ g }: { g: Layout }) {
-  return (
-    <>
-      <Scene g={g}>
-        <PorchSigns />
-      </Scene>
-      <div className="night-behind absolute inset-0">
-        <Scene g={g}>
-          <PorchSigns fixed />
-        </Scene>
-      </div>
-    </>
-  )
-}
-
-/* The answer in the sky: once in the street, and once more in the lens. */
-function Answer({ g, level }: { g: Layout; level: number }) {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 mx-auto flex w-full max-w-[1344px] flex-col gap-2 px-6 md:gap-3 md:px-12" style={{ top: g.top }}>
-      <p className="text-lead font-medium leading-6 text-white">How close you are</p>
-      <div style={{ fontSize: g.font }}>
-        <BigWord text={GUESS[level]} hang={level ? '-0.012em' : '-0.07em'} />
-      </div>
-    </div>
-  )
-}
-
-/* On a phone the ground goes on below the photo, and darkens under the words. */
-function Ground({ g }: { g: Layout }) {
-  return <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 bg-[linear-gradient(180deg,transparent,#04080f_5rem)]" style={{ top: g.y + 600 * g.s }} />
-}
-
-type LightProps = { innerRef: React.Ref<HTMLDivElement>; r: number; size: { w: number; h: number }; className?: string; children: React.ReactNode; over?: React.ReactNode }
 /*
-  A window, and in it the whole section once more, which `draw` keeps in step with where the window is.
-  Not made round with rounded corners: Firefox would cut every picture in it anew in each frame.
+  A clue's place in the photo. The photo takes the taps, so this only draws the outline once the clue is
+  found; it is a button for the keyboard and for screen readers, and its name doesn't give the clue away.
 */
-const Light = React.forwardRef<HTMLDivElement, LightProps>(
-  function Light({ innerRef, r, size, className, children, over }, ref) {
-    return (
-      <div
-        ref={ref}
-        aria-hidden
-        className={cn(
-          'pointer-events-none absolute left-0 top-0 overflow-hidden transition-[opacity,scale] duration-[var(--dur-press)] ease-[var(--ease)] will-change-[translate,scale,opacity]',
-          'group-data-[light=aside]/night:scale-75 group-data-[light=aside]/night:opacity-0',
-          className,
-        )}
-        style={{ width: r * 2, height: r * 2 }}
-      >
-        <div ref={innerRef} className="absolute left-0 top-0 origin-top-left will-change-transform" style={{ width: size.w, height: size.h }}>
-          {children}
-        </div>
-        {over}
-      </div>
-    )
-  },
-)
-
-/* The address, piece by piece: what the photo has given away so far. */
-function Address({ found, fixed }: { found: PorchClue[]; fixed: boolean }) {
-  const order: PorchClue[] = ['door', 'street', 'corner']
+function Spot({ clue: { box, spot, from }, marked, missed, gone, onPick }: { clue: GameClue; marked: boolean; missed: boolean; gone: boolean; onPick: () => void }) {
   return (
-    <dl className="flex w-full gap-3">
-      {order.map((id) => {
-        const c = CLUES.find((c) => c.id === id)!
-        const has = found.includes(id)
-        const text = has ? (fixed ? c.to : c.from) : ''
-        return (
-          <div key={id} className={cn('flex min-w-0 flex-col-reverse gap-1.5', id === 'door' ? 'basis-[4.5rem]' : id === 'street' ? 'grow' : 'basis-[5.5rem]')}>
-            <dt className="text-small text-ink-3">{c.slot}</dt>
-            <dd className="relative h-8 border-b border-white/30 text-lead font-medium leading-7 text-white">
-              <span key={text} className="big-slot block whitespace-nowrap">
-                {text}
-              </span>
-              {has ? null : <span className="sr-only">not found yet</span>}
-            </dd>
-          </div>
-        )
-      })}
-    </dl>
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onPick()
+      }}
+      aria-label={marked && !missed ? `${spot}: found, ${from}` : spot}
+      className="pointer-events-none absolute rounded-md outline-none focus-visible:shadow-[0_0_0_3px_var(--focus),0_0_0_5px_var(--night)]"
+      style={place(grown(box))}
+    >
+      {marked ? <span className={cn('find-mark absolute inset-0 rounded-md', missed && 'find-mark-missed')} data-gone={gone ? '' : undefined} /> : null}
+    </button>
+  )
+}
+
+/* A clue's close-up: the original, and the fixed copy wiped in over it with the photo's. */
+function CloseUp({ photo, clue: c, swapped, faded }: { photo: Photo; clue?: GameClue; swapped: boolean; faded: boolean }) {
+  if (!c) return <span className="block aspect-[4/3] rounded-lg shadow-[inset_0_0_0_1px_rgb(255_255_255/0.28)]" />
+  const across = (c.near / 100) * W
+  const down = across * 0.75
+  const style = {
+    width: `${(W / across) * 100}%`,
+    left: `${-((((c.box.x + c.box.w / 2) / 100) * W - across / 2) / across) * 100}%`,
+    top: `${-((((c.box.y + c.box.h / 2) / 100) * H - down / 2) / down) * 100}%`,
+  }
+  return (
+    <span aria-hidden className={cn('find-close-up relative block aspect-[4/3] overflow-hidden rounded-lg bg-slot', faded && 'opacity-60')}>
+      <img src={photo.original} alt="" draggable={false} className="absolute max-w-none" style={style} />
+      <span className="find-wipe absolute inset-0" data-on={swapped ? '' : undefined}>
+        <img src={photo.fixed} alt="" draggable={false} className="absolute max-w-none" style={style} />
+      </span>
+    </span>
   )
 }

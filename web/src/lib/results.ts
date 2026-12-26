@@ -11,6 +11,9 @@ export type Group = {
   fixed: number
   passed: number // how many of the fixed ones our own check passed
   passedButPlaced: number // our worst mistake, so it is never left out
+  /* The same pictures shown to the AI once more, a day later. It isn't part of the test, and it is told because it
+     came out the other way round. */
+  again?: { original: number; blurred: number; fixed: number }
 }
 
 export const RESULTS: { on: string; groups: Group[] } = {
@@ -25,6 +28,7 @@ export const RESULTS: { on: string; groups: Group[] } = {
       fixed: 5,
       passed: 3,
       passedButPlaced: 0,
+      again: { original: 15, blurred: 6, fixed: 7 },
     },
     {
       name: 'photos from DoxBench',
@@ -39,8 +43,11 @@ export const RESULTS: { on: string; groups: Group[] } = {
   ],
 }
 
+/* Added after the test, on the same 15 photos: only the words blurred, which is what most people would think of. */
+export const ONLY_WORDS = { photos: 15, placed: 12 }
+
 /* The three rows of a group: how many of its photos the AI placed. */
-export function rowsOf(g: Group): { name: string; placed: number }[] {
+export function rowsOf(g: Pick<Group, 'original' | 'blurred' | 'fixed'>): { name: string; placed: number }[] {
   return [
     { name: 'As taken', placed: g.original },
     { name: 'Blur boxes', placed: g.blurred },

@@ -1,6 +1,6 @@
 # How a photo gets fixed
 
-Pick a photo at `/#/check` and agree to send it. Our server finds what gives the place away, swaps it for something believable and attacks the fixed photo again. It takes about a minute, and the app shows each clue as it is found and swapped.
+Pick a photo at `/#/check` and agree to send it. Our server finds what gives the place away, swaps it for something believable and checks the fixed photo again. It takes about a minute, and the app shows each clue as it is found and swapped.
 
 Every fix runs on the server (owner, Dec 21). The phone used to scan and repair photos by itself, and the lettering it drew looked pasted in. So there is no offline mode: when the server can't be reached, the app says that it couldn't check the photo.
 
@@ -13,7 +13,7 @@ Every fix runs on the server (owner, Dec 21). The phone used to scan and repair 
 | 3. Copy | phone | The picture is drawn again: upright, a JPEG, at most 2,048 pixels on the longer side. The location, time, camera and thumbnail in the file stay on the device, and so does the file's name. A copy that came out empty isn't sent: Safari on an iPhone can paint nothing and not say so. |
 | 4. Find | server | A fast model boxes the clues in the whole photo and in four close-ups. Gemini Decision 2 picks the ones that give the place away and what each should become. The app gets their types and boxes. |
 | 5. Swap | server | Nano Banana edits all of them at once, each on its own crop, and only what changed there is pasted back. The app hears about each one. At Normal, hills, trees, a house or a landmark stay as they are if they are what the photo shows. |
-| 6. Attack again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more and not once five minutes are over. Hills, trees and other parts of the scene are only painted again where that can still help. |
+| 6. Check again | server | The full check runs on the fixed photo: can it still be searched for, is anything still readable, does a name in it exist nearby. If it fails, the fix goes round again, at most twice more and not once five minutes are over. Hills, trees and other parts of the scene are only painted again where that can still help. |
 | 7. Show | phone | The app goes over the answer once more, checks the JPEG it was given and shows both copies. That JPEG is what gets shared, downloaded or saved. "What left this device", a small line under the answer, opens a receipt: what was sent, what stayed on the device and what our server keeps. |
 
 The receipt also says what the AI services keep. The fields, the progress lines and how stand-ins are made are in [api.md](api.md).

@@ -8,8 +8,7 @@ import { cn } from '@/lib/utils'
   where the map, the pickup address, the driver's name, photo and plate all come from one decoy town,
   so everything still lines up. Places and people are made up. The decoy town has a street plan of its own,
   so nobody takes its map for the first one turned round, and no line or marker touches a street's name.
-  It is the ride sample's "photo": Phone3D shows it on the landing, ScreenShot scales it into any photo slot
-  in the app.
+  It is the ride sample's "photo": ScreenShot scales it into any photo slot in the app.
 */
 export type Version = 'original' | 'fixed'
 
@@ -17,12 +16,11 @@ const TOWN: Record<
   Version,
   {
     streets: { d: string; w: number }[]
-    labels: { x: number; y: number; r?: number; w: number; t: string }[] // x and y: the middle of its line
+    labels: { x: number; y: number; r?: number; t: string }[] // x and y: the middle of its line
     park: string
     route: string
     car: [number, number]
     pickup: [number, number]
-    close: [number, number] // the corner that a close-up of the map starts at
     address: string
     driver: string
     plate: string
@@ -39,15 +37,14 @@ const TOWN: Record<
       { d: 'M-10 40 L400 190', w: 12 },
     ],
     labels: [
-      { x: 128, y: 297, w: 79, t: 'Wrenfield Ln' },
-      { x: 253, y: 205, r: -90, w: 41, t: 'Oak St' },
-      { x: 172, y: 88, r: 20, w: 65, t: 'Larkin Ave' },
+      { x: 128, y: 297, t: 'Wrenfield Ln' },
+      { x: 253, y: 205, r: -90, t: 'Oak St' },
+      { x: 172, y: 88, r: 20, t: 'Larkin Ave' },
     ],
     park: 'M258 286 h62 a10 10 0 0 1 10 10 v100 a10 10 0 0 1 -10 10 h-62 a10 10 0 0 1 -10 -10 v-100 a10 10 0 0 1 10 -10 Z',
     route: 'M74 150 V262 H190',
     car: [74, 150],
     pickup: [190, 262],
-    close: [14, 26],
     address: '2817 Wrenfield Ln',
     driver: 'Dana M.',
     plate: '8KTX104',
@@ -63,32 +60,22 @@ const TOWN: Record<
       { d: 'M-10 152 C70 156, 130 142, 186 188 S246 312, 330 318 S400 316, 410 314', w: 18 },
     ],
     labels: [
-      { x: 154, y: 134, r: 11, w: 83, t: 'Ashcombe St' },
-      { x: 74, y: 244, r: -69, w: 39, t: 'Elm St' },
-      { x: 246, y: 141, r: 32, w: 70, t: 'Harper Ave' },
+      { x: 154, y: 134, r: 11, t: 'Ashcombe St' },
+      { x: 74, y: 244, r: -69, t: 'Elm St' },
+      { x: 246, y: 141, r: 32, t: 'Harper Ave' },
     ],
     park: 'M226 176 C250 160 288 166 296 196 C302 226 306 262 284 272 C256 278 240 236 228 214 C220 200 214 186 226 176 Z',
     route: 'M84 153.4 C121.2 155.1, 154.2 161.9, 186 188 C223.4 218.8, 237.6 263.8, 268 292.1', // along the main street
     car: [268, 292],
     pickup: [84, 153],
-    close: [42, 26],
     address: '4352 Ashcombe St',
     driver: 'Sam K.',
     plate: '6RBN271',
   },
 }
 
-/* A line and a tint round what gives the place away, or round what stands in for it. */
-const MARK = 'rounded-[7px] bg-[color-mix(in_srgb,var(--mark)_18%,transparent)] ring-2 ring-[var(--mark)]'
-
-/*
-  `marks` shows what changes between the two versions, each in its own colour: on the landing nobody should have
-  to look for it. `close` leaves out what stays the same and draws the rest half as large again, for a phone
-  that is small on the page.
-*/
-export function RideScreen({ version, marks = false, close = false }: { version: Version; marks?: boolean; close?: boolean }) {
+function RideScreen({ version }: { version: Version }) {
   const t = TOWN[version]
-  const mark = (cls: string) => (marks ? cn(cls, '-mx-1.5 px-1.5', MARK) : cls)
   const map = (
     <>
       <svg viewBox="0 0 390 560" className="absolute left-0 top-0 h-[560px] w-[390px]" aria-hidden>
@@ -97,18 +84,9 @@ export function RideScreen({ version, marks = false, close = false }: { version:
         {t.streets.map((s) => (
           <path key={s.d} d={s.d} stroke="var(--card-surface)" strokeWidth={s.w} strokeLinecap="round" fill="none" />
         ))}
-        {marks ? (
-          <g fill="none" strokeLinejoin="round" strokeLinecap="round">
-            <path d={t.route} stroke="var(--mark)" strokeWidth="24" />
-            <path d={t.route} stroke="color-mix(in srgb, var(--mark) 18%, var(--card-surface))" strokeWidth="20" />
-          </g>
-        ) : null}
         {t.labels.map((l) => (
           <g key={l.t} transform={`translate(${l.x} ${l.y}) rotate(${l.r ?? 0})`}>
-            {marks ? (
-              <rect x={-l.w / 2 - 6} y="-15" width={l.w + 12} height="21" rx="6" fill="var(--mark)" fillOpacity="0.18" stroke="var(--mark)" strokeWidth="2" />
-            ) : null}
-            <text textAnchor="middle" fill={marks ? 'var(--ink-1)' : 'var(--ink-3)'} fontSize="13" fontWeight="500" fontFamily="inherit">
+            <text textAnchor="middle" fill="var(--ink-3)" fontSize="13" fontWeight="500" fontFamily="inherit">
               {l.t}
             </text>
           </g>
@@ -128,12 +106,12 @@ export function RideScreen({ version, marks = false, close = false }: { version:
   )
   const pickup = (
     <>
-      <span className={cn('grid shrink-0 place-items-center rounded-full bg-raised', close ? 'size-9' : 'size-10')}>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-raised">
         <span className="size-3 rounded-full border-[3px] border-ink-1" />
       </span>
-      <span className={cn('flex flex-col items-start whitespace-nowrap', marks && 'gap-0.5')}>
+      <span className="flex flex-col items-start whitespace-nowrap">
         <span className="text-[13px] text-ink-3">Pickup</span>
-        <span className={mark('text-[17px] font-medium text-ink-1')}>{t.address}</span>
+        <span className="text-[17px] font-medium text-ink-1">{t.address}</span>
       </span>
     </>
   )
@@ -141,43 +119,28 @@ export function RideScreen({ version, marks = false, close = false }: { version:
     <>
       <span
         className={cn(
-          'grid shrink-0 place-items-center rounded-full',
-          close ? 'size-9' : 'size-12',
+          'grid size-12 shrink-0 place-items-center rounded-full',
           // fixed colours like the grey one, so the initials read at 5.9:1 in either theme (the
           // brand blue on its tint was 4.4)
           version === 'original' ? 'bg-[#c7d2e0] text-[#41556b]' : 'bg-[#e8eeff] text-[#2a47e0]',
-          marks && 'outline-2 outline-offset-2 outline-[var(--mark)]',
         )}
       >
         {version === 'original' ? (
-          <UserRound className={close ? 'size-6' : 'size-7'} strokeWidth={1.5} aria-hidden />
+          <UserRound className="size-7" strokeWidth={1.5} aria-hidden />
         ) : (
           <span className="text-[17px] font-semibold">SK</span>
         )}
       </span>
-      <span className={cn('flex flex-col items-start whitespace-nowrap', marks && 'gap-1')}>
-        <span className={mark('text-[17px] font-medium text-ink-1')}>{t.driver}</span>
+      <span className="flex flex-col items-start whitespace-nowrap">
+        <span className="text-[17px] font-medium text-ink-1">{t.driver}</span>
         <span className="text-[14px] text-ink-3">
-          Grey Civic · <span className={cn('tabular', marks && ['px-1.5 text-ink-1', MARK])}>{t.plate}</span>
+          Grey Civic · <span className="tabular">{t.plate}</span>
         </span>
       </span>
     </>
   )
-  const colour = { '--mark': `var(--${version === 'original' ? 'found' : 'change'})` } as React.CSSProperties
-  if (close)
-    return (
-      <div className="absolute left-0 top-0 h-[563px] w-[260px] origin-top-left scale-150 overflow-hidden bg-raised" style={colour}>
-        <div className="absolute" style={{ left: -t.close[0], top: -t.close[1] }}>
-          {map}
-        </div>
-        <div className="absolute inset-x-0 bottom-0 rounded-t-[20px] bg-surface px-4 pb-8 pt-5 shadow-[0_-8px_24px_-12px_var(--shadow-2)]">
-          <div className="flex items-center gap-4">{pickup}</div>
-          <div className="mt-4 flex items-center gap-4">{driver}</div>
-        </div>
-      </div>
-    )
   return (
-    <div className="absolute inset-0 bg-raised" style={colour}>
+    <div className="absolute inset-0 bg-raised">
       {map}
       <div className="absolute inset-x-0 top-0">
         <StatusBar />

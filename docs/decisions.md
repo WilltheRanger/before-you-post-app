@@ -203,6 +203,8 @@ record; this is the short list. Newest first within each section.
   Case against the ui-forge-kit rules).
 - No AI-slop look, few words, image slots left blank where a real visual can't be made yet. It must
   look striking to judges.
+- **The front page stays plain** (owner, Dec 26). A version in 3D was built and turned down: "the new version will
+  just be hard for judges to understand. I think we stick with the old one and unslop it".
 - Built with the ui-forge-kit skills; see [SKILLS.md](../SKILLS.md).
 
 ### Repo

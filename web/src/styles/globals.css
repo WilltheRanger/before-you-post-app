@@ -4,10 +4,10 @@
 /*
   Before You Post · design tokens (owner's palette, Dec 20: "Stripe-level craft on a calm Signal base")
   Navy ink on cool paper, white cards with hairline borders and soft shadows, one blue accent for
-  buttons and links. The landing opens and closes on a dusk sky, and the verdicts take their colours
-  from it, never traffic-light green. The nav is the one frosted-glass element (the owner asked for
-  it). The page opens light; a navy dark mode is one switch away in the footer, and the landing's
-  dark sections use the same tokens (.scheme-night).
+  buttons and links. The verdicts take their colours from an evening sky, never traffic-light green.
+  The nav is the one frosted-glass element (the owner asked for it). The page opens light; a navy
+  dark mode is one switch away in the footer, and the landing's dark sections use the same tokens
+  (.scheme-night).
   Every shadcn variable is set here so a later `shadcn add` never falls back to its grey theme.
 */
 
@@ -39,7 +39,7 @@
   /* the one tinted panel; the others use the neutral ramp */
   --panel-blue: #dce4ff;
 
-  /* the verdicts: solid colours from the dusk sky, warmer as the guess lands closer. Indigo for far
+  /* the verdicts: solid colours from an evening sky, warmer as the guess lands closer. Indigo for far
      off, sunset orange for your town, ember red for your block; never traffic-light green. The same
      in both themes. Words are white, or ink on the orange (each at least 6:1) */
   --band-block: #ffffff;
@@ -71,20 +71,9 @@
   --shadow-2: rgb(10 37 64 / 0.14);
   --shadow-3: rgb(10 37 64 / 0.26);
 
-  /* the owner's two picks from the background experiments (Dec 20), each with film grain. Dusk, an
-     evening sky from navy to an orange horizon (warmed toward orange at the owner's ask): the hero's
-     sky and the closing share these stops, drawn parallel to their 6 degree edges (hero.tsx, nav.tsx).
-     It echoes the porch photo, shot at dusk. Grain, navy to a clean blue that stays darker than the
-     accent, so a button is still the brightest thing on the page: the app's start and the "Screenshots
-     get a decoy town" band */
-  --dusk-navy: #0a2540;
-  --dusk-blue: #1f3478;
-  --dusk-indigo: #3d50aa;
-  --dusk-rose: #b0708e;
-  --dusk-orange: #f08a52;
-  --dusk-amber: #fbb263;
-  --dusk-glow: #ffc879;
-  --dusk-ink: #c9d6ff; /* the words on a sky that aren't white, and the changes marked on a photo */
+  /* the app's start: navy to a clean blue with film grain, darker than the accent, so a button is still the
+     brightest thing on the page (the owner's pick from the background experiments, Dec 20) */
+  --dusk-ink: #c9d6ff; /* the words on it that aren't white, and the changes marked on a photo */
   --start-gradient: linear-gradient(160deg, #0a2540 0%, #1b3088 52%, #2a3fb6 100%);
 
   /* the frosted nav: a clear tint over a strong blur, a hairline and a soft shadow. The owner wants
@@ -190,26 +179,15 @@
 .scheme-night {
   color: var(--ink-1);
 }
-/* the nav over those bands and skies: their blue. The dark theme's navy looked green on them, and where
-   an edge let paper through, its words fell to 4.4:1 */
+/* the nav over those bands: their blue. The dark theme's navy looked green on them, and where an edge let
+   paper through, its words fell to 4.4:1 */
 :root:not([data-theme='dark']) .scheme-night {
   --glass: rgb(17 36 78 / 0.66);
 }
 
-/* Dark turns the dusk into night: the same sky after the sun has gone, deeper blues over an ember
-   horizon. Set on the page's dark theme only, never in a .scheme-night island, so the light page's
-   hero and closing keep their dusk. It also gives the theme switch something to open its circle
-   over: the switch sits on the closing's sky, which otherwise looks the same in both themes. */
+/* the app's start goes a step deeper in the dark theme, so that it doesn't glow against the night around it
+   (the audit, Dec 20). Set on the page's dark theme only, never in a .scheme-night island */
 :root[data-theme='dark'] {
-  --dusk-navy: #030c18;
-  --dusk-blue: #0e2352;
-  --dusk-indigo: #1f2d6b;
-  --dusk-rose: #4e2f5e;
-  --dusk-orange: #9a4a3a;
-  --dusk-amber: #c4683e;
-  --dusk-glow: #e08a4e;
-  /* the grain bands (the app's start, "Screenshots get a decoy town") go a step deeper, so they don't
-     glow against the night around them (the audit, Dec 20) */
   --start-gradient: linear-gradient(160deg, #030c18 0%, #15276e 58%, #24399e 100%);
 }
 
@@ -485,8 +463,7 @@
 /*
   Film grain over a gradient: a tiled picture of black and white specks, one speck per device pixel
   at 2x, blended soft-light so it lifts and darkens the colour beneath by about the same amount.
-  The element it sits on must be positioned and clip or isolate (the hero band and the start band
-  both have a clip-path). --grain sets how strong, as seen at one pixel to a point: there each pixel
+  The element it sits on must be positioned and clip or isolate (the start band has a clip-path). --grain sets how strong, as seen at one pixel to a point: there each pixel
   blends four specks. A sharper screen shows every speck by itself, like video noise, so it gets less.
 */
 .grain::after {
@@ -504,28 +481,6 @@
   }
 }
 
-/* the hero band: the gradient slides a little inside its fixed, hard-edged shape */
-@keyframes band-drift {
-  from {
-    transform: translate3d(-6%, 2%, 0);
-  }
-  to {
-    transform: translate3d(6%, -2%, 0);
-  }
-}
-
-/* scroll reveal: a short rise, once, only for what starts below the fold */
-[data-reveal] {
-  transition:
-    opacity 700ms var(--ease),
-    transform 700ms var(--ease);
-  transition-delay: var(--reveal-delay, 0ms);
-}
-[data-reveal='hidden'] {
-  opacity: 0;
-  transform: translateY(16px);
-}
-
 @keyframes dot-step {
   0%,
   100% {
@@ -540,7 +495,7 @@
   Feel pass (Dec 20 proposals). CSS only: no animation library, nothing tied to scroll position.
 */
 
-/* 1 · hero, first load only: copy rises in line by line, the photo settles, the dusk band fades up */
+/* 1 · hero, first load only: copy rises in line by line */
 @keyframes intro-rise {
   from {
     opacity: 0;
@@ -551,68 +506,16 @@
     transform: none;
   }
 }
-@keyframes intro-settle {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 .intro {
   animation: intro-rise 760ms var(--ease) both;
   animation-delay: calc(var(--i, 0) * 90ms + 60ms);
 }
-.intro-photo {
-  animation: intro-settle 1000ms var(--ease) 180ms both;
-}
-.intro-band {
-  transition: opacity 1200ms var(--ease) 120ms;
-}
 /* only when the site is opened, and not on the way back to its start */
-[data-seen] :is(.intro, .intro-photo, .pin-drop) {
+[data-seen] :is(.intro, .pin-drop) {
   animation: none;
 }
-[data-seen] .intro-band {
-  transition: none;
-}
 
-/* 2 · scroll reveal, staggered: a block's children arrive one after another, 70 ms apart */
-[data-reveal][data-stagger] {
-  opacity: 1 !important;
-  transform: none !important;
-}
-[data-reveal][data-stagger] > * {
-  transition:
-    opacity 700ms var(--ease),
-    transform 700ms var(--ease);
-}
-[data-reveal][data-stagger] > :nth-child(2) {
-  transition-delay: 70ms;
-}
-[data-reveal][data-stagger] > :nth-child(3) {
-  transition-delay: 140ms;
-}
-[data-reveal='hidden'][data-stagger] > * {
-  opacity: 0;
-  transform: translateY(14px);
-}
-/* a panel settles from a hair smaller as it rises */
-[data-reveal='hidden'][data-settle] {
-  transform: translateY(20px) scale(0.985);
-}
-
-/* the footer's big name rises further and slower, like a line of type settling */
-.foot-word[data-reveal] {
-  transition-duration: 1200ms;
-}
-.foot-word[data-reveal='hidden'] {
-  transform: translateY(40%);
-}
-
-/* on paper nothing waits to be scrolled to, and a dark band keeps its colour, since its words are white */
+/* on paper a dark band keeps its colour, since its words are white */
 @media print {
   html {
     print-color-adjust: exact;
@@ -620,15 +523,6 @@
   /* it would lie over the page where the window was scrolled to */
   header.sticky {
     position: relative;
-  }
-  [data-reveal],
-  [data-reveal][data-stagger] > * {
-    transition: none !important;
-  }
-  [data-reveal='hidden'],
-  [data-reveal='hidden'][data-stagger] > * {
-    opacity: 1 !important;
-    transform: none !important;
   }
 }
 
@@ -768,59 +662,129 @@ html.theme-swap::view-transition-new(root) {
   }
 }
 
-/*
-  "You be the AI" (you-be-the-ai.tsx): three skies on the verdicts' colours, drawn down to the horizon
-  (--hz), and the giant word that stands in them (big-word.tsx).
-*/
-.night-sky {
-  transition: opacity 800ms var(--ease);
+/* "You be the AI" (you-be-the-ai.tsx): the photo, what is found in it, and the word that says how close you are (big-word.tsx) */
+/* where the photo lies in its frame: --z times the frame's width, with the photo's pixel (--left, --top) in the corner */
+.find-photo {
+  width: calc(var(--z) * 100%);
+  left: calc(var(--left) / 928 * var(--z) * -100%);
+  top: calc(var(--top) / var(--view) * var(--z) * -100%);
+  /* two quick taps are two tries, not a zoom, and an iPhone doesn't flash the whole photo grey at each */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform-origin: 0 0;
+  transition: transform 800ms var(--ease-sweep);
 }
-/* or the street stands still for 0.2 s when one has faded in, under the hand that moves the light */
-.night-sky + .night-sky {
-  will-change: opacity;
+/* the swap: over each clue the fixed copy comes in from left to right behind a line, and its close-up changes with it */
+.find-swap img,
+.find-wipe {
+  transition: clip-path 620ms var(--ease-sweep);
 }
-.night-sky[data-sky='cold'] {
-  background: linear-gradient(180deg, #040a16 0, #0a2040 calc(var(--hz) * 0.4), #1f3478 calc(var(--hz) * 0.76), #3d50aa var(--hz));
+.find-wipe {
+  clip-path: inset(0 100% 0 0);
 }
-.night-sky[data-sky='warm'] {
-  background: linear-gradient(180deg, #0a1733 0, #1f3478 calc(var(--hz) * 0.36), #6d5596 calc(var(--hz) * 0.6), #b0708e calc(var(--hz) * 0.74), #f08a52 calc(var(--hz) * 0.92), #fbb263 var(--hz));
+.find-wipe[data-on] {
+  clip-path: inset(0);
 }
-.night-sky[data-sky='hot'] {
-  background: linear-gradient(180deg, #1a0e2a 0, #4d1637 calc(var(--hz) * 0.3), #8e1d2c calc(var(--hz) * 0.54), #b3261e calc(var(--hz) * 0.7), #e2583a calc(var(--hz) * 0.88), #f7a35c var(--hz));
+.find-line {
+  left: 0;
+  width: calc(2px / var(--in, 1));
+  opacity: 0;
 }
-/* the sky inside the light: the porch photo's own, over the whole street */
-.night-day {
-  background: linear-gradient(180deg, #5c99dd, #6094c9 var(--hz));
+.find-swap[data-on] .find-line {
+  animation: find-line 620ms var(--ease-sweep);
 }
-/*
-  The fix crosses the street from left to right. One number, how far it has come, moves the line and
-  everything that changes behind it, so they can't drift apart: the ember sky and the porch light go,
-  the stand-ins come, in the street and inside the lens.
-*/
-@property --fix-x {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
+@keyframes find-line {
+  from {
+    left: 0;
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    left: 100%;
+    opacity: 0;
+  }
 }
-.night[data-fix='crossing'] {
-  --fix-x: var(--night-w);
-  transition: --fix-x var(--fix) var(--ease-sweep);
+/* outside the clues the two copies look the same; at the end the whole fixed one takes over */
+.find-fixed {
+  opacity: 0;
 }
-.night[data-fix='done'] {
-  --fix-x: 100vw;
+.find-it[data-fix='done'] .find-fixed {
+  opacity: 1;
+  transition: opacity 400ms linear;
 }
-.night-ahead {
-  clip-path: inset(0 0 0 var(--fix-x));
+/* the lens: the photo, larger, under a ring that turns yellow near a clue. The component says where it is */
+.find-lens {
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  translate: -50% -50%;
 }
-.night-behind {
-  clip-path: inset(0 calc(100% - var(--fix-x)) 0 0);
+.find-lens::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--photo) no-repeat;
+  background-position: var(--at, 0 0);
+  background-size: var(--w, 0) auto;
 }
-.night-line {
-  left: var(--fix-x);
-  visibility: hidden;
+.find-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 4px color-mix(in oklab, var(--highlight) var(--warm, 0%), #fff),
+    inset 0 0 0 5px rgb(4 8 15 / 0.5);
 }
-.night[data-fix='crossing'] .night-line {
-  visibility: visible;
+/* on the fixed copy no place is a clue any more */
+.find-it[data-fix='done'] .find-lens::after {
+  --warm: 0%;
+}
+/* a clue that was found is ringed with the highlighter; one that was missed, in white */
+.find-mark {
+  box-shadow:
+    0 0 0 calc(3px / var(--in, 1)) var(--highlight),
+    0 0 0 calc(4px / var(--in, 1)) rgb(4 8 15 / 0.55);
+  animation: find-mark 320ms var(--ease) backwards;
+}
+/* once it is swapped it is no clue any more */
+.find-mark[data-gone] {
+  opacity: 0;
+  transition: opacity 300ms linear 620ms;
+}
+.find-mark-missed {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3px rgb(4 8 15 / 0.55);
+}
+@keyframes find-mark {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+.find-tap {
+  translate: -50% -50%;
+  opacity: 0;
+  box-shadow:
+    inset 0 0 0 2px #fff,
+    0 0 0 1px rgb(4 8 15 / 0.4);
+  animation: find-tap 520ms var(--ease);
+}
+@keyframes find-tap {
+  from {
+    opacity: 1;
+    transform: scale(0.35);
+  }
+}
+.find-close-up {
+  animation: find-close-up 320ms var(--ease) backwards;
+}
+@keyframes find-close-up {
+  from {
+    opacity: 0;
+  }
 }
 @keyframes word-up {
   from {
@@ -843,9 +807,6 @@ html.theme-swap::view-transition-new(root) {
 }
 .big-word[data-out] > span {
   animation: word-down 220ms cubic-bezier(0.5, 0, 0.9, 0.5) calc(var(--i) * 10ms) both;
-}
-.big-slot {
-  animation: word-up 420ms var(--ease) both;
 }
 
 /* The headline's comma falls in as a map pin (pin-comma.tsx), then bends. */
@@ -931,6 +892,12 @@ html.theme-swap::view-transition-new(root) {
   }
   .lucide {
     color: inherit;
+  }
+  /* what marks a clue on the game's photo is drawn with shadows, and these would go */
+  .find-mark,
+  .find-tap,
+  .find-lens {
+    forced-color-adjust: none;
   }
   /* the ground a browser puts behind words would cover the line above it */
   .big-word {

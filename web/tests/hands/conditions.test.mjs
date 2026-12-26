@@ -36,17 +36,20 @@ const TRANSLATE = `(() => {
   new MutationObserver((news) => news.forEach(({ target, addedNodes }) => (addedNodes.length ? addedNodes.forEach(all) : all(target)))).observe(document.body, { childList: true, subtree: true, characterData: true })
 })()`
 
-test('translated by the browser, the words of the street go on with the game', async (t) => {
+test('translated by the browser, the words beside the photo go on with the game', async (t) => {
   const page = await open(t, '#/', { still: true })
   await page.js(TRANSLATE)
   await page.show('#game')
-  for (let n = 1; n <= 3; n++) {
-    await press(page, 'SHOW ME')
-    await page.until(`document.querySelectorAll('#game dd .sr-only').length === ${3 - n}`)
+  const says = (words) => page.until(`document.querySelector('#game').innerText.replace(/\\s+/g, ' ').includes('${words}')`, 12000)
+  for (const [n, close] of [[1, 'RIGHT TOWN'], [2, 'RIGHT STREET'], [3, 'RIGHT STREET'], [4, 'RIGHT DOOR']]) {
+    await press(page, 'SHOW ME ONE')
+    await says(`CLUES FOUND: ${n} OF 4`)
+    await says(`HOW CLOSE YOU ARE : ${close}`)
     await wait(800) // a second press in the same place isn't for the next clue
   }
-  await page.until(`!!__at('PLAY AGAIN')`, 9000)
-  assert.match(await page.js(`document.querySelector('#game h2 + p').innerText`), /^SAME PHOTO, NEW SIGNS\.\s+LOOK AGAIN/)
+  await says('NOW WATCH THE CLUES CHANGE')
+  await says('NEXT PHOTO')
+  assert.match(await page.js(`document.querySelector('#game h2 + p').innerText`), /^SAME PHOTO, WITH THE CLUES SWAPPED\.\s+TRY TO FIND THE HOUSE NOW\.$/)
   assert.deepEqual(page.errors, [])
 })
 
@@ -120,11 +123,15 @@ test('in high contrast the code has six boxes with each digit once, what lies ov
   assert.deepEqual(how, ['solid', true], 'nobody sees how far the work is')
 })
 
-test('in high contrast the marks that are nothing but a colour are still seen on the landing page', async (t) => {
+test('in high contrast what marks a clue is still seen on the photos of the landing page', async (t) => {
   const page = await open(t, '#/', { contrast: true })
-  const lost = await page.js(`['#how [role=img] > span', 'li > .bg-highlight'].filter((marks) => {
+  await page.show('#game')
+  await press(page, 'Show me one')
+  await page.until(`!!document.querySelector('#game .find-mark')`)
+  // the outline in the game, and the names on the first screen, in the steps and on the note to an AI
+  const lost = await page.js(`['#game .find-mark', '[data-hero-photo] [data-whole]', '#how [data-whole]', '[aria-labelledby=note-title] [data-whole]'].filter((marks) => {
     const found = [...document.querySelectorAll(marks)]
-    return !found.length || found.some((e) => getComputedStyle(e).backgroundColor === getComputedStyle(document.body).backgroundColor)
+    return !found.length || found.some((e) => getComputedStyle(e).boxShadow === 'none' && getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)')
   })`)
   assert.deepEqual(lost, [])
 })

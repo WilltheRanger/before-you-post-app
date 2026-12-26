@@ -1,5 +1,5 @@
 /*
-  npm run hands [-- light menu]: starts the site once, then tries every file here, or the ones named, three at a
+  npm run hands [-- steps photo]: starts the site once, then tries every file here, or the ones named, three at a
   time, so that no more than three Chromes run at once. Everything it makes is in one folder, deleted at the end,
   also when it is stopped.
 */

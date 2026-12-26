@@ -95,7 +95,7 @@ test('why a photo was turned away stands by the button until the next try', asyn
   assert.ok(y + h <= 664, `the button ends at ${y + h}`)
   await page.js('server.fails = {}')
   await press(page, 'Agree and fix', true)
-  await page.until(`${ANSWER} && !document.querySelector('[role=alert]')`)
+  await page.until(`${ANSWER} && !document.querySelector('[role=alert]')`, 15000) // a whole fix, which takes 6 seconds here
 })
 
 test('whoever looks closely at the photo, zoomed in with two fingers, still sees it when the answer comes', async (t) => {
