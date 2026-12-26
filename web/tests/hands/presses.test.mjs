@@ -138,6 +138,54 @@ test('a link that looks like a button is still pressed when the hand slips, and 
   assert.notEqual(await page.under(cx, cy + 300), 'Close')
 })
 
+test('whoever goes on tapping where “Show me one” was stays in the game', async (t) => {
+  const page = await open(t, '#/', { phone: true, still: true })
+  const tap = async (what) => {
+    await page.js(`[...document.querySelectorAll('#game :is(a, button)')].find((e) => e.innerText === '${what}').scrollIntoView({ block: 'center', behavior: 'instant' })`)
+    await wait(100)
+    const { cx, cy } = await page.at(what === 'Fix a photo' ? '#game a' : what)
+    await page.finger.tap(cx, cy)
+  }
+  for (let n = 1; n <= 4; n++) {
+    await tap('Show me one')
+    await page.until(`document.querySelector('#game').innerText.includes('Clues found: ${n} of 4')`)
+  }
+  await page.hold('#game a, #game button') // the wait before they hear a press, so that a slow computer taps in time
+  await page.until(`!!__at('Next photo')`, 12000)
+  const heading = `document.querySelector('main h1').innerText`
+  const landing = await page.js(heading)
+  await tap('Fix a photo')
+  await tap('Next photo')
+  assert.deepEqual(await page.js(`[${heading}, !!__at('Next photo')]`), [landing, true])
+  await page.hold()
+  await wait(800)
+  await tap('Fix a photo')
+  await page.until(`${heading}.startsWith('Fix a photo')`)
+})
+
+for (const [on, how] of [['a laptop', {}], ['a phone', { phone: true }], ['a phone with less motion', { phone: true, still: true }]])
+  test(`nothing lies over a button or a link of the landing page, on ${on}`, async (t) => {
+    const page = await open(t, '#/', how)
+    // each one in the middle of the window, and what a press would reach in its middle and near its edges
+    const covered = await page.js(`(async () => {
+      const covered = []
+      const all = () => [...document.querySelectorAll('header :is(a, button), main :is(a, button, summary), footer :is(a, button)')]
+        .filter((e) => e.getClientRects().length && !e.closest('.find-photo')) // the game's photo takes the taps itself
+      for (let i = 0; i < all().length; i++) {
+        const e = all()[i]
+        if (!e.closest('header')) e.scrollIntoView({ block: 'center', behavior: 'instant' })
+        await new Promise((done) => setTimeout(done, 60))
+        const b = e.getBoundingClientRect()
+        for (const [x, y] of [[0.5, 0.5], [0.1, 0.5], [0.9, 0.5], [0.5, 0.15], [0.5, 0.85]]) {
+          const over = document.elementFromPoint(b.x + b.width * x, b.y + b.height * y)
+          if (!e.contains(over)) covered.push((e.innerText || e.ariaLabel) + ' lies under ' + (over?.className || over?.tagName))
+        }
+      }
+      return [all().length > 15, ...new Set(covered)]
+    })()`)
+    assert.deepEqual(covered, [true])
+  })
+
 test('every button shows the hand, and the level that can be pulled its own', async (t) => {
   const page = await open(t, '#/settings', { saved: 1 })
   const buttons = await page.js(`[...document.querySelectorAll('button')].map((e) => [e.innerText || e.ariaLabel || e.role, getComputedStyle(e).cursor])`)
@@ -145,12 +193,8 @@ test('every button shows the hand, and the level that can be pulled its own', as
   for (const [name, cursor] of buttons) assert.equal(cursor, name === 'Normal' ? 'grab' : 'pointer', name)
 })
 
-test('the words of the level stay readable while its knob travels, on the night at the end of the page too', async (t) => {
-  const page = await open(t, '#/')
-  for (const ms of [600, 600]) { // the page above it still grows after the first time
-    await page.js(`document.querySelector('[role=radiogroup]').scrollIntoView({ block: 'center', behavior: 'instant' })`)
-    await wait(ms)
-  }
+test('the words of the level stay readable while its knob travels', async (t) => {
+  const page = await open(t, '#/settings', { dark: true })
   await page.js(`(window.pale = (color) => {
     const c = new OffscreenCanvas(1, 1).getContext('2d')
     c.fillStyle = color
@@ -163,8 +207,8 @@ test('the words of the level stay readable while its knob travels, on the night 
     await page.mouse.click(cx, cy)
     await wait(600)
   })))
-  assert.equal(await page.js(`document.querySelector('[role=radiogroup] [aria-checked=true]').innerText`), 'Max')
-  assert.ok(least > 150, `a word was as dark as ${least} on the dark band`)
+  assert.ok(await page.js(`[...document.querySelectorAll('[role=radiogroup] [aria-checked=true]')].some((e) => e.innerText === 'Max')`))
+  assert.ok(least > 150, `a word was as dark as ${least} on the dark page`)
 })
 
 test('the keyboard is never under a bar that stays put, on the way down and back', async (t) => {

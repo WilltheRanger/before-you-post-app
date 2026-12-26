@@ -1,65 +1,43 @@
-import { Reveal } from '@/components/site/reveal'
 import { ClueOutline, PhotoSlot } from '@/components/product/photo-slot'
 import { VerdictChip } from '@/components/product/verdict-chip'
-import { getSample, type Rect } from '@/lib/samples'
+import { getSample } from '@/lib/samples'
 import { cn } from '@/lib/utils'
-import porchBare from '@/assets/photos/check/porch-bare.webp'
 
 /*
-  What our server does with a photo, as five pictures of one corner of the porch. Under each, on blue, what
-  the AI does, with a dot for every request, and on white what our own code does. The order and the counts
-  are the server's (pilot/scripts/cost_of_a_fix.py prints them). The fourth picture is what the check sees:
-  the server takes its own lettering off first (pilot/byp/fix/bare.py), because its rules fail every sign
-  that can be read. It was made by that code from the recorded fix.
+  What happens to a photo, as four pictures of one street sign: the clue, what it became, the check and the answer.
+  The labels are the app's own. The whole order, with every request, is in docs/photo-fixer.md.
 */
 const porch = getSample('porch')
 const { original, fixed } = porch.photo!
-const VIEW = { x: 0, y: 150, w: 465, h: 470, W: 928, H: 1152 }
-const inView = (r: Rect): Rect => ({
-  x: ((r.x / 100) * VIEW.W - VIEW.x) / (VIEW.w / 100),
-  y: ((r.y / 100) * VIEW.H - VIEW.y) / (VIEW.h / 100),
-  w: ((r.w / 100) * VIEW.W) / (VIEW.w / 100),
-  h: ((r.h / 100) * VIEW.H) / (VIEW.h / 100),
-})
-const MARKS = porch.clues.flatMap((c) => (c.rect && c.type !== 'House number' ? [{ ...c, rect: inView(c.rect) }] : []))
-// what each becomes, as the recorded fix wrote it
-const PICKED: Record<string, string> = { 'Street sign': 'River St', 'Cross street': 'Grant Ln', Skyline: 'Trees' }
+const VIEW = { x: 0, y: 140, w: 400, h: 328, W: 928, H: 1152 }
+const sign = porch.clues.find((c) => c.type === 'Street sign')!.rect!
+const SIGN = {
+  x: ((sign.x / 100) * VIEW.W - VIEW.x) / (VIEW.w / 100),
+  y: ((sign.y / 100) * VIEW.H - VIEW.y) / (VIEW.h / 100),
+  w: ((sign.w / 100) * VIEW.W) / (VIEW.w / 100),
+  h: ((sign.h / 100) * VIEW.H) / (VIEW.h / 100),
+}
 
-const STEPS: { name: string; shows: string; requests: number; ai: string; code: string }[] = [
+const STEPS: { name: string; says: string; shows: string }[] = [
   {
     name: 'Find',
-    shows: 'A corner of the porch photo, with its two street signs and the skyline outlined',
-    requests: 5,
-    ai: 'Boxes every clue it sees.',
-    code: 'Reads text and barcodes.',
-  },
-  {
-    name: 'Choose',
-    shows: 'What each one becomes: River St, Grant Ln and trees',
-    requests: 2,
-    ai: 'Picks what gives you away.',
-    code: 'Avoids names used nearby.',
+    says: 'An AI marks what gives the place away: signs, house numbers, skylines, barcodes.',
+    shows: 'The street sign in the porch photo, outlined',
   },
   {
     name: 'Swap',
-    shows: 'The same corner with the new street names, and trees in place of the skyline',
-    requests: 3,
-    ai: 'Paints each stand-in.',
-    code: 'Changes only those parts.',
+    says: 'Each clue becomes a made-up one. The rest of the photo stays as it was.',
+    shows: 'The same sign with a made-up street name',
   },
   {
     name: 'Check again',
-    shows: 'The copy that gets checked: both street signs are blank',
-    requests: 6,
-    ai: 'Tries to find the place again.',
-    code: 'Blanks our own signs, then looks up every name left.',
+    says: 'An AI tries to find the place again, and our code looks up every name that is left on a map.',
+    shows: 'The fixed photo while it is checked',
   },
   {
     name: 'Decide',
-    shows: 'The fixed photo with its answer',
-    requests: 0,
-    ai: 'Has no say.',
-    code: 'If a real address can still be read, the photo fails.',
+    says: 'Our own code decides, not the AI. If a real address can still be read, the photo fails.',
+    shows: 'The fixed photo with the answer: far off',
   },
 ]
 
@@ -70,86 +48,39 @@ export function HowItWorks() {
       aria-labelledby="how-title"
       className="mx-auto max-w-[1344px] scroll-mt-4 px-6 py-16 max-md:scroll-mt-10 md:px-12 md:py-24"
     >
-      <Reveal data-stagger className="flex flex-col gap-4">
-        <h2 id="how-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
-          The AI checks, the code decides
-        </h2>
-        <p className="text-lead text-ink-2">
-          Fixing a photo takes about 16 requests to three AI models. None of them has the last word.
-        </p>
-      </Reveal>
-      <Reveal delay={80} data-settle className="mt-10 overflow-hidden rounded-2xl bg-surface ring-1 ring-hairline">
-        <ol className="lg:grid lg:grid-cols-5 lg:grid-rows-[auto_auto_1fr_auto]">
-          {STEPS.map((step, i) => (
-            <li
-              key={step.name}
-              className={cn(
-                'grid grid-cols-[7rem_1fr] max-[319px]:grid-cols-[5rem_minmax(0,1fr)] grid-rows-[auto_auto_1fr] gap-x-4 p-4 md:grid-cols-[12rem_1fr] md:gap-x-6 md:p-6',
-                'lg:row-span-4 lg:grid-cols-1 lg:grid-rows-subgrid lg:gap-0 lg:p-0',
-                i > 0 && 'border-t border-hairline lg:border-0',
-              )}
-            >
-              {/* a white line between two pictures, drawn over the edge so that all five stay the same size */}
-              <div className={cn('relative row-span-3 lg:row-span-1', i > 0 && 'after:absolute after:inset-y-0 after:left-0 after:w-[3px] after:bg-surface max-lg:after:hidden')}>
-                <Picture step={i} />
-              </div>
-              <h3 className="text-lead font-medium text-ink-1 lg:px-5 lg:pb-4 lg:pt-5">{step.name}</h3>
-              <div className="mt-2 flex flex-col gap-1 rounded-lg bg-panel-blue px-3 py-2.5 lg:mt-0 lg:rounded-none lg:px-5 lg:py-5">
-                <p className="flex h-5 items-center gap-2 text-small font-medium text-ink-1">
-                  AI
-                  <span role="img" aria-label={step.requests ? `${step.requests} requests` : 'No requests'} className="flex gap-1">
-                    {Array.from({ length: step.requests }, (_, n) => (
-                      <span key={n} className="size-2 rounded-full bg-ink-1 forced-colors:bg-[CanvasText]" />
-                    ))}
-                  </span>
-                </p>
-                <p className="text-body text-ink-1">{step.ai}</p>
-              </div>
-              <div className="flex flex-col gap-1 px-3 pt-2.5 lg:px-5 lg:pb-6 lg:pt-5">
-                <p className="h-5 text-small font-medium leading-5 text-ink-1">Our code</p>
-                <p className="text-body text-ink-2">{step.code}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </Reveal>
-      <p className="mt-4 text-small text-ink-2">
-        Each dot is one request. If the photo still leaks, it goes round again from Choose: twice at most, or three
-        times at the Max level.
-      </p>
+      <h2 id="how-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
+        How it works
+      </h2>
+      <p className="mt-4 text-lead text-ink-2 max-lg:text-balance">The same four steps for a street photo, a screenshot or a boarding pass.</p>
+      <ol className="mt-8 grid gap-x-6 gap-y-6 md:mt-10 md:grid-cols-2 md:gap-y-12 lg:grid-cols-4">
+        {STEPS.map((step, i) => (
+          <li key={step.name} className="max-md:grid max-md:grid-cols-[8.5rem_minmax(0,1fr)] max-md:gap-x-4">
+            <Picture step={i} />
+            <div>
+              <h3 className="text-lead font-semibold text-ink-1 md:mt-4">{step.name}</h3>
+              <p className="mt-1 max-w-[24rem] text-body text-ink-2">{step.says}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }
 
-/* One corner of the porch as each step leaves it. On a phone the pictures are too small for the names, and on a
-   small laptop for the one in the middle. */
+/* The sign as each step leaves it. The dots of "Checking" stand still, because nothing is being checked here. */
 function Picture({ step }: { step: number }) {
-  const photo = step < 2 ? original : step === 3 ? porchBare : fixed
-  const bare = step === 3
+  const photo = step ? fixed : original
+  const corner = 'absolute bottom-0 left-0'
   return (
-    <PhotoSlot
-      slot={STEPS[step].shows}
-      aspect={`${VIEW.w} / ${VIEW.h}`}
-      radius="rounded-lg lg:rounded-none"
-      photo={{ original: photo, fixed: photo }}
-      tone="fixed"
-      view={bare ? undefined : VIEW}
-    >
-      {step < 2 ? (
-        <div className="absolute inset-0 max-lg:[&_span]:hidden">
-          {MARKS.map((c) => (
-            <div key={c.n} className={cn('contents', c.type === 'Cross street' && 'max-xl:[&_span]:hidden')}>
-              <ClueOutline
-                rect={c.rect}
-                label={step === 0 ? c.type : PICKED[c.type]}
-                tone={step === 0 ? 'clue' : 'change'}
-                labelBelow={c.type === 'Cross street'}
-              />
-            </div>
-          ))}
-        </div>
+    <PhotoSlot slot={STEPS[step].shows} aspect={`${VIEW.w} / ${VIEW.h}`} photo={{ original: photo, fixed: photo }} tone="fixed" view={VIEW}>
+      {step < 2 ? <ClueOutline rect={SIGN} label={step ? 'Made-up name' : 'Street sign'} tone={step ? 'change' : 'clue'} /> : null}
+      {step === 2 ? <VerdictChip state="checking" size="hero" corner="bl" radius="xl" className={cn(corner, '[--run:paused] max-md:px-3 max-md:py-1.5')} /> : null}
+      {step === 3 ? (
+        <>
+          <VerdictChip state={porch.after} over="How close an AI gets" corner="bl" radius="xl" className={cn(corner, 'max-md:hidden')} />
+          <VerdictChip state={porch.after} size="app" corner="bl" radius="xl" className={cn(corner, 'md:hidden')} />
+        </>
       ) : null}
-      {step === 4 ? <VerdictChip state={porch.after} size="hero" corner="bl" radius="none" className="absolute bottom-0 left-0" /> : null}
     </PhotoSlot>
   )
 }

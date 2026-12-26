@@ -4,8 +4,8 @@
 <!--
   The picture a link to the site unfurls into, web/public/og-image.jpg. To change it, edit this page, open it
   1,200 by 630 (after npm ci in web/, which brings the font) and take a picture of the window at its own size.
-  Both crops are the app's made-up porch sample: the original, and our server's recorded fix. The sky is the
-  hero's (web/src/components/site/hero.tsx), and the boxes come from web/src/lib/samples.ts.
+  It is the site's first screen, small: both crops are the app's made-up porch sample, as it was and as our server
+  fixed it, behind the line of web/src/components/site/hero.tsx. The boxes come from web/src/lib/samples.ts.
 -->
 <style>
   @font-face {
@@ -22,24 +22,18 @@
     width: 1200px;
     height: 630px;
     overflow: hidden;
-    background: #f6f9fc;
+    background: #0a2540;
     color: #fff;
     font: 400 25px/35px Inter, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .sky {
+  /* the page's paper, under an edge that rises 6 degrees */
+  .paper {
     position: absolute;
-    inset: 0;
-    clip-path: polygon(0 0, 1200px 0, 1200px 484px, 0 610px);
-    background: linear-gradient(174deg, #0a2540 0, #1f3478 210px, #3d50aa 430px, #b0708e 520px, #f08a52 588px, #fbb263 640px);
-  }
-  .sky::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: url(../../web/src/assets/texture/grain.png) 0 0 / 128px 128px;
-    mix-blend-mode: soft-light;
-    opacity: 0.16;
+    inset: auto 0 0;
+    height: 126px;
+    background: #f6f9fc;
+    clip-path: polygon(0 100%, 100% 0, 100% 100%);
   }
   .words {
     position: absolute;
@@ -67,25 +61,29 @@
   }
   p {
     margin-top: 22px;
-    color: #c9d6ff;
+    color: #adbdcc;
   }
   .photo {
     position: absolute;
-    top: 54px;
-    width: 286px;
-    height: 512px;
-    border-radius: 16px;
+    top: 0;
+    width: 300px;
+    height: 630px;
     overflow: hidden;
-    background: url(../../web/src/assets/photos/porch.webp) -2px -107px / 649.6px auto;
-    box-shadow: 0 50px 100px -20px rgb(10 37 64 / 0.4), 0 30px 60px -30px rgb(10 37 64 / 0.45);
+    background: url(../../web/src/assets/photos/porch.webp) 0 -96px / 649.6px auto;
   }
   .fixed {
     background-image: url(../../web/src/assets/recordings/porch.webp);
   }
+  .line {
+    position: absolute;
+    inset: 0 auto 0 898px;
+    width: 4px;
+    background: #fff;
+  }
   .box {
     position: absolute;
-    left: calc(var(--x) * 6.496px - 2px);
-    top: calc(var(--y) * 8.064px - 107px);
+    left: calc(var(--x) * 6.496px);
+    top: calc(var(--y) * 8.064px - 96px);
     width: calc(var(--w) * 6.496px);
     height: calc(var(--h) * 8.064px);
     border: 2.5px solid #fff;
@@ -95,28 +93,19 @@
   .fixed .box {
     border: 2px dashed #c9d4ff;
   }
-  .label {
+  .tag {
     position: absolute;
-    left: 0;
-    bottom: 0;
-    padding: 9px 20px 13px 18px;
-    border-top-right-radius: 11px;
-    font: 500 18px/24px Inter, sans-serif;
-  }
-  .label b {
-    display: block;
-    font: 600 29px/34px Inter, sans-serif;
-    letter-spacing: -0.02em;
-  }
-  .town {
-    background: #f08a52;
+    top: 446px;
+    padding: 6px 16px 8px;
+    border-radius: 8px;
+    background: #fff;
     color: #0a2540;
+    font: 600 24px/30px Inter, sans-serif;
   }
-  .far {
-    background: #3d50aa;
+  .fixed .tag {
+    background: #c9d6ff;
   }
 </style>
-<div class="sky"></div>
 <div class="words">
   <div class="name">
     <svg width="25" height="34" viewBox="26 6 45 83" fill="#8e9fff"><path fill-rule="evenodd" d="M70 29A22 22 0 1 0 31.077 43.057A32 32 0 0 1 27.053 88A62 62 0 0 0 70 29ZM56 29A8 8 0 0 0 40 29A8 8 0 0 0 56 29Z" /></svg>
@@ -125,17 +114,19 @@
   <h1>
     Post the photo<svg viewBox="26 7 44 81" fill="#fff"><path fill-rule="evenodd" d="M70 29A22 22 0 1 0 31.077 43.057A32 32 0 0 1 27.053 88A62 62 0 0 0 70 29ZM56 29A8 8 0 0 0 40 29A8 8 0 0 0 56 29Z" /></svg><br />hide the address
   </h1>
-  <p>We swap the clues for stand-ins. <br />Then an AI looks for the place again.</p>
+  <p>It finds the clues to where you live, <br />and swaps them for made-up ones.</p>
 </div>
-<div class="photo" style="left: 558px">
+<div class="photo" style="left: 600px">
   <span class="box" style="--x: 2; --y: 20.2; --w: 36.2; --h: 7.9"></span>
-  <span class="box" style="--x: 16.9; --y: 27.3; --w: 5.7; --h: 6.7"></span>
+  <span class="box" style="--x: 14.6; --y: 26; --w: 9.2; --h: 10.4"></span>
   <span class="box" style="--x: 26; --y: 44.8; --w: 16.6; --h: 6.9"></span>
-  <span class="label town">Original<b>Your town</b></span>
+  <span class="tag" style="right: 14px">Before</span>
 </div>
-<div class="photo fixed" style="left: 858px">
+<div class="photo fixed" style="left: 900px">
   <span class="box" style="--x: 2; --y: 20.2; --w: 36.2; --h: 7.9"></span>
-  <span class="box" style="--x: 16.9; --y: 27.3; --w: 5.7; --h: 6.7"></span>
+  <span class="box" style="--x: 14.6; --y: 26; --w: 9.2; --h: 10.4"></span>
   <span class="box" style="--x: 26; --y: 44.8; --w: 16.6; --h: 6.9"></span>
-  <span class="label far">After the fix<b>Far off</b></span>
+  <span class="tag" style="left: 14px">After</span>
 </div>
+<div class="line"></div>
+<div class="paper"></div>

@@ -5,8 +5,6 @@ import { toast } from '@/lib/toast'
 import { Link } from 'wouter'
 import { Wordmark } from '@/components/brand/band'
 import { Button } from '@/components/ui/button'
-import { Reveal } from '@/components/site/reveal'
-import { PrivacyLevel, type Level } from '@/components/product/privacy-level'
 import { THEMES, useTheme, type Theme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { AccountMenu } from '@/components/account/account-menu'
@@ -14,12 +12,12 @@ import { logOut, useSession } from '@/lib/account'
 import { useCloseOnBack } from '@/lib/close-on-back'
 import { navigate } from '@/lib/hash-location'
 import { goTo, hearBack, keepPlace, takeKeyboard } from '@/lib/place'
-import { readPrefs } from '@/lib/preferences'
 import { useMedia } from '@/lib/use-media'
+import evening from '@/assets/photos/corner/night.webp'
 
 const LINKS = [
   ['How it works', '#how'],
-  ['Screenshots', '#screenshots'],
+  ['Results', '#results'],
   ['Privacy', '#privacy'],
   ['Limits', '#limits'],
 ] as const
@@ -246,27 +244,9 @@ function MenuRow({ href, children }: { href: string; children: React.ReactNode }
   )
 }
 
-/*
-  The page ends on the hero's dusk turned upside down (option B "Dusk bookend", the owner's pick,
-  Dec 20): the top edge rises 6 degrees like the hero's, the sky is amber along it and falls through
-  rose and indigo to navy, which runs on into the footer, so the page opens and closes on the same
-  evening. The closing ask sits on the sky: pick how hard the fix works, then go; the level rides
-  along on the link, so the app opens on it. The colour bands lie parallel to the edge, as in the
-  hero; the edge sits 10.45vw along the 174 degree gradient.
-*/
-const DUSK_FLIPPED = `linear-gradient(174deg, ${[
-  'var(--dusk-glow) 0px',
-  'var(--dusk-amber) 10.45vw',
-  'var(--dusk-orange) calc(10.45vw + 40px)',
-  'var(--dusk-rose) calc(10.45vw + 110px)',
-  'var(--dusk-indigo) calc(10.45vw + 200px)',
-  'var(--dusk-blue) calc(10.45vw + 400px)',
-  'var(--dusk-navy) calc(10.45vw + 620px)',
-].join(', ')})`
-
 const FOOTER_LINKS: [string, string][] = [
   ['How it works', '#how'],
-  ['Screenshots', '#screenshots'],
+  ['Results', '#results'],
   ['Privacy', '#privacy'],
   ['Limits', '#limits'],
   ['Fix a photo', '#/check'],
@@ -275,38 +255,24 @@ const FOOTER_LINKS: [string, string][] = [
   ['All app screens', '#/screens'],
 ]
 
-let chosen: { level: Level; over: Level } | undefined // the level picked here, and the one in Settings at that time
-
+/*
+  The page ends on the same evening it opens on: a real photograph of a street after sunset, under an edge that
+  rises 6 degrees like the hero's. The last ask stands in its sky, and the links and credits on its dark roofs.
+*/
 export function SiteFooter() {
-  // starts on the level picked in Settings, or after Back on the one picked here, unless Settings has another one since;
-  // the link names a level only when it differs from the one in Settings
-  const own = readPrefs().level
-  const [level, setLevel] = React.useState(chosen?.over === own ? chosen.level : own)
-  const pick = (next: Level) => {
-    setLevel(next)
-    chosen = { level: next, over: own }
-  }
   return (
-    <footer data-nav-dark="slant" className="scheme-night relative isolate overflow-hidden supports-[overflow:clip]:overflow-clip text-night-ink-2">
-      <div
-        aria-hidden
-        // a little too long: at some widths the page ends on half a pixel, which would stay light
-        className="grain absolute inset-x-0 -bottom-0.5 top-0 -z-10 [--grain:0.16] [clip-path:polygon(0_10.5vw,100%_0,100%_100%,0_100%)]"
-        style={{ backgroundImage: DUSK_FLIPPED }}
-      />
-      <div className="mx-auto max-w-[1344px] px-6 pt-[calc(10.5vw+200px)] md:px-12">
-        <Reveal data-stagger className="flex flex-col items-start gap-8">
-          <h2 className="max-w-[44rem] text-[40px] font-semibold leading-[46px] tracking-[-0.025em] text-white md:text-[56px] md:leading-[60px]">
-            Fix your next photo before it goes out
-          </h2>
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-            <PrivacyLevel value={level} onChange={pick} className="w-full sm:w-[264px]" />
-            <Button asChild size="lg">
-              <Link href={level === own ? '/check' : `/check?level=${level}`}>Fix a photo</Link>
-            </Button>
-          </div>
-        </Reveal>
-        <div className="mt-28 flex flex-col gap-6 border-t border-hairline pt-8 md:flex-row md:items-start md:justify-between">
+    <footer data-nav-dark="slant" className="relative isolate overflow-hidden bg-[#05070d] supports-[overflow:clip]:overflow-clip">
+      <img src={evening} alt="" width={2400} height={1499} loading="lazy" draggable={false} className="absolute inset-0 -z-10 size-full select-none object-cover object-[72%_100%]" />
+      {/* the page's paper, laid over the upper end, as at the hero's foot */}
+      <div aria-hidden className="absolute inset-x-0 -top-px h-[calc(10.5vw+1px)] bg-page [clip-path:polygon(0_0,100%_0,100%_1px,0_100%)]" />
+      <div className="scheme-night mx-auto max-w-[1344px] px-6 pt-[calc(10.5vw+6rem)] md:px-12 md:pt-[calc(10.5vw+7rem)]">
+        <h2 className="max-w-[44rem] text-[40px] font-semibold leading-[46px] tracking-[-0.025em] text-white md:text-[56px] md:leading-[60px]">
+          Fix your next photo before it goes out
+        </h2>
+        <Button asChild size="lg" className="mt-8">
+          <Link href="/check">Fix a photo</Link>
+        </Button>
+        <div className="mt-28 flex flex-col gap-6 border-t border-hairline-strong pt-8 md:mt-40 md:flex-row md:items-start md:justify-between">
           {/* each link is 44 px tall to tap (the words alone were 24); the row sits 10 px higher so the
               words stay where they were */}
           <ul className="-my-2.5 flex flex-wrap gap-x-7 sm:max-xl:max-w-[29rem]">
@@ -324,32 +290,13 @@ export function SiteFooter() {
           </ul>
           <ThemeSwitch />
         </div>
-        <p className="mt-8 max-w-[64rem] pb-12 text-small text-night-ink-2">
-          Built for ForgeHacks 2026. Map data © OpenStreetMap contributors, Overture Maps Foundation. The sample photos are AI-made, and the places,
-          names and people in them are made up. Row photos from Unsplash by Josh, CardMapr.nl, Artem Beliaikin, Maksim
-          Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and Raychan, with the names on the pass and the
-          tickets swapped.
+        <p className="mt-8 max-w-[52rem] pb-12 text-small text-night-ink-2">
+          Built for ForgeHacks 2026. Map data © OpenStreetMap contributors, Overture Maps Foundation. The house and the other
+          sample photos are AI-made and show no real place or person. The photos in the row and at the end are from Unsplash,
+          by Josh, CardMapr.nl, Artem Beliaikin, Maksim Zinchenko, Haberdoedas, Laura Blanshard, Wells Baum, Megan Lee and
+          Raychan. We swapped the names on the signs, the pass and the tickets, and took the signs out of the last photo.
         </p>
       </div>
-      {/*
-        The name, set as wide as the page and fading into the navy, so the page ends on it. Modelled
-        on 21st.dev's wordmark footer (vilqor), without its status line. Its size follows the width
-        (cqw: the name is 7 of its own font sizes wide), and it is only a picture of the name: the nav
-        already says it.
-      */}
-      <Reveal aria-hidden margin="0px" className="foot-word pointer-events-none mx-auto max-w-[1344px] select-none px-6 @container md:px-12">
-        <p
-          className="whitespace-nowrap text-[length:calc(100cqw/7.01)] font-semibold leading-[0.8] tracking-[-0.045em]"
-          style={{
-            backgroundImage: 'linear-gradient(to bottom, rgb(246 249 252 / 0.2), rgb(246 249 252 / 0) 96%)',
-            WebkitBackgroundClip: 'text',
-            backgroundClip: 'text',
-            color: 'transparent',
-          }}
-        >
-          Before You Post
-        </p>
-      </Reveal>
     </footer>
   )
 }
