@@ -242,6 +242,9 @@ Our first commit is from the afternoon of December 19, so some of this is older 
 Of about 58,000 lines of code and docs here on December 23, 83% were last changed after building opened.
 `docs/built_when.py` counts them from the commits.
 
+AI coding agents wrote much of this code, often several at the same time, and people decided what went in:
+[how that worked, what the agents caught, and what went wrong](docs/built-with-agents.md).
+
 ## How it compares
 
 Changing the clues instead of the whole photo isn't a new idea, and neither is attacking the result again.

@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Pull requests, six days</title>
+<!--
+  The picture in docs/built-with-agents.md. To change it, edit this page, open it at 1500 x 1000 px
+  (after npm ci in web/, which brings the font) and take a picture of it.
+-->
+<style>
+  @font-face { font-family: Inter; src: url(../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2); font-weight: 100 900; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1500px; height: 1000px; background: #f6f9fc; padding: 46px 60px 0; font-family: Inter, sans-serif; color: #0a2540; -webkit-font-smoothing: antialiased; }
+  h1 { font: 650 54px/64px Inter; letter-spacing: -0.028em; }
+  .sub { margin-top: 12px; font: 450 26px/38px Inter; letter-spacing: -0.012em; color: #425466; }
+  .key { margin-top: 12px; display: flex; gap: 30px; font: 560 23px/34px Inter; letter-spacing: -0.012em; }
+  .key i { display: inline-block; width: 30px; height: 16px; border-radius: 8px; margin-right: 11px; vertical-align: -1px; }
+  .key .open { border: 2.5px solid #5a6b7e; }
+  .card { position: relative; margin-top: 20px; width: 1380px; height: 660px; background: #fff; border: 1px solid rgb(10 37 64 / 0.1); border-radius: 26px; overflow: hidden; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; font-family: Inter; letter-spacing: -0.012em; }
+  .foot { margin-top: 14px; font: 450 20px/30px Inter; letter-spacing: -0.008em; color: #425466; }
+</style>
+<h1>107 pull requests in six days, up to 23 at once</h1>
+<p class="sub">Each bar is one pull request, from the minute it was opened to the minute it was merged.</p>
+<div class="key"></div>
+<div class="card"><svg viewBox="0 0 1380 660"></svg></div>
+<p class="foot">Not merged: four finished ideas that we left out, nine that wait for a person's yes, two drafts, and one that moved to another branch.<br />Counted on GitHub on December 25. Times are Eastern. Each one is counted for the part it changes most.</p>
+<script>
+  // Number, opened, merged (minutes after midnight on December 19, 0 = not yet), part of the project, 1 = closed unmerged
+  const pulls = [
+    [1,974,1153,1,1], [2,1153,2513,1], [3,1216,1224,2], [4,1253,2515,0], [5,1297,2511,2], [6,2514,2514,0], [7,2532,2541,1], [8,2551,2755,0],
+    [9,2559,2755,1], [10,2561,2579,1], [11,2585,2765,1], [12,2587,2763,1], [13,2588,2764,1], [14,2606,2766,1], [15,2702,2767,1], [16,2753,2755,0],
+    [17,2851,3759,1], [18,2980,3759,0], [19,3070,3760,0], [20,3815,3928,0], [21,3853,0,0], [22,3857,3928,1], [23,3872,3929,1], [24,3880,0,0],
+    [25,3885,3928,1], [26,3891,3929,1], [27,3900,0,1], [28,3904,3929,1], [29,3926,0,0], [30,3950,4083,1], [31,3963,4083,1], [32,3968,4083,1],
+    [33,3968,4083,0], [34,3976,4083,1], [35,3981,4083,0], [36,3988,4083,1], [37,3988,4083,0], [38,3993,4211,0], [39,4007,4083,1], [40,4015,4083,0],
+    [41,4023,4083,0], [42,4029,4083,1], [43,4042,4083,1], [44,4045,4086,2], [45,4048,4083,1], [46,4050,4088,2], [47,4067,4094,0], [48,4078,4188,1],
+    [49,4095,4188,1], [50,4114,4188,1], [51,4119,4188,1], [52,4125,4172,1], [53,4142,4173,1], [54,4149,4173,0], [55,4152,4173,0], [56,4165,4179,1],
+    [57,4200,4210,0], [58,4222,4228,0], [59,4228,4232,0], [60,4262,4559,2], [61,4290,4560,1], [62,4326,4566,1], [63,4380,4558,1], [64,4425,4571,1],
+    [65,4598,0,1], [66,5366,5373,0], [67,5375,0,2], [68,5396,5414,1], [69,5408,5430,1], [70,5410,5468,0], [71,5422,5430,1], [72,5433,5470,0],
+    [73,5559,5705,1], [74,5563,6873,0], [75,5571,5705,1], [76,5658,5705,1], [77,5659,5705,1], [78,5695,5705,1], [79,5713,6873,1], [80,5777,6873,1],
+    [81,5782,6873,1], [82,5789,6873,2], [83,5827,6873,2], [84,5833,6873,1], [85,5985,6873,1], [86,6860,6873,1], [87,6888,6918,1], [88,6894,6918,0],
+    [89,7356,8112,0], [90,7414,0,1], [91,7455,0,1], [92,7455,0,2], [93,7587,0,1], [94,7927,0,1], [95,7996,8113,1], [96,8027,8112,1],
+    [97,8073,8113,1], [98,8082,8113,1], [99,8116,8130,0], [100,8139,8149,2], [101,8152,8225,2], [102,8192,8225,1], [103,8204,0,1], [104,8209,0,1],
+    [105,8227,0,0], [106,8249,0,0], [107,8986,8988,0],
+  ]
+  const parts = [['The app and the site', '#2a5bd0'], ['The server and its tests', '#d9642a'], ['Rules and documents', '#0a9b7a']]
+  const from = 900, to = 9660, left = 34, width = 1312, floor = 500, lane = 20
+  const x = (minute) => left + ((minute - from) / (to - from)) * width
+  const text = (px, py, words, more = '') => `<text x="${px}" y="${py}" font-size="21" font-weight="560" fill="#0a2540" stroke="#fff" stroke-width="8" stroke-linejoin="round" paint-order="stroke" ${more}>${words}</text>`
+  const went = (pull) => pull[2] && !pull[4]
+
+  document.querySelector('.key').innerHTML = parts.map(([name, color], part) => `<span><i style="background:${color}"></i>${name}: ${pulls.filter((p) => p[3] === part).length}</span>`).join('') + `<span><i class="open"></i>Not merged: ${pulls.filter((p) => !went(p)).length}</span>`
+
+  let out = ''
+  for (let day = 1; day <= 6; day++) {
+    const at = x(day * 1440)
+    out += `<line x1="${at}" x2="${at}" y1="26" y2="640" stroke="#0a2540" stroke-opacity="0.12" />`
+    out += text(at + 9, 640, `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'][day - 1]}, Dec ${19 + day}`, 'style="font-weight:450;fill:#5a6b7e"')
+  }
+
+  out += `<line x1="${x(2160)}" x2="${x(2160)}" y1="58" y2="${floor - 66}" stroke="#0a2540" stroke-width="1.5" stroke-dasharray="3 6" />` + text(x(2160), 46, 'Building opens', 'text-anchor="middle"')
+
+  // Each bar takes the lowest free place, the ones that weren't merged first
+  const lanes = []
+  for (const pull of [...pulls].sort((a, b) => went(a) - went(b) || a[0] - b[0])) {
+    const [, opened, end, part] = pull
+    const start = x(opened), w = Math.max(5, x(end || to) - start)
+    let row = lanes.findIndex((taken) => taken.every(([a, b]) => start + w + 1.5 < a || start > b + 1.5))
+    if (row < 0) row = lanes.push([]) - 1
+    lanes[row].push([start, start + w])
+    const y = floor - (row + 1) * lane
+    out += went(pull)
+      ? `<rect x="${start}" y="${y}" width="${w}" height="15" rx="${Math.min(7.5, w / 2)}" fill="${parts[part][1]}" />`
+      : end
+        ? `<rect x="${start + 1.25}" y="${y + 1.25}" width="${w - 2.5}" height="12.5" rx="6.25" fill="#fff" stroke="${parts[part][1]}" stroke-width="2.5" />`
+        : `<path d="M1390 ${y + 1.25}H${start + 7.5}a6.25 6.25 0 0 0 0 12.5H1390" fill="#fff" stroke="${parts[part][1]}" stroke-width="2.5" />`
+  }
+
+  // Merges with less than a quarter of an hour between them count as one sitting
+  const sittings = []
+  for (const at of pulls.filter(went).map((p) => p[2]).sort((a, b) => a - b)) {
+    const last = sittings.at(-1)
+    if (last && at - last.end <= 15) (last.end = at), last.count++
+    else sittings.push({ start: at, end: at, count: 1 })
+  }
+  for (const { start, count } of sittings) {
+    out += `<rect x="${x(start) - 4}" y="${610 - count * 4.6}" width="8" height="${count * 4.6}" rx="2" fill="#0a2540" />`
+    if (count > 4) out += text(x(start), 602 - count * 4.6, count, 'text-anchor="middle"')
+  }
+  out += text(126, 576, 'Merged in') + text(126, 602, 'one sitting')
+  out += text(x(4260), 52, 'Monday, 8 PM: 23 open at once,') + text(x(4260), 80, 'then 17 merged in 12 minutes')
+  document.querySelector('svg').innerHTML = out
+  window.lanes = lanes.length + ' lanes, ' + sittings.length + ' sittings'
+</script>
