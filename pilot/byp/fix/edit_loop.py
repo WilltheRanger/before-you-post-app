@@ -160,7 +160,7 @@ MAX_CANDIDATES = 24  # close-ups of named clues per plan, besides the grid
 # never names the user's area (every street name is checked absent within 25 miles of them). Each
 # has the look of its street signs and plates, its trees and its houses, so all the decoys in one photo agree.
 #
-# Names are ordinary in their country, and hardly any American area has them: this code is public, so a stand-in
+# Names are ordinary in their country, and hardly any American area has them: to somebody who knows this code, a stand-in
 # also says "no such street near the user". ``scripts/street_names.py`` measures how much that tells. Short ones
 # (SHORT_NAME) are needed for second tries on small signs.
 DECOYS = (

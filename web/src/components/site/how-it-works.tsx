@@ -51,7 +51,7 @@ export function HowItWorks() {
       <h2 id="how-title" className="text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 md:text-section md:leading-[44px]">
         How it works
       </h2>
-      <p className="mt-4 text-lead text-ink-2 max-lg:text-balance">The same four steps for a street photo, a screenshot or a boarding pass.</p>
+      <p className="mt-4 text-lead text-ink-2 max-lg:text-balance">The same four steps for every photo.</p>
       <ol className="mt-8 grid gap-x-6 gap-y-6 md:mt-10 md:grid-cols-2 md:gap-y-12 lg:grid-cols-4">
         {STEPS.map((step, i) => (
           <li key={step.name} className="max-md:grid max-md:grid-cols-[8.5rem_minmax(0,1fr)] max-md:gap-x-4">

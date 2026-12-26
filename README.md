@@ -258,10 +258,9 @@ Changing the clues instead of the whole photo isn't a new idea, and neither is c
 
 What we add is the map: OpenStreetMap's streets, read from [Overture's open files](pilot/README.md#the-map). When you
 fix a photo where you took it, every street name we paint in is one it doesn't have within 25 miles, so the stand-in
-can be read and still leads nowhere near you. (Our code is public, so we also measured
-[what such a name tells somebody who has read it](docs/made-up-names.md).) Then the verdict takes two kinds of readers,
-that map and fixed rules instead of one model's word. We looked for a tool that does both and didn't find one, but it
-was a short search.
+can be read and still leads nowhere near you. (We also measured [what such a name tells somebody who has read our
+code](docs/made-up-names.md).) Then the verdict takes two kinds of readers, that map and fixed rules instead of one
+model's word. We looked for a tool that does both and didn't find one, but it was a short search.
 
 ## Find your way around
 
