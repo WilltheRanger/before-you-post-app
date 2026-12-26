@@ -20,7 +20,9 @@ import { useMedia } from '@/lib/use-media'
 import { cn } from '@/lib/utils'
 import { LEVEL_NAME, type Level } from '@/components/product/privacy-level'
 import { ApiError, fixPhoto, liveChecks, resultSample, track, uploadSample, type FixProgress } from '@/lib/api'
-import { afterError, asksFirst, copyOf, toSave, unsaved, type Sent } from '@/lib/outcome'
+import { afterError, asksFirst, copyOf, kept as wasKept, mayKeep, toSave, unsaved, withYours, yours, type Sent } from '@/lib/outcome'
+import { listed } from '@/lib/listed'
+import { putBack } from '@/lib/put-back'
 import { challenge, eligibleUpload, savedDetails, savedPosition } from '@/lib/phone-access'
 import { paced } from '@/lib/pace'
 import { copyToSend, openPicked, refusal } from '@/lib/photo'
@@ -158,6 +160,7 @@ export default function Check() {
   const [clues, setClues] = React.useState<Clue[]>([]) // what the server has found and changed so far
   const [again, setAgain] = React.useState(false) // it is swapping what its last attack still found
   const [copy, setCopy] = React.useState<File | null>(null) // the fixed photo
+  const [full, setFull] = React.useState<File | null>(null) // the one we checked, before any clue was put back
   const [kept, setKept] = React.useState<File | null>(null) // the same one, once they have it
   const [saved, setSaved] = React.useState<File | null>(null) // and once it is in their account
   const [why, setWhy] = React.useState('')
@@ -173,6 +176,7 @@ export default function Check() {
   const bot = React.useRef<HTMLDivElement>(null)
   const library = React.useRef<HTMLInputElement>(null)
   const sequence = React.useRef(0)
+  const putting = React.useRef<object>(undefined) // a clue is being put back; anything that leaves the answer drops it
   React.useEffect(
     () => () => {
       sequence.current++
@@ -187,6 +191,7 @@ export default function Check() {
   )
 
   function reset() {
+    putting.current = undefined
     sequence.current++
     setAgreed(false)
     setUpload(null)
@@ -254,6 +259,7 @@ export default function Check() {
 
   const go = (s: StepId, at?: Level) => {
     if (s === 'start' && asksFirst(step, level, over) && !mayDrop.current()) return
+    putting.current = undefined
     softly(() => {
       setLevel((now) => levelAt(s, params.get('level'), at ?? now))
       if (s === 'start') return reset()
@@ -305,7 +311,9 @@ export default function Check() {
       if (signal.aborted) return
       if (had.current && result.outcome === 'unknown') throw new ApiError('The check didn’t finish.', 0)
       setSample(result.sample)
-      setCopy(copyOf(result.outcome, fixed, result.sample.clues, level))
+      const whole = copyOf(result.outcome, fixed, result.sample.clues, level)
+      setCopy(whole)
+      setFull(whole)
       setWhy(result.why ?? '')
       setOver(undefined)
       setDemo(can.fake)
@@ -396,6 +404,41 @@ export default function Check() {
     })
   }
 
+  // "Keep original": the clue goes back into their copy as it was, here in the browser. What we checked was the copy
+  // with every fix, so the one with a clue put back has no answer.
+  const keepOriginal = async (clue?: Clue) => {
+    if (putting.current) return
+    const whole = sample.full ?? sample
+    const had = sample.clues.filter(yours).map((c) => c.key!)
+    const keys = !clue ? [] : had.includes(clue.key!) ? had.filter((k) => k !== clue.key) : [...had, clue.key!]
+    if (!keys.length)
+      return softly(() => {
+        setSample(whole)
+        setCopy(full)
+      }, true)
+    const mine = (putting.current = {})
+    try {
+      const swapped = listed(whole.clues, clues).filter((c) => mayKeep(c) && !wasKept(c))
+      const original = upload?.photo ?? whole.photo!.original
+      const back = swapped.map((c) => keys.includes(c.key!))
+      const url = await putBack(original, whole.photo!.fixed, swapped.map((c) => c.rect!), back)
+      const jpeg = await (await fetch(url)).blob()
+      if (putting.current !== mine) return
+      const now = withYours(whole.clues, keys)
+      const copied = full && copyOf(step, jpeg, now, level)
+      // each choice has its own name, so that a message about a download leads to the right one
+      const name = copied?.name.replace(/\.jpg$/, `-with-${swapped.filter((_, i) => back[i]).map((c) => c.n).join('-')}.jpg`)
+      softly(() => {
+        setSample({ ...whole, full: whole, after: undefined, photo: { ...whole.photo!, fixed: url }, clues: now })
+        setCopy(copied && new File([copied], name!, { type: copied.type }))
+      }, true)
+    } catch {
+      if (putting.current === mine) toast('We couldn’t put that back. Your photo is as it was.')
+    } finally {
+      if (putting.current === mine) putting.current = undefined
+    }
+  }
+
   const ctx: FlowCtx = {
     sample,
     step,
@@ -410,6 +453,7 @@ export default function Check() {
     pick: (id) =>
       softly(() => {
         sequence.current++
+        putting.current = undefined
         toast.dismiss()
         setUpload(null)
         setCopy(null)
@@ -425,6 +469,7 @@ export default function Check() {
     choose: (useCamera) => (useCamera ? setCapturing(true) : library.current?.click()),
     own: upload ? { scored: upload.scored, clues, again, shares, demo, accounts, why, over, sent } : undefined,
     recorded: !upload && sample.recording ? { on: sample.recording.on, clues, again } : undefined,
+    keep: isEnding(step) && step !== 'unknown' && (upload ? full : sample.recording) ? (c) => void keepOriginal(c) : undefined,
     saveInput: copy ? () => toSave(step, sample, copy) : undefined,
     saved: !!copy && copy === saved,
     onSaved: () => {

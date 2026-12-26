@@ -1,6 +1,6 @@
 import type { Band } from '@/components/brand/band'
 import type { FlowCtx } from '@/components/product/flow'
-import { alike, inView, leftIn, MAX } from './outcome'
+import { alike, inView, leftIn, MAX, yours, yoursLead, yoursTitle } from './outcome'
 import { liveSteps } from './samples'
 
 const ANSWER: Record<Band, string> = { block: 'your block', town: 'your town', far: 'far off' }
@@ -27,6 +27,7 @@ export function spoken({ step, progress, sample, own, recorded, level }: Pick<Fl
     case 'result':
     case 'miss':
     case 'unscored': {
+      if (sample.clues.some(yours)) return `${yoursTitle(sample.clues)}. ${yoursLead(sample.clues)}`
       const after = step === 'miss' && !own ? 'town' : sample.after
       if (after && alike(sample.clues)) return `Done. The AI’s answer: ${ANSWER[after]}.`
       if (after) return `Done. The AI’s answer: ${before ? `${ANSWER[before]} for the original, ` : ''}${ANSWER[after]} for the fixed ${word}.`
