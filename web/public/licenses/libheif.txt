@@ -4,10 +4,10 @@ We use them unchanged, the way the npm package libheif-js ships them.
 
   libheif      https://github.com/strukturag/libheif
   libde265     https://github.com/strukturag/libde265
-  libheif-js   https://github.com/catdad-experiments/libheif-js (the version is in web/package-lock.json)
+  libheif-js   https://github.com/catdad-experiments/libheif-js (version 1.23.7)
 
-To run the app with another version of them, change that package and build web/ again:
-  https://github.com/WilltheRanger/forgehacks-screener
+The app loads them as a file of their own, assets/libheif-....wasm. To run it with another version of
+them, put a build with the same functions in the place of that file.
 
 What follows is the licence file that comes with libheif-js.
 
