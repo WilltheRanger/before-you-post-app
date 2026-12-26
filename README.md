@@ -1,9 +1,7 @@
 # Before You Post
 
-**The AI attacks. The code decides.**
-
-Before You Post finds what gives a photo's location away, swaps it for something believable, and then
-attacks the fixed photo again to see whether the fix held.
+Before You Post finds the clues to where you live, and swaps them for made-up ones: another house number, another
+street name, trees instead of the skyline. Then it checks whether the photo still gives the place away.
 
 ![The app after a fix. Left of the line the original photo of a porch, right of it the fixed one: the house number is another one. A list beside it shows each change up close: other street names, another house number, and trees where the skyline was.](docs/images/result.jpg)
 
@@ -61,7 +59,7 @@ other photo is fixed without one ([why](#could-it-help-somebody-find-a-person)).
 
 ## How it works
 
-![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Attack again, 6 requests: our code blanks our own signs, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo if an original sign can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
+![Five steps on one photo of a porch, with 16 requests to three AI models. Find, 5 requests: Gemini Flash boxes the clues and reads them, and our own text and barcode readers look too. Choose, 2 requests: Decision 2 picks those that give the place away, and our code picks street names that don't exist nearby. Swap, 3 requests: Nano Banana paints a stand-in for each, and our code pastes back only those parts and proofreads them. Check again, 6 requests: our code blanks our own signs, Decision 2 asks if a search could still find the place, and our code looks up every name on the map. Decide: the AI does nothing, and fixed rules fail a photo if an original sign can still be read. If it still leaks, it goes round again from Choose, twice at most.](docs/images/how-it-works.jpg)
 
 ### Why this isn't a wrapper
 
@@ -72,7 +70,7 @@ One round takes about 16 requests to three models, and none of them has the last
 | Find | Gemini Flash boxes and reads the clues, in the whole photo and in four close-ups. Nobody asks it where the photo was taken. | A text reader and a barcode reader on our own server read the photo too. They can add a clue, never remove one. |
 | Choose | Gemini Decision 2 answers closed questions with a probability: does this give the place away, and what should it become? | Sets the limits. Picks random house numbers, and street names that the [map](pilot/README.md#the-map) doesn't have within 25 miles. |
 | Swap | Nano Banana paints the stand-ins, each on its own crop, all in the style of one other place so that they agree. | Pastes back only what really changed, with the photo's own colours, sharpness and grain, and reads the new lettering. If the real name shows through, it isn't used. |
-| Attack again | Decision 2 once more: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. Before that it takes our own lettering off the signs, because the rules fail every sign that can be read, ours included. So the photo you get back differs from the one that was checked by the names we made up. |
+| Check again | Decision 2 once more: could somebody find this place by searching for what is left? Which of about 50 towns and streets nearby is it? | Looks up every name in the photo on the map around you. Before that it takes our own lettering off the signs, because the rules fail every sign that can be read, ours included. So the photo you get back differs from the one that was checked by the names we made up. |
 | Decide | Nothing. | [`rules.py`](pilot/byp/rules.py). An original street sign, house number or address that can still be read fails the photo, whatever the AI says. A model that refuses, breaks or takes too long is "we couldn't check", never a pass. |
 
 The app then [checks the server's answer once more](web/src/lib/verdict.ts). It never calls a photo safe.
@@ -167,12 +165,12 @@ We asked that first. Pasting a stranger's photo into a chatbot tells you far mor
 We also tried to get around all this ourselves. [SECURITY.md](SECURITY.md) has what worked, what keeps it shut now, and
 what is still open.
 
-It is for adults, and nothing is sent before you agree. We keep counts, and a salted fingerprint of the photo
-for seven days. We never keep photos, places or guesses, not even in logs. The AI models are Google's: it doesn't
-train on paid requests, but [keeps them for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look
-for abuse, and the app says so before a photo is sent. The browser lets the app
-[talk to our server](web/content-policy.ts) and to Cloudflare's robot check, and to nobody else, so a package that
-turned bad couldn't simply send your photo somewhere.
+It is for adults, and nothing is sent before you agree. We keep counts, a salted fingerprint of the photo
+for seven days, and your email address if you log in. We never keep photos, places or guesses, not even in logs.
+The AI models are Google's: it doesn't train on paid requests, but
+[keeps them for 55 days](https://ai.google.dev/gemini-api/docs/usage-policies) to look for abuse, and the app says
+so before a photo is sent. The browser lets the app [talk to our server](web/content-policy.ts) and to Cloudflare's
+robot check, and to nobody else, so a package that turned bad couldn't simply send your photo somewhere.
 
 ## What changed our minds
 
@@ -192,13 +190,13 @@ turned bad couldn't simply send your photo somewhere.
 
 ## Run it yourself
 
-No keys needed: the server can give example answers. You need Python 3.11 or newer, and Node 24.
+No keys needed: the server can give example answers. You need Python 3.11 or newer, and Node 22 or newer.
 
 ```sh
 cd pilot
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev,fix,eval]"
-pytest   # about 2,600 tests, four minutes, all offline
+pytest   # about 2,700 tests, seven minutes, all offline
 BYP_PROVIDERS=fake BYP_ALLOWED_ORIGINS=http://localhost:5173 uvicorn byp.app:app
 ```
 
@@ -239,7 +237,7 @@ Our first commit is from the afternoon of December 19, so some of this is older 
   don't exist nearby, the close-ups, the second reader on every photo, the guard against signs that talk to
   the AI, a weekly limit that survives a restart, the live progress, the detector, and an app that sends real photos.
 
-Of about 58,000 lines of code and docs here on December 23, 83% were last changed after building opened.
+Of about 66,000 lines of code and docs here on December 25, 85% were last changed after building opened.
 `docs/built_when.py` counts them from the commits.
 
 AI coding agents wrote much of this code, often several at the same time, and people decided what went in:
@@ -247,7 +245,7 @@ AI coding agents wrote much of this code, often several at the same time, and pe
 
 ## How it compares
 
-Changing the clues instead of the whole photo isn't a new idea, and neither is attacking the result again.
+Changing the clues instead of the whole photo isn't a new idea, and neither is checking the result with an AI.
 
 - **Research code:** [GeoShift](https://arxiv.org/abs/2610.30439) rewrites the clues to point somewhere else.
   [GeoCloak](https://arxiv.org/abs/2610.20055) and [GeoGuard](https://arxiv.org/abs/2612.06708) try edits against a
@@ -256,7 +254,7 @@ Changing the clues instead of the whole photo isn't a new idea, and neither is a
 - **Tools for people:** [Lookr](https://lookr.savaskoc.de) swaps signs and plates on an iPhone.
   [Tell](https://tell-hybrid.web.app) and [Strangers' Eyes](https://strangers-eyes.web.app) cover the clues up and let
   an AI look again. [Another project called Before You Post](https://github.com/WhorideChicken/before-you-post), from
-  October, blanks or erases them and attacks again. It isn't related to ours.
+  October, blanks or erases them and checks again. It isn't related to ours.
 
 What we add is the map: OpenStreetMap's streets, read from [Overture's open files](pilot/README.md#the-map). When you
 fix a photo where you took it, every street name we paint in is one it doesn't have within 25 miles, so the stand-in
