@@ -1,5 +1,6 @@
 import { ClueOutline, PhotoSlot } from '@/components/product/photo-slot'
 import { VerdictChip } from '@/components/product/verdict-chip'
+import { RESULTS } from '@/lib/results'
 import { getSample } from '@/lib/samples'
 import { cn } from '@/lib/utils'
 
@@ -41,6 +42,9 @@ const STEPS: { name: string; says: string; shows: string }[] = [
   },
 ]
 
+// the test in which a photo passed and was found all the same
+const missed = RESULTS.groups.find((g) => g.passedButPlaced)!
+
 export function HowItWorks() {
   return (
     <section
@@ -63,6 +67,10 @@ export function HowItWorks() {
           </li>
         ))}
       </ol>
+      <p className="mt-10 max-w-[44rem] text-lead text-ink-2 md:mt-12">
+        “Far off” means the photo passed our check. It isn’t a distance or a promise: in one of our two tests, a strong AI
+        still found {missed.passedButPlaced} of the {missed.passed} photos that had passed.
+      </p>
     </section>
   )
 }

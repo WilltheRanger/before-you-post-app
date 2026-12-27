@@ -28,7 +28,7 @@ test('what the AI said a day later is what the report says', () => {
 
 test('the count above the row of photos is the one in the report', () => {
   const [page, report] = ['../src/pages/Landing.tsx', '../../docs/thursday.md'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
-  const [, placed, all] = page.match(/put (\d+) of (\d+) new phone photos/)
+  const [, placed, all] = page.match(/put (\d+) of (\d+) new phone photos within 3 miles/)
   assert.ok(report.includes(`| Wikimedia Commons | ${all} | ${placed} (${range(+placed, +all)}) |`))
 })
 

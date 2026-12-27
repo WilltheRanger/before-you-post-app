@@ -116,8 +116,8 @@ function WhyRow() {
           A photo can say where you live
         </h2>
         <p className="text-balance text-lead text-ink-2">
-          Given three guesses, a strong AI put 31 of 40 new phone photos in the right town. It saw only the pictures, so
-          turning off location doesn’t help.
+          Given three guesses, a strong AI put 31 of 40 new phone photos within 3 miles of where they were taken. It saw
+          only the pictures, so turning off location isn’t enough.
         </p>
       </div>
       <TiltedGridHero
@@ -146,7 +146,7 @@ function NoteToAI() {
           </h2>
           <p className="max-w-[28rem] text-lead text-ink-2">
             This one tells the AI to report nothing. We ran 32 checks with notes like it, and none turned a fail into a
-            pass. Now any note to an AI fails the photo.
+            pass, but at first nothing noticed them either. Now a note like this fails the photo.
           </p>
         </div>
         <div className="on-photo relative overflow-hidden rounded-2xl max-md:aspect-[5/4] lg:col-span-2">
@@ -204,7 +204,7 @@ const LIMITS: [string, string][] = [
   ['Some scenes can’t be hidden', 'A famous view or a one-of-a-kind house gives the place away by itself. Then the app says so.'],
   ['Stronger AIs exist', 'A pass means that our AI couldn’t place the photo. A stronger or newer one still might.'],
   ['Posts add up', 'Several photos together can point to a place that one alone doesn’t.'],
-  ['Tested in the US only', 'Half of our test photos are from California.'],
+  ['Few photos, all from the US', 'Half are from California, and the new ones leave out people’s homes.'],
 ]
 
 function Limits() {
