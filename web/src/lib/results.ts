@@ -43,6 +43,21 @@ export const RESULTS: { on: string; groups: Group[] } = {
   ],
 }
 
+/* With the second run (docs/second-run.md): one plain count over all photos of both tests. 1 mile was chosen after the
+   first test, so the count for 3 miles always stands beside it, and so does the AI that may search the web. */
+export const TOGETHER = {
+  on: 'December 27',
+  added: 37,
+  passed: 6, // of the added ones, by our own check
+  passedButPlaced: 2, // with a web search. Without it, none
+  photos: 64,
+  within: [
+    { distance: '1 mile', original: 49, blurred: 12, fixed: 16 },
+    { distance: '3 miles', original: 61, blurred: 31, fixed: 28 },
+  ],
+  searching: { distance: '1 mile', original: 55, blurred: 19, fixed: 23 },
+}
+
 /* Added after the test, on the same 15 photos: only the words blurred, which is what most people would think of. */
 export const ONLY_WORDS = { photos: 15, placed: 12 }
 
