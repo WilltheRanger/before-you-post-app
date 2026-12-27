@@ -17,7 +17,7 @@ recorded on December 22.*
 
 | 31 of 40 new phone photos | 49 → 16 of 64 photos | 32 live checks with orders to the AI | About 2,700 tests |
 |---|---|---|---|
-| were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | were put within 1 mile by the same AI, before and after our fix ([with blur boxes: 12](#what-we-measured)). Within 3 miles: 61 → 28, with blur boxes 31 | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
+| were put within 3 miles by a strong AI with three guesses, [from the picture alone](#what-we-measured) | were put within 1 mile by the same AI, before and after our fix ([with blur boxes: 12](#what-we-measured)). Within 3 miles: 61 → 28, with blur boxes 31. With a web search, within 1 mile: 55 → 23, with blur boxes 19 | written on a sign in the photo: [none turned a fail into a pass](#what-we-measured) | run offline, so anybody can [repeat them](#run-it-yourself) |
 
 **Even a made-up street name can give a home away.** We found that in our own fix, measured it, and changed
 [how the names are picked](#our-made-up-names-gave-clues-too).
@@ -128,26 +128,30 @@ it was 6, and then none.
 and the full results.
 
 **More photos, Dec 27.** 38 photos that the AI had placed were left without a fix on Dec 23. We fixed 37 of them, and asked
-a new copy of the same AI in the same way. With the 27 from before that makes 64 photos:
+a new copy of the same AI in the same way. With the 27 from before that makes 64 photos. Then we asked about all of them
+once more, and let the AI search the web:
 
 | The AI put this many of 64 photos | As taken | Blur boxes | Our fix |
 |---|---|---|---|
 | within 1 mile | 49 | 12 | 16 |
 | within 3 miles | 61 | 31 | 28 |
 | within 1,850 feet | 40 | 10 | 9 |
+| with a web search, within 1 mile | 55 | 19 | 23 |
+| with a web search, within 3 miles | 62 | 30 | 35 |
+| with a web search, within 1,850 feet | 48 | 10 | 13 |
 
-- **The fix helps, and that held up.** Of the 37 new photos the AI put 25 within 1 mile as taken, and 11 after our fix
-  (p = 0.0005, exact McNemar test).
-- **Blur boxes hide as much.** Within 3 miles the AI placed a few more photos with blur boxes, within 1 mile a few more
-  with our fix. What our fix adds is a photo without boxes on it.
+- **The fix helps, and that held up.** Of the 37 new photos the AI put 25 within 1 mile as taken, and 11 after our fix. With
+  the search it was 30, and then 13. That is very unlikely to be luck (p = 0.0005, and below 0.0001 with the search, exact
+  McNemar test).
+- **Blur boxes hide as much, or a little more.** With the search they did better at every distance. Most of these gaps can
+  be chance. What our fix adds is a photo without boxes on it.
 - **1 mile was chosen late.** The rules of the first test say 3 miles and 1,850 feet. We chose 1 mile when we knew the
   results of the first 27 photos, and before the AI had seen any of the new ones fixed. So all three stand here.
 - **Our strongest setting didn't stand out.** 22 of the new photos were fixed at Max straight away. The AI still put 6 of
   them within 1 mile, and none with blur boxes over the same places. The others ran at Normal, and then at Strong if they
   didn't pass.
-- **What passed our check held up.** It passed 6 of the 37, and the AI put none of those within 3 miles.
-- **With a web search the AI finds more.** We let it search for the 27 photos of Dec 23. Within 1 mile it then put 25 as
-  taken, 10 with blur boxes and 10 with our fix. Without the search it was 24, 6 and 5.
+- **A pass can be wrong.** Our check passed 6 of the 37. Without the search the AI put none of those within 3 miles, and with
+  it 2.
 
 [The rules and all results of the second run](docs/second-run.md)
 
@@ -203,8 +207,8 @@ homes are left. [How we measured it](docs/made-up-names.md)
 - **Somebody who already has a picture of your street can still match it.** We change the signs and leave the
   houses. In a test without any AI, our two fixed samples kept 73% of the points that line up with another
   view of the same place.
-- **A strong AI can beat our check.** In the main test it placed 2 of the 4 DoxBench photos that had passed. That is why
-  the app says "The AI couldn't place it" and never calls a photo safe.
+- **A strong AI can beat our check.** On Dec 23 it placed 2 of the 7 photos that had passed, and on Dec 27, with a web
+  search, 2 of 6. That is why the app says "The AI couldn't place it" and never calls a photo safe.
 - **An edit may be detectable.** Google puts an [invisible mark](https://ai.google.dev/gemini-api/docs/image-generation)
   in everything its image model paints, and anybody can [test a photo for it](https://support.google.com/gemini/answer/16722517).
   Google says small edits may go unnoticed. We haven't measured it for ours.

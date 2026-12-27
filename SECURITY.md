@@ -24,7 +24,8 @@ The two files of December 22 had to be sent straight to the server. The app draw
 ## What is still open
 
 - **A strong AI still finds some places.** In [our two tests](README.md#what-we-measured) it put 28 of 64 fixed photos
-  within 3 miles of where they were taken, and 16 of those within 1 mile. Our own check had passed two of the 28.
+  within 3 miles of where they were taken, and 16 of those within 1 mile. With a web search it was 35 and 23. Our own
+  check had passed two of the 28, and two more that the AI found only with the search.
 - **You have to trust us with the photo.** It goes to our server and to Google's AI models. We don't keep it. Google
   keeps it for 55 days, to look for abuse.
 - **We believe the phone.** Somebody who fakes its location can ask whether a stranger's photo fits a place. They get one

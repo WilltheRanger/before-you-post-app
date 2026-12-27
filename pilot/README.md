@@ -32,7 +32,8 @@ So a check runs in two stages:
 The response says which stage a pass survived (`tested_against`: `prescreen`
 or `search`), and the app never calls a photo "safe". `eval/add_manual_result.py`
 records what an agent with a browser found, run by hand. [The main
-test](../docs/thursday.md) used a strong AI that can't search, and says so.
+test](../docs/thursday.md) used a strong AI that can't search, and says so. [The second run](../docs/second-run.md)
+also asked one that can.
 
 Three parts:
 
