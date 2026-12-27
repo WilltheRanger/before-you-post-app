@@ -71,7 +71,7 @@ def fix(args: argparse.Namespace) -> int:
     trial = list(made_up())
     for flag, name in (("--check", "check.jsonl"), ("-o", "fixed")):
         trial[trial.index(flag) + 1] = str(OUT / "trial" / name)
-    if fix_photos.main([*trial, *paid]):
+    if fix_photos.main([*trial, *paid]):  # with --max it has been done already, and nothing is asked
         print("The made-up photo got no answer, so no photo of the test was started", file=sys.stderr)
         return 2
     left = 0
@@ -79,6 +79,8 @@ def fix(args: argparse.Namespace) -> int:
         for group in GROUPS:
             these = list(chosen(group))
             these[these.index("--first") + 1] = str(first)
+            if args.max:
+                these[these.index("--then") :] = ["--level", "max", "--any-level"]
             left = fix_photos.main([*these, *paid])
             if left == 2:
                 return 2
@@ -157,6 +159,7 @@ def count(args: argparse.Namespace) -> int:
         print(f"\n== {group} ==")
         checks = {r["photo_id"]: r for r in screen.attempts(out / "check.jsonl")} if (out / "check.jsonl").exists() else {}
         said = [r for r in checks.values() if r["band"] != "unknown"]
+        at_max = {r["photo_id"] for r in said if r["level"] == "max"}
         passed = {r["photo_id"] for r in said if r["passed"]}
         print(f"tried to fix {len(checks)}, got {len(said)}, and {len(passed)} passed our check. "
               f"${sum(r['cost_usd'] for r in checks.values()):.2f}")
@@ -164,6 +167,8 @@ def count(args: argparse.Namespace) -> int:
             ("Dec 23, no web", trios(old)), ("Dec 27, the new photos, no web", trios(new)),
             ("Dec 27, Dec 23's pictures, with the web", trios(web_old)),
             ("Dec 27, the new photos, with the web", trios(web_new)),
+            ("Of the new photos, no web: fixed at Normal or Strong", {p: v for p, v in trios(new).items() if p not in at_max}),
+            ("Of the new photos, no web: fixed at Max", {p: v for p, v in trios(new).items() if p in at_max}),
             ("With the web, only where no page with our photos came up", trios(web_old, web_new, **clean)),
         ):  # fmt: skip
             print("\n".join(table(name, some)))
@@ -189,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("step", choices=STEPS)
     ap.add_argument("group", nargs="?", choices=GROUPS)
     ap.add_argument("--pictures-usd", type=float, help="for fix: the most for the image model's key")
+    ap.add_argument("--max", action="store_true", help="for fix: the photos that are left at Max, the app's highest setting")
     ap.add_argument("--rest-usd", type=float, help="for fix: the most for the other key")
     ap.add_argument("--web", default=WEB, choices=sorted(screen.FREE), help=argparse.SUPPRESS)
     ap.add_argument("--plain", default=PLAIN, choices=sorted(screen.FREE), help=argparse.SUPPRESS)

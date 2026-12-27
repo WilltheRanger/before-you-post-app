@@ -26,3 +26,10 @@ an AI that may search the web.
 
 - All of these photos were placed by the AI without the web. It says nothing about photos that only a search can place.
 - The searching AI reads signs and looks them up in words. It can't look for the picture itself, and has no street pictures to compare.
+
+## What has changed since
+
+- **Dec 27**, after the first photos were fixed and before any guess at a new picture: the product lead wants the highest setting. So
+  the photos that had no fix yet get one at Max, straight away, and not at Normal first. The ones that were done stay as they are.
+  The report gives all new photos together, and each of the two kinds by itself.
+- **Dec 27**, at the same time: a fix costs about twice as much as on Dec 23. So the money won't be enough for all 38.

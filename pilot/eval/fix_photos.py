@@ -229,7 +229,8 @@ async def run(args: argparse.Namespace) -> int:
     meter = Meter(args.meter, args.limit_usd, **each) if args.meter and not args.dry_run else None
     if meter:
         shelf.forget_unfinished()
-    attempted = shelf.recorded(split_ids, levels, purse) if staged else set()
+    allowed = list(LEVELS) if args.any_level else levels
+    attempted = shelf.recorded(split_ids, allowed, purse) if staged else set()
     if meter:
         purse.spent = meter.spent_usd  # by all the runs that share it, and by fixes that were cut off
     done = {p for p in order if shelf.said(p)}
@@ -433,6 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="only see whether every photo opens and has a location")
     ap.add_argument("--level", choices=list(LEVELS), default="normal", help="another level needs a folder and a check file of its own")
     ap.add_argument("--then", choices=list(LEVELS), help="and at this level what doesn't pass our check")
+    ap.add_argument("--any-level", action="store_true", help="the check file may hold photos fixed at another level: they stay")
     ap.add_argument("--concurrency", type=int, default=3, help="photos at a time")
     ap.add_argument(
         "--budget-usd", type=float,

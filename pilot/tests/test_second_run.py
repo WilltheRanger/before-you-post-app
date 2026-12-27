@@ -97,9 +97,12 @@ def test_the_photos_that_were_left(tmp_path, monkeypatch, capsys, here):  # noqa
         assert second_run.main(["fix", "--pictures-usd", "2", "--rest-usd", "1"]) == 2 and len(google.bills) == paid
         assert "BYP_EDIT_API_KEY" in capsys.readouterr().err
         monkeypatch.setenv("BYP_EDIT_API_KEY", "x")
+        monkeypatch.setattr(second_run, "EACH", 1)  # it stops after the first photo of each, and the owner wants Max from here on
         assert second_run.main(["fix", "--pictures-usd", "2", "--rest-usd", "1"]) == 0
+        monkeypatch.setattr(second_run, "EACH", 4)
+        assert second_run.main(["fix", "--pictures-usd", "2", "--rest-usd", "1", "--max"]) == 0
         paid = len(google.bills)
-        assert second_run.main(["fix", "--pictures-usd", "2", "--rest-usd", "1"]) == 0 and len(google.bills) == paid
+        assert second_run.main(["fix", "--pictures-usd", "2", "--rest-usd", "1", "--max"]) == 0 and len(google.bills) == paid
     for group in thursday.GROUPS:
         old = {r["photo_id"] for r in screen.attempts(tmp_path / f"out/thursday/{group}/check.jsonl")}
         new = {r["photo_id"] for r in screen.attempts(tmp_path / f"out/second/{group}/check.jsonl")}
