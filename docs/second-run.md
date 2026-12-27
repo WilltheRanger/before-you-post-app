@@ -33,3 +33,8 @@ an AI that may search the web.
   the photos that had no fix yet get one at Max, straight away, and not at Normal first. The ones that were done stay as they are.
   The report gives all new photos together, and each of the two kinds by itself.
 - **Dec 27**, at the same time: a fix costs about twice as much as on Dec 23. So the money won't be enough for all 38.
+- **Dec 27, 14:13 UTC**, before any guess at a new picture: the product lead wants 1 mile as the main number. For the new photos we count
+  it from the start. For the 27 photos of Dec 23 it was chosen after their results were known, so wherever it is shown, the count for
+  3 miles stands next to it, and we say so.
+- **Dec 27**, at the same time: one plain total over both days may be shown as well, with the number of photos. It is for a sentence
+  that everybody understands. The comparisons stay separate for each day and each group.
