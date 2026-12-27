@@ -9,12 +9,11 @@ street name, trees instead of the skyline. Then it checks whether the photo stil
 recorded on December 22.*
 
 **[Open the app](https://before-you-post.pages.dev)** ·
+**[Watch the film](https://youtu.be/oyq05OGadoc)** (2 minutes) ·
 **[Watch it fix this porch](https://before-you-post.pages.dev/#/check?sample=porch)** (ten seconds, nothing to upload) ·
 [How it works](#how-it-works) · [What we measured](#what-we-measured) ·
 [The clue we made ourselves](#the-clue-we-made-ourselves) · [What it can't do](#what-it-cant-do) ·
 [What was built when](#what-was-built-when) · [Run it yourself](#run-it-yourself)
-
-<!-- Before submitting: put the link to the video in the line above. -->
 
 | 31 of 40 new phone photos | 15 → 5 and 12 → 7 | 32 live checks with orders to the AI | About 2,700 tests |
 |---|---|---|---|
