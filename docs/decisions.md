@@ -181,6 +181,9 @@ record; this is the short list. Newest first within each section.
   model did with our photos, and per-model numbers come out 60 to 90 days after that. Until then the repo, the
   README, the video and the Devpost text give totals and "the strongest attacker", without a name. The models
   the app itself runs on are named, and so are their prices.
+- **1 mile in the film, and 3 miles beside it in writing** (product lead, Dec 27). The rules of the first test say 3 miles.
+  1 mile was chosen after its results, and before the first guess at a photo of [the second run](second-run.md). So
+  wherever we write the count for 1 mile, the one for 3 miles stands next to it.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues and keeps the view, Strong also
   changes the view, Max looks finer and allows bigger edits. Each starts again from the original.

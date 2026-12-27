@@ -369,6 +369,10 @@ python -m eval.thursday report doxbench
 - **Commons**: `eval/draw_commons.py` has the rule for the draw, and `eval/commons_photos.csv` the result.
 - Photos, lists, results and reports stay in `data/` and `out/`, which git ignores.
 
+**The second run** ([its rules and results](../docs/second-run.md)) fixed the photos that were left, and also asked an AI
+that may search the web. `python -m eval.second_run -h` lists its steps. If somebody else pays for the pictures, their key
+goes into `BYP_EDIT_API_KEY`, and each key has a limit of its own.
+
 The steps call commands that work alone, with other photos, splits and AIs: `make_manifest`, `make_splits`,
 `make_versions`, `run_attack`, `fix_photos` and `report`. Each says how with `--help`. With `--screen` and `--placed-by`
 they keep the two rounds apart: a file from one can't be used for the other, and a recorded failure isn't tried again.
