@@ -251,7 +251,7 @@ def build_fixer(
                 grid_cutoff=settings.edit_grid_cutoff,
             )
             editor = NanoBananaEditor(
-                api_key=settings.gemini_api_key,
+                api_key=settings.edit_api_key or settings.gemini_api_key,
                 model=settings.edit_model,
                 base_url=settings.gemini_base_url,
                 long_edge=settings.edit_long_edge,

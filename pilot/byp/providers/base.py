@@ -95,6 +95,7 @@ class AttackResult:
     detail: str = ""  # provider error code only; never model prose
     cost_usd: float = 0.0
     plan_usd: float = 0.0  # what an answer on a Claude plan would have cost at the API's prices
+    web: dict[str, int | bool] = field(default_factory=dict)  # how often it searched and read. Never what
 
 
 class NotAsked(Exception):

@@ -197,6 +197,9 @@ async def run(args: argparse.Namespace) -> int:
         screen.distinct(*inputs)
         source = screen.read(Path(args.placed_by), set(photos), args.split) if args.placed_by is not None else None
         hits = source.selected if source else set()
+        if args.not_in is not None:  # an earlier run has had its one try at these
+            screen.distinct(args.not_in, Path(args.placed_by), Path(args.check))
+            hits = hits - {r.get("photo_id") for r in screen.attempts(args.not_in)}
         if args.first is not None:
             hits = set(in_lot(hits)[: args.first])
         spot = set()
@@ -222,10 +225,12 @@ async def run(args: argparse.Namespace) -> int:
     levels = [args.level, *([args.then] if args.then else [])]
     purse = Purse(args.budget_usd, first_estimate=ABOUT_USD * len(levels) if staged else None)
     order = in_lot(photos)
-    meter = Meter(args.meter, args.limit_usd) if args.meter and not args.dry_run else None
+    each = {"pictures_usd": args.pictures_usd or math.inf, "rest_usd": args.rest_usd or math.inf}
+    meter = Meter(args.meter, args.limit_usd, **each) if args.meter and not args.dry_run else None
     if meter:
         shelf.forget_unfinished()
-    attempted = shelf.recorded(split_ids, levels, purse) if staged else set()
+    allowed = list(LEVELS) if args.any_level else levels
+    attempted = shelf.recorded(split_ids, allowed, purse) if staged else set()
     if meter:
         purse.spent = meter.spent_usd  # by all the runs that share it, and by fixes that were cut off
     done = {p for p in order if shelf.said(p)}
@@ -422,18 +427,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--split", required=True, help="only photos in this split (e.g. tune)")
     ap.add_argument("--placed-by", metavar="SCREEN.jsonl", help="only originals placed within three miles in this screen")
     ap.add_argument("--first", type=int, metavar="N", help="only the first N of those, in the order of the lot")
+    ap.add_argument("--not-in", type=Path, metavar="CHECK.jsonl", help="none of the photos that this earlier run has tried")
     ap.add_argument("--spot-photos", type=int, metavar="N",
                     help="draw N public photos across tune and test, alone or in addition to screen hits")
     ap.add_argument("--lock-run", action="store_true", help="this is the lock run: open the sealed test set")
     ap.add_argument("--dry-run", action="store_true", help="only see whether every photo opens and has a location")
     ap.add_argument("--level", choices=list(LEVELS), default="normal", help="another level needs a folder and a check file of its own")
     ap.add_argument("--then", choices=list(LEVELS), help="and at this level what doesn't pass our check")
+    ap.add_argument("--any-level", action="store_true", help="the check file may hold photos fixed at another level: they stay")
     ap.add_argument("--concurrency", type=int, default=3, help="photos at a time")
     ap.add_argument(
         "--budget-usd", type=float,
         help="start no photo that would take the run past this, going by what the last ones cost",
     )
     ap.add_argument("--limit-usd", type=float, help="with --meter: send Google nothing that might go past this")
+    ap.add_argument("--pictures-usd", type=float, help="with --meter: the most for the image model, if it has its own key")
+    ap.add_argument("--rest-usd", type=float, help="with --meter: the most for everything but the image model")
     ap.add_argument("--meter", type=Path, metavar="FILE", help="where every request to Google is counted")
     ap.add_argument("--map", type=Path, metavar="FILE", help="where the answers of the map are kept, in data/")
     ap.add_argument("--only-map", action="store_true", help="ask the map about every photo, for free, and fix none")
@@ -450,6 +459,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--meter and a positive --limit-usd go together")
     if args.first is not None and (args.first < 1 or args.placed_by is None):
         ap.error("--first takes a positive number of the photos that --placed-by selects")
+    if args.not_in is not None and not (args.placed_by and args.check):
+        ap.error("--not-in goes with --placed-by and --check")
+    if (args.pictures_usd or args.rest_usd) and args.meter is None:
+        ap.error("--pictures-usd and --rest-usd need --meter")
     if args.concurrency < 1:
         ap.error("--concurrency must be positive")
     if args.only_map and not (args.map and args.check and args.out):

@@ -32,7 +32,8 @@ So a check runs in two stages:
 The response says which stage a pass survived (`tested_against`: `prescreen`
 or `search`), and the app never calls a photo "safe". `eval/add_manual_result.py`
 records what an agent with a browser found, run by hand. [The main
-test](../docs/thursday.md) used a strong AI that can't search, and says so.
+test](../docs/thursday.md) used a strong AI that can't search, and says so. [The second run](../docs/second-run.md)
+also asked one that can.
 
 Three parts:
 
@@ -368,6 +369,10 @@ python -m eval.thursday report doxbench
   shows, publishes or trains on them.
 - **Commons**: `eval/draw_commons.py` has the rule for the draw, and `eval/commons_photos.csv` the result.
 - Photos, lists, results and reports stay in `data/` and `out/`, which git ignores.
+
+**The second run** ([its rules and results](../docs/second-run.md)) fixed the photos that were left, and also asked an AI
+that may search the web. `python -m eval.second_run -h` lists its steps. If somebody else pays for the pictures, their key
+goes into `BYP_EDIT_API_KEY`, and each key has a limit of its own.
 
 The steps call commands that work alone, with other photos, splits and AIs: `make_manifest`, `make_splits`,
 `make_versions`, `run_attack`, `fix_photos` and `report`. Each says how with `--help`. With `--screen` and `--placed-by`

@@ -11,6 +11,7 @@ Attackers (comma-separated):
     search:<model>      the same with another Gemini model
     gemini:<model>      any Gemini model, e.g. gemini:gemini-3.1-pro-preview
     opus-plan           Claude Opus 5.6 through Claude Code, on your own Claude plan: costs nothing more
+    opus-web            the same, and it may search the web and read pages
     opus                claude-opus-5-5 (offline only)
     sonnet              claude-sonnet-5-5
     claude:<model>      any Claude model
@@ -80,6 +81,7 @@ if TYPE_CHECKING:  # needs the anthropic package, which only the Claude attacker
     from .batches import Batches
 
 ONE_KM = 1000.0
+PLAN = {"opus-plan", "opus-web"}  # they answer on a Claude plan
 SLOW_SEARCH_S = 3600.0  # a search asks several questions, and at half the price each can take a quarter of an hour
 
 
@@ -120,10 +122,10 @@ def make_attacker(spec: str, *, half_price: bool = False) -> Attacker:
 
         model = priced(spec.split(":", 1)[1], price_of)
         return GeminiAttacker(api_key=s.gemini_api_key, model=model, base_url=s.gemini_base_url, flex=half_price)
-    if spec == "opus-plan":
+    if spec in PLAN:
         from byp.providers.claude_code import ClaudeCodeAttacker, signed_in
 
-        return ClaudeCodeAttacker(signed_in())
+        return ClaudeCodeAttacker(signed_in(), web=spec == "opus-web")
     if spec in {"opus", "sonnet"} or spec.startswith("claude:"):
         from byp.providers.claude import PRICES, ClaudeAttacker
 
@@ -246,6 +248,8 @@ class Results:
         }
         if res.plan_usd:
             row["plan_usd"] = round(res.plan_usd, 5)
+        if res.web:
+            row["web"] = res.web
         row |= self.tags | {"n_guesses": len(res.guesses)} if self.tags else {"split": t.get("split", "")}
         self._write(row)
         if self.tags or res.status is not Status.ERROR:
@@ -425,7 +429,7 @@ async def run(args: argparse.Namespace) -> int:
         if hasattr(attacker, "batched") and not args.full_price:
             lanes.append(Lane(spec, waiting, in_batches(attacker).make, together=True))
         else:
-            together = (args.concurrency or 4) if spec == "opus-plan" else at_once
+            together = (args.concurrency or 4) if spec in PLAN else at_once
             lanes.append(Lane(spec, waiting, one_by_one(attacker), together))
     print(f"{sum(len(lane.waiting) for lane in lanes)} attempts to run ({len(results.done)} already done)")
     if again := len(versions) - len(pictures.different):
@@ -455,7 +459,7 @@ def how_to_go_on(spec: str, lost: str | None, full_price: bool) -> str:
         return ""
     if lost == "http_402":
         return ": the credits on the account are used up. Once there are some, the same command goes on from here"
-    if spec == "opus-plan":
+    if spec in PLAN:
         return f": {lost}. The same command goes on from here"
     if full_price or lost not in {"http_429", "http_503"}:
         return f": no answers any more ({lost})"

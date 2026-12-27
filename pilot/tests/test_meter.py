@@ -173,3 +173,13 @@ async def test_a_lost_connection_may_have_cost_something(tmp_path):
         with pytest.raises(kind):
             await c.post(PICTURE, json={})
         assert meter.spent_usd == pytest.approx(usd)
+
+
+async def test_two_keys_have_a_limit_each(tmp_path):
+    meter = Meter(tmp_path / "m.sqlite", 10.0, pictures_usd=0.30, rest_usd=5.0)
+    c, sent = client(meter, ok)
+    assert [(await c.post(PICTURE, json={})).status_code for _ in range(3)] == [200, 200, 402]
+    assert (await c.post(WORDS, json={})).status_code == 200
+    again = Meter(tmp_path / "m.sqlite", 10.0, rest_usd=0.02)  # and it holds over the next run
+    c, sent = client(again, ok)
+    assert (await c.post(WORDS, json={})).status_code == 402 and not sent
