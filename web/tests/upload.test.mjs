@@ -203,7 +203,7 @@ test('a clue that was changed and still shows is one clue, and says so', async (
     ).sample.clues
   const list = (left) => run(left).map((c) => [c.n, c.type, c.fix])
   assert.deepEqual(list({ box: [0.61, 0.59, 0.8, 0.7] }), [[1, 'Business name', 'Changed, but it still gives a clue']])
-  assert.equal(missLead(run({}), 'town'), 'The business name still gives your town away, and painting it out would show.')
+  assert.equal(missLead(run({}), 'town'), 'The business name still gives your town away, and painting it out would show. Choose a photo without it.')
   // another one somewhere else, or something else in the same place, is a clue of its own
   assert.equal(list({ box: [0.1, 0.1, 0.2, 0.2] }).length, 2)
   assert.equal(list({ kind: 'street_sign' }).length, 2)
@@ -385,7 +385,7 @@ test('the reason a photo stays findable names what was swapped only when somethi
   const gps = { n: 3, type: 'Location in the file', group: '', fix: 'Removed' }
   assert.equal(
     missLead([tower, gps], 'town'),
-    'The skyline still gives your town away, and painting it out would show.',
+    'The skyline still gives your town away, and painting it out would show. Choose a photo without it.',
   )
   assert.match(missLead([tower], 'block'), /gives your block away/)
   assert.match(missLead([tower]), /gives the place away/) // no score, so no telling how near

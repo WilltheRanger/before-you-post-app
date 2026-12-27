@@ -184,12 +184,17 @@ record; this is the short list. Newest first within each section.
 - **A fix that still leaks offers the next level** (owner, Dec 21: a before and after count as one of a
   photo's two weekly results, so Strong can be tried and scored). Normal swaps the clues and keeps the view, Strong also
   changes the view, Max looks finer and allows bigger edits. Each starts again from the original.
-- **Samples say they are samples** (review, Dec 21), on their first and last screen. Nothing is sent, so
+- **Samples say they are samples** (review, Dec 21), where they are picked and on their first and last screen: the porch
+  is a "Recorded run", the other two have "Prepared answers" (outside review, Dec 27). Nothing is sent, so
   there is no consent step; a photo of the person's own still has one. A sample has no
   button that only pretends to share, save or set a level.
 - **Fewer words on the result** (owner, Dec 22: "too word heavy"). The labels on the photo and the close-ups say
   how it went. A photo without a score has no headline and no sentence about it. What was sent, why there is
   no score and the map credit are behind "What left this device".
+- **A pass says what it means** (outside review, Dec 27). "Far off" is an answer, not a distance, and 2 of the 4 DoxBench
+  photos that passed were found all the same. So one sentence stands under the headline again: that the photo passed our
+  check, that this is no distance and no promise, what stayed in the picture, and when to choose another photo. "The AI
+  couldn't place it" stands only where an AI looked: a sample with prepared answers says "Swapped for stand-ins".
 - **The porch plays our server's real answer** (review, Dec 22), recorded with `live_test.py --record` and
   shown through the same screens as an upload. Most visitors only try a sample, so it has to be true. The
   boarding pass and the ride screenshot have prepared answers until the server can change them, and the landing page

@@ -112,6 +112,26 @@ const named = (clues: Clue[], gone: Clue[] = []) => {
 
 const place = (band?: Band) => (band === 'block' ? 'your block' : band === 'town' ? 'your town' : 'the place')
 
+/* What had to stay in the picture, by name: the view in a word, and anything else as the list calls it. */
+function stayed(clues: Clue[]) {
+  const view = viewLeft(clues)?.toLowerCase()
+  const word = (c: Clue) => (inView(c) ? view! : c.type === 'House style' ? 'the house' : `the ${small(c.type)}`)
+  return list([...new Set(clues.filter((c) => c.rect && kept(c)).map(word))])
+}
+
+/*
+  What stands under the headline of a photo that passed. The label on it names an answer, not a distance, and another
+  AI may do better than ours (the outside review, Dec 27), so it says what a pass means, what is still in the picture,
+  and `tip`, what to do about that.
+*/
+export function passLead(clues: Clue[], tip = true) {
+  const far = '“Far off” means it passed our check. It isn’t a distance or a promise'
+  if (!clues.length) return `We found nothing to swap. ${far}.`
+  const left = stayed(clues)
+  if (!left) return `${far}, so look it over before you post.`
+  return `${far}: ${left} stayed.${tip ? ` If people would know ${left.includes(' and ') ? 'them' : 'it'}, choose another photo.` : ''}`
+}
+
 /*
   After a fix that wasn't enough. `next` is the stronger level there is still to try: the headline then
   says what the photo still does, and only the last level admits that we can't hide it.
@@ -136,8 +156,9 @@ export function missLead(clues: Clue[], band?: Band, next?: Level, over?: string
     const more = next === 'max' ? MAX : 'Strong changes more of the photo.'
     return `${did}${left} ${over ?? more}`
   }
-  if (!still.length) return 'The view itself gives the place away. Blurring it would show, so we don’t.'
-  return `${did}${what} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${many ? 'them' : 'it'} out would show.`
+  if (!still.length) return 'The view itself gives the place away, and painting it out would show. Choose a photo that shows less of it.'
+  const them = many ? 'them' : 'it'
+  return `${did}${what} still ${many ? 'give' : 'gives'} ${place(band)} away, and painting ${them} out would show. Choose a photo without ${them}.`
 }
 
 export type Sent = {

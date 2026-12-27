@@ -20,7 +20,7 @@ import { Receipt, Small } from './receipt'
 import { SaveToAccount } from '@/components/account/save-to-account'
 import { useSession, type savePhoto } from '@/lib/account'
 import { listed } from '@/lib/listed'
-import { alike as lookAlike, fixed, inView, kept, leftIn, MAX, missLead, missTitle, showing, viewLead, viewLeft, yours, yoursLead, yoursTitle, type Sent } from '@/lib/outcome'
+import { alike as lookAlike, fixed, inView, kept, leftIn, MAX, missLead, missTitle, passLead, showing, viewLead, viewLeft, yours, yoursLead, yoursTitle, type Sent } from '@/lib/outcome'
 import { AI_DAYS } from '@/lib/keeps'
 import { barRef } from '@/lib/toast'
 
@@ -469,9 +469,9 @@ function StartBand() {
 const VIEW: Partial<Record<Sample['id'], number>> = { porch: 27, pass: 74 }
 
 /*
-  The samples: what a photo shows and what gives it away, which is all there is to know before trying one.
-  On a desktop each is a picture, and the three are as wide as the drop card. On a phone each is a row like the
-  clue list's: a close-up, two lines of words and a hairline.
+  The samples: what a photo shows, what gives it away, and whether our server really fixed it or its answers were
+  prepared. On a desktop each is a picture, and the three are as wide as the drop card. On a phone each is a row like
+  the clue list's: a close-up, two lines of words and a hairline.
 */
 function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; className?: string }) {
   /* The pictures are hidden from screen readers (the ride sample draws a whole screenshot, whose words made
@@ -493,12 +493,16 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
         <ScreenShot version="original" />
       </span>
     ) : null
+  const from = (s: Sample) => (s.recording ? 'Recorded run' : 'Prepared answers')
   const words = (s: Sample) => (
     <>
-      <span className="block text-body font-medium text-ink-1">
-        <span className="sr-only">Try the </span>
-        {s.name}
-        <span className="sr-only"> sample</span>
+      <span className={cn('flex flex-wrap items-baseline gap-x-2', rows ? 'justify-between' : 'justify-center')}>
+        <span className="text-body font-medium text-ink-1">
+          <span className="sr-only">Try the </span>
+          {s.name}
+          <span className="sr-only"> sample</span>
+        </span>
+        <span className={rows ? 'text-small text-ink-2' : 'sr-only'}>{from(s)}</span>
       </span>
       <span className="block text-small text-ink-3">{s.hint}</span>
     </>
@@ -540,6 +544,10 @@ function SampleList({ ctx, rows, className }: { ctx: FlowCtx; rows?: boolean; cl
             >
               {picture(s)}
               {s.screen ? <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--hairline-strong)]" /> : null}
+              {/* flush in the corner, like the answer on a photo */}
+              <span className="absolute bottom-0 left-0 rounded-bl-xl rounded-tr-[10px] bg-surface px-2.5 py-1 text-small font-medium text-ink-1 shadow-[inset_0_0_0_1px_var(--hairline-strong)]">
+                {from(s)}
+              </span>
             </span>
             {/* on one line, unless the text is larger than usual */}
             <span className="-mx-1 text-balance">{words(s)}</span>
@@ -811,8 +819,8 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
           title={`This ${word} shows your ${sample.before}`}
           lead={
             compact
-              ? `An AI could place it from these ${n} clues` // short on phones so every clue fits above the actions
-              : `An AI could place it from ${n} clues. We can swap each one for a stand-in.`
+              ? `Prepared answers: ${n} clues could give it away` // short on phones so every clue fits above the actions
+              : `Prepared answers: ${n} clues could give it away. We can swap each one for a stand-in.`
           }
           actions={row(main('Fix it', () => ctx.go('fixing')), another())}
           steady
@@ -836,35 +844,27 @@ export function Panel({ ctx }: { ctx: FlowCtx }) {
     case 'result':
     case 'unscored': {
       // The labels on the photo say how it went, before and after, and the close-ups show what changed. What is
-      // left for words: that nothing did, and where a sample's answer comes from.
+      // left for words: what a pass means and what stayed, and where a sample's answer comes from.
       const nothing = !sample.clues.length
-      // Normal left the hills or the house in, or nothing could be swapped. The check missed with that in it, and
-      // another AI may not.
+      // Normal left the hills or the house in, or nothing could be swapped. That can still give the place away.
       const view = own && viewLeft(sample.clues)
       const left = own && leftIn(sample.clues)
       const quiet = step === 'unscored' && !nothing && !left // no score is no headline
       const lead = own
-        ? left
-          ? step === 'result'
-            ? `${view ? `${view} stayed, and` : left} can still hint at the area`
-            : view && viewLead(own.over)
-          : nothing && step === 'result' && 'We found nothing to swap'
-        : [
-            sample.mode === 'screenshot' && 'Everything now points to one decoy town.',
-            recorded
-              ? `A made-up ${word}, and our server’s real answer from ${recorded.on}.`
-              : 'These answers were prepared ahead of time.',
-          ]
-            .filter(Boolean)
-            .join(' ')
+        ? step === 'result'
+          ? passLead(sample.clues)
+          : view && viewLead(own.over)
+        : recorded
+          ? `Recorded on ${recorded.on} with a made-up ${word}. ${passLead(sample.clues, false)}`
+          : `${sample.mode === 'screenshot' ? 'Everything now points to one decoy town. ' : ''}These answers were prepared ahead of time.`
       const next = SAMPLES[(SAMPLES.findIndex((s) => s.id === sample.id) + 1) % SAMPLES.length]
       return (
         <PanelShell
           title={
             step === 'result'
-              ? sample.mode === 'screenshot'
-                ? 'Swapped for stand-ins'
-                : 'The AI couldn’t place it'
+              ? own || recorded
+                ? 'The AI couldn’t place it'
+                : 'Swapped for stand-ins' // no AI looked for it: the answers were prepared
               : left
                 ? `${left} can still give the place away`
                 : nothing
