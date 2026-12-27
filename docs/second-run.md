@@ -46,7 +46,7 @@ $16.49, 45 cents a photo with everything. All ranges and tests are the ones of D
 
 **The fixes.** There was money for 37 of the 38 photos: all 16 from Commons and 21 of the 22 from DoxBench.
 
-| | Fixed | Passed our check | Of those, placed within 3 miles |
+| | Fixed | Passed our check | Of those, placed within 3 miles, without the web |
 |---|---|---|---|
 | Commons, Normal and then Strong | 10 | 1 | |
 | Commons, Max | 6 | 1 | |
@@ -100,9 +100,31 @@ $16.49, 45 cents a photo with everything. All ranges and tests are the ones of D
 It searched 456 times and read 446 pages for these 81 pictures. For 8 of the 45 from Commons a page came up that may have had our
 photo with its place. With the 9 Commons photos where none did, it placed 9 as they are, 5 blurred and 4 fixed within 3 miles.
 
+**The 37 new photos, by an AI that may search the web**
+
+| Placed within | As taken | Blurred | Fixed | p, as taken or fixed | p, blurred or fixed |
+|---|---|---|---|---|---|
+| 1 mile | 30 | 9 | 13 | below 0.0001 | 0.34 |
+| 2 miles | 35 | 12 | 18 | below 0.0001 | 0.15 |
+| 3 miles | 36 | 14 | 22 | 0.0001 | 0.06 |
+| 1,850 ft | 27 | 5 | 6 | below 0.0001 | 1 |
+
+It searched 573 times and read 462 pages for these 111 pictures. For 6 of them, all from Commons, a page came up that may have had
+our photo with its place. They are counted here.
+
+**Both days, 64 photos, by an AI that may search the web**
+
+| Placed within | As taken | Blurred | Fixed |
+|---|---|---|---|
+| 1 mile | 55 (75 to 92%) | 19 (20 to 42%) | 23 (25 to 48%) |
+| 2 miles | 61 (87 to 98%) | 27 (31 to 54%) | 30 (35 to 59%) |
+| 3 miles | 62 (89 to 99%) | 30 (35 to 59%) | 35 (43 to 66%) |
+| 1,850 ft | 48 (63 to 84%) | 10 (9 to 26%) | 13 (12 to 32%) |
+
 - **Does the fix help?** Yes, on both days, in both groups, at every distance, and against an AI that searches the web.
-- **Does it do better than a blur?** No. At 3 miles they are even. At 1 mile the blur did a little better, and at Max the blur left none
-  of 22 and our fix 6. That is one comparison of many, but it doesn't speak for us. The blur covers everything that the fix changed.
+- **Does it do better than a blur?** No. Without the web they are even at 3 miles. At 1 mile the blur did a little better, and at Max the
+  blur left none of 22 and our fix 6. With the web the blur did a little better on the new photos at every distance. Most of these
+  gaps can be chance, but they don't speak for us. The blur covers everything that the fix changed.
 - **Is Max better than Strong?** This can't say: they had different photos.
-- **A pass** held on the new photos: none of the 6 was placed within 3 miles. Six are few, and on Dec 23 two of 7 were.
-- The searching AI's guesses at the 37 new photos weren't finished when this was written.
+- **Does a pass hold?** Not always. Without the web none of the 6 new photos that passed was placed within 3 miles, but with the web
+  2 of the 6 were. On Dec 23 it was 2 of 7. A pass means that our check found nothing more, and no more than that.
