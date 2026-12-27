@@ -56,7 +56,7 @@ METER, MAP = Path("out/thursday/google.sqlite"), Path("data/thursday/map.sqlite"
 MADE_UP = Path(__file__).parents[2] / "web/src/assets/photos/porch.webp"
 SOMEWHERE = 39.0, -98.0  # a field in Kansas, for the made-up photo
 ROOM_GB = 5
-KEY, ENV = "GEMINI_API_KEY", Path(__file__).parents[1] / ".env"
+KEY, PAINTS, ENV = "GEMINI_API_KEY", "BYP_EDIT_API_KEY", Path(__file__).parents[1] / ".env"
 
 
 def check(args: argparse.Namespace) -> int:
@@ -88,13 +88,17 @@ def check(args: argparse.Namespace) -> int:
 
 
 def google_key() -> str | None:
-    """From the environment or from pilot/.env, where it may also stand alone, without its name. Never show it."""
-    if not os.getenv(KEY) and ENV.exists():
+    """From the environment or from pilot/.env, where it may also stand alone, without its name. Never show it.
+    With it comes the key for the pictures, if there is one."""
+    if ENV.exists():
         lines = [line.strip() for line in ENV.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
-        named = [value for name, _, value in (line.partition("=") for line in lines) if name.strip() == KEY]
-        alone = [line for line in lines if len(lines) == 1 and "=" not in line]
-        for value in named or alone:
-            os.environ[KEY] = value.strip().strip("\"'")
+        nameless = [line for line in lines if "=" not in line and not line.startswith("#")]
+        for key in (KEY, PAINTS):
+            named = [value for name, _, value in (line.partition("=") for line in lines) if name.strip() == key]
+            alone = nameless if key == KEY and len(nameless) == 1 else []
+            for value in named or alone:
+                if not os.getenv(key):
+                    os.environ[key] = value.strip().strip("\"'")
     return os.getenv(KEY) or None
 
 

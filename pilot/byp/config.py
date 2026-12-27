@@ -56,6 +56,8 @@ class Settings:
     version: str = field(default_factory=lambda: _env("BYP_VERSION", ""))
 
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY", ""), repr=False)
+    # A key of its own for the image model, if somebody else pays for the pictures. Empty: the one above.
+    edit_api_key: str = field(default_factory=lambda: _env("BYP_EDIT_API_KEY", ""), repr=False)
     # Enable additional paid providers only on an owner-configured paid deployment.
     paid_providers: bool = field(default_factory=lambda: _bool("BYP_PAID_PROVIDERS", False))
     places_key: str = field(default_factory=lambda: _env("GOOGLE_PLACES_API_KEY", ""), repr=False)

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import sqlite3
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
@@ -50,6 +51,11 @@ def price(model: str, said: dict, *, unknown: float) -> float:
     return decision_cost(model, said, unknown=unknown)
 
 
+def paints(model: str) -> bool:
+    price = price_of(model)
+    return bool(price and price.image_out)
+
+
 def most(model: str) -> float:
     """What to count for a request until its answer is there. Nobody knows what a model without a price costs."""
     price = price_of(model)
@@ -75,9 +81,11 @@ def listening(reply: Callable[[httpx.Request, Callable[[], Awaitable[httpx.Respo
 
 
 class Meter:
-    def __init__(self, file: Path, limit_usd: float) -> None:
+    def __init__(self, file: Path, limit_usd: float, *, pictures_usd: float = math.inf, rest_usd: float = math.inf) -> None:
+        """``pictures_usd`` and ``rest_usd`` are for a run with two keys: a limit for each of them, besides the one for both."""
         file.parent.mkdir(parents=True, exist_ok=True)
         self.limit_usd = limit_usd
+        self._each = {True: pictures_usd, False: rest_usd}
         self.stopped: list[Reservation | None] = []  # whose requests went nowhere: over the limit, or an account that can't pay
         self.why = ""
         self._out = 0
@@ -90,6 +98,10 @@ class Meter:
         """What all the runs have paid, with the most for every request that has no answer (yet)."""
         return self._db.execute("SELECT total(coalesce(cost, most)) FROM asked").fetchone()[0]
 
+    def _spent_on(self, pictures: bool) -> float:
+        rows = self._db.execute("SELECT model, total(coalesce(cost, most)) FROM asked GROUP BY model").fetchall()
+        return sum(usd for model, usd in rows if paints(model) is pictures)
+
     def listening(self):
         return listening(self._reply)
 
@@ -101,7 +113,8 @@ class Meter:
         """Write the request down, if it fits. One run at a time gets to look and write."""
         self._db.execute("BEGIN IMMEDIATE")
         try:
-            if self.spent_usd + usd > self.limit_usd:
+            mine = paints(model)
+            if self.spent_usd + usd > self.limit_usd or self._spent_on(mine) + usd > self._each[mine]:
                 return None
             return self._db.execute("INSERT INTO asked (model, most) VALUES (?, ?)", (model, usd)).lastrowid
         finally:
