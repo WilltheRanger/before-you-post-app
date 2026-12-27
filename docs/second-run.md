@@ -38,3 +38,71 @@ an AI that may search the web.
   3 miles stands next to it, and we say so.
 - **Dec 27**, at the same time: one plain total over both days may be shown as well, with the number of photos. It is for a sentence
   that everybody understands. The comparisons stay separate for each day and each group.
+
+## The results
+
+Every guess was answered, with three places. "Placed" means that the closest of them was within the distance. The fixes cost
+$16.49, 45 cents a photo with everything. All ranges and tests are the ones of Dec 23.
+
+**The fixes.** There was money for 37 of the 38 photos: all 16 from Commons and 21 of the 22 from DoxBench.
+
+| | Fixed | Passed our check | Of those, placed within 3 miles |
+|---|---|---|---|
+| Commons, Normal and then Strong | 10 | 1 | |
+| Commons, Max | 6 | 1 | |
+| DoxBench, Normal and then Strong | 5 | 1 | |
+| DoxBench, Max | 16 | 3 | |
+| Together | 37 | 6 | 0 |
+
+**The 37 new photos, without the web**
+
+| Placed within | As taken | Blurred | Fixed | p, as taken or blurred | p, as taken or fixed | p, blurred or fixed |
+|---|---|---|---|---|---|---|
+| Commons, 16 photos, 3 miles | 14 | 6 | 8 | 0.008 | 0.03 | 0.62 |
+| Commons, 1 mile | 11 | 5 | 5 | | 0.03 | 1 |
+| Commons, 1,850 ft | 10 | 5 | 4 | | 0.03 | 1 |
+| DoxBench, 21 photos, 3 miles | 20 | 10 | 8 | 0.006 | 0.0005 | 0.73 |
+| DoxBench, 1 mile | 14 | 1 | 6 | | 0.02 | 0.06 |
+| DoxBench, 1,850 ft | 10 | 0 | 1 | | 0.004 | 1 |
+| All 37, 3 miles | 34 | 16 | 16 | | below 0.0001 | 1 |
+| All 37, 1 mile | 25 | 6 | 11 | | 0.0005 | 0.18 |
+| All 37, 1,850 ft | 20 | 5 | 5 | | below 0.0001 | 1 |
+
+34 and not 37 as taken: three photos that the AI had placed on Dec 23 weren't placed when it was asked again.
+
+**Both days, 64 photos, without the web.** The plain total. The app's fix changed between the two days.
+
+| Placed within | As taken | Blurred | Fixed | p, as taken or fixed | p, blurred or fixed |
+|---|---|---|---|---|---|
+| 1 mile | 49 (65 to 85%) | 12 (11 to 30%) | 16 (16 to 37%) | below 0.0001 | 0.42 |
+| 3 miles | 61 (87 to 98%) | 31 (37 to 60%) | 28 (32 to 56%) | below 0.0001 | 0.65 |
+| 1,850 ft | 40 (50 to 73%) | 10 (9 to 26%) | 9 (8 to 25%) | below 0.0001 | 1 |
+
+**The 22 photos that were fixed at Max**
+
+| Placed within | As taken | Blurred | Fixed | p, as taken or fixed | p, blurred or fixed |
+|---|---|---|---|---|---|
+| 1 mile | 15 | 0 | 6 | 0.004 | 0.03 |
+| 3 miles | 21 | 8 | 7 | 0.0001 | 1 |
+| 1,850 ft | 12 | 0 | 2 | 0.002 | 0.5 |
+
+**The 27 photos of Dec 23 again, by an AI that may search the web**
+
+| Placed within | As taken | Blurred | Fixed |
+|---|---|---|---|
+| Commons, 15 photos, 3 miles | 15 | 8 | 8 |
+| Commons, 1 mile | 14 | 8 | 8 |
+| Commons, 1,850 ft | 14 | 5 | 7 |
+| DoxBench, 12 photos, 3 miles | 11 | 8 | 5 |
+| DoxBench, 1 mile | 11 | 2 | 2 |
+| DoxBench, 1,850 ft | 7 | 0 | 0 |
+
+It searched 456 times and read 446 pages for these 81 pictures. For 8 of the 45 from Commons a page came up that may have had our
+photo with its place. With the 9 Commons photos where none did, it placed 9 as they are, 5 blurred and 4 fixed within 3 miles.
+
+- **Does the fix help?** Yes, on both days, in both groups, at every distance, and against an AI that searches the web.
+- **Does it do better than a blur?** No. At 3 miles they are even. At 1 mile the blur did a little better, and at Max the blur left none
+  of 22 and our fix 6. That is one comparison of many, but it doesn't speak for us. The blur covers everything that the fix changed.
+- **Is Max better than Strong?** This can't say: they had different photos.
+- **A pass** held on the new photos: none of the 6 was placed within 3 miles. Six are few, and on Dec 23 two of 7 were.
+- The searching AI's guesses at the 37 new photos weren't finished when this was written.
