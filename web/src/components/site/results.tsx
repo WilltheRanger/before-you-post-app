@@ -1,13 +1,14 @@
 import * as React from 'react'
 import { ChevronDown } from 'lucide-react'
-import { ONLY_WORDS, range, RESULTS, rowsOf, type Group } from '@/lib/results'
+import { ONLY_WORDS, range, RESULTS, rowsOf, TOGETHER, type Group } from '@/lib/results'
 import { cn } from '@/lib/utils'
 
 /*
   The main test on a navy band, one dot for each photo: lit when the AI still found the place, a ring when it
   didn't, so nobody has to tell the two colours apart. The lit ones stand at the foot, so each version is a bar
   that anyone can compare: all lit as taken, fewer after an edit. The groups stand side by side, with dots of one
-  size, and are never added up. What a judge would ask next, the rules and the ranges, opens below.
+  size, and what the film says about both tests together stands below them. What a judge would ask next, the rules
+  and the ranges, opens beside it.
 */
 const DOT = 'relative aspect-square rounded-full border-2 forced-color-adjust-none forced-colors:border-[CanvasText]'
 const FOUND = 'border-found bg-found forced-colors:bg-[CanvasText]'
@@ -36,6 +37,18 @@ function Dots({ photos, placed }: { photos: number; placed: number }) {
         />
       ))}
     </span>
+  )
+}
+
+function Count({ placed, photos }: { placed: number; photos: number }) {
+  return (
+    <dd className="whitespace-nowrap text-body text-ink-2">
+      <span className="mr-1.5 text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 lg:text-section lg:leading-[46px]">
+        {placed}
+      </span>
+      of {photos}
+      <span className="sr-only"> still found</span>
+    </dd>
   )
 }
 
@@ -72,18 +85,40 @@ function GroupOf({ g, className }: { g: Group; className?: string }) {
               <Dots photos={g.photos} placed={row.placed} />
               <span className="mt-3 block whitespace-nowrap md:mt-5">{row.name}</span>
             </dt>
-            <dd className="whitespace-nowrap text-body text-ink-2">
-              <span className="mr-1.5 text-[32px] font-semibold leading-[38px] tracking-[-0.02em] text-ink-1 lg:text-section lg:leading-[46px]">
-                {row.placed}
-              </span>
-              of {g.photos}
-              <span className="sr-only"> still found</span>
-            </dd>
+            <Count placed={row.placed} photos={g.photos} />
           </div>
         ))}
       </dl>
       <p className="mt-5 max-w-[30rem] text-body text-ink-2 md:mt-6">
         Our own check passed {g.passed} of the {g.photos} fixed photos. The AI still found {g.passedButPlaced || 'none'} of those {g.passed}.
+      </p>
+    </div>
+  )
+}
+
+/* Both tests together, in the columns of the group above. Three blocks of 64 dots would be a wall, so it has none. */
+function Together({ className }: { className?: string }) {
+  const [near, far] = TOGETHER.within
+  const web = TOGETHER.searching
+  return (
+    <div className={className}>
+      <h3 className="text-lead font-semibold text-ink-1">
+        All {TOGETHER.photos} photos, within {near.distance}
+      </h3>
+      <p className="mt-0.5 text-balance text-body text-ink-2">
+        With {TOGETHER.added} more that we tested on {TOGETHER.on}
+      </p>
+      <dl className="mt-5 grid grid-cols-3 gap-x-[18px] md:gap-x-6 lg:gap-x-10">
+        {rowsOf(near).map((row) => (
+          <div key={row.name}>
+            <dt className="whitespace-nowrap text-body font-medium text-ink-1">{row.name}</dt>
+            <Count placed={row.placed} photos={TOGETHER.photos} />
+          </div>
+        ))}
+      </dl>
+      <p className="mt-5 max-w-[30rem] text-pretty text-body text-ink-2 md:mt-6">
+        Within {far.distance} it was {far.original}, {far.blurred} and {far.fixed}. When the AI could search the web, it put{' '}
+        {web.original}, {web.blurred} and {web.fixed} within {web.distance}.
       </p>
     </div>
   )
@@ -117,12 +152,16 @@ export function Results() {
             <GroupOf key={g.name} g={g} className={i ? 'md:border-l md:border-hairline md:pl-8 lg:pl-12' : 'md:pr-8 lg:pr-12'} />
           ))}
         </div>
-        <p className="mt-10 max-w-[44rem] text-lead text-ink-1 md:mt-14">
-          Our fix hid about as many places as blur boxes did: it was ahead here, and behind when we asked again a day later.
-          But boxes tell everyone that something is hidden. Neither hid every place, and 5 of 13 fixed photos that we looked at
-          had a mistake anybody would see.
-        </p>
-        <HowWeTested />
+        <div className="mt-10 grid gap-y-10 border-t border-hairline pt-10 md:mt-14 md:grid-cols-2 md:pt-14">
+          <Together className="md:pr-8 lg:pr-12" />
+          <div className="md:pl-8 lg:pl-12">
+            <p className="text-pretty text-lead text-ink-1">
+              Our fix hid about as many places as blur boxes did. But boxes tell everyone that something is hidden. Neither hid
+              every place, and 5 of 13 fixed photos that we looked at had a mistake anybody would see.
+            </p>
+            <HowWeTested />
+          </div>
+        </div>
       </div>
     </section>
   )
@@ -140,6 +179,11 @@ function HowWeTested() {
           On {RESULTS.on}, by rules we wrote before the first guess. The AI named three places for each picture, and the
           closest one counts. Found means within 3 miles. We fixed as many of the photos it had found as we could pay for, in
           an order drawn by lot. The new ones leave out people’s homes, so we can’t say how often a photo of a home would pass.
+        </p>
+        <p>
+          The other {TOGETHER.added} followed on {TOGETHER.on}, by the same rules. We chose 1 mile when we knew the first
+          results, and before the AI had seen any of those {TOGETHER.added} fixed. Our own check passed {TOGETHER.passed} of
+          them. The AI found {TOGETHER.passedButPlaced} of those {TOGETHER.passed}, and only when it could search the web.
         </p>
         <p>With so few photos, the true share is likely somewhere in these ranges (95% interval):</p>
         <ul className="tabular flex flex-col gap-1">

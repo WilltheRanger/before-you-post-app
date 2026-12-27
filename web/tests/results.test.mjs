@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ONLY_WORDS, range, RESULTS, rowsOf, slips } from '../src/lib/results.ts'
+import { ONLY_WORDS, range, RESULTS, rowsOf, slips, TOGETHER } from '../src/lib/results.ts'
 import { components } from './render.mjs'
 
 const group = { name: 'made up', from: 'Nowhere', photos: 20, original: 18, blurred: 11, fixed: 3, passed: 15, passedButPlaced: 1 }
@@ -26,6 +26,24 @@ test('what the AI said a day later is what the report says', () => {
   assert.equal(other.again, undefined) // the other photos were shown to it only once
 })
 
+test('the count over both tests is the one in the second report, and every distance is on the page', async (t) => {
+  const [, report, searching] = readFileSync(new URL('../../docs/second-run.md', import.meta.url), 'utf8').split('**Both days, ')
+  assert.ok(report.startsWith(`${TOGETHER.photos} photos, without the web`))
+  assert.ok(searching.startsWith(`${TOGETHER.photos} photos, by an AI that may search the web`))
+  assert.equal(TOGETHER.photos, TOGETHER.added + RESULTS.groups.reduce((sum, g) => sum + g.photos, 0))
+  const app = await components(t)
+  const { Results } = await app.load('components/site/results.tsx')
+  const words = app.html(Results).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')
+  const row = (w) => `| ${w.distance} | ${rowsOf(w).map((r) => `${r.placed} (${range(r.placed, TOGETHER.photos)})`).join(' | ')} |`
+  for (const w of TOGETHER.within) assert.ok(report.includes(row(w)), row(w))
+  assert.ok(searching.includes(row(TOGETHER.searching)))
+  const passes = `none of the ${TOGETHER.passed} new photos that passed was placed within 3 miles, but with the web ${TOGETHER.passedButPlaced} of the ${TOGETHER.passed} were`
+  assert.ok(searching.replace(/\s+/g, ' ').includes(passes), passes)
+  assert.ok(words.includes('All 64 photos, within 1 mile'), words)
+  assert.ok(words.includes('As taken49of 64 still foundBlur boxes12of 64 still foundOur fix16of 64 still found'), words)
+  assert.ok(words.includes('Within 3 miles it was 61, 31 and 28. When the AI could search the web, it put 55, 19 and 23 within 1 mile.'), words)
+})
+
 test('the count above the row of photos is the one in the report', () => {
   const [page, report] = ['../src/pages/Landing.tsx', '../../docs/thursday.md'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))
   const [, placed, all] = page.match(/put (\d+) of (\d+) new phone photos within 3 miles/)
@@ -38,7 +56,8 @@ test('from the first drawing on, each block has one dot for a photo, filled wher
   const page = app.html(Results)
   assert.ok(!page.includes('data-lit=')) // what lights every dot for a moment comes later, and only on a screen with motion
   const blocks = page.split('<dt').slice(1).map((block) => ['found', 'change'].map((c) => block.split(` border-${c}`).length - 1))
-  assert.deepEqual(blocks, RESULTS.groups.flatMap((g) => rowsOf(g).map((r) => [r.placed, g.photos - r.placed])))
+  const all = rowsOf(TOGETHER.within[0]).map(() => [0, 0]) // the count over both tests has no dots
+  assert.deepEqual(blocks, [...RESULTS.groups.flatMap((g) => rowsOf(g).map((r) => [r.placed, g.photos - r.placed])), ...all])
 })
 
 test('a slip in the counts is noticed', () => {
