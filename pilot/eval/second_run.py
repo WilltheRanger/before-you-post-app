@@ -47,7 +47,7 @@ def chosen(group: str) -> tuple[str, ...]:
     out = ours(group)
     return ("--manifest", str(data / "splits.csv"), *SEALED, "--check", str(out / "check.jsonl"), "-o", str(out / "fixed"),
             "--map", str(MAP), "--placed-by", str(before / "screen.jsonl"), "--not-in", str(before / "check.jsonl"),
-            "--first", str(EACH), "--then", "strong")  # fmt: skip
+            "--first", str(EACH), "--any-level", "--then", "strong")  # fmt: skip
 
 
 def ask_map(args: argparse.Namespace) -> int:
@@ -80,7 +80,7 @@ def fix(args: argparse.Namespace) -> int:
             these = list(chosen(group))
             these[these.index("--first") + 1] = str(first)
             if args.max:
-                these[these.index("--then") :] = ["--level", "max", "--any-level"]
+                these[these.index("--then") :] = ["--level", "max"]
             left = fix_photos.main([*these, *paid])
             if left == 2:
                 return 2
