@@ -24,12 +24,12 @@ A random number goes with each copy. The app makes a new one whenever it opens, 
 
 | The app says | When |
 |---|---|
-| The AI couldn’t place it | The photo passed. The answer has to add up (`web/src/lib/verdict.ts`): one that is incomplete or contradicts itself isn't a pass. With hills, trees, a house or a landmark left in, it adds that the view stayed and can still hint at the area. |
+| The AI couldn’t place it | The photo passed. The answer has to add up (`web/src/lib/verdict.ts`): one that is incomplete or contradicts itself isn't a pass. It adds that "Far off" means it passed our check, which is no distance and no promise. It names what had to stay in the picture, and says to choose another photo if people would know it. |
 | Nothing but the fixed photo, labelled "Not scored" | An AI found nothing left to search for, but the photo wasn't taken where the person is now, or it has had its two scores for the week. The receipt says which. |
 | The view can still give the place away | The same, but Normal left the view in (hills, trees, a house or a landmark). Our check missed with it, and another AI may not. The step beside "Download" ("Share" on a phone) is Strong, which changes it. |
 | You kept the street sign | The person pressed "Keep original" beside a clue, after any ending with a fixed copy. The app puts that clue back as it was, on the device (`web/src/lib/put-back.ts`): nothing is painted and nothing is sent. Our check looked at the copy with every fix, so this one is labelled "Not checked", never with an answer, and can't be saved to the account. "Use the fix" and "Use all fixes" bring the fixes back. |
 | It still gives your town away | Something still gives the place away, and there is a stronger level to try. If only the view does, it says "The view still gives your town away". |
-| We can’t hide this one | The same after Max, the last level. The app lists what it had to leave. |
+| We can’t hide this one | The same after Max, the last level. The app lists what it had to leave, and says to choose a photo without it. |
 | We couldn’t check this one | A part of the check gave no answer, or the server couldn't be reached. Never a pass. |
 | Test run complete | The server gives example answers (`BYP_PROVIDERS=fake`), so the photo has no verdict. |
 

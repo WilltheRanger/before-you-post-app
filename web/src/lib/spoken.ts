@@ -13,6 +13,7 @@ const ANSWER: Record<Band, string> = { block: 'your block', town: 'your town', f
 export function spoken({ step, progress, sample, own, recorded, level }: Pick<FlowCtx, 'step' | 'progress' | 'sample' | 'own' | 'recorded' | 'level'>): string {
   const live = own ?? recorded
   const word = sample.mode === 'screenshot' ? 'screenshot' : 'photo'
+  const whose = live ? 'The AI’s answer' : 'The prepared answer'
   const { before } = sample
   switch (step) {
     case 'consent':
@@ -21,7 +22,7 @@ export function spoken({ step, progress, sample, own, recorded, level }: Pick<Fl
       if (!live) return `Checking the ${word}`
       return liveSteps(live.clues.some((c) => !inView(c)), live.again)[Math.min(progress, 2)]
     case 'found':
-      return before ? `The AI’s answer: ${ANSWER[before]}` : ''
+      return before ? `${whose}: ${ANSWER[before]}` : ''
     case 'fixing':
       return `Fixing the ${word}`
     case 'result':
@@ -29,8 +30,8 @@ export function spoken({ step, progress, sample, own, recorded, level }: Pick<Fl
     case 'unscored': {
       if (sample.clues.some(yours)) return `${yoursTitle(sample.clues)}. ${yoursLead(sample.clues)}`
       const after = step === 'miss' && !own ? 'town' : sample.after
-      if (after && alike(sample.clues)) return `Done. The AI’s answer: ${ANSWER[after]}.`
-      if (after) return `Done. The AI’s answer: ${before ? `${ANSWER[before]} for the original, ` : ''}${ANSWER[after]} for the fixed ${word}.`
+      if (after && alike(sample.clues)) return `Done. ${whose}: ${ANSWER[after]}.`
+      if (after) return `Done. ${whose}: ${before ? `${ANSWER[before]} for the original, ` : ''}${ANSWER[after]} for the fixed ${word}.`
       if (step === 'miss') return `Done. This ${word} still gives the place away.`
       const left = leftIn(sample.clues)
       return `Done. ${left ? `${left} can still give the place away. ` : ''}This ${word} has no score.`

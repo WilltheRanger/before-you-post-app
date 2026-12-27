@@ -99,7 +99,7 @@ export function Results() {
               After our fix, the AI found fewer places
             </h2>
             <p className="max-w-[44rem] text-pretty text-lead text-ink-2">
-              A strong AI had found where these photos were taken. We showed them to a new copy of it as taken, under blur
+              A strong AI had placed these photos within 3 miles. We showed them to a new copy of it as taken, under blur
               boxes and with our fix.
             </p>
           </div>
@@ -118,8 +118,9 @@ export function Results() {
           ))}
         </div>
         <p className="mt-10 max-w-[44rem] text-lead text-ink-1 md:mt-14">
-          Our fix hid about as many places as blur boxes did, but those tell everyone that something is hidden. Neither hid
-          every place, and 5 of 13 fixed photos that we looked at had a mistake anybody would see.
+          Our fix hid about as many places as blur boxes did: it was ahead here, and behind when we asked again a day later.
+          But boxes tell everyone that something is hidden. Neither hid every place, and 5 of 13 fixed photos that we looked at
+          had a mistake anybody would see.
         </p>
         <HowWeTested />
       </div>
@@ -137,8 +138,8 @@ function HowWeTested() {
       <div className="flex flex-col gap-3 pt-2">
         <p>
           On {RESULTS.on}, by rules we wrote before the first guess. The AI named three places for each picture, and the
-          closest one counts. Found means the right town or closer. We fixed as many of the photos it had found as we could
-          pay for, in an order drawn by lot.
+          closest one counts. Found means within 3 miles. We fixed as many of the photos it had found as we could pay for, in
+          an order drawn by lot. The new ones leave out people’s homes, so we can’t say how often a photo of a home would pass.
         </p>
         <p>With so few photos, the true share is likely somewhere in these ranges (95% interval):</p>
         <ul className="tabular flex flex-col gap-1">
@@ -153,8 +154,8 @@ function HowWeTested() {
           g.again ? (
             <p key={g.name}>
               Asked again about the {g.photos} {g.name} a day later, the AI found {g.again.blurred} under blur boxes and{' '}
-              {g.again.fixed} with our fix. So neither hides more than the other. With only the words blurred, which we added
-              then, it still found {ONLY_WORDS.placed}.
+              {g.again.fixed} with our fix. So we can’t say which hides more. With only the words blurred, which we added then,
+              it still found {ONLY_WORDS.placed}.
             </p>
           ) : null,
         )}

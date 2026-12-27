@@ -32,14 +32,26 @@ takes one tap.
 It is hard to doubt your own work, for an agent too. So we had agents try to break what others had built.
 
 - **Photos that passed unseen.** One read the whole server and found five ways in which a photo could pass although
-  nobody had looked properly. A list of clues that couldn't be read, for example, counted as "no clues". It showed each
-  one with a small test before it repaired it.
+  nobody had looked properly. It showed each one with a small test before it repaired it, and a person merged the repairs
+  on December 21:
+
+  | A photo could pass although | The test |
+  |---|---|
+  | the list of its clues couldn't be read, which counted as "no clues" | [`test_a_reply_we_cannot_read_is_an_error_never_a_photo_without_clues`](../pilot/tests/test_spotter.py) |
+  | the map was down, or hadn't been asked about all its names | [`test_with_the_map_down_words_the_phone_read_are_not_waved_through`](../pilot/tests/test_pipeline.py), [`test_every_name_in_the_photo_is_looked_up_in_one_question`](../pilot/tests/test_pipeline.py) |
+  | a number plate, a ticket or a code could still be read | [`test_a_plate_tag_ticket_or_code_that_can_still_be_read_fails`](../pilot/tests/test_searchable.py) |
+  | an AI had named the suburb or the street next door | [`test_naming_the_suburb_or_street_next_door_is_a_leak_too`](../pilot/tests/test_pipeline.py) |
+  | nobody had answered whether the street could be told | [`test_an_unusable_or_missing_street_answer_is_unknown`](../pilot/tests/test_searchable.py) |
+
+  Two days later came [900 fixes of drawings](../pilot/tests/test_never_passes.py) in which any part can fail, come late
+  or answer nonsense. They found two more holes.
 - **Made-up names that gave homes away.** Every street name we make up says where you don't live. Somebody who had seen
   ten of them could rule out all but 4 of 300 homes. Now 175 are left ([how we measured it](made-up-names.md)).
 - **A result that was too good.** On 15 new photos our fix hid more than blur boxes did. We asked the AI again a day
   later, and the lead was gone. So we say everywhere [that they are about even](thursday.md#asked-again-on-december-24).
-- **A repair that did harm.** Covering leftover letters looked right on drawings. On 15 real photos it helped one, spoiled
-  one, and put leaves on a clean water tank. It is switched off.
+- **A repair that did harm.** Covering leftover letters looked right on [drawings](../pilot/tests/test_traces.py). On 15
+  real photos it helped one, made one worse, and put leaves on a clean water tank. So the next pull request switched it off,
+  and a person merged that ([the decision](decisions.md#threat-model-and-rules)). Some old letters stay in, and we say so.
 
 [Everything that got through, and what stops it now](../SECURITY.md)
 

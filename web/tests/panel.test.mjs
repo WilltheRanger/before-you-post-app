@@ -89,6 +89,29 @@ test('every ending with a copy of their photo lets them take it, and keep it in 
   assert.deepEqual(taking('unknown', { shares: true }, true), [])
 })
 
+test('a sample says whether our server fixed it or its answers were prepared, and only an AI’s answer is called one', async (t) => {
+  const { load, html } = await components(t)
+  const { Panel, StartScreen } = await load('components/product/flow.tsx')
+  const { staticCtx } = await load('components/product/phone-screen.tsx')
+  const { SAMPLES } = await load('lib/samples.ts')
+  const { played } = await load('lib/recording.ts')
+  const { spoken } = await load('lib/spoken.ts')
+  const start = { ctx: staticCtx({ sample: SAMPLES[0], step: 'start' }) }
+  const kinds = SAMPLES.map((s) => (s.recording ? 'Recorded run' : 'Prepared answers'))
+  assert.deepEqual(new Set(kinds).size, 2)
+  // where a sample is picked, on a computer and on a phone
+  for (const page of [html(StartScreen, start), html(Panel, start)]) assert.deepEqual(heard(page).match(/Recorded run|Prepared answers/g), kinds)
+  for (const s of SAMPLES) {
+    const recorded = s.recording && { on: s.recording.on, clues: [] }
+    const ctx = staticCtx({ sample: s.recording ? played(s, s.recording).sample : s, step: 'result', recorded })
+    const page = heard(html(Panel, { ctx }))
+    for (const words of [/The AI couldn’t place it/, /Recorded on /, /isn’t a distance or a promise/]) assert.equal(words.test(page), !!recorded, `${s.id}: ${words}`)
+    assert.equal(/answers were prepared/.test(page), !recorded, s.id)
+    assert.equal(/The AI’s answer/.test(spoken(ctx)), !!recorded, s.id)
+    if (!recorded) assert.match(heard(html(Panel, { ctx: staticCtx({ sample: s, step: 'found' }) })), /Prepared answers: /)
+  }
+})
+
 test('what left the device can be read after every answer', async (t) => {
   const { load, html } = await components(t)
   const { CompactContext, Panel } = await load('components/product/flow.tsx')

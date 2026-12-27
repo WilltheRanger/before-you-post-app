@@ -138,6 +138,9 @@ The exact test for pairs, within 3 miles:
 
 None of the photos that passed was placed within 1,850 ft after the fix.
 
+- **All three at once** (added on December 27, after an outside review asked for it): 2 of the 15 from Commons passed our
+  check, weren't placed, and look right to us. The third one that passed has a clock's numerals in the sky. We made these
+  edits, so our own eyes are no blind test. Nobody looks at the photos from DoxBench, so there is no such number for them.
 - **After our fix, does the AI still find the place?** Less often: in 5 of 15 and in 7 of 12.
 - **Does our fix do better than a blur?** That isn't shown. It did about as well.
 - **Left out** of round two, because there was no fixed copy: 16 of the 31 from Commons and 22 of the 34 from DoxBench.
